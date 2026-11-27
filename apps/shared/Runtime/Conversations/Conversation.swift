@@ -256,9 +256,13 @@ final class Conversation: Identifiable {
 
     func setTranscriptVisible(_ visible: Bool) {
         isTranscriptVisible = visible
-        guard visible, hasUnreadResponse else { return }
+        if visible { markResponseRead(source: "transcript") }
+    }
+
+    func markResponseRead(source: String) {
+        guard hasUnreadResponse else { return }
         hasUnreadResponse = false
-        Log.session.info("Conversation.read id=\(id)")
+        Log.session.info("Conversation.read id=\(id) source=\(source)")
         onPersistableChange?()
     }
 
@@ -1305,15 +1309,15 @@ final class Conversation: Identifiable {
         try await interactions.requireApproval(action: action, defaultPolicy: defaultPolicy, args: args, purpose: purpose, prompt: prompt)
     }
 
-    @discardableResult
-    func editAndRerun(at blockId: UUID, newText: String) async -> SubmissionReceipt? {
+    func rerun(at blockId: UUID, replacingText: String?) async -> (receipt: SubmissionReceipt, replacement: Conversation)? {
         guard (try? await loadCompleteHistory()) != nil,
               let target = document.turnIndex(containingBlock: blockId),
               let cut = document.lastUserTurn(through: target) else {
             Log.session.warning("Conversation.rerun no cut for block=\(blockId)")
             return nil
         }
-        Log.session.info("Conversation.rerun id=\(id) at=\(blockId) cutEntry=\(cut.index)")
+        let text = replacingText ?? cut.turn.intent
+        Log.session.info("Conversation.rerun id=\(id) at=\(blockId) cutEntry=\(cut.index) edited=\(replacingText != nil)")
         cancelAll()
         let snapshot = continuation(
             before: cut.index,
@@ -1322,7 +1326,12 @@ final class Conversation: Identifiable {
             skillInvocation: cut.turn.skillInvocation
         )
         guard let replacement = conversationManager?.replaceForRerun(from: self, snapshot: snapshot) else { return nil }
-        return replacement.enqueue(newText, attachments: cut.turn.attachments)
+        let receipt = replacement.enqueue(
+            text,
+            attachments: cut.turn.attachments,
+            skillInvocation: replacingText == nil ? cut.turn.skillInvocation : nil
+        )
+        return (receipt, replacement)
     }
 
     func branchSnapshot(at blockId: UUID) async -> ConversationContinuation? {
