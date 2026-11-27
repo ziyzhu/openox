@@ -591,7 +591,7 @@ struct ConversationPage: View {
             Button("Cancel", role: .cancel) {}
             Button("Regenerate", role: .destructive) {
                 Log.ui.info("ConversationPage.retry conversation=\(conversation.id) atBlock=\(id)")
-                Task { anchorSubmission(await conversation.retry(at: id)?.id) }
+                Task { anchorSubmission(await conversation.rerun(at: id, replacingText: nil)?.receipt.id) }
             }
         } message: { _ in
             Text("Creates a new branch from this prompt. The original conversation is kept.")
@@ -1799,7 +1799,7 @@ struct ConversationPage: View {
         withAnimation(reduceMotion ? nil : Theme.Animation.handoff, completionCriteria: .logicallyComplete) {
             messageEditing = .inactive
         } completion: {
-            Task { anchorSubmission(await conversation.editAndRerun(at: blockID, newText: trimmed)?.id) }
+            Task { anchorSubmission(await conversation.rerun(at: blockID, replacingText: trimmed)?.receipt.id) }
         }
     }
 
