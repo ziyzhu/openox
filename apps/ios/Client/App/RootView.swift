@@ -4,17 +4,6 @@ import UIKit
 import WebKit
 import Security
 
-private enum ConversationStaging {
-    case idle
-    case waiting(Task<Void, Never>)
-    case staged(Conversation)
-
-    var conversation: Conversation? {
-        guard case .staged(let conversation) = self else { return nil }
-        return conversation
-    }
-}
-
 private enum ConversationTransition: Equatable {
     case idle
     case sliding(UUID)
@@ -278,7 +267,6 @@ struct RootView: View {
     @State private var compactSidebarSummaries: [ConversationMeta] = []
     @State private var compactSidebarCurrentId: UUID?
     @State private var conversationTransition = ConversationTransition.idle
-    @State private var conversationStaging = ConversationStaging.idle
     @State private var composerFocusRequest: ComposerFocusRequest?
     @State private var presentation: Presentation?
     @State private var browserBlockerOwner = UUID()
@@ -611,14 +599,9 @@ struct RootView: View {
                     openConversationFromSidebar(meta.id)
                 }
             },
-            onPressChange: { meta, pressed in
+            onPress: { meta in
                 guard startup == .ready else { return }
-                if pressed {
-                    conversations.preload(meta.id, reason: "press")
-                    stageConversation(meta.id)
-                } else {
-                    unstageConversation()
-                }
+                conversations.preload(meta.id, reason: "press")
             },
             onDelete: { meta in
                 sidebarAction("deleteConversation") {
@@ -672,51 +655,41 @@ struct RootView: View {
                     onShowSidebar: { setSidebar(isSplitLayout ? !showSidebar : true) }
                 )
                 .id(meta.id)
-            } else if let current = conversations.current,
+            } else if let conversation = conversations.current,
                conversations.openingId == nil {
-                ForEach(mountedConversations(current), id: \.id) { conversation in
-                    ConversationPage(conversation: conversation,
-                             historyOpenRequestID: conversationHistoryRequestID,
-                             isCurrentConversation: { conversations.current === conversation },
-                             allowsReviewRequest: startup == .ready && presentation == nil && (isSplitLayout || !showSidebar) && conversation === current,
-                             hidesTranscript: conversationTransition != .idle,
-                             composerFocusRequestID: composerFocusRequest?.conversationIdentity == ObjectIdentifier(conversation)
-                                 ? composerFocusRequest?.id
-                                 : nil,
-                             onComposerFocusRequestHandled: handleComposerFocusRequest,
-                             onShowSidebar: { setSidebar(isSplitLayout ? !showSidebar : true) },
-                             onToggleTemporary: { conversations.toggleTemporaryConversation() },
-                             onDeleteConversation: { conversations.delete(conversation.id) },
-                             onBranch: { blockId in Task { await conversations.branch(from: conversation, atBlock: blockId) } },
-                             onOpenConversation: { id in
-                                 openConversation(id)
-                             },
-                             onRenameFile: { file, newFilename in
-                                 try await conversations.renameFile(file, to: newFilename)
-                             },
-                             onDeleteFile: { file in
-                                 try await conversations.deleteFile(file)
-                             },
-                             onExploreServices: { showServices(for: conversation.id) },
-                             onFileNavigationChange: setChildNavigationActive,
-                             onInitialTranscriptPresented: { finishConversationOpening(conversation.id) },
-                             composer: sharedNoteComposer.flatMap {
-                                 $0.conversation == ObjectIdentifier(conversation) ? $0.composer : nil
-                             } ?? ConversationComposerModel())
-                        .onAppear {
-                            guard conversation.isSelected else { return }
-                            conversation.setTranscriptVisible(scenePhase == .active)
-                        }
-                        .onChange(of: conversation.isSelected) { _, selected in
-                            guard selected else { return }
-                            conversation.setTranscriptVisible(scenePhase == .active)
-                        }
-                        .onDisappear { conversation.setTranscriptVisible(false) }
-                        .id(ObjectIdentifier(conversation))
-                        .opacity(conversation === current ? 1 : 0)
-                        .allowsHitTesting(conversation === current)
-                        .accessibilityHidden(conversation !== current)
-                }
+                ConversationPage(conversation: conversation,
+                         historyOpenRequestID: conversationHistoryRequestID,
+                         isCurrentConversation: { conversations.current === conversation },
+                         allowsReviewRequest: startup == .ready && presentation == nil && (isSplitLayout || !showSidebar),
+                         hidesTranscript: conversationTransition != .idle,
+                         composerFocusRequestID: composerFocusRequest?.conversationIdentity == ObjectIdentifier(conversation)
+                             ? composerFocusRequest?.id
+                             : nil,
+                         onComposerFocusRequestHandled: handleComposerFocusRequest,
+                         onShowSidebar: { setSidebar(isSplitLayout ? !showSidebar : true) },
+                         onToggleTemporary: { conversations.toggleTemporaryConversation() },
+                         onDeleteConversation: { conversations.delete(conversation.id) },
+                         onBranch: { blockId in Task { await conversations.branch(from: conversation, atBlock: blockId) } },
+                         onOpenConversation: { id in
+                             openConversation(id)
+                         },
+                         onRenameFile: { file, newFilename in
+                             try await conversations.renameFile(file, to: newFilename)
+                         },
+                         onDeleteFile: { file in
+                             try await conversations.deleteFile(file)
+                         },
+                         onExploreServices: { showServices(for: conversation.id) },
+                         onFileNavigationChange: setChildNavigationActive,
+                         onInitialTranscriptPresented: { finishConversationOpening(conversation.id) },
+                         composer: sharedNoteComposer.flatMap {
+                             $0.conversation == ObjectIdentifier(conversation) ? $0.composer : nil
+                         } ?? ConversationComposerModel())
+                    .onAppear {
+                        conversation.setTranscriptVisible(scenePhase == .active)
+                    }
+                    .onDisappear { conversation.setTranscriptVisible(false) }
+                    .id(ObjectIdentifier(conversation))
             }
 
             if conversations.current == nil, openingShellMeta == nil {
@@ -815,30 +788,6 @@ struct RootView: View {
         case .sliding(let id): conversations.summary(id)
         case .opening(let id): conversations.currentId == id ? nil : conversations.summary(id)
         }
-    }
-
-    private func mountedConversations(_ current: Conversation) -> [Conversation] {
-        guard let staged = conversationStaging.conversation, staged !== current else { return [current] }
-        return [staged, current]
-    }
-
-    private func stageConversation(_ id: UUID) {
-        unstageConversation()
-        guard !isSplitLayout, showSidebar, conversations.currentId != id else { return }
-        let task = Task {
-            try? await Task.sleep(for: .milliseconds(60))
-            guard !Task.isCancelled,
-                  let conversation = conversations.loadedConversation(id),
-                  conversation !== conversations.current else { return }
-            conversationStaging = .staged(conversation)
-            Log.ui.info("ConversationUX.lifecycle conversation=\(id) phase=staged")
-        }
-        conversationStaging = .waiting(task)
-    }
-
-    private func unstageConversation() {
-        if case .waiting(let task) = conversationStaging { task.cancel() }
-        conversationStaging = .idle
     }
 
     private func openConversationFromSidebar(_ id: UUID) {
