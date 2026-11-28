@@ -439,7 +439,8 @@ struct ConversationPage: View {
                   reason == .oldDeviceUnavailable || reason == .newDeviceAvailable else { return }
             speechInput.interrupt(reason: reason == .newDeviceAvailable ? "routeNewDevice" : "routeOldDeviceUnavailable")
         }
-        .onAppear {
+        .onChange(of: conversation.isSelected, initial: true) { _, selected in
+            guard selected else { return }
             ClientAutomation.composer = composer
         }
         .onDisappear {
