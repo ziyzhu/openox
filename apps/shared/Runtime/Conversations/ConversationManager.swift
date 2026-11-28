@@ -102,6 +102,7 @@ final class ConversationManager {
     @ObservationIgnored private var recoveryPreparation: (scope: ProfileScope, task: Task<Void, Error>)?
     @ObservationIgnored private var hydrationTasks: [ConversationID: (generation: HydrationGeneration, task: Task<Conversation?, Never>)] = [:]
     @ObservationIgnored private var pinnedPreload: Task<Void, Never>?
+    @ObservationIgnored private var preloadedPins: (scope: ProfileScope, ids: Set<ConversationID>)?
     @ObservationIgnored private let repository: ProfileRepository
     @ObservationIgnored private let storage: StorageRoot
     @ObservationIgnored private let providerRegistry: ProviderRegistry
@@ -225,7 +226,9 @@ final class ConversationManager {
     private func preloadPinnedConversations(in scope: ProfileScope) {
         guard repositoryScope == scope else { return }
         pinnedPreload?.cancel()
-        let pinned = records.filter { $0.value.hydration.meta.isFavorite && $0.value.hydration.conversation == nil }
+        if preloadedPins?.scope != scope { preloadedPins = (scope, []) }
+        let alreadyPreloaded = preloadedPins?.ids ?? []
+        let pinned = records.filter { $0.value.hydration.meta.isFavorite && $0.value.hydration.conversation == nil && !alreadyPreloaded.contains($0.key) }
             .sorted { ($0.value.hydration.meta.lastMessageAt ?? .distantPast) > ($1.value.hydration.meta.lastMessageAt ?? .distantPast) }
             .map(\.key)
         pinnedPreload = Task(priority: .utility) { [weak self] in
@@ -233,7 +236,10 @@ final class ConversationManager {
             var loaded = 0
             for id in pinned {
                 guard let self, !Task.isCancelled, self.repositoryScope == scope else { return }
-                if await self.hydrate(id) != nil { loaded += 1 }
+                if await self.hydrate(id) != nil {
+                    loaded += 1
+                    if self.preloadedPins?.scope == scope { self.preloadedPins?.ids.insert(id) }
+                }
             }
             Log.session.info("ConversationManager.preloadPinned pinned=\(pinned.count) loaded=\(loaded) durationMs=\(Self.elapsedMs(since: startedAt))")
         }
