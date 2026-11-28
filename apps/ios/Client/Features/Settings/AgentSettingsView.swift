@@ -105,7 +105,7 @@ struct AgentSettingsView: View {
     private func remoteRow(_ agent: RemoteAgent) -> some View {
         Button { setDefault(agent.endpoint) } label: {
             row(title: agent.name,
-                subtitle: "\(subtitle(directory.statuses[agent.endpoint])) · \(agent.endpoint.absoluteString)",
+                subtitle: subtitle(directory.statuses[agent.endpoint]),
                 selected: directory.defaultEndpoint == agent.endpoint)
         }
         .buttonStyle(.plain)
@@ -163,8 +163,7 @@ struct AgentSettingsView: View {
 
     private func subtitle(_ status: RemoteAgentStatus?) -> String {
         switch status {
-        case .online(let implementation, let version, let machine, _):
-            return L10n.string("Reachable · \(implementation) \(version) · \(machine)")
+        case .online: return L10n.string("Reachable")
         case .offline: return L10n.string("Unavailable")
         case .checking, nil: return L10n.string("Checking…")
         }

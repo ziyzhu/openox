@@ -452,12 +452,12 @@
         }
       }
     },
-    "Reachable · %@ %@ · %@" : {
+    "Reachable" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "可连接 · %@ %@ · %@"
+            "value" : "可连接"
           }
         }
       }
