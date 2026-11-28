@@ -89,7 +89,7 @@ final class APIService {
                 }
                 do {
                     try await service.manager.requireInvocationAccess(for: service)
-                    return try await request(args, authenticated: action.requireAuth, allowsMutation: action.requireApproval)
+                    return try await request(args, authenticated: action.requireAuth, allowsMutation: action.requireApproval, secrets: secrets)
                 } catch APIServiceError.authorizationRequired {
                     service.setAuth(.observed(Service.AuthObservation(value: .signedOut, observedAt: Date())))
                     throw APIServiceError.authorizationRequired
@@ -112,8 +112,20 @@ final class APIService {
         }
     }
 
-    func request(_ args: JSONValue, authenticated: Bool, allowsMutation: Bool) async throws -> JSONValue {
-        guard let raw = args.objectValue, let path = raw["path"]?.stringValue,
+    func request(_ args: JSONValue, authenticated: Bool, allowsMutation: Bool, secrets: SecretAttempt? = nil) async throws -> JSONValue {
+        guard var raw = args.objectValue else { throw APIServiceError.invalidRequest }
+        var referencedHeaders = Set<String>()
+        var resolvedParts: [String] = []
+        for (name, value) in raw["headers"]?.objectValue ?? [:] where SecretReference(value) != nil {
+            referencedHeaders.insert(name.lowercased())
+        }
+        for part in ["headers", "query", "json"] {
+            guard let value = raw[part], !SecretReference.collect(value).isEmpty else { continue }
+            guard let secrets else { throw SecretAttemptError.notPassed }
+            raw[part] = try await secrets.substitute(value, caller: definition.actionNamespace)
+            resolvedParts.append(part)
+        }
+        guard let path = raw["path"]?.stringValue,
               let base = definition.baseURL, let url = URL(string: path, relativeTo: base)?.absoluteURL,
               url.scheme == base.scheme, url.host == base.host, url.port == base.port,
               url.user == nil, url.password == nil, url.fragment == nil,
@@ -148,7 +160,8 @@ final class APIService {
             for (name, value) in headers {
                 let normalized = name.lowercased()
                 guard !name.isEmpty, name.unicodeScalars.allSatisfy(allowed.contains),
-                      !reserved.contains(normalized), names.insert(normalized).inserted,
+                      !reserved.contains(normalized) || normalized == "authorization" && referencedHeaders.contains(normalized),
+                      names.insert(normalized).inserted,
                       let value = value.stringValue,
                       value.unicodeScalars.allSatisfy({ $0.value == 9 || $0.value >= 32 && $0.value != 127 }) else {
                     throw APIServiceError.invalidRequest
@@ -163,6 +176,9 @@ final class APIService {
         }
         guard await WebFetchURLPolicy.allowsResolved(destination) else { throw APIServiceError.destinationDenied }
         if authenticated { request = try await authorization.prepare(request) }
+        if !resolvedParts.isEmpty {
+            Log.service.info("APIService.request service=\(definition.domain) resolvedSecrets=\(resolvedParts.joined(separator: ","))")
+        }
         let response = try await APIServiceHTTP.send(request)
         Log.service.info("APIService.request service=\(definition.domain) method=\(method) status=\(response.status) bytes=\(response.data.count)")
         if response.status == 401, authenticated {

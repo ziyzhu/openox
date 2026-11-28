@@ -35,7 +35,7 @@ struct ConversationReadState {
                 prompt: prompt.prompt,
                 options: prompt.options,
                 allowsCustomAnswer: prompt.allowsCustomAnswer,
-                requiresSecureEntry: prompt.secretEntry != nil
+                requiresSecureEntry: prompt.form?.isSensitive == true
             )
         } else {
             pendingPrompt = nil

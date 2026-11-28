@@ -19,13 +19,20 @@ struct ConversationSnapshot: Encodable {
         let options: [String]
         let allowsCustomAnswer: Bool
         let requiresApp: Bool
+        let fields: [Field]?
+
+        struct Field: Encodable {
+            let name: String
+            let label: String
+        }
 
         init(_ prompt: Conversation.PendingPrompt) {
             id = prompt.id.uuidString
             self.prompt = prompt.prompt
             options = prompt.options
             allowsCustomAnswer = prompt.allowsCustomAnswer
-            requiresApp = prompt.secretEntry != nil
+            requiresApp = prompt.form?.isSensitive == true
+            fields = prompt.form.map { $0.fields.map { Field(name: $0.name, label: $0.label) } }
         }
     }
 

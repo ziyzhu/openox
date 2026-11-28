@@ -75,9 +75,9 @@ struct ConversationPromptCard: View {
     let onCustomFocusChange: (Bool) -> Void
 
     var body: some View {
-        if let request = pending.secretEntry {
-            SecretEntryRequestCard(request: request, onSaved: {
-                conversation.resolvePrompt(blockId: pending.id, answer: "Saved")
+        if let request = pending.form {
+            UserInputRequestCard(request: request, onSubmit: {
+                conversation.resolvePrompt(blockId: pending.id, answer: "Submitted")
             }, onCancel: {
                 conversation.resolvePrompt(blockId: pending.id, answer: "Cancelled")
             })

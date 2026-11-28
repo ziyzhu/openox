@@ -26,6 +26,20 @@ Reuse existing access that fits the request; do not add status checks before eve
 
 After configuration, verify a bounded authenticated read needed by the task, using the intended account or tenant when the API exposes it. If no suitable read exists, report configuration as complete but server access as unverified. Treat rejected credentials, insufficient scopes, wrong accounts, and network errors according to observed evidence; do not repeatedly reopen setup or weaken authentication to pass a check. A changed base URL or auth configuration requires setup again.
 
+## Custom sign-in
+
+API services with `auth: { type: "none" }` and their own sign-in actions (SMS or email codes, session tokens, refresh) follow one loop:
+
+1. Reuse details the user already gave from memory, such as a phone number. Collect anything else only the user knows with `ox.user.input`; mark codes `sensitive` with the service's `serviceID`.
+2. Call the service's sign-in actions in order. Each returns `{ status: "signedIn", credential }` or `{ status: "needsInput", fields, state }`.
+3. On `needsInput`, show exactly those fields with `ox.user.input` and call the next step with `state` and the returned values or references unchanged.
+4. On a credential, pipe it into `ox.secret.add({ purpose, key, type: "token", serviceID, value })` in the same script, immediately, before any other work. Never print, return, or store it elsewhere.
+5. Save durable non-secret details, such as the phone number, to memory.
+6. Authenticated actions receive the saved secret as `{ $secret: key, field: "token" }` input and send it in their request headers.
+7. On an auth failure, call the service's refresh action once and pipe its credential the same way. If refresh fails, restart at step 1. Never loop on sign-in.
+
+Sign-in that needs a code requires the user, so it cannot finish in a background run; refresh can.
+
 ## MCP authorization
 
 `connectionStatus` and `authorize` accept empty input and remain available before tool discovery succeeds. For a known saved server, call them directly when discovery is blocked by authorization; do not require successful inspection first. Connectivity failures do not establish missing authorization or an empty tool catalog. When authorization is needed, explain the step and await Ox's supported `authorize` flow. Do not move authorization URLs to Browser, collect tokens, or invent unsupported login methods.

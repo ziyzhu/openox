@@ -26,6 +26,7 @@ nonisolated enum ConversationDocumentEvent {
     case setInvocationTrace(InvocationTrace)
     case appendProgress(String)
     case resolveInvocation(id: UUID, outcome: Invocation.Outcome)
+    case redactExecution(Set<String>)
     case appendReasoning(String, id: StepID = StepID())
     case appendContextCompaction(ContextCompaction, id: StepID = StepID())
     case appendPrompt(AgentPrompt, choice: Bool, id: StepID = StepID())
@@ -437,6 +438,19 @@ nonisolated struct ConversationDocument: Sendable {
             reconcileTail()
         case let .resolveInvocation(id, outcome):
             _ = resolveInvocation(id: id, outcome: outcome)
+        case let .redactExecution(values):
+            mutateExecution { execution in
+                execution.effects = execution.effects.map { effect in
+                    guard case .invocation(var invocation) = effect else { return effect }
+                    invocation.args = SecretAttempt.redact(invocation.args, values: values)
+                    switch invocation.outcome {
+                    case .succeeded(let value): invocation.outcome = .succeeded(value.map { SecretAttempt.redact($0, values: values) })
+                    case .failed(let message): invocation.outcome = .failed(SecretAttempt.redact(message, values: values))
+                    case .running: break
+                    }
+                    return .invocation(invocation)
+                }
+            }
             reconcileTail()
         case let .appendReasoning(text, id):
             appendReasoning(text, id: id)

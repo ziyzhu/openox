@@ -104,7 +104,7 @@ final class SecretAttempt {
     }
 
     var owners: Set<String> {
-        Set(keys.compactMap { try? Secret.entry(key: $0)?.serviceID })
+        Set(keys.compactMap { SecretInputs.entry($0)?.serviceID ?? (try? Secret.entry(key: $0)?.serviceID) })
     }
 
     static func redactLive(_ value: JSONValue) -> JSONValue {
@@ -115,11 +115,18 @@ final class SecretAttempt {
         live.allObjects.reduce(text) { $1.redact($0) }
     }
 
-    static func prepare(_ args: JSONValue) throws -> (args: JSONValue, keys: Set<String>) {
+    static func prepare(_ args: JSONValue, scope: UUID) throws -> (args: JSONValue, keys: Set<String>) {
         let references = SecretReference.collect(args)
         guard !references.isEmpty else { return (args, []) }
         var keys: Set<String> = []
         let annotated = try SecretReference.annotate(args) { reference in
+            if reference.key.hasPrefix(SecretInputs.prefix) {
+                guard reference.field == nil, let input = SecretInputs.entry(reference.key), input.scope == scope else {
+                    throw SecretAttemptError.invalidReference
+                }
+                keys.insert(reference.key)
+                return input.serviceID
+            }
             guard let entry = try Secret.entry(key: reference.key), let type = entry.type,
                   entry.usePolicy == .reusable, let owner = entry.serviceID else {
                 throw SecretAttemptError.invalidReference
@@ -132,7 +139,7 @@ final class SecretAttempt {
     }
 
     func authorize() async -> Bool {
-        for key in keys.sorted() where !approved.contains(key) {
+        for key in keys.sorted() where !approved.contains(key) && !key.hasPrefix(SecretInputs.prefix) {
             let use = SecretUse(key: key, consumer: consumer)
             switch use.policy() {
             case .block:
@@ -169,6 +176,14 @@ final class SecretAttempt {
     func retrieve(_ value: JSONValue, caller namespace: String, host: String?) async throws -> JSONValue {
         guard let reference = SecretReference(value) else { throw SecretAttemptError.invalidReference }
         guard keys.contains(reference.key) else { throw SecretAttemptError.notPassed }
+        if let input = SecretInputs.entry(reference.key) {
+            guard input.serviceID == namespace else { throw SecretAttemptError.notOwner }
+            if let host, !Self.host(host, isWithin: input.serviceID) { throw SecretAttemptError.wrongOrigin }
+            if input.value.count >= 4 { released.insert(input.value) }
+            retrievals += 1
+            Log.service.info("SecretAttempt.retrieve id=\(id.uuidString.prefix(8)) input consumer=\(consumer) owner=\(input.serviceID)")
+            return .string(input.value)
+        }
         guard let entry = try Secret.entry(key: reference.key), let type = entry.type, let owner = entry.serviceID else {
             throw SecretAttemptError.unavailable
         }
@@ -213,26 +228,34 @@ final class SecretAttempt {
     }
 
     func redact(_ value: JSONValue) -> JSONValue {
-        guard !released.isEmpty else { return value }
+        Self.redact(value, values: released)
+    }
+
+    func redact(_ text: String) -> String {
+        Self.redact(text, values: released)
+    }
+
+    nonisolated static func redact(_ value: JSONValue, values: Set<String>) -> JSONValue {
+        guard !values.isEmpty else { return value }
         switch value {
-        case .string(let text): return .string(redact(text))
-        case .array(let items): return .array(items.map(redact))
-        case .object(let fields): return .object(fields.mapValues(redact))
+        case .string(let text): return .string(redact(text, values: values))
+        case .array(let items): return .array(items.map { redact($0, values: values) })
+        case .object(let fields): return .object(fields.mapValues { redact($0, values: values) })
         default: return value
         }
     }
 
-    func redact(_ text: String) -> String {
+    nonisolated static func redact(_ text: String, values: Set<String>) -> String {
         var result = text
-        for secret in released {
-            for form in Self.forms(of: secret) where result.contains(form) {
+        for secret in values {
+            for form in forms(of: secret) where result.contains(form) {
                 result = result.replacingOccurrences(of: form, with: "[redacted]")
             }
         }
         return result
     }
 
-    private static func forms(of secret: String) -> [String] {
+    nonisolated private static func forms(of secret: String) -> [String] {
         let data = Data(secret.utf8)
         return [
             secret,

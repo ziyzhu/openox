@@ -61,47 +61,49 @@ enum MacCredentialPrompt {
         return index
     }
 
-    static func enter(title: String, username: Bool = false, message: String = "Enter credentials on this Mac. They are stored securely and are not sent to the conversation.",
-                      prefill: (username: String, secret: String)? = nil) async throws -> (secret: String, username: String?) {
+    static func form(_ request: UserInputRequest, message: String) async throws -> [String: String] {
+        let fields = request.fields
         let alert = NSAlert()
-        alert.messageText = title
+        alert.messageText = request.body
         alert.informativeText = message
-        alert.addButton(withTitle: "Save").setAccessibilityIdentifier("mac-credentials-save")
-        alert.addButton(withTitle: "Cancel").setAccessibilityIdentifier("mac-credentials-cancel")
-        let secret = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 320, height: 24))
-        secret.placeholderString = "Secret"
-        secret.setAccessibilityIdentifier("mac-credentials-secret")
-        let name = NSTextField(frame: NSRect(x: 0, y: 36, width: 320, height: 24))
-        name.placeholderString = "Username"
-        name.setAccessibilityIdentifier("mac-credentials-username")
-        let fields = NSView(frame: NSRect(x: 0, y: 0, width: 320, height: username ? 60 : 24))
-        fields.addSubview(secret)
-        if username { fields.addSubview(name) }
-        if let prefill {
-            name.stringValue = prefill.username
-            secret.stringValue = prefill.secret
+        alert.addButton(withTitle: request.savesSecrets ? "Save" : "Submit").setAccessibilityIdentifier("mac-user-input-submit")
+        alert.addButton(withTitle: "Cancel").setAccessibilityIdentifier("mac-user-input-cancel")
+        if let link = request.link { alert.addButton(withTitle: link.label).setAccessibilityIdentifier("mac-user-input-link") }
+        let rowHeight: CGFloat = 36
+        let inputs: [NSTextField] = fields.enumerated().map { index, field in
+            let frame = NSRect(x: 0, y: CGFloat(fields.count - 1 - index) * rowHeight, width: 320, height: 24)
+            let input = field.kind == .secure ? NSSecureTextField(frame: frame) : NSTextField(frame: frame)
+            input.placeholderString = field.label
+            input.stringValue = field.prefill ?? ""
+            input.setAccessibilityIdentifier("mac-user-input-field-\(field.name)")
+            return input
         }
-        alert.accessoryView = fields
-        let owner = MacInteractionWindow(title: title, size: NSSize(width: 440, height: 180), view: Text("Authentication stays on this Mac.").padding(24)) { alert.window.sheetParent?.endSheet(alert.window, returnCode: .abort) }
+        let container = NSView(frame: NSRect(x: 0, y: 0, width: 320, height: CGFloat(fields.count) * rowHeight - 12))
+        inputs.forEach(container.addSubview)
+        alert.accessoryView = container
+        let owner = MacInteractionWindow(title: request.body, size: NSSize(width: 440, height: 180), view: Text(request.body).padding(24)) { alert.window.sheetParent?.endSheet(alert.window, returnCode: .abort) }
         defer {
-            secret.stringValue = ""
-            name.stringValue = ""
+            inputs.forEach { $0.stringValue = "" }
             owner.dismiss()
         }
-        let response = await withTaskCancellationHandler {
-            await withCheckedContinuation { continuation in
-                if Task.isCancelled { continuation.resume(returning: NSApplication.ModalResponse.abort) }
-                else { alert.beginSheetModal(for: owner.window) { continuation.resume(returning: $0) } }
+        while true {
+            let response = await withTaskCancellationHandler {
+                await withCheckedContinuation { continuation in
+                    if Task.isCancelled { continuation.resume(returning: NSApplication.ModalResponse.abort) }
+                    else { alert.beginSheetModal(for: owner.window) { continuation.resume(returning: $0) } }
+                }
+            } onCancel: {
+                Task { @MainActor in alert.window.sheetParent?.endSheet(alert.window, returnCode: .abort) }
             }
-        } onCancel: {
-            Task { @MainActor in alert.window.sheetParent?.endSheet(alert.window, returnCode: .abort) }
+            try Task.checkCancellation()
+            if response == .alertThirdButtonReturn, let url = request.link?.url {
+                NSWorkspace.shared.open(url)
+                continue
+            }
+            guard response == .alertFirstButtonReturn else { throw CancellationError() }
+            let values = Dictionary(uniqueKeysWithValues: zip(fields.map(\.name), inputs.map(\.stringValue)))
+            guard request.isComplete(values) else { continue }
+            return values
         }
-        try Task.checkCancellation()
-        guard response == .alertFirstButtonReturn else { throw CancellationError() }
-        guard !secret.stringValue.isEmpty, !secret.stringValue.contains("\r"), !secret.stringValue.contains("\n"),
-              !name.stringValue.contains(":"), !name.stringValue.contains("\r"), !name.stringValue.contains("\n") else {
-            throw APIServiceError.invalidRequest
-        }
-        return (secret.stringValue, username ? name.stringValue : nil)
     }
 }

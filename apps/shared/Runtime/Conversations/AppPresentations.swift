@@ -43,7 +43,7 @@ struct AppPresentations {
     let messages: any MessageComposing
     var providerAuthentication: (any ProviderAuthenticating)? = nil
     var browser: (@MainActor (Service, BrowserSession) -> Void)? = nil
-    var secretEntry: (@MainActor (SecretEntrySpec) async throws -> Bool)? = nil
+    var userInput: (@MainActor (UserInputRequest) async throws -> [String: String]?)? = nil
     var serviceControl: (@MainActor (Conversation, ServiceControl) async -> JSONValue?)? = nil
 
     static let unavailable = AppPresentations(

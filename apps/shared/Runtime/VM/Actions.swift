@@ -93,6 +93,7 @@ nonisolated enum Actions {
     static let widgetVideo = "ox.widget.video"
     static let widgetImage = "ox.widget.image"
     static let userChoose = "ox.user.choose"
+    static let userInput = "ox.user.input"
     static let userFollow = "ox.user.follow"
     static let userProgress = "ox.user.progress"
 
@@ -113,7 +114,7 @@ nonisolated enum Actions {
         skillCreate, skillCopy, skillDelete, skillShare,
         scheduleCreate, scheduleList, scheduleDelete, scheduleEnable, scheduleRun, scheduleComplete,
         memoryRead, memoryWrite, memoryReplaceText,
-        userChoose, userFollow, userProgress,
+        userChoose, userInput, userFollow, userProgress,
     ]
     static let retired = [widgetShoveler, widgetVideo, widgetImage]
 
@@ -219,6 +220,7 @@ nonisolated enum Actions {
         case widgetVideo: L10n.string("Display video")
         case widgetImage: L10n.string("Display image")
         case userChoose: L10n.string("Ask a question")
+        case userInput: L10n.string("Ask for details")
         case userFollow: L10n.string("Suggest next steps")
         case userProgress: L10n.string("Report progress")
         default: nil

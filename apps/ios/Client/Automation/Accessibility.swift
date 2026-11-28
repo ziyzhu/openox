@@ -212,9 +212,7 @@ nonisolated enum A11yID {
         static let modelKeyLoginError = "conversation.modelKeyLoginError"
         static let modelKeyNotice = "conversation.modelKeyNotice"
         static let modelWebsiteAuthStatus = "conversation.modelWebsiteAuthStatus"
-        static let modelKeyField = "conversation.modelKeyField"
         static let modelKeyRemove = "conversation.modelKeyRemove"
-        static let modelKeyWebsite = "conversation.modelKeyWebsite"
         static let mentionLoading = "conversation.mention.loading"
 
         enum MarkdownFile {

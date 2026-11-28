@@ -62,7 +62,7 @@ extension ServiceOperations {
             "pageUrl": pageURL.map(JSONValue.string) ?? .null,
             "frameId": frameID.map(JSONValue.string) ?? .null,
         ])
-        let prepared = try SecretAttempt.prepare(input)
+        let prepared = try SecretAttempt.prepare(input, scope: native.id)
         if !prepared.keys.isEmpty, hostStandard {
             throw RuntimeError.bridge("Secret references are not supported for this action")
         }

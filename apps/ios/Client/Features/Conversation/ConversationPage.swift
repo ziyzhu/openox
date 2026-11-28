@@ -1521,7 +1521,7 @@ struct ConversationPage: View {
             }
             .transition(.opacity.animation(Theme.Animation.quick))
             .onAppear {
-                Log.ui.info("ConversationUX.promptDock conversation=\(conversation.id) prompt=\(pending.id) kind=\(pending.kind.rawValue) secret=\(pending.secretEntry != nil) phase=presented")
+                Log.ui.info("ConversationUX.promptDock conversation=\(conversation.id) prompt=\(pending.id) kind=\(pending.kind.rawValue) form=\(pending.form != nil) phase=presented")
             }
             .onDisappear {
                 Log.ui.info("ConversationUX.promptDock conversation=\(conversation.id) prompt=\(pending.id) phase=dismissed")

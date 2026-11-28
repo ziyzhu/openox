@@ -52,6 +52,7 @@ public protocol OxFunctionBridge: AnyObject {
     func reportProgress(message: String, purpose: String) async throws -> JSONValue?
     func followUser(intents: JSONValue, purpose: String) async throws -> JSONValue?
     func chooseUser(body: String, options: [String], purpose: String) async throws -> JSONValue?
+    func inputUser(body: String, fields: JSONValue, link: JSONValue?, purpose: String) async throws -> JSONValue?
 }
 
 extension OxFunctionBridge {

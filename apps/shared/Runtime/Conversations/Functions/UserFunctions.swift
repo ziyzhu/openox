@@ -31,6 +31,30 @@ extension Conversation {
         }
     }
 
+    public func inputUser(body: String, fields value: JSONValue, link: JSONValue?, purpose: String) async throws -> JSONValue? {
+        let request = UserInputRequest(body: body, fields: try UserInputField.parse(value), link: try UserInputLink.parse(link))
+        var args: [String: JSONValue] = ["body": .string(body), "fields": value]
+        if let link { args["link"] = link }
+        return try await tracked(Actions.userInput, .object(args), purpose: purpose) {
+            guard let values = await presentInput(request) else {
+                Log.session.info("Conversation.inputUser id=\(id) fields=\(request.fields.count) outcome=cancelled")
+                throw OxFunctionError(code: "cancelled", message: "ox.user.input: the user cancelled.", recovery: "Stop. Do not reopen the form unless the user asks.")
+            }
+            return try request.resolve(values, scope: id)
+        }
+    }
+
+    func presentInput(_ request: UserInputRequest) async -> [String: String]? {
+        let values: [String: String]?
+        if let present = presentations.userInput {
+            values = try? await present(request)
+        } else {
+            let answer = await awaitPrompt(prompt: request.body, options: ["Submitted", "Cancelled"], form: request)
+            values = request.take().flatMap { answer == "Submitted" ? $0 : nil }
+        }
+        return values.flatMap { request.isComplete($0) ? $0 : nil }
+    }
+
     public func reportProgress(message: String, purpose: String) async throws -> JSONValue? {
         let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, trimmed.count <= 2_000 else {

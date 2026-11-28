@@ -91,6 +91,12 @@ nonisolated final class ConversationTool: AgentTool, @unchecked Sendable {
             failure = error.localizedDescription
         }
         let wallTime = ContinuousClock.now - started
+        let redactions = session.currentExecutionRedactions
+        if !redactions.isEmpty {
+            logs = logs.map { VirtualMachineLog(level: $0.level, message: SecretAttempt.redact($0.message, values: redactions)) }
+            returned = returned.map { SecretAttempt.redact($0, values: redactions) }
+            failure = failure.map { SecretAttempt.redact($0, values: redactions) }
+        }
         let attachments = session.executionAttachments()
         let activatedSkills = session.executionActivatedSkills()
         let invocations = session.executionInvocations()

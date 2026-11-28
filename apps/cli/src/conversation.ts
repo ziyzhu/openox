@@ -78,6 +78,7 @@ async function respondConversation(args: string[], context: CliContext): Promise
     else if (argument === "--help" || argument === "-h") {
       console.log("Usage: ox [--profile <ws-url>] [--conversation <id>] conversation respond <answer | -> --prompt <prompt-id> [--json] [--timeout 30000]");
       console.log("       Get the current prompt with conversation inspect --pending; stale responses are rejected.");
+      console.log("       Answer a form with a JSON object of its field names, e.g. '{\"phone\":\"5551234567\"}'; forms with sensitive fields need Ox.");
       return;
     } else if (argument.startsWith("--")) fail(`unknown option: ${argument}`);
     else words.push(argument);
@@ -359,8 +360,11 @@ function printSnapshot(snapshot: ConversationSnapshot, options: ConversationOpti
     console.log(`\n${terminalText("PENDING PROMPT", [C.sky])}`);
     if (prompt) {
       console.log(`  ${prompt.id}  ${prompt.prompt}`);
-      console.log(`  Options: ${prompt.options.join(" | ")}`);
-      console.log(prompt.requiresApp ? "  Complete credential entry in Ox." : `  Custom answer: ${prompt.allowsCustomAnswer ? "allowed" : "not allowed"}`);
+      if (prompt.fields) console.log(`  Fields: ${prompt.fields.map(field => `${field.name} (${field.label})`).join(", ")}`);
+      else console.log(`  Options: ${prompt.options.join(" | ")}`);
+      if (prompt.requiresApp) console.log("  Complete this form in Ox.");
+      else if (prompt.fields) console.log("  Answer with a JSON object of the field names.");
+      else console.log(`  Custom answer: ${prompt.allowsCustomAnswer ? "allowed" : "not allowed"}`);
     } else console.log("  (none)");
   }
   if (show("system")) {

@@ -570,7 +570,10 @@ extension Conversation {
             let options = fields["options"]?.arrayValue?.compactMap(\.stringValue) ?? []
             response["value"] = .string(await awaitPrompt(prompt: text, options: options))
         default:
-            response["value"] = .string(await awaitPrompt(prompt: text, options: [], allowsCustomAnswer: true))
+            let request = UserInputRequest(body: text, fields: [
+                UserInputField(name: "answer", label: String(localized: "Answer"), kind: .text, prefill: nil, contentType: nil, storage: .plain),
+            ])
+            response["value"] = .string(await presentInput(request)?["answer"] ?? Self.abortedAnswer)
         }
         do { _ = try await client.call("conversations.respond", .object(response)) }
         catch { Log.session.error("Conversation.remote respond failed id=\(id) error=\(error.localizedDescription)") }

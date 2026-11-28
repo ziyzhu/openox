@@ -117,8 +117,9 @@ export const Schemas = {
     isBusy: optional(B()), pendingPrompt: optional(R("PendingConversationPrompt")),
   }),
   PendingConversationPrompt: object("PendingConversationPrompt", {
-    id: S(), prompt: S(), options: A(S()), allowsCustomAnswer: B(), requiresApp: B(),
+    id: S(), prompt: S(), options: A(S()), allowsCustomAnswer: B(), requiresApp: B(), fields: optional(A(R("PendingConversationPromptField"))),
   }),
+  PendingConversationPromptField: object("PendingConversationPromptField", { name: S(), label: S() }),
   RespondConversationResult: object("RespondConversationResult", { conversationId: S(), promptId: S() }),
   GetConversationResult: object("GetConversationResult", { data: optional(R("ConversationSnapshot")) }),
   NewConversationResult: object("NewConversationResult", { conversationId: S(), temporary: B(), model: S() }),

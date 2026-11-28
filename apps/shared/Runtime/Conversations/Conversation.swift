@@ -291,6 +291,7 @@ final class Conversation: Identifiable {
         serviceManager.browserSessions.close(scopeID: id)
         if cancelling { startedDurablePreparation?.cancel(); cancelAll() }
         if isTemporary { Task { await ProfileProtocol.releaseDurableTemporaryConversation(self) } }
+        SecretInputs.clear(scope: id)
     }
 
     var customTitle: String?
@@ -496,11 +497,15 @@ final class Conversation: Identifiable {
                 embedServiceInspector(link)
                 return await session.run()
             },
-            rememberSecret: { [unowned self] spec in
-                if let present = presentations.secretEntry { return (try? await present(spec)) ?? false }
-                let status = await awaitPrompt(prompt: "Remember this login?", options: ["Saved", "Cancelled"],
-                                               secretEntry: SecretEntryRequest(spec: spec))
-                return status == "Saved"
+            rememberSecret: { [unowned self] request in
+                guard let values = await presentInput(request) else { return false }
+                do {
+                    _ = try request.resolve(values, scope: id)
+                    return true
+                } catch {
+                    Log.service.error("Conversation.rememberSecret failed error=\(error.localizedDescription)")
+                    return false
+                }
             }
         )
     }
@@ -589,6 +594,7 @@ final class Conversation: Identifiable {
     private var currentExecutionActivatedSkills: [String: ActivatedSkillContext] = [:]
     var currentExecutionFetchCount = 0
     var currentExecutionFetchBytes = 0
+    private(set) var currentExecutionRedactions: Set<String> = []
 
     private struct ReferencedFilesCache {
         struct Key: Equatable {
@@ -995,6 +1001,7 @@ final class Conversation: Identifiable {
         currentExecutionActivatedSkills = [:]
         currentExecutionFetchCount = 0
         currentExecutionFetchBytes = 0
+        currentExecutionRedactions = []
         activeRun?.backgroundExecution?.updatePhase(.working)
         document.apply(.beginExecution(source: source))
     }
@@ -1156,7 +1163,7 @@ final class Conversation: Identifiable {
         kind: ConversationPromptKind = .choice,
         allowsCustomAnswer: Bool = false,
         presentation: ConversationPromptPresentation = .conversation,
-        secretEntry: SecretEntryRequest? = nil
+        form: UserInputRequest? = nil
     ) async -> String {
         await interactions.awaitPrompt(
             prompt: prompt,
@@ -1164,7 +1171,7 @@ final class Conversation: Identifiable {
             kind: kind,
             allowsCustomAnswer: allowsCustomAnswer,
             presentation: presentation,
-            secretEntry: secretEntry
+            form: form
         )
     }
 
@@ -1223,7 +1230,24 @@ final class Conversation: Identifiable {
         if let parent = Invocation.parentID {
             Log.session.info("Conversation.invocation resolved id=\(invocationID) parent=\(parent) failed=\(failed) resultBytes=\(resultBytes ?? 0)")
         } else {
-            document.apply(.resolveInvocation(id: invocationID, outcome: outcome))
+            document.apply(.resolveInvocation(id: invocationID, outcome: redactedOutcome(outcome)))
+        }
+    }
+
+    func redactInExecution(_ values: some Sequence<String>) {
+        let added = Set(values.filter { $0.count >= 4 }).subtracting(currentExecutionRedactions)
+        guard !added.isEmpty else { return }
+        currentExecutionRedactions.formUnion(added)
+        if document.runningExecution != nil { document.apply(.redactExecution(added)) }
+        Log.session.info("Conversation.redactInExecution id=\(id) values=\(currentExecutionRedactions.count)")
+    }
+
+    private func redactedOutcome(_ outcome: Invocation.Outcome) -> Invocation.Outcome {
+        guard !currentExecutionRedactions.isEmpty else { return outcome }
+        return switch outcome {
+        case .succeeded(let value): .succeeded(value.map { SecretAttempt.redact($0, values: currentExecutionRedactions) })
+        case .failed(let message): .failed(SecretAttempt.redact(message, values: currentExecutionRedactions))
+        case .running: .running
         }
     }
 

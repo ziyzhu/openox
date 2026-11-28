@@ -206,7 +206,7 @@ nonisolated struct Invocation: Identifiable, Equatable, Hashable, Codable, Senda
     let id: UUID
     let name: String
     let purpose: String
-    let args: JSONValue
+    var args: JSONValue
     var outcome: Outcome
     var preview: Preview? = nil
     var sources: Sources? = nil

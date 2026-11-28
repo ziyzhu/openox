@@ -51,7 +51,6 @@ final class ConversationInteractionGate {
         func cancel() {
             switch self {
             case .prompt(let prompt, let continuation):
-                prompt.secretEntry?.cancel()
                 continuation.resume(returning: .cancelled)
             case .serviceControl(_, let continuation): continuation.resume(returning: nil)
             }
@@ -232,10 +231,9 @@ final class ConversationInteractionGate {
         allowsCustomAnswer: Bool = false,
         presentation: ConversationPromptPresentation = .conversation,
         autoApproval: PendingPrompt.AutoApproval? = nil,
-        secretEntry: SecretEntryRequest? = nil,
+        form: UserInputRequest? = nil,
         permission: PermissionPresentation? = nil
     ) async -> String {
-        defer { secretEntry?.cancel() }
         let pending = PendingPrompt(
             id: UUID(),
             kind: kind,
@@ -244,7 +242,7 @@ final class ConversationInteractionGate {
             presentation: presentation,
             allowsCustomAnswer: allowsCustomAnswer,
             autoApproval: autoApproval,
-            secretEntry: secretEntry,
+            form: form,
             permission: permission
         )
         Log.session.info("Conversation.awaitPrompt id=\(conversation.id) kind=\(kind.rawValue) presentation=\(String(describing: presentation)) options=\(options.count)")
@@ -265,7 +263,6 @@ final class ConversationInteractionGate {
            !serviceManager.setActionPolicy(.allow, for: approval.action) {
             resolvedAnswer = approval.deny
         }
-        prompt.secretEntry?.cancel()
         advance(queued)
         continuation.resume(returning: .answered(resolvedAnswer))
     }

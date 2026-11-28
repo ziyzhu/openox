@@ -225,6 +225,17 @@ nonisolated enum Secret {
                 origin: origin, usePolicy: usePolicy, type: type, serviceID: serviceID)
     }
 
+    static func domain(of serviceID: String) -> String {
+        serviceID.split(separator: ":", maxSplits: 1).last.map(String.init) ?? serviceID
+    }
+
+    static func displayName(type: SecretType, serviceID: String?, key: String, values: [String: String]) -> String {
+        if type == .account, let username = values["username"], !username.isEmpty {
+            return String(username.prefix(80))
+        }
+        return String((serviceID.map(domain(of:)) ?? key).prefix(80))
+    }
+
     static func fields(key: String) throws -> [String: String]? {
         guard let value = try value(key: key) else { return nil }
         guard let object = try JSONSerialization.jsonObject(with: Data(value.utf8)) as? [String: String] else {

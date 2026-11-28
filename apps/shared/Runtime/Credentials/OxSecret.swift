@@ -25,10 +25,13 @@ nonisolated enum OxSecret {
                         "key": .object(["type": .string("string"), "minLength": .int(1), "maxLength": .int(128)]),
                         "type": .object(["type": .string("string"), "enum": .array(["account", "apiKey", "token"].map(JSONValue.string))]),
                         "serviceID": .object(["type": .string("string"), "minLength": .int(1), "maxLength": .int(300)]),
-                    ]), "required": .array(["key", "type"].map(JSONValue.string))]),
+                        "value": .object(["type": .array([.string("string"), .string("object")]),
+                                          "additionalProperties": .object(["type": .string("string")]),
+                                          "description": .string("A string for token or apiKey, or an object of the type's fields.")]),
+                    ]), "required": .array(["key", "type", "value"].map(JSONValue.string))]),
                     "outputSchema": .object([
                         "type": .string("object"), "properties": .object([
-                            "key": .object(["type": .string("string")]), "status": .object(["type": .string("string"), "enum": .array(["saved", "cancelled"].map(JSONValue.string))]),
+                            "key": .object(["type": .string("string")]), "status": .object(["type": .string("string"), "enum": .array(["saved"].map(JSONValue.string))]),
                         ]), "required": .array(["key", "status"].map(JSONValue.string)), "additionalProperties": .bool(false),
                     ]),
                 ])),

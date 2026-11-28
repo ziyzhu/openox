@@ -12,25 +12,13 @@ final class MacAppPresentations: ServiceHandoffPresenting, ProviderAuthenticatin
             messages: AppPresentations.unavailable.messages,
             providerAuthentication: self,
             browser: { [windows] service, page in windows.open(.init(service: service, session: page)) },
-            secretEntry: { spec in
+            userInput: { request in
                 do {
-                    let target = spec.serviceDomain ?? spec.key
-                    let entry = try await MacCredentialPrompt.enter(
-                        title: spec.type == .account ? "Save login for \(target)" : "Save secret for \(target)",
-                        username: spec.type == .account,
-                        message: "Ox stores this in this Mac's Keychain and uses it only for \(target). It never enters the conversation.",
-                        prefill: spec.prefill.isEmpty ? nil : (spec.prefill["username"] ?? "", spec.prefill["password"] ?? "")
-                    )
-                    try Task.checkCancellation()
-                    let values: [String: String] = switch spec.type {
-                    case .account: ["username": entry.username ?? "", "password": entry.secret]
-                    case .apiKey: ["apiKey": entry.secret]
-                    case .token: ["token": entry.secret]
-                    }
-                    try Secret.setTyped(key: spec.key, displayName: spec.displayName(values: values), type: spec.type,
-                                        serviceID: spec.serviceID, values: values)
-                    return true
-                } catch is CancellationError { return false }
+                    let message = request.isSensitive
+                        ? "Protected fields are sent only to \(request.serviceDomain ?? "the service") and never enter the conversation."
+                        : ""
+                    return try await MacCredentialPrompt.form(request, message: message)
+                } catch is CancellationError { return nil }
             },
             serviceControl: { conversation, control in
                 Log.service.info("MacPresentation.control conversation=\(conversation.id) domain=\(control.domain)")
@@ -74,9 +62,12 @@ final class MacAppPresentations: ServiceHandoffPresenting, ProviderAuthenticatin
                 try Task.checkCancellation()
                 session.complete(authorized ? .authenticated : .cancelled)
             } else if client.acceptsAPIKey {
-                let entry = try await MacCredentialPrompt.enter(title: client.displayName)
+                let request = UserInputRequest(body: client.displayName, fields: [
+                    UserInputField(name: "key", label: "API key", kind: .secure, prefill: nil, contentType: nil, storage: .plain),
+                ], link: client.website.map { UserInputLink(url: $0, label: "Get API Key") })
+                let values = try await MacCredentialPrompt.form(request, message: "Enter credentials on this Mac. They are stored securely and are not sent to the conversation.")
                 try Task.checkCancellation()
-                try Secret.saveProviderKey(entry.secret.trimmingCharacters(in: .whitespacesAndNewlines), definition: session.definition)
+                try Secret.saveProviderKey((values["key"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines), definition: session.definition)
                 session.complete(.credentialStored)
             } else {
                 session.complete(.failed)

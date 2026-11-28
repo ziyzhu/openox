@@ -21,7 +21,7 @@ final class ServiceOperations {
     let finish: (UUID, Result<JSONValue?, Error>) -> Void
     let native: NativeServiceOperations
     let presentServiceHandoff: ((Service, BrowserSession, ServiceHandoffSession) async -> ServiceHandoffSession.Outcome)?
-    let rememberSecret: ((SecretEntrySpec) async -> Bool)?
+    let rememberSecret: ((UserInputRequest) async -> Bool)?
 
     init(
         serviceManager: ServiceManager,
@@ -43,7 +43,7 @@ final class ServiceOperations {
         finish: @escaping (UUID, Result<JSONValue?, Error>) -> Void,
         native: NativeServiceOperations,
         presentServiceHandoff: ((Service, BrowserSession, ServiceHandoffSession) async -> ServiceHandoffSession.Outcome)? = nil,
-        rememberSecret: ((SecretEntrySpec) async -> Bool)? = nil
+        rememberSecret: ((UserInputRequest) async -> Bool)? = nil
     ) {
         self.serviceManager = serviceManager
         self.conversationOwner = conversationOwner

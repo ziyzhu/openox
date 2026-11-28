@@ -1371,6 +1371,28 @@
         },
         "requiresApp": {
           "type": "boolean"
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/PendingConversationPromptField"
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "PendingConversationPromptField": {
+      "type": "object",
+      "required": [
+        "name",
+        "label"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
         }
       },
       "additionalProperties": true

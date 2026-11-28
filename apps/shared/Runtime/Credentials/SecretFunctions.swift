@@ -4,7 +4,9 @@ extension Conversation {
     func secretOperation(name: String, arguments: JSONValue, purpose: String) async throws -> JSONValue? {
         guard let fields = arguments.objectValue else { throw RuntimeError.bridge("Invalid Secret arguments") }
         let operation = "ox.secret.\(name)"
-        return try await tracked(operation, arguments, purpose: purpose) {
+        var recorded = fields
+        if recorded["value"] != nil { recorded["value"] = .string("[redacted]") }
+        return try await tracked(operation, .object(recorded), purpose: purpose) {
             switch name {
             case "list":
                 try Secret.inferMissingTypes()
@@ -39,14 +41,25 @@ extension Conversation {
                 if let serviceID, serviceID.isEmpty || serviceID.count > 300 {
                     throw RuntimeError.bridge("Invalid secret serviceID")
                 }
-                let spec = SecretEntrySpec(key: key, type: type, serviceID: serviceID)
-                if let presenter = presentations.secretEntry {
-                    let saved = try await presenter(spec)
-                    return .object(["key": .string(key), "status": .string(saved ? "saved" : "cancelled")])
+                guard let value = fields["value"] else {
+                    throw RuntimeError.bridge("ox.secret.add saves a value; collect user input with ox.user.input")
                 }
-                let status = await awaitPrompt(prompt: "Save a secret: \(key)",
-                                               options: ["Saved", "Cancelled"], secretEntry: SecretEntryRequest(spec: spec))
-                return .object(["key": .string(key), "status": .string(status == "Saved" ? "saved" : "cancelled")])
+                let values: [String: String]
+                if let text = value.stringValue, type.fields.count == 1 {
+                    values = [type.fields[0]: text]
+                } else if let object = value.objectValue {
+                    values = try object.mapValues {
+                        guard let text = $0.stringValue else { throw RuntimeError.bridge("Secret value fields must be strings") }
+                        return text
+                    }
+                } else {
+                    throw RuntimeError.bridge("Secret value must be a string or an object of \(type.rawValue) fields")
+                }
+                try Secret.setTyped(key: key, displayName: Secret.displayName(type: type, serviceID: serviceID, key: key, values: values),
+                                    type: type, serviceID: serviceID, values: values)
+                redactInExecution(values.values)
+                Log.app.info("Secret.add key=\(key) type=\(type.rawValue) serviceID=\(serviceID ?? "none")")
+                return .object(["key": .string(key), "status": .string("saved")])
             case "delete":
                 guard let key = fields["key"]?.stringValue,
                       try Secret.userManagedEntries().contains(where: { $0.key == key }) else { throw RuntimeError.bridge("Secret entry was not found") }

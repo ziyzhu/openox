@@ -208,22 +208,17 @@ struct ProviderAuthenticationView: View {
         busy = true
         Task {
             defer { busy = false }
-            let website = client.website.map {
-                CredentialEntryPrompt.Website(url: $0, label: String(localized: "Get API Key"), accessibilityIdentifier: A11yID.ConversationControls.modelKeyWebsite)
-            }
+            let request = UserInputRequest(
+                body: client.displayName,
+                fields: [UserInputField(name: "key", label: "\(credentialProviderName) \(client.credentialKind.name.lowercased())", kind: .secure,
+                                        prefill: apiKey.isEmpty ? nil : apiKey, contentType: nil, storage: .plain)],
+                link: client.website.map { UserInputLink(url: $0, label: String(localized: "Get API Key")) }
+            )
             do {
-                let values = try await CredentialEntryPrompt.enter(
-                    title: client.displayName,
-                    fields: [.init(label: "\(credentialProviderName) \(client.credentialKind.name.lowercased())", value: apiKey, secure: true, contentType: nil, accessibilityIdentifier: A11yID.ConversationControls.modelKeyField)],
-                    website: website,
-                    accessibilityIdentifier: "provider.authentication",
-                    validate: { values in
-                        !values[0].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                            && !values[0].contains("\r") && !values[0].contains("\n")
-                    }
-                )
-                try ProviderCredentialEntry.save(values[0], for: client)
-                apiKey = values[0].trimmingCharacters(in: .whitespacesAndNewlines)
+                let values = try await UserInputModal.present(request, accessibilityIdentifier: "provider.authentication")
+                let key = values["key"] ?? ""
+                try ProviderCredentialEntry.save(key, for: client)
+                apiKey = key.trimmingCharacters(in: .whitespacesAndNewlines)
                 loginError = nil
                 onChange()
                 onAuthenticated?()

@@ -41,9 +41,15 @@ enum APIServiceLogin {
         case .apiKey, .basic, .bearer:
             let basic: Bool
             if case .basic = authorization.auth { basic = true } else { basic = false }
-            let entry = try await MacCredentialPrompt.enter(title: service.title, username: basic)
+            let request = UserInputRequest(body: service.title, fields: (basic ? [
+                UserInputField(name: "username", label: "Username", kind: .text, prefill: nil, contentType: .username, storage: .plain),
+            ] : []) + [
+                UserInputField(name: "secret", label: basic ? "Password" : "Secret", kind: .secure, prefill: nil, contentType: basic ? .password : nil, storage: .plain),
+            ])
+            let values = try await MacCredentialPrompt.form(request, message: "Enter credentials on this Mac. They are stored securely and are not sent to the conversation.")
             try Task.checkCancellation()
-            try authorization.save(APIServiceCredential(binding: authorization.binding, secret: entry.secret, username: entry.username))
+            guard !basic || values["username"]?.contains(":") == false else { throw APIServiceError.invalidRequest }
+            try authorization.save(APIServiceCredential(binding: authorization.binding, secret: values["secret"] ?? "", username: basic ? values["username"] : nil))
         }
     }
 }

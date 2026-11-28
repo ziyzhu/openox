@@ -79,7 +79,16 @@ struct EmbeddedConversationController: ConversationControlling {
         guard case .prompt(let prompt) = conversation.interaction, prompt.id == promptID else {
             throw ConversationControlError.stalePrompt
         }
-        guard prompt.secretEntry == nil else { throw ConversationControlError.secureEntryRequired }
+        if let form = prompt.form {
+            guard !form.isSensitive else { throw ConversationControlError.secureEntryRequired }
+            guard let object = (try? await JSONValue.decode(Data(answer.utf8)))?.objectValue else { throw ConversationControlError.invalidAnswer }
+            let values = object.compactMapValues(\.stringValue)
+            guard values.count == object.count, form.isComplete(values) else { throw ConversationControlError.invalidAnswer }
+            form.submit(values)
+            conversation.resolvePrompt(blockId: prompt.id, answer: "Submitted")
+            Log.agent.info("ConversationControl.respond conversation=\(conversation.id) prompt=\(prompt.id) form=true")
+            return conversation.id
+        }
         guard !answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               answer.count <= 2_000,
               prompt.allowsCustomAnswer || prompt.options.contains(answer) else {

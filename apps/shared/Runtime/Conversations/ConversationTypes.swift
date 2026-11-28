@@ -305,7 +305,7 @@ extension Conversation {
         let presentation: ConversationPromptPresentation
         let allowsCustomAnswer: Bool
         let autoApproval: AutoApproval?
-        let secretEntry: SecretEntryRequest?
+        let form: UserInputRequest?
         let permission: PermissionPresentation?
     }
 

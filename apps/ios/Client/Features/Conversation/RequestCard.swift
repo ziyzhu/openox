@@ -273,6 +273,8 @@ struct RequestPillButton: View {
     var loadingLabel = String(localized: "Loading…")
     let action: () -> Void
 
+    @Environment(\.isEnabled) private var isEnabled
+
     var body: some View {
         Button(action: action) {
             Group {
@@ -297,6 +299,7 @@ struct RequestPillButton: View {
                 )
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
+                .opacity(isEnabled ? 1 : 0.4)
         }
         .buttonStyle(RequestButtonStyle())
     }

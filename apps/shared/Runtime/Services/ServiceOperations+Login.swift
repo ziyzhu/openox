@@ -92,8 +92,17 @@ extension ServiceOperations {
             return
         }
         let key = existing?.key ?? "login.\(owner.split(separator: ":").last ?? "site").\(UUID().uuidString.prefix(8).lowercased())"
-        let spec = SecretEntrySpec(key: key, type: .account, serviceID: owner, prefill: captured.values)
-        guard await rememberSecret(spec) else {
+        let target = Secret.domain(of: owner)
+        let request = UserInputRequest(
+            body: String(localized: "Remember this login for \(target)? Ox uses it only to sign in there."),
+            fields: [
+                UserInputField(name: "username", label: String(localized: "Username"), kind: .text, prefill: captured.values["username"],
+                               contentType: .username, storage: .secret(key: key, serviceID: owner)),
+                UserInputField(name: "password", label: String(localized: "Password"), kind: .secure, prefill: captured.values["password"],
+                               contentType: .password, storage: .secret(key: key, serviceID: owner)),
+            ]
+        )
+        guard await rememberSecret(request) else {
             Log.service.info("Service.login remember declined domain=\(service.domain)")
             return
         }

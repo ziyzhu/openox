@@ -80,18 +80,17 @@ final class APIServiceLogin: NSObject, ASWebAuthenticationPresentationContextPro
         case .apiKey: String(localized: "API key")
         default: String(localized: "Token")
         }
-        let fields = (basic ? [CredentialEntryPrompt.Field(label: String(localized: "Username"), value: "", secure: false, contentType: .username, accessibilityIdentifier: "service.api.username")] : [])
-            + [CredentialEntryPrompt.Field(label: label, value: "", secure: true, contentType: basic ? .password : nil, accessibilityIdentifier: "service.api.secret")]
         let linkLabel: String = switch authorization.auth {
         case .basic: String(localized: "Open account page")
         case .apiKey: String(localized: "Get API Key")
         default: String(localized: "Create token")
         }
-        let website = credentialURL.map { CredentialEntryPrompt.Website(url: $0, label: linkLabel, accessibilityIdentifier: "service.api.credentialWebsite") }
-        let values = try await CredentialEntryPrompt.enter(title: title, fields: fields, website: website, accessibilityIdentifier: "service.api.authentication") { values in
-            guard let secret = values.last, !secret.isEmpty, !secret.contains("\r"), !secret.contains("\n") else { return false }
-            return !basic || (!values[0].isEmpty && !values[0].contains(":") && !values[0].contains("\r") && !values[0].contains("\n"))
-        }
-        return APIServiceCredential(binding: authorization.binding, secret: values.last!, username: basic ? values.first : nil)
+        let username = UserInputField(name: "username", label: String(localized: "Username"), kind: .text, prefill: nil, contentType: .username, storage: .plain)
+        let secret = UserInputField(name: "secret", label: label, kind: .secure, prefill: nil, contentType: basic ? .password : nil, storage: .plain)
+        let request = UserInputRequest(body: title, fields: (basic ? [username] : []) + [secret],
+                                       link: credentialURL.map { UserInputLink(url: $0, label: linkLabel) })
+        let values = try await UserInputModal.present(request, accessibilityIdentifier: "service.api.authentication")
+        guard !basic || values["username"]?.contains(":") == false else { throw APIServiceError.invalidRequest }
+        return APIServiceCredential(binding: authorization.binding, secret: values["secret"] ?? "", username: basic ? values["username"] : nil)
     }
 }

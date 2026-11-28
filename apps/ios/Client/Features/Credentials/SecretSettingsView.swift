@@ -481,8 +481,7 @@ private struct SecretCreationView: View {
 
     private func save() {
         do {
-            let spec = SecretEntrySpec(key: key, type: type, serviceID: serviceID)
-            try Secret.setTyped(key: key, displayName: spec.displayName(values: values),
+            try Secret.setTyped(key: key, displayName: Secret.displayName(type: type, serviceID: serviceID, key: key, values: values),
                                 type: type, serviceID: serviceID, values: values)
             onSaved()
         } catch { self.error = error.localizedDescription }
