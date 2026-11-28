@@ -37,6 +37,7 @@ final class Conversation: Identifiable {
         !isTemporary && transcript.isEmpty && (storedTurns ?? []).isEmpty && history.partial == nil && queuedMessages.isEmpty && !isBusy
             && scheduleID == nil && parentID == nil
     }
+    let providerSessionID: UUID
 
     func installDurableRoute(_ route: DurableConversationRoute?) throws {
         guard durableRoute == nil || !isBusy else { throw RuntimeError.bridge("Conversation worker is still running") }
@@ -171,8 +172,7 @@ final class Conversation: Identifiable {
             guard !Task.isCancelled else { return }
             let authenticationMs = TurnLatencyTrace.milliseconds(authenticationStarted.duration(to: .now))
             Log.perf.info("LLM.auth.prepare conversation=\(self.id) client=\(client.id) model=\(model.id) outcome=\(authenticationOutcome.rawValue) durationMs=\(authenticationMs)")
-            let needsIntent = client.preparationRequiresPrompt || self.isDurablePreparationDeferred
-            guard !needsIntent || self.modelPreparationIntent else { return }
+            guard !client.preparationRequiresPrompt || self.modelPreparationIntent else { return }
             let systemPrompt: String?
             let tools: [any AgentTool]
             do {
@@ -181,7 +181,6 @@ final class Conversation: Identifiable {
                     systemPrompt = try await self.renderPrompt(configuration: configuration).rendered
                     tools = configuration.tools
                 } else {
-                    try await self.durablePreparation?.value
                     systemPrompt = nil
                     tools = []
                 }
@@ -197,7 +196,7 @@ final class Conversation: Identifiable {
                 model: model,
                 systemPrompt: systemPrompt,
                 tools: tools,
-                sessionID: self.id.uuidString
+                sessionID: self.providerSessionID.uuidString
             )
             guard !Task.isCancelled else { return }
             let elapsed = Int(Date().timeIntervalSince(started) * 1_000)
@@ -779,6 +778,7 @@ final class Conversation: Identifiable {
          scheduleID: UUID? = nil,
          parentID: UUID? = nil) {
         self.id = id
+        providerSessionID = id
         self.createdAt = createdAt
         self.scheduleID = scheduleID
         self.parentID = parentID

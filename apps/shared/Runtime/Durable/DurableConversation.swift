@@ -60,9 +60,15 @@ extension Conversation {
     }
 
     func renderPrompt(configuration: AgentConfiguration) async throws -> RenderedConversationPrompt {
-        try await durablePreparation?.value
-        guard let route = durableRoute else { throw RuntimeError.bridge("Pi conversation preparation has not completed") }
-        let value = try await route.session.runtime.command(.object([
+        let runtime: DurableRuntime
+        if isDurablePreparationDeferred {
+            runtime = try await DurableProfileStore.shared.session(in: scope).runtime
+        } else {
+            try await durablePreparation?.value
+            guard let route = durableRoute else { throw RuntimeError.bridge("Pi conversation preparation has not completed") }
+            runtime = route.session.runtime
+        }
+        let value = try await runtime.command(.object([
             "action": .string("composePrompt"), "promptState": configuration.promptState,
         ]))
         return try JSONDecoder().decode(RenderedConversationPrompt.self, from: Data(value.jsonString().utf8))
