@@ -116,6 +116,7 @@ final class ConversationManager {
     private static let saveDebounceNs: UInt64 = 1_000_000_000
     private static let maxHydratedConversations = 5
     private static let recentPreloadCount = 3
+    private static let pinnedPreloadCount = 3
     private static let firstSummaryPageSize = 20
     private static let summaryPageSize = 50
 
@@ -228,8 +229,10 @@ final class ConversationManager {
         pinnedPreload?.cancel()
         if preloadedPins?.scope != scope { preloadedPins = (scope, []) }
         let alreadyPreloaded = preloadedPins?.ids ?? []
-        let pinned = records.filter { $0.value.hydration.meta.isFavorite && $0.value.hydration.conversation == nil && !alreadyPreloaded.contains($0.key) }
+        let pinned = records.filter { $0.value.hydration.meta.isFavorite }
             .sorted { ($0.value.hydration.meta.lastMessageAt ?? .distantPast) > ($1.value.hydration.meta.lastMessageAt ?? .distantPast) }
+            .prefix(Self.pinnedPreloadCount)
+            .filter { $0.value.hydration.conversation == nil && !alreadyPreloaded.contains($0.key) }
             .map(\.key)
         pinnedPreload = Task(priority: .utility) { [weak self] in
             let startedAt = Date()
