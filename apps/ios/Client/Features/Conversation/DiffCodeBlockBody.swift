@@ -164,11 +164,11 @@ private struct DiffHunkBody: View {
                         .overlay {
                             GeometryReader { geometry in
                                 VStack(spacing: 0) {
-                                    ForEach(lines.indices, id: \.self) { index in
+                                    ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                                         HStack(spacing: Theme.Spacing.sm) {
-                                            Text(lines[index].oldNumber.map(String.init) ?? "")
+                                            Text(line.oldNumber.map(String.init) ?? "")
                                                 .frame(width: columnWidth, alignment: .trailing)
-                                            Text(lines[index].newNumber.map(String.init) ?? "")
+                                            Text(line.newNumber.map(String.init) ?? "")
                                                 .frame(width: columnWidth, alignment: .trailing)
                                         }
                                         .frame(height: geometry.size.height / CGFloat(lines.count))

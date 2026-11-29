@@ -745,8 +745,8 @@ private struct SourceChipList<Chip: View, Trailing: View>: View {
     var body: some View {
         ScrollView(.horizontal) {
             HStack(spacing: Theme.Spacing.xs) {
-                ForEach(sources.indices, id: \.self) { index in
-                    chip(sources[index])
+                ForEach(Array(sources.enumerated()), id: \.offset) { _, source in
+                    chip(source)
                         .fixedSize(horizontal: true, vertical: false)
                 }
                 trailing

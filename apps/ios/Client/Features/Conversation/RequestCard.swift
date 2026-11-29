@@ -440,8 +440,7 @@ struct RequestCardOptions: View {
 
     private var choiceOptions: some View {
         VStack(spacing: 0) {
-            ForEach(options.indices, id: \.self) { index in
-                let option = options[index]
+            ForEach(Array(options.enumerated()), id: \.offset) { index, option in
                 RequestChoiceButton(
                     number: allowsCustomAnswer ? index + 1 : nil,
                     title: option,

@@ -104,8 +104,8 @@ struct ConversationMapView<Fallback: View>: View {
                 Divider()
                 Map(initialPosition: map.overview, interactionModes: [.pan, .zoom, .rotate]) {
                     ConversationMapRoutes(outcomes: outcomes)
-                    ForEach(map.markers.indices, id: \.self) { index in
-                        Marker(map.markers[index].title, coordinate: map.markers[index].coordinate)
+                    ForEach(Array(map.markers.enumerated()), id: \.offset) { _, marker in
+                        Marker(marker.title, coordinate: marker.coordinate)
                             .tint(Theme.Colors.primary.dynamic)
                     }
                 }

@@ -62,8 +62,8 @@ struct ConversationMapScreen: View {
     var body: some View {
         Map(position: $position, selection: selectedPlace) {
             ConversationMapRoutes(outcomes: outcomes, highlighted: highlightedRoute, chosen: chosen, showsTimes: !isPlaceSelected)
-            ForEach(map.markers.indices, id: \.self) { index in
-                Marker(map.markers[index].title, coordinate: map.markers[index].coordinate)
+            ForEach(Array(map.markers.enumerated()), id: \.offset) { index, marker in
+                Marker(marker.title, coordinate: marker.coordinate)
                     .tint(Theme.Colors.primary.dynamic)
                     .tag(index)
             }
@@ -123,19 +123,19 @@ struct ConversationMapScreen: View {
                     accessibilityIdentifier: "conversation.map.overview",
                     onClose: nil
                 )
-                ForEach(map.legs.indices, id: \.self) { index in
+                ForEach(Array(map.legs.enumerated()), id: \.offset) { index, leg in
                     Divider().padding(.leading, Theme.Spacing.lg)
                     row(
-                        systemImage: (transports[index] ?? map.legs[index].mode).systemImage,
-                        title: map.title(of: map.legs[index]),
+                        systemImage: (transports[index] ?? leg.mode).systemImage,
+                        title: map.title(of: leg),
                         subtitle: routeSummary(index),
                         target: .route(index)
                     )
                     .accessibilityIdentifier("conversation.map.route.\(index)")
                 }
-                ForEach(map.markers.indices, id: \.self) { index in
+                ForEach(Array(map.markers.enumerated()), id: \.offset) { index, marker in
                     Divider().padding(.leading, Theme.Spacing.lg)
-                    row(systemImage: "mappin", title: map.markers[index].title, subtitle: map.markers[index].detail?.address, target: .place(index))
+                    row(systemImage: "mappin", title: marker.title, subtitle: marker.detail?.address, target: .place(index))
                         .accessibilityIdentifier("conversation.map.place.\(index)")
                 }
             }
@@ -355,8 +355,8 @@ private struct ConversationMapRouteSheet: View {
         case .found(let routes):
             let pick = min(chosen, routes.count - 1)
             VStack(spacing: Theme.Spacing.sm) {
-                ForEach(routes.indices, id: \.self) { index in
-                    option(routes[index], index: index, isChosen: index == pick)
+                ForEach(Array(routes.enumerated()), id: \.offset) { index, route in
+                    option(route, index: index, isChosen: index == pick)
                 }
             }
             .padding(.horizontal, Theme.Spacing.lg)
