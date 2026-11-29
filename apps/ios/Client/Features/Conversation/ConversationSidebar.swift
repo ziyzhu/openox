@@ -248,7 +248,9 @@ private struct SidebarRow: View {
 
     var body: some View {
         Button(action: onTap) {
-            HStack(spacing: Theme.Spacing.sm) {
+            HStack(spacing: edgeInset) {
+                SidebarStatusDot(activity: activity, isPinned: meta.isFavorite)
+                    .animation(reduceMotion ? nil : Theme.Animation.standard, value: activity)
                 VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                     Text(meta.displayTitle)
                         .font(Theme.Fonts.bodyMd)
@@ -266,17 +268,6 @@ private struct SidebarRow: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                HStack(spacing: Theme.Spacing.sm) {
-                    activityIndicator
-                        .transition(.opacity.combined(with: .scale(scale: 0.8)))
-                    if meta.scheduleID != nil {
-                        Image(systemName: "clock")
-                            .font(.system(.body, weight: .medium))
-                            .foregroundStyle(Theme.Colors.onSurfaceMuted)
-                            .accessibilityHidden(true)
-                    }
-                }
-                .animation(reduceMotion ? nil : Theme.Animation.standard, value: activity)
             }
         }
         .buttonStyle(SidebarRowButtonStyle(edgeInset: edgeInset, onPress: onPress))
@@ -316,61 +307,66 @@ private struct SidebarRow: View {
         meta.scheduleID == nil ? "" : L10n.string("Scheduled")
     }
 
-    @ViewBuilder
-    private var activityIndicator: some View {
-        switch activity {
-        case .idle(.read):
-            EmptyView()
-        case .idle(.unread):
-            Circle()
-                .fill(Theme.Colors.primary)
-                .frame(width: 8, height: 8)
-                .padding(.horizontal, Theme.Spacing.sm - 2)
-                .accessibilityHidden(true)
-        case .idle(.stopped):
-            Text("Stopped")
-                .font(Theme.Fonts.captionSm)
-                .foregroundStyle(Theme.Colors.onSurfaceMuted)
-                .lineLimit(1)
-                .accessibilityHidden(true)
-        case .running(.thinking), .running(.streaming):
-            CellularAutomatonLoader.small
-                .frame(width: 20, height: 20)
-                .accessibilityHidden(true)
-        case .running(.awaiting(let action)):
-            Text(action.badgeText)
-                .font(Theme.Fonts.captionSm)
-                .foregroundStyle(Theme.Colors.primary)
-                .lineLimit(1)
-                .padding(.horizontal, Theme.Spacing.sm)
-                .padding(.vertical, 3)
-                .background(Theme.Colors.primary.opacity(0.12), in: Capsule())
-                .accessibilityHidden(true)
-        }
-    }
-
     private var activityAccessibilityValue: String {
         switch activity {
         case .idle(.read): ""
         case .idle(.unread): L10n.string("Unread")
         case .idle(.stopped): L10n.string("Stopped")
+        case .idle(.failed): L10n.string("Failed")
         case .running(.thinking), .running(.streaming): L10n.string("Plowing")
         case .running(.awaiting(let action)): action.accessibilityValue
         }
     }
 }
 
-private extension Conversation.Activity.AwaitingAction {
-    var badgeText: String {
-        switch self {
-        case .approval: L10n.string("Approve")
-        case .reply: L10n.string("Reply")
-        case .login: L10n.string("Log in")
-        case .verification: L10n.string("Verify")
-        case .payment: L10n.string("Pay")
+private struct SidebarStatusDot: View {
+    let activity: Conversation.Activity
+    let isPinned: Bool
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
+
+    var body: some View {
+        ZStack {
+            switch activity {
+            case .idle(.read), .idle(.stopped):
+                if isPinned {
+                    Circle()
+                        .fill(Theme.Colors.onSurfaceMuted.dynamic)
+                        .frame(width: 8, height: 8)
+                } else {
+                    Circle()
+                        .strokeBorder(Theme.Colors.onSurfaceMuted.dynamic, lineWidth: 1)
+                        .frame(width: 10, height: 10)
+                }
+            case .running(.thinking), .running(.streaming):
+                CellularAutomatonLoader.small
+            case .running(.awaiting):
+                mark(Theme.Colors.attention.dynamic, symbol: "exclamationmark.circle.fill")
+            case .idle(.unread):
+                mark(Theme.Colors.success.dynamic, symbol: "checkmark.circle.fill")
+            case .idle(.failed):
+                mark(Theme.Colors.error.dynamic, symbol: "xmark.circle.fill")
+            }
         }
+        .frame(width: 16, height: 16)
+        .transition(.opacity.combined(with: .scale(scale: 0.8)))
+        .accessibilityHidden(true)
     }
 
+    @ViewBuilder
+    private func mark(_ tint: Color, symbol: String) -> some View {
+        if differentiateWithoutColor {
+            Image(systemName: symbol)
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(tint)
+        } else {
+            Circle()
+                .fill(tint)
+                .frame(width: 8, height: 8)
+        }
+    }
+}
+
+private extension Conversation.Activity.AwaitingAction {
     var accessibilityValue: String {
         switch self {
         case .approval: L10n.string("Awaiting approval")

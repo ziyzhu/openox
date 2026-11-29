@@ -315,6 +315,7 @@ extension Conversation {
             case read
             case unread
             case stopped
+            case failed
         }
 
         enum AwaitingAction: Equatable {

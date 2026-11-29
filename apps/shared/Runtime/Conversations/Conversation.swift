@@ -371,8 +371,11 @@ final class Conversation: Identifiable {
         }
         switch activeRun {
         case nil:
-            if turnEnding == .stopped { return .idle(.stopped) }
-            return .idle(hasUnreadResponse ? .unread : .read)
+            switch turnEnding {
+            case .stopped: return .idle(.stopped)
+            case .failed: return .idle(.failed)
+            case nil: return .idle(hasUnreadResponse ? .unread : .read)
+            }
         case .some(let run):
             switch run.phase {
             case .preparing, .thinking, .awaiting:
