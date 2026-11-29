@@ -85,22 +85,32 @@ struct ConversationPage: View {
     @State private var fileMutation: FileMutation?
     @State private var fileRevision = 0
 
-    private enum ModalPresentation: Identifiable {
+    private enum SheetPresentation: Identifiable {
         case modelPicker
         case serviceDetail(Service)
-        case camera
-        case photos
-        case files
         case conversationFiles
 
         var id: String {
             switch self {
             case .modelPicker: "modelPicker"
             case .serviceDetail(let service): "serviceDetail:\(service.domain)"
+            case .conversationFiles: "conversationFiles"
+            }
+        }
+    }
+
+    private enum ModalPresentation {
+        case sheet(SheetPresentation)
+        case camera
+        case photos
+        case files
+
+        var id: String {
+            switch self {
+            case .sheet(let sheet): sheet.id
             case .camera: "camera"
             case .photos: "photos"
             case .files: "files"
-            case .conversationFiles: "conversationFiles"
             }
         }
     }
@@ -176,46 +186,26 @@ struct ConversationPage: View {
         )
     }
 
-    private var sheetModal: Binding<ModalPresentation?> {
+    private var sheetPresentation: Binding<SheetPresentation?> {
         Binding(
             get: {
-                switch modalPresentation {
-                case .modelPicker, .serviceDetail, .conversationFiles: modalPresentation
-                default: nil
-                }
+                guard case .sheet(let sheet) = modalPresentation else { return nil }
+                return sheet
             },
-            set: { if $0 == nil { modalPresentation = nil } else { modalPresentation = $0 } }
-        )
-    }
-
-    private var fullScreenModal: Binding<ModalPresentation?> {
-        Binding(
-            get: {
-                switch modalPresentation {
-                case .camera: modalPresentation
-                default: nil
-                }
-            },
-            set: { if $0 == nil { modalPresentation = nil } else { modalPresentation = $0 } }
-        )
-    }
-
-    private var serviceDetailPresentation: Binding<Service?> {
-        Binding(
-            get: {
-                guard case .serviceDetail(let service) = modalPresentation else { return nil }
-                return service
-            },
-            set: { service in
-                if let service {
-                    Log.ui.info("ConversationPage.serviceDetailPresent conversation=\(conversation.id) domain=\(service.domain) composerFocused=\(composerFocused)")
-                    composerFocused = false
-                    modalPresentation = .serviceDetail(service)
-                } else if case .serviceDetail = modalPresentation {
+            set: { sheet in
+                if let sheet {
+                    modalPresentation = .sheet(sheet)
+                } else if case .sheet = modalPresentation {
                     modalPresentation = nil
                 }
             }
         )
+    }
+
+    private func presentServiceDetail(_ service: Service) {
+        Log.ui.info("ConversationPage.serviceDetailPresent conversation=\(conversation.id) domain=\(service.domain) composerFocused=\(composerFocused)")
+        composerFocused = false
+        modalPresentation = .sheet(.serviceDetail(service))
     }
 
     var body: some View {
@@ -334,7 +324,7 @@ struct ConversationPage: View {
                 VStack(spacing: 0) {
                     pageTopBar(blockCount: totalBlockCount)
                     if modelAccessNeedsAttention {
-                        ConversationModelAccessNotice { modalPresentation = .modelPicker }
+                        ConversationModelAccessNotice { modalPresentation = .sheet(.modelPicker) }
                     }
                 }
             }
@@ -506,7 +496,7 @@ struct ConversationPage: View {
         }
         return serviceObservedTranscript
         .toolbar(.hidden, for: .navigationBar)
-        .sheet(item: sheetModal, onDismiss: sheetDidDismiss) { presented in
+        .sheet(item: sheetPresentation, onDismiss: sheetDidDismiss) { presented in
             Group {
                 switch presented {
                 case .modelPicker:
@@ -533,23 +523,16 @@ struct ConversationPage: View {
                         Log.ui.info("ConversationPage.filePreview select conversation=\(conversation.id) filename=\(file.fileName)")
                     }
                     .presentationDetents([.medium, .large])
-                case .camera, .photos, .files:
-                    EmptyView()
                 }
             }
             .presentationDragIndicator(.visible)
             .presentationBackground(Theme.Colors.background)
         }
-        .fullScreenCover(item: fullScreenModal, onDismiss: sheetDidDismiss) { presented in
-            switch presented {
-            case .camera:
-                CameraPicker { image in
-                    if let image { ingestCameraImage(image) }
-                }
-                .ignoresSafeArea()
-            case .modelPicker, .serviceDetail, .photos, .files, .conversationFiles:
-                EmptyView()
+        .fullScreenCover(isPresented: isPresenting(.camera), onDismiss: sheetDidDismiss) {
+            CameraPicker { image in
+                if let image { ingestCameraImage(image) }
             }
+            .ignoresSafeArea()
         }
         .alert("Delete this conversation?", isPresented: presentsAlert(\.deletesConversation)) {
             Button("Cancel", role: .cancel) {}
@@ -629,8 +612,8 @@ struct ConversationPage: View {
             iconButtonSize: iconButtonSize,
             onShowSidebar: onShowSidebar,
             onToggleTemporary: onToggleTemporary,
-            onPickModel: { modalPresentation = .modelPicker },
-            onShowFiles: { modalPresentation = .conversationFiles },
+            onPickModel: { modalPresentation = .sheet(.modelPicker) },
+            onShowFiles: { modalPresentation = .sheet(.conversationFiles) },
             onCopyTranscript: { copyTranscript(blockCount: blockCount) },
             onDeleteConversation: { alertPresentation = .deleteConversation }
         )
@@ -1059,7 +1042,7 @@ struct ConversationPage: View {
         guard case .failed = conversation.turnEnding, let account = conversation.localSubscriptionAccount, !account.isSignedIn else { return nil }
         return {
             Log.ui.info("ConversationPage.loginFailed conversation=\(conversation.id) provider=\(conversation.modelSelection.providerID)")
-            modalPresentation = .modelPicker
+            modalPresentation = .sheet(.modelPicker)
         }
     }
 
@@ -1270,7 +1253,7 @@ struct ConversationPage: View {
                     isModelConfigured: isModelConfigured,
                     isTemporary: conversation.isTemporary,
                     layout: viewportLayout,
-                    onChooseModel: { modalPresentation = .modelPicker }
+                    onChooseModel: { modalPresentation = .sheet(.modelPicker) }
                 )
             }
             earlierWindowBoundary
@@ -1481,7 +1464,7 @@ struct ConversationPage: View {
             composerButtonSize: composerButtonSize,
             onOpenAttachment: { openAttachment($0) },
             onPasteImages: ingestPastedImages,
-            onOpenService: { serviceDetailPresentation.wrappedValue = $0 },
+            onOpenService: presentServiceDetail,
             onRemoveService: removeService,
             onAttachmentChoice: handleAttachChoice,
             onServices: startServiceMention,
@@ -1565,7 +1548,7 @@ struct ConversationPage: View {
     private func ensureModelAccess() -> Bool {
         guard !isModelConfigured || modelAccessNeedsAttention else { return true }
         Log.ui.info("ConversationPage.modelAccess blocked conversation=\(conversation.id) provider=\(conversation.modelSelection.providerID) reason=\(isModelConfigured ? "unavailable" : "unconfigured")")
-        modalPresentation = .modelPicker
+        modalPresentation = .sheet(.modelPicker)
         return false
     }
 
