@@ -84,13 +84,21 @@ struct ConversationMapView<Fallback: View>: View {
     let source: String
     let accessibilityIdentifier: String
     @ViewBuilder let fallback: () -> Fallback
+    private let map: ConversationMap?
+
+    init(source: String, accessibilityIdentifier: String, @ViewBuilder fallback: @escaping () -> Fallback) {
+        self.source = source
+        self.accessibilityIdentifier = accessibilityIdentifier
+        self.fallback = fallback
+        map = ConversationMap.decode(source)
+    }
 
     @State private var expanded = false
     @State private var outcomes: [Int: ConversationMapDirections.Outcome] = [:]
     @Namespace private var zoom
 
     var body: some View {
-        if let map = ConversationMap.decode(source) {
+        if let map {
             VStack(spacing: 0) {
                 header(map)
                 Divider()
