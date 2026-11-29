@@ -38,19 +38,18 @@ final class ConversationManager {
             case debouncing(ConversationSaveRequest, Task<Void, Never>)
             case saving(ConversationSaveRequest, ConversationSaveRequest?, Task<ConversationSaveReceipt, Never>)
             case deleting
-            case deleted
 
             var isDirty: Bool {
                 switch self {
                 case .debouncing, .saving: true
-                case .clean, .deleting, .deleted: false
+                case .clean, .deleting: false
                 }
             }
 
             var preservesLocalRecordDuringReload: Bool {
                 switch self {
                 case .clean: false
-                case .debouncing, .saving, .deleting, .deleted: true
+                case .debouncing, .saving, .deleting: true
                 }
             }
         }
@@ -138,7 +137,7 @@ final class ConversationManager {
     var summaries: [ConversationMeta] {
         records.values.compactMap { record in
             switch record.persistence {
-            case .deleting, .deleted:
+            case .deleting:
                 return nil
             case .clean, .debouncing, .saving:
                 break
@@ -188,7 +187,7 @@ final class ConversationManager {
     func contains(_ rawID: UUID) -> Bool {
         guard let record = records[canonicalID(rawID)] else { return false }
         switch record.persistence {
-        case .deleting, .deleted: return false
+        case .deleting: return false
         case .clean, .debouncing, .saving: return true
         }
     }
@@ -567,14 +566,15 @@ final class ConversationManager {
 
     func preloadTopConversations(reason: String) {
         let sorted = orderedSummaries
-        let ids = (sorted.filter(\.isFavorite) + sorted.filter { !$0.isFavorite })
+        let unread = sorted.filter { !$0.isFavorite && $0.hasUnreadResponse }
+        let ids = (sorted.filter(\.isFavorite) + unread + sorted.filter { !$0.isFavorite && !$0.hasUnreadResponse })
             .prefix(Self.preloadCount)
             .map { canonicalID($0.id) }
         backgroundPreload?.cancel()
         backgroundPreload = Task(priority: .utility) { [weak self] in
             for id in ids {
                 guard let self, !Task.isCancelled else { return }
-                while self.isLoading, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(20)) }
+                for loading in self.loadingTasks { _ = await loading.value }
                 guard !Task.isCancelled, let record = self.records[id], case .unloaded = record.hydration else { continue }
                 Log.session.info("ConversationManager.preload id=\(id) reason=\(reason)")
                 if await self.hydrate(id) != nil { self.trimHydrated() }
@@ -586,8 +586,8 @@ final class ConversationManager {
         records.values.compactMap { $0.hydration.conversation }
     }
 
-    private var isLoading: Bool {
-        records.values.contains { if case .loading = $0.hydration { true } else { false } }
+    private var loadingTasks: [Task<ConversationLoadResult?, Never>] {
+        records.values.compactMap { if case .loading(_, let task, _) = $0.hydration { task } else { nil } }
     }
 
     func openForClient(_ rawID: UUID) async throws -> Conversation {
@@ -673,18 +673,15 @@ final class ConversationManager {
 
     private func branch(from conversation: Conversation, snapshot result: ConversationContinuation) -> Conversation? {
         guard let branched = makeFork(from: conversation, snapshot: result) else { return nil }
-        attachPersistence(branched)
         setCurrent(branched)
         return branched
     }
 
     func replaceForRerun(from conversation: Conversation, snapshot result: ConversationContinuation) -> Conversation? {
-        guard let replacement = makeFork(from: conversation, snapshot: result) else { return nil }
-        attachPersistence(replacement) { [weak self, weak conversation, weak replacement] in
-            guard let self, let conversation, let replacement else { throw CancellationError() }
+        makeFork(from: conversation, snapshot: result) { [weak self, weak conversation] replacement in
+            guard let self, let conversation else { throw CancellationError() }
             try await finishRerunReplacement(replacement, from: conversation)
         }
-        return replacement
     }
 
     private func finishRerunReplacement(_ replacement: Conversation, from source: Conversation) async throws {
@@ -710,7 +707,8 @@ final class ConversationManager {
         Log.session.info("ConversationManager.rerun replaced source=\(sourceID.rawValue) target=\(target.compatibilityID.rawValue)")
     }
 
-    private func makeFork(from conversation: Conversation, snapshot result: ConversationContinuation) -> Conversation? {
+    private func makeFork(from conversation: Conversation, snapshot result: ConversationContinuation,
+                          afterPreparation: (@MainActor (Conversation) async throws -> Void)? = nil) -> Conversation? {
         guard let reference = conversation.conversationReference else { Log.session.error("ConversationManager.fork requires a qualified persisted conversation"); return nil }
         let selection = result.meta.model ?? providerRegistry.sessionModel
         let client = providerRegistry.client(for: selection)
@@ -729,8 +727,9 @@ final class ConversationManager {
             feedback: feedback,
             serviceManager: serviceManager
         )
-        branched.durableForkSource = (reference, result.turns.filter { if case .user = $0 { return true }; return false }.count)
         register(branched, as: ConversationID(branched.id))
+        let users = result.turns.filter { if case .user = $0 { return true }; return false }.count
+        attachPersistence(branched, forkingFrom: (reference, users), afterPreparation: afterPreparation)
         return branched
     }
 
@@ -820,7 +819,7 @@ final class ConversationManager {
             inFlight = task
         case .clean:
             inFlight = nil
-        case .deleting, .deleted:
+        case .deleting:
             return nil
         }
         record.persistence = .deleting
@@ -833,10 +832,10 @@ final class ConversationManager {
             do {
                 try await scopedRepository.deleteConversation(id, in: storageScope)
             } catch {
-                if let self, self.repositoryScope == storageScope {
-                    record.persistence = .clean
-                    self.records[id] = record
-                    if let conversation = record.hydration.conversation {
+                if let self, self.repositoryScope == storageScope, var restored = self.records[id], case .deleting = restored.persistence {
+                    restored.persistence = .clean
+                    self.records[id] = restored
+                    if let conversation = restored.hydration.conversation {
                         self.attachPersistence(conversation)
                         self.persist(conversation)
                     }
@@ -845,10 +844,6 @@ final class ConversationManager {
                 throw error
             }
             guard let self, self.repositoryScope == storageScope else { return }
-            if var deleting = self.records[id] {
-                deleting.persistence = .deleted
-                self.records[id] = deleting
-            }
             self.records[id] = nil
             self.recentlyUsed.removeAll { $0 == id }
         }
@@ -868,7 +863,7 @@ final class ConversationManager {
         guard conversation.scope == repositoryScope, let record = records[ConversationID(id)],
               record.hydration.conversation?.isTemporary != true else { throw unavailable }
         switch record.persistence {
-        case .deleting, .deleted: throw unavailable
+        case .deleting: throw unavailable
         case .clean, .debouncing, .saving: return record.hydration.meta
         }
     }
@@ -925,7 +920,7 @@ final class ConversationManager {
             switch record.persistence {
             case .debouncing(_, let task): task.cancel()
             case .saving(_, _, let task): task.cancel()
-            case .clean, .deleting, .deleted: break
+            case .clean, .deleting: break
             }
             record.hydration.conversation?.release()
         }
@@ -1024,9 +1019,10 @@ final class ConversationManager {
         Log.session.info("ConversationManager.repository root=\(scope.root.path) generation=\(scope.generation)")
     }
 
-    private func attachPersistence(_ conversation: Conversation, afterPreparation: (@MainActor () async throws -> Void)? = nil) {
+    private func attachPersistence(_ conversation: Conversation, forkingFrom origin: (reference: DurableConversationReference, users: Int)? = nil,
+                                   afterPreparation: (@MainActor (Conversation) async throws -> Void)? = nil) {
         conversation.conversationManager = self
-        let deferred = !conversation.isTemporary && conversation.durableForkSource == nil && afterPreparation == nil
+        let deferred = !conversation.isTemporary && origin == nil && afterPreparation == nil
             && conversation.isUnsentDraft && (try? DurableProfileStore.shared.reference(for: ConversationID(conversation.id), in: conversation.scope)) == nil
         let prepare = { @MainActor [weak self, weak conversation] () -> Task<Void, Error> in Task { @MainActor [weak self, weak conversation] in
             guard let self, let conversation else { throw CancellationError() }
@@ -1037,10 +1033,9 @@ final class ConversationManager {
                 let existing = try? DurableProfileStore.shared.reference(for: oldID, in: conversation.scope)
                 let reference: DurableConversationReference
                 if let existing { reference = existing }
-                else if let origin = conversation.durableForkSource {
+                else if let origin {
                     reference = try await DurableProfileStore.shared.fork(in: conversation.scope, from: origin.reference,
                         beforeUser: origin.users, title: conversation.metadata.title)
-                    conversation.durableForkSource = nil
                 } else { reference = try await DurableProfileStore.shared.create(in: conversation.scope) }
                 try Task.checkCancellation()
                 let session = try await DurableProfileStore.shared.session(in: conversation.scope)
@@ -1055,10 +1050,10 @@ final class ConversationManager {
                 }
                 if existing == nil { persist(conversation) }
             }
-            try await afterPreparation?()
-            conversation.durablePreparationState = .finished
+            try await afterPreparation?(conversation)
+            conversation.finishDurablePreparation()
         } }
-        conversation.durablePreparationState = deferred ? .deferred(prepare) : .running(prepare())
+        conversation.bindDurably(deferred: deferred, prepare)
         if !conversation.isTemporary {
             conversation.onPersistableChange = { [weak self, weak conversation] in
                 guard let self, let conversation else { return }
@@ -1099,7 +1094,7 @@ final class ConversationManager {
             record.persistence = .debouncing(request, debounce(id, request))
         case .saving(let inFlight, _, let task):
             record.persistence = .saving(inFlight, request, task)
-        case .deleting, .deleted:
+        case .deleting:
             return
         }
         records[id] = record

@@ -20,6 +20,33 @@ nonisolated struct DurableConversationRoute: Sendable {
 }
 
 extension Conversation {
+    enum DurableBinding {
+        case detached
+        case deferred(@MainActor () -> Task<Void, Error>)
+        case preparing(Task<Void, Error>, route: DurableConversationRoute?)
+        case attached(DurableConversationRoute)
+    }
+
+    var durableRoute: DurableConversationRoute? {
+        switch durableBinding {
+        case .preparing(_, let route): route
+        case .attached(let route): route
+        case .detached, .deferred: nil
+        }
+    }
+
+    var startedDurablePreparation: Task<Void, Error>? {
+        if case .preparing(let task, _) = durableBinding { task } else { nil }
+    }
+
+    var isDurablePreparationDeferred: Bool {
+        if case .deferred = durableBinding { true } else { false }
+    }
+
+    var conversationReference: DurableConversationReference? { durableRoute?.reference }
+}
+
+extension Conversation {
     func resourceFiles() async throws -> ReadOnlyFiles {
         try await durablePreparation?.value
         guard let route = durableRoute, route.session.resources.scope == route.profileID.uuidString else {

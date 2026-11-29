@@ -11,40 +11,32 @@ final class Conversation: Identifiable {
     let parentID: UUID?
     let javaScriptOutputs = JavaScriptOutputStore()
     var appFileRevisions: [String: String] = [:]
-    @ObservationIgnored private(set) var durableRoute: DurableConversationRoute?
     @ObservationIgnored var remoteSession: RemoteSession?
     @ObservationIgnored var preparedConfiguration: AgentConfiguration?
-    enum DurablePreparation {
-        case deferred(@MainActor () -> Task<Void, Error>)
-        case running(Task<Void, Error>)
-        case finished
-    }
-    @ObservationIgnored var durablePreparationState = DurablePreparation.finished
+    @ObservationIgnored private(set) var durableBinding = DurableBinding.detached
     var durablePreparation: Task<Void, Error>? {
-        switch durablePreparationState {
+        switch durableBinding {
         case .deferred(let start):
             let task = start()
-            durablePreparationState = .running(task)
+            durableBinding = .preparing(task, route: nil)
             Log.session.info("Conversation.durablePreparation started id=\(id)")
             return task
-        case .running(let task):
+        case .preparing(let task, _):
             return task
-        case .finished:
+        case .detached, .attached:
             return nil
         }
     }
-    var startedDurablePreparation: Task<Void, Error>? {
-        if case .running(let task) = durablePreparationState { task } else { nil }
+    func bindDurably(deferred: Bool, _ start: @escaping @MainActor () -> Task<Void, Error>) {
+        durableBinding = deferred ? .deferred(start) : .preparing(start(), route: durableRoute)
     }
-    var isDurablePreparationDeferred: Bool {
-        if case .deferred = durablePreparationState { true } else { false }
+    func finishDurablePreparation() {
+        durableBinding = durableRoute.map(DurableBinding.attached) ?? .detached
     }
     var isUnsentDraft: Bool {
         !isTemporary && transcript.isEmpty && (storedTurns ?? []).isEmpty && history.partial == nil && queuedMessages.isEmpty && !isBusy
             && scheduleID == nil && parentID == nil
     }
-    @ObservationIgnored var durableForkSource: (reference: DurableConversationReference, users: Int)?
-    var conversationReference: DurableConversationReference? { durableRoute?.reference }
 
     func installDurableRoute(_ route: DurableConversationRoute?) throws {
         guard durableRoute == nil || !isBusy else { throw RuntimeError.bridge("Conversation worker is still running") }
@@ -57,7 +49,8 @@ final class Conversation: Identifiable {
                 serviceManager.setAttachedServices(serviceAttachments.loadedServices, for: id)
             }
         }
-        durableRoute = route
+        if case .preparing(let task, _) = durableBinding { durableBinding = .preparing(task, route: route) }
+        else { durableBinding = route.map(DurableBinding.attached) ?? .detached }
         if route != nil { resumeRemoteRun() }
     }
     @ObservationIgnored private var modelPreparationTask: Task<Void, Never>?
