@@ -233,7 +233,6 @@ struct ConversationComposer: View, Equatable {
     private let textEditorVerticalInset: CGFloat = 9
     private let textEditorOpticalOffset: CGFloat = 1
 
-    @State private var containerWidth: CGFloat = 0
     @State private var composerTextEditorHeight: CGFloat = 40
     @State private var serviceScrollPosition = ScrollPosition(edge: .leading)
     @State private var serviceScrollExtent: CGFloat = 0
@@ -305,12 +304,6 @@ struct ConversationComposer: View, Equatable {
             .disabled(composer.isPublishing)
             .background(ComposerKeyboardDiagnostics(conversationID: sessionID))
             .excludesCompactPageSwitch(includingAreaBelow: true)
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
-                DispatchQueue.main.async {
-                    guard abs(containerWidth - width) > 0.5 else { return }
-                    containerWidth = width
-                }
-            }
             .onChange(of: canSubmit && (isEditingMessage || composer.websiteURL == nil), initial: true) { _, needsModel in
                 onPreparationIntent(needsModel)
             }
@@ -418,32 +411,14 @@ struct ConversationComposer: View, Equatable {
         layoutState == .resting
     }
 
-    private var centersComposer: Bool {
-        isResting
-    }
-
-    private var restingWidth: CGFloat {
-        containerWidth > 0 ? containerWidth * 0.84 : 330
-    }
-
     private var horizontalSpacing: CGFloat {
         isResting ? Theme.Spacing.sm : Theme.Spacing.md
     }
 
     private var inputBar: some View {
-        HStack(alignment: .bottom, spacing: 0) {
-            if centersComposer {
-                Spacer(minLength: 0)
-            }
-
+        RestingComposerLayout(isResting: isResting, barInset: horizontalSpacing) {
             composerCluster
-                .frame(maxWidth: centersComposer ? restingWidth : .infinity, alignment: .leading)
                 .offset(y: isResting ? Self.restingVerticalOffset : 0)
-
-            if centersComposer {
-                Spacer(minLength: 0)
-            }
-
         }
         .padding(.horizontal, horizontalSpacing)
         .padding(.top, inputBarTopSpacing)
@@ -1216,5 +1191,33 @@ private struct ComposerAttachmentChip<Preview: View>: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityLabel)
         .accessibilityIdentifier(accessibilityIdentifier)
+    }
+}
+
+private struct RestingComposerLayout: Layout {
+    private static let restingBarFraction: CGFloat = 0.84
+
+    let isResting: Bool
+    let barInset: CGFloat
+
+    private func clusterWidth(in width: CGFloat) -> CGFloat {
+        guard isResting else { return width }
+        return min(width, (width + barInset * 2) * Self.restingBarFraction)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let cluster = subviews.first else { return .zero }
+        guard let width = proposal.width else { return cluster.sizeThatFits(proposal) }
+        let size = cluster.sizeThatFits(ProposedViewSize(width: clusterWidth(in: width), height: proposal.height))
+        return CGSize(width: width, height: size.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let cluster = subviews.first else { return }
+        cluster.place(
+            at: CGPoint(x: bounds.midX, y: bounds.maxY),
+            anchor: .bottom,
+            proposal: ProposedViewSize(width: clusterWidth(in: bounds.width), height: bounds.height)
+        )
     }
 }
