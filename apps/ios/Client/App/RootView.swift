@@ -259,7 +259,7 @@ struct RootView: View {
     private var storage: StorageRoot { .shared }
     @State private var locatingMissingProfile = false
     @State private var profileLocationError: String?
-    @State private var conversations: ConversationManager
+    private let conversations: ConversationManager
     @State private var compactPage: CompactPage = .workspace
     @State private var showSplitSidebar = true
     @State private var splitSidebarWidth: CGFloat?
@@ -290,7 +290,7 @@ struct RootView: View {
         self.client = client
         self.skillImports = skillImports
         self.conversationImports = conversationImports
-        _conversations = State(initialValue: client.conversations)
+        conversations = client.conversations
     }
 
     private var isSplitLayout: Bool {
