@@ -140,20 +140,29 @@ actor ProfileRepository {
                       reserved: Set<TurnID>) async throws -> ConversationLoadResult {
         var command: [String: JSONValue] = ["action": .string("applicationLoad"), "reference": reference.value]
         if let history { command["history"] = history.value }
+        let clock = ContinuousClock()
+        let started = clock.now
         let value = try await DurableProfileStore.shared.command(scope: scope, value: .object(command))
+        let commanded = clock.now
         let fields = value.objectValue ?? [:]
         let meta = try decodeMeta(fields, reference: reference, scope: scope)
         let entries = fields["entries"]?.arrayValue ?? []
         let turns = try DurableConversationProjection.turns(from: entries, scope: scope, files: FileDirectoryListing(files: [:]), reserving: reserved)
+        let projected = clock.now
         let files = try await fileListing(for: turns, in: scope).files ?? [:]
+        let listed = clock.now
         let resolved = turns.map { turn in
             turn.mappingFiles { files[$0.fileName] ?? files[$0.fileName.lowercased()] ?? $0 }
         }
         let older = fields["older"].flatMap { $0 == .null ? nil : $0 }
         if let history {
-            Log.session.info("ProfileRepository.load conversation=\(reference.compatibilityID) page=\(history.userTurns.map(String.init) ?? "rest") entries=\(entries.count) turns=\(resolved.count) older=\(older != nil)")
+            Log.session.info("ProfileRepository.load conversation=\(reference.compatibilityID) page=\(history.userTurns.map(String.init) ?? "rest") entries=\(entries.count) turns=\(resolved.count) older=\(older != nil) commandMs=\(Self.milliseconds(commanded - started)) projectMs=\(Self.milliseconds(projected - commanded)) filesMs=\(Self.milliseconds(listed - projected))")
         }
         return ConversationLoadResult(state: ConversationState(meta: meta, turns: resolved, context: nil), needsPersistence: false, older: older)
+    }
+
+    private static func milliseconds(_ duration: Duration) -> Int {
+        Int(duration.components.seconds * 1_000 + duration.components.attoseconds / 1_000_000_000_000_000)
     }
 
     private func decodeMeta(_ fields: [String: JSONValue], reference: DurableConversationReference, scope: ProfileScope) throws -> ConversationMeta {

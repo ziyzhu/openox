@@ -46,6 +46,7 @@ nonisolated final class DurableDatabase {
         defer { sqlite3_finalize(statement) }
         guard sqlite3_bind_parameter_count(statement) == params.count else { throw failure("SQL binding count mismatch") }
         for (index, value) in params.enumerated() { try bind(value, at: Int32(index + 1), to: statement) }
+        let started = DispatchTime.now().uptimeNanoseconds
         var rows: [[String: Any]] = []
         var bytes = 0
         while true {
@@ -63,7 +64,8 @@ nonisolated final class DurableDatabase {
                 rows.append(row)
             }
         }
-        if bytes >= 1_048_576 { Log.agent.warning("DurableDatabase.largeResult op=\(op) rows=\(rows.count) bytes=\(bytes) sql=\(sql.prefix(80))") }
+        let elapsedMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
+        if bytes >= 1_048_576 { Log.agent.warning("DurableDatabase.largeResult op=\(op) rows=\(rows.count) bytes=\(bytes) ms=\(elapsedMs) sql=\(sql.prefix(80))") }
         if op == "runCounted" { return Int(sqlite3_changes(connection)) }
         if op == "get" { return rows.first.map { $0 as Any } ?? NSNull() }
         return op == "all" ? rows : NSNull()
