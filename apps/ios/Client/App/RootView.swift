@@ -337,7 +337,7 @@ struct RootView: View {
                 guard !Task.isCancelled, completionBanner?.id == banner.id else { return }
                 completionBanner = nil
             }
-            .onReceive(NotificationCenter.default.publisher(for: IOSConversationFeedback.didComplete)) { notification in
+            .onReceive(NotificationCenter.default.publisher(for: IOSConversationFeedback.inAppNotification)) { notification in
                 guard scenePhase == .active,
                       let id = notification.object as? UUID,
                       id != conversations.currentId,

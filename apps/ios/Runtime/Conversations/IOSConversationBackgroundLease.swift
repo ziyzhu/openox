@@ -1,0 +1,160 @@
+@preconcurrency import BackgroundTasks
+import Foundation
+
+@MainActor
+final class IOSConversationBackgroundLease: ConversationBackgroundLease {
+    static let shared = IOSConversationBackgroundLease()
+
+    private struct Member {
+        let conversationID: UUID
+        let title: @MainActor () -> String
+        let onExpiration: @MainActor () -> Void
+    }
+
+    private struct Crew {
+        var members: [RunID: Member]
+        var joined: Set<RunID>
+        let submittedAt: Date
+
+        var completed: Int64 { Int64(joined.count - members.count) }
+        var total: Int64 { Int64(joined.count) }
+
+        var subtitle: String {
+            if members.count == 1, let member = members.values.first { return member.title() }
+            let count = members.count
+            return L10n.string("\(count) conversations", comment: "Background progress subtitle while several conversations keep running.")
+        }
+    }
+
+    private enum State {
+        case unregistered
+        case idle
+        case submitted(Crew)
+        case running(BGContinuedProcessingTask, Crew)
+        case rejected
+    }
+
+    private let identifier = "\(Bundle.main.bundleIdentifier ?? "ai.openox").conversation.lease"
+    private var state = State.unregistered
+
+    var isHeld: Bool {
+        switch state {
+        case .submitted, .running: true
+        case .unregistered, .idle, .rejected: false
+        }
+    }
+
+    private static var title: String {
+        L10n.string("Ox is plowing", comment: "Background progress title while Ox keeps conversations running. Playful wording for busy working; adapt rather than translate literally.")
+    }
+
+    func join(runID: RunID, conversationID: UUID, title: @escaping @MainActor () -> String, onExpiration: @escaping @MainActor () -> Void) {
+        let member = Member(conversationID: conversationID, title: title, onExpiration: onExpiration)
+        if case .unregistered = state { register() }
+        switch state {
+        case .unregistered, .rejected:
+            Log.session.error("ConversationBackground.join rejected conversation=\(conversationID) run=\(runID.rawValue) task=\(identifier)")
+        case .idle:
+            submit(Crew(members: [runID: member], joined: [runID], submittedAt: Date()), runID: runID, conversationID: conversationID)
+        case .submitted(var crew):
+            crew.members[runID] = member
+            crew.joined.insert(runID)
+            state = .submitted(crew)
+            Log.session.info("ConversationBackground.join conversation=\(conversationID) run=\(runID.rawValue) members=\(crew.members.count) state=submitted")
+        case .running(let task, var crew):
+            crew.members[runID] = member
+            crew.joined.insert(runID)
+            state = .running(task, crew)
+            present(task, crew)
+            Log.session.info("ConversationBackground.join conversation=\(conversationID) run=\(runID.rawValue) members=\(crew.members.count) state=running")
+        }
+    }
+
+    func leave(runID: RunID) {
+        switch state {
+        case .unregistered, .idle, .rejected:
+            return
+        case .submitted(var crew):
+            guard let member = crew.members.removeValue(forKey: runID) else { return }
+            Log.session.info("ConversationBackground.leave conversation=\(member.conversationID) run=\(runID.rawValue) members=\(crew.members.count) state=submitted")
+            guard crew.members.isEmpty else {
+                state = .submitted(crew)
+                return
+            }
+            BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: identifier)
+            state = .idle
+            Log.session.info("ConversationBackground.cancel task=\(identifier)")
+        case .running(let task, var crew):
+            guard let member = crew.members.removeValue(forKey: runID) else { return }
+            Log.session.info("ConversationBackground.leave conversation=\(member.conversationID) run=\(runID.rawValue) members=\(crew.members.count) state=running")
+            guard crew.members.isEmpty else {
+                state = .running(task, crew)
+                present(task, crew)
+                return
+            }
+            task.progress.completedUnitCount = crew.total
+            task.setTaskCompleted(success: true)
+            state = .idle
+            Log.session.info("ConversationBackground.finish task=\(identifier) conversations=\(crew.joined.count) elapsedMs=\(Self.elapsedMs(since: crew.submittedAt))")
+        }
+    }
+
+    private func register() {
+        let registered = BGTaskScheduler.shared.register(forTaskWithIdentifier: identifier, using: .main) { [weak self] task in
+            MainActor.assumeIsolated { self?.receive(task) }
+        }
+        state = registered ? .idle : .rejected
+        if !registered { Log.session.error("ConversationBackground.register rejected task=\(identifier)") }
+    }
+
+    private func submit(_ crew: Crew, runID: RunID, conversationID: UUID) {
+        let request = BGContinuedProcessingTaskRequest(identifier: identifier, title: Self.title, subtitle: crew.subtitle)
+        request.strategy = .queue
+        do {
+            try BGTaskScheduler.shared.submit(request)
+            state = .submitted(crew)
+            Log.session.info("ConversationBackground.submit conversation=\(conversationID) run=\(runID.rawValue) task=\(identifier) strategy=queue")
+        } catch {
+            state = .idle
+            guard (error as? BGTaskScheduler.Error)?.code != .unavailable else {
+                Log.session.info("ConversationBackground.submit unavailable conversation=\(conversationID) run=\(runID.rawValue) task=\(identifier)")
+                return
+            }
+            let failure = error as NSError
+            Log.session.error("ConversationBackground.submit failed conversation=\(conversationID) run=\(runID.rawValue) task=\(identifier) domain=\(failure.domain) code=\(failure.code) error=\(failure.localizedDescription)")
+        }
+    }
+
+    private func receive(_ rawTask: BGTask) {
+        guard let task = rawTask as? BGContinuedProcessingTask, case .submitted(let crew) = state else {
+            rawTask.setTaskCompleted(success: true)
+            Log.session.info("ConversationBackground.receive detached task=\(identifier)")
+            return
+        }
+        state = .running(task, crew)
+        task.expirationHandler = { [weak self] in
+            Task { @MainActor in self?.expire() }
+        }
+        present(task, crew)
+        Log.session.info("ConversationBackground.start task=\(identifier) members=\(crew.members.count) latencyMs=\(Self.elapsedMs(since: crew.submittedAt))")
+    }
+
+    private func expire() {
+        guard case .running(let task, let crew) = state else { return }
+        state = .idle
+        Log.session.warning("ConversationBackground.expire task=\(identifier) members=\(crew.members.count) conversations=\(crew.joined.count) elapsedMs=\(Self.elapsedMs(since: crew.submittedAt))")
+        task.updateTitle(L10n.string("Open Ox to continue", comment: "Background progress title after iOS ends background time."), subtitle: crew.subtitle)
+        for member in crew.members.values { member.onExpiration() }
+        task.setTaskCompleted(success: false)
+    }
+
+    private func present(_ task: BGContinuedProcessingTask, _ crew: Crew) {
+        task.updateTitle(Self.title, subtitle: crew.subtitle)
+        task.progress.totalUnitCount = crew.total
+        task.progress.completedUnitCount = crew.completed
+    }
+
+    private static func elapsedMs(since date: Date) -> Int {
+        Int(Date().timeIntervalSince(date) * 1_000)
+    }
+}

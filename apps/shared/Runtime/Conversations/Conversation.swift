@@ -214,10 +214,9 @@ final class Conversation: Identifiable {
     @ObservationIgnored private lazy var interactions = ConversationInteractionGate(
         conversation: self,
         feedback: feedback,
-        present: { [unowned self] interaction, phase in
+        present: { [unowned self] interaction in
             replaceRunPhase(.awaiting(interaction))
-            activeRun?.backgroundExecution?.finish(.awaitingInput(phase))
-            activeRun?.backgroundExecution = nil
+            leaveBackgroundLease()
         },
         settle: { [unowned self] in
             replaceRunPhase(.thinking)
@@ -226,7 +225,6 @@ final class Conversation: Identifiable {
         dismiss: { [unowned self] in
             if interaction != nil { replaceRunPhase(.thinking) }
         },
-        permissionNeeded: { [unowned self] in activeRun?.backgroundExecution?.updatePhase(.permissionNeeded) },
         answered: { [unowned self] in markActivity() }
     )
 
@@ -465,17 +463,17 @@ final class Conversation: Identifiable {
                 guard let self else { return .failed }
                 guard handoffSession == nil else { return .failed }
                 handoffSession = session
-                let phase: ConversationBackgroundPhase
-                switch session.control {
-                case .login: phase = .loginNeeded
-                case .botControl: phase = .verificationNeeded
-                case .payment: phase = .paymentNeeded
-                case nil: phase = .inputNeeded
+                let attention: ConversationAttention = switch session.control {
+                case .login: .loginNeeded
+                case .botControl: .verificationNeeded
+                case .payment: .paymentNeeded
+                case nil: .inputNeeded
                 }
-                activeRun?.backgroundExecution?.finish(.awaitingInput(phase))
-                activeRun?.backgroundExecution = nil
+                leaveBackgroundLease()
+                interactions.announce(attention, key: "handoff.\(page.id)") { [weak self] in self?.handoffSession === session }
                 defer {
                     handoffSession = nil
+                    interactions.clearAttentionNotification()
                     if !Task.isCancelled { startBackgroundExecution() }
                 }
                 let started = ContinuousClock.now
@@ -708,7 +706,6 @@ final class Conversation: Identifiable {
         let task: Task<Void, Never>
         var phase: RunPhase
         var activeSubmission: Submission?
-        var backgroundExecution: (any ConversationBackgroundExecution)? = nil
         var completionNotification: CompletionNotification? = nil
     }
 
@@ -839,7 +836,6 @@ final class Conversation: Identifiable {
             requestPersistence(.generationFinished)
         case .runFinished(let result):
             activeLatency?.mark(.agentCompleted)
-            activeRun?.backgroundExecution?.updatePhase(.finishing)
             finishAgentTurnFromEvents(error: result.errorMessage)
             requestPersistence(.agentTurnFinished)
             if !submissionPresentation.isCancelled { submissionPresentation = .completed }
@@ -848,12 +844,9 @@ final class Conversation: Identifiable {
             if document.lastGenerationID == nil { pendingContextCompactions.append(compaction) }
             else { document.apply(.appendContextCompaction(compaction)) }
             Log.session.info("Conversation compacted id=\(id) msgs \(before)->\(after) summaryChars=\(chars) tokensBefore=\(tokensBefore)")
-        case .toolExecutionStart:
-            activeRun?.backgroundExecution?.updatePhase(.working)
         case .toolExecutionEnd(let toolCall, let result):
             document.apply(.recordToolExchange(toolCall, result))
-            activeRun?.backgroundExecution?.updatePhase(.thinking)
-        case .messageStart(_), .messageEnd(_):
+        case .toolExecutionStart, .messageStart(_), .messageEnd(_):
             break
         }
     }
@@ -976,7 +969,6 @@ final class Conversation: Identifiable {
 
     private func beginAgentTurn() {
         setRunPhase(.thinking)
-        activeRun?.backgroundExecution?.updatePhase(.thinking)
         switch activeRun?.activeSubmission?.kind {
         case let .system(.some(target)), let .retry(target):
             document.apply(.resumeAgentTurn(id: target))
@@ -987,7 +979,6 @@ final class Conversation: Identifiable {
 
     private func growAgentText(_ delta: String) {
         setRunPhase(.streaming)
-        activeRun?.backgroundExecution?.updatePhase(.responding)
         document.apply(.appendText(delta))
     }
 
@@ -999,7 +990,6 @@ final class Conversation: Identifiable {
         currentExecutionFetchCount = 0
         currentExecutionFetchBytes = 0
         currentExecutionRedactions = []
-        activeRun?.backgroundExecution?.updatePhase(.working)
         document.apply(.beginExecution(source: source))
     }
 
@@ -1041,7 +1031,6 @@ final class Conversation: Identifiable {
         currentExecutionTransientAttachments = []
         currentExecutionActivatedSkills = [:]
         currentExecutionFetchBytes = 0
-        activeRun?.backgroundExecution?.updatePhase(.thinking)
     }
 
     @discardableResult
@@ -1182,7 +1171,6 @@ final class Conversation: Identifiable {
         let invocation = Invocation(name: name, purpose: purpose, args: args)
         if Invocation.parentID == nil {
             document.apply(.recordInvocation(invocation))
-            activeRun?.backgroundExecution?.updateStep(InvocationPreview.text(purpose).value)
         }
         activeLatency?.recordCallStarted(id: invocation.id.uuidString, name: name, kind: .function)
         Log.session.info("Conversation.invocation appended id=\(invocation.id) name=\(name) parent=\(Invocation.parentID?.uuidString ?? "none")")
@@ -1192,26 +1180,18 @@ final class Conversation: Identifiable {
     func appendReasoning(_ text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        activeRun?.backgroundExecution?.updatePhase(.thinking)
         document.apply(.appendReasoning(trimmed))
-        if let paragraph = Reasoning.paragraphs(trimmed).last {
-            activeRun?.backgroundExecution?.updateStep(paragraph)
-        }
     }
 
     private func applyAssistantEvent(_ event: AssistantEvent) {
         switch event {
         case .textDelta(let index, let delta, _):
             guard !delta.isEmpty else { return }
-            activeRun?.backgroundExecution?.updatePhase(.responding)
             stream.appendDelta(delta, block: index)
         case .toolCallDelta:
             stream.flush()
             setRunPhase(.thinking)
         case .start(let partial):
-            if partial.content.contains(where: { if case .text(let text) = $0 { return !text.text.isEmpty }; return false }) {
-                activeRun?.backgroundExecution?.updatePhase(.responding)
-            }
             stream.reconcile(partial)
         case .thinkingDelta, .textEnd, .thinkingEnd, .toolCallEnd, .done, .failed:
             break
@@ -1665,7 +1645,7 @@ final class Conversation: Identifiable {
     }
 
     private func startWorker() {
-        guard !isBusy, executionLease == .externallyManaged || execution.foregroundExecutionAvailable,
+        guard !isBusy, executionLease == .externallyManaged || execution.foregroundExecutionAvailable || execution.backgroundLease.isHeld,
               let submission = submissions.next else { return }
         let runID = RunID()
         let queueDepth = submissions.count
@@ -1717,21 +1697,14 @@ final class Conversation: Identifiable {
 
     private func finishWorker(_ runID: RunID) {
         guard let run = activeRun, run.id == runID else { return }
+        defer { execution.backgroundLease.leave(runID: runID) }
         defer { if !submissions.isEmpty { startWorker() } }
         let conversationFailed = notice.errorMessage != nil
         let conversationStopped = submissionPresentation.isCancelled || run.task.isCancelled
         let conversationSucceeded = !conversationStopped && !conversationFailed
         let hasUnreadResult = conversationSucceeded || conversationFailed
-        let backgroundOutcome: ConversationBackgroundOutcome = if conversationStopped {
-            .stopped
-        } else if conversationFailed {
-            .failed
-        } else {
-            .completed
-        }
         settleModelSelectionChange(runID: runID, succeeded: conversationSucceeded && !run.task.isCancelled)
         let completionNotification = conversationSucceeded ? run.completionNotification : nil
-        run.backgroundExecution?.finish(backgroundOutcome)
         interactions.clearAttentionNotification()
         finishFinishingDiagnostics(next: "idle")
         activeRun = nil
@@ -1740,7 +1713,7 @@ final class Conversation: Identifiable {
             Log.session.info("Conversation.unread id=\(id)")
             onPersistableChange?()
         }
-        Log.session.info("Conversation.worker finish id=\(id) run=\(runID.rawValue.uuidString.prefix(8)) conversationFailed=\(conversationFailed) conversationSucceeded=\(conversationSucceeded) conversationStopped=\(conversationStopped) backgroundOutcome=\(backgroundOutcome.logLabel)")
+        Log.session.info("Conversation.worker finish id=\(id) run=\(runID.rawValue.uuidString.prefix(8)) conversationFailed=\(conversationFailed) conversationSucceeded=\(conversationSucceeded) conversationStopped=\(conversationStopped)")
         guard let completionNotification else { return }
         feedback.notifyCompletion(id: id, title: completionNotification.title, body: completionNotification.body)
     }
@@ -1795,13 +1768,15 @@ final class Conversation: Identifiable {
     private func startBackgroundExecution() {
         guard executionLease == .userInitiated,
               !hasPendingInteraction,
-              let runID = activeRun?.id,
-              activeRun?.backgroundExecution == nil else { return }
-        let execution = self.execution.backgroundExecution(conversationID: id, runID: runID) { [weak self] in
+              let runID = activeRun?.id else { return }
+        execution.backgroundLease.join(runID: runID, conversationID: id, title: { [weak self] in self?.title ?? "" }) { [weak self] in
             self?.expireBackgroundExecution(runID: runID)
         }
-        activeRun?.backgroundExecution = execution
-        execution.submit()
+    }
+
+    private func leaveBackgroundLease() {
+        guard let runID = activeRun?.id else { return }
+        execution.backgroundLease.leave(runID: runID)
     }
 
     private func expireBackgroundExecution(runID: RunID) {

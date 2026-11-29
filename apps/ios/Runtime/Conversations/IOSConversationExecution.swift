@@ -6,9 +6,7 @@ import QuartzCore
 struct IOSConversationExecution: ConversationExecution {
     var foregroundExecutionAvailable: Bool { UIApplication.shared.applicationState == .active }
 
-    func backgroundExecution(conversationID: UUID, runID: RunID, onExpiration: @escaping () -> Void) -> any ConversationBackgroundExecution {
-        IOSConversationBackgroundExecution(conversationID: conversationID, runID: runID, onExpiration: onExpiration)
-    }
+    var backgroundLease: any ConversationBackgroundLease { IOSConversationBackgroundLease.shared }
 
     func protectPersistence(_ operation: @escaping @MainActor () async -> Void) {
         let task = UIApplication.shared.beginBackgroundTask(withName: "ConversationManager.flushAll", expirationHandler: nil)
@@ -25,7 +23,7 @@ struct IOSConversationExecution: ConversationExecution {
 
 @MainActor
 struct IOSConversationFeedback: ConversationFeedback {
-    static let didComplete = Notification.Name("Conversation.didComplete")
+    static let inAppNotification = Notification.Name("Conversation.inAppNotification")
 
     var isBackground: Bool { UIApplication.shared.applicationState == .background }
 
@@ -39,18 +37,22 @@ struct IOSConversationFeedback: ConversationFeedback {
         NotificationProvider.shared.dismiss(identifier: identifier)
     }
 
+    func showInApp(conversationID: UUID, title: String, body: String) {
+        NotificationCenter.default.post(
+            name: Self.inAppNotification,
+            object: conversationID,
+            userInfo: ["title": title, "body": body]
+        )
+        Log.session.info("Conversation.notify inApp id=\(conversationID)")
+    }
+
     func startedConversation(firstSubmissionID: UUID) {
         ConversationReview.recordStart(firstSubmissionID: firstSubmissionID)
     }
 
     func notifyCompletion(id: UUID, title: String, body: String) {
         guard UIApplication.shared.applicationState != .active else {
-            NotificationCenter.default.post(
-                name: Self.didComplete,
-                object: id,
-                userInfo: ["title": title, "body": body]
-            )
-            Log.session.info("Conversation.notify inApp id=\(id)")
+            showInApp(conversationID: id, title: title, body: body)
             return
         }
         let conversationId = id.uuidString

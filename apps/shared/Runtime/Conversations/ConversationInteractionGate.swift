@@ -30,7 +30,7 @@ final class ConversationInteractionGate {
             }
         }
 
-        var backgroundPhase: ConversationBackgroundPhase {
+        var attention: ConversationAttention {
             switch interaction {
             case .prompt(let prompt) where prompt.kind == .permission: .permissionNeeded
             case .prompt: .inputNeeded
@@ -64,10 +64,9 @@ final class ConversationInteractionGate {
 
     private unowned let conversation: Conversation
     private let feedback: any ConversationFeedback
-    private let present: (Conversation.Interaction, ConversationBackgroundPhase) -> Void
+    private let present: (Conversation.Interaction) -> Void
     private let settle: () -> Void
     private let dismiss: () -> Void
-    private let permissionNeeded: () -> Void
     private let answered: () -> Void
     private var state = State.idle
     private var attentionNotificationID: String?
@@ -75,10 +74,9 @@ final class ConversationInteractionGate {
     init(
         conversation: Conversation,
         feedback: any ConversationFeedback,
-        present: @escaping (Conversation.Interaction, ConversationBackgroundPhase) -> Void,
+        present: @escaping (Conversation.Interaction) -> Void,
         settle: @escaping () -> Void,
         dismiss: @escaping () -> Void,
-        permissionNeeded: @escaping () -> Void,
         answered: @escaping () -> Void
     ) {
         self.conversation = conversation
@@ -86,7 +84,6 @@ final class ConversationInteractionGate {
         self.present = present
         self.settle = settle
         self.dismiss = dismiss
-        self.permissionNeeded = permissionNeeded
         self.answered = answered
     }
 
@@ -137,17 +134,17 @@ final class ConversationInteractionGate {
 
     private func activate(_ waiter: Waiter, queued: [Waiter]) {
         state = .presenting(waiter, queued: queued)
-        present(waiter.interaction, waiter.backgroundPhase)
+        present(waiter.interaction)
         Log.session.info("Conversation.interaction active id=\(waiter.id) queued=\(queued.count)")
         observeActionPolicy()
-        notifyPending()
+        announce(waiter.attention, key: waiter.id.uuidString) { [weak self] in self?.activeID == waiter.id }
     }
 
     func notifyPending() {
         guard case .presenting(let waiter, _) = state,
               attentionNotificationID == nil,
               feedback.isBackground else { return }
-        deliverAttentionNotification(interactionID: waiter.id, phase: waiter.backgroundPhase)
+        deliverAttentionNotification(waiter.attention, key: waiter.id.uuidString) { [weak self] in self?.activeID == waiter.id }
     }
 
     private func observeActionPolicy() {
@@ -313,7 +310,6 @@ final class ConversationInteractionGate {
             purpose: purpose,
             prompt: prompt
         ) { request in
-            permissionNeeded()
             let answer = await awaitPrompt(
                 prompt: request.prompt,
                 options: request.options,
@@ -332,8 +328,17 @@ final class ConversationInteractionGate {
         }
     }
 
-    private func deliverAttentionNotification(interactionID: UUID, phase: ConversationBackgroundPhase) {
-        let identifier = "conversation.attention.\(conversation.id.uuidString).\(interactionID.uuidString)"
+    func announce(_ attention: ConversationAttention, key: String, isPending: @escaping @MainActor () -> Bool) {
+        guard feedback.isBackground else {
+            feedback.showInApp(conversationID: conversation.id, title: conversation.title, body: attention.body)
+            return
+        }
+        guard attentionNotificationID == nil else { return }
+        deliverAttentionNotification(attention, key: key, isPending: isPending)
+    }
+
+    private func deliverAttentionNotification(_ attention: ConversationAttention, key: String, isPending: @escaping @MainActor () -> Bool) {
+        let identifier = "conversation.attention.\(conversation.id.uuidString).\(key)"
         attentionNotificationID = identifier
         let notificationTitle = conversation.title
         Task { [self] in
@@ -341,15 +346,14 @@ final class ConversationInteractionGate {
                 let delivered = try await feedback.notifyAttention(
                     identifier: identifier,
                     title: notificationTitle,
-                    body: phase.subtitle,
+                    body: attention.body,
                     isCurrent: { [weak self] in
-                        self?.activeID == interactionID
-                            && self?.feedback.isBackground == true
+                        isPending() && self?.feedback.isBackground == true
                     }
                 )
-                Log.session.info("Conversation.attentionNotify id=\(interactionID) phase=\(phase.rawValue) delivered=\(delivered)")
+                Log.session.info("Conversation.attentionNotify id=\(key) attention=\(attention.rawValue) delivered=\(delivered)")
             } catch {
-                Log.session.error("Conversation.attentionNotify failed id=\(interactionID) error=\(error.localizedDescription)")
+                Log.session.error("Conversation.attentionNotify failed id=\(key) error=\(error.localizedDescription)")
             }
         }
     }

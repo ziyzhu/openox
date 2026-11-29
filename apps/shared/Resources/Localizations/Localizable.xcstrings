@@ -16,6 +16,42 @@
         }
       }
     },
+    "%lld conversations" : {
+      "comment" : "Background progress subtitle while several conversations keep running.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld conversation"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld conversations"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld 个对话"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld delegated conversations" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2504,17 +2540,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "返回对话"
-          }
-        }
-      }
-    },
-    "Background time ended" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "后台运行时间已结束"
           }
         }
       }
@@ -6101,18 +6126,6 @@
         }
       }
     },
-    "Finishing up…" : {
-      "comment" : "Live Activity subtitle shown while Ox persists the completed run.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "即将完成…"
-          }
-        }
-      }
-    },
     "Folders" : {
       "comment" : "A heading describing the list of folders that can be attached to a conversation message.",
       "extractionState" : "stale",
@@ -9097,6 +9110,7 @@
       }
     },
     "Open Ox to continue" : {
+      "comment" : "Background progress title after iOS ends background time.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -9386,16 +9400,6 @@
         }
       }
     },
-    "Ox hit a problem" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ox 遇到了问题"
-          }
-        }
-      }
-    },
     "Ox is a self-evolving agent\nthat lives on your mobile device." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9414,16 +9418,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ox 是一个开放协议——将应用指向任何运行 Ox 服务器的主机，即可加载其服务目录和能力。"
-          }
-        }
-      }
-    },
-    "Ox is done" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ox 已完成"
           }
         }
       }
@@ -9452,42 +9446,13 @@
         }
       }
     },
-    "Ox is thinking" : {
+    "Ox is plowing" : {
+      "comment" : "Background progress title while Ox keeps conversations running. Playful wording for busy working; adapt rather than translate literally.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ox 正在思考"
-          }
-        }
-      }
-    },
-    "Ox is working" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ox 正在处理"
-          }
-        }
-      }
-    },
-    "Ox is wrapping up" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ox 正在收尾"
-          }
-        }
-      }
-    },
-    "Ox is writing" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ox 正在撰写"
+            "value" : "Ox 正在耕耘"
           }
         }
       }
@@ -9521,26 +9486,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ox 需要你在应用中继续。"
-          }
-        }
-      }
-    },
-    "Ox needs your approval" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ox 需要你的批准"
-          }
-        }
-      }
-    },
-    "Ox needs your input" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ox 需要你的输入"
           }
         }
       }
@@ -9820,16 +9765,6 @@
         }
       }
     },
-    "Payment needed to continue" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "付款以继续"
-          }
-        }
-      }
-    },
     "PDF too large (%lld bytes; limit %lld)." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10036,18 +9971,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在耕耘"
-          }
-        }
-      }
-    },
-    "Plowing on a step…" : {
-      "comment" : "Privacy-safe Live Activity subtitle shown while an agent action is running.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在耕耘一个步骤…"
           }
         }
       }
@@ -12612,18 +12535,6 @@
         }
       }
     },
-    "Something went wrong" : {
-      "comment" : "Privacy-safe Live Activity subtitle shown when a conversation fails but its background execution lease ends cleanly.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "出现了问题"
-          }
-        }
-      }
-    },
     "Sort by" : {
       "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
@@ -14448,16 +14359,6 @@
         }
       }
     },
-    "Verify to continue" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "验证以继续"
-          }
-        }
-      }
-    },
     "Verifying Profile…" : {
       "comment" : "Text displayed in a notification when a user's profile is verified.",
       "isCommentAutoGenerated" : true,
@@ -15064,18 +14965,6 @@
         }
       }
     },
-    "Writing a response…" : {
-      "comment" : "Live Activity subtitle shown while the agent streams its response.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在撰写回复…"
-          }
-        }
-      }
-    },
     "Wrote %@" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -15190,16 +15079,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "你离开时，对话已完成。"
-          }
-        }
-      }
-    },
-    "Your response is ready" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "回复已准备好"
           }
         }
       }

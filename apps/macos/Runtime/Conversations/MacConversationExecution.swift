@@ -3,9 +3,7 @@ import QuartzCore
 
 @MainActor
 struct MacConversationExecution: ConversationExecution {
-    func backgroundExecution(conversationID: UUID, runID: RunID, onExpiration: @escaping () -> Void) -> any ConversationBackgroundExecution {
-        MacConversationBackgroundExecution(conversationID: conversationID, runID: runID, onExpiration: onExpiration)
-    }
+    var backgroundLease: any ConversationBackgroundLease { MacConversationBackgroundLease.shared }
 
     func protectPersistence(_ operation: @escaping @MainActor () async -> Void) {
         Task { await operation() }
@@ -25,6 +23,8 @@ struct MacConversationFeedback: ConversationFeedback {
     }
 
     func dismissAttention(identifier: String) {}
+
+    func showInApp(conversationID: UUID, title: String, body: String) {}
 
     func notifyCompletion(id: UUID, title: String, body: String) {
         Log.session.info("Conversation.notify skipped id=\(id) reason=headless")

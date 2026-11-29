@@ -1,27 +1,16 @@
 import Foundation
 
 @MainActor
-final class MacConversationBackgroundExecution: ConversationBackgroundExecution {
-    private let conversationID: UUID
-    private let runID: RunID
+final class MacConversationBackgroundLease: ConversationBackgroundLease {
+    static let shared = MacConversationBackgroundLease()
 
-    init(conversationID: UUID, runID: RunID, onExpiration: @escaping () -> Void) {
-        self.conversationID = conversationID
-        self.runID = runID
+    var isHeld: Bool { false }
+
+    func join(runID: RunID, conversationID: UUID, title: @escaping @MainActor () -> String, onExpiration: @escaping @MainActor () -> Void) {
+        Log.session.info("ConversationBackground.join conversation=\(conversationID) run=\(runID.rawValue) mode=process")
     }
 
-    func submit() {
-        Log.session.info("ConversationBackground.submit conversation=\(conversationID) run=\(runID.rawValue) mode=process")
-    }
-
-    func updatePhase(_ phase: ConversationBackgroundPhase) {
-        Log.session.info("ConversationBackground.phase conversation=\(conversationID) run=\(runID.rawValue) phase=\(phase.rawValue) mode=process")
-    }
-
-    func updateStep(_ text: String) {
-    }
-
-    func finish(_ outcome: ConversationBackgroundOutcome) {
-        Log.session.info("ConversationBackground.finish conversation=\(conversationID) run=\(runID.rawValue) outcome=\(outcome.logLabel) success=\(outcome.succeeded) mode=process")
+    func leave(runID: RunID) {
+        Log.session.info("ConversationBackground.leave run=\(runID.rawValue) mode=process")
     }
 }
