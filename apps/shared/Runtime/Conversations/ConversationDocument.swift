@@ -177,12 +177,9 @@ nonisolated struct ConversationDocument: Sendable {
         return nil
     }
 
-    var lastMessageAt: Date? {
+    var lastUserMessageAt: Date? {
         turns.reversed().lazy.compactMap { turn -> Date? in
-            switch turn {
-            case let .user(turn, _): turn.at
-            case let .agent(turn, _): turn.generations.last?.at
-            }
+            if case let .user(turn, _) = turn { turn.at } else { nil }
         }.first
     }
 

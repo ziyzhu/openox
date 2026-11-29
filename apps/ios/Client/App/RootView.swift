@@ -265,7 +265,6 @@ struct RootView: View {
     @State private var showSplitSidebar = true
     @State private var splitSidebarWidth: CGFloat?
     @State private var compactSidebarSummaries: [ConversationMeta] = []
-    @State private var compactSidebarCurrentId: UUID?
     @State private var conversationTransition = ConversationTransition.idle
     @State private var composerFocusRequest: ComposerFocusRequest?
     @State private var presentation: Presentation?
@@ -563,28 +562,21 @@ struct RootView: View {
     }
 
     private var sidebarPanel: some View {
-        makeSidebarPanel(
-            summaries: conversations.summaries,
-            currentId: conversations.currentId
-        )
+        makeSidebarPanel(summaries: conversations.summaries)
     }
 
     private var compactSidebarPanel: some View {
-        makeSidebarPanel(
-            summaries: compactSidebarSummaries,
-            currentId: compactSidebarCurrentId
-        )
+        makeSidebarPanel(summaries: compactSidebarSummaries)
         .equatable()
     }
 
-    private func makeSidebarPanel(summaries: [ConversationMeta], currentId: UUID?) -> ConversationSidebar {
+    private func makeSidebarPanel(summaries: [ConversationMeta]) -> ConversationSidebar {
         ConversationSidebar(
             contentState: startup.sidebarContentState(listing: conversations.summaryListing),
             actionsEnabled: startup == .ready,
             summaries: summaries,
             canLoadMore: conversations.summaryListing.hasMore,
             activities: conversations.activities,
-            currentId: currentId,
             onLoadMore: { await conversations.loadMoreSummaries() },
             onSearch: { await conversations.loadAllSummaries() },
             onNewConversation: {
@@ -796,7 +788,6 @@ struct RootView: View {
             openConversation(id)
             return
         }
-        compactSidebarCurrentId = id
         guard conversations.currentId != id else {
             conversationTransition = .idle
             openConversation(id)
@@ -1068,7 +1059,6 @@ struct RootView: View {
 
     private func refreshCompactSidebar() {
         compactSidebarSummaries = conversations.summaries
-        compactSidebarCurrentId = conversations.currentId
     }
 
     private func preloadRecentConversations() {
@@ -1135,7 +1125,6 @@ extension ConversationSidebar: Equatable {
             && lhs.contentState == rhs.contentState
             && lhs.actionsEnabled == rhs.actionsEnabled
             && lhs.activities == rhs.activities
-            && lhs.currentId == rhs.currentId
     }
 }
 

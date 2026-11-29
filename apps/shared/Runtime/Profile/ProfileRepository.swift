@@ -125,7 +125,7 @@ actor ProfileRepository {
     private func summary(_ item: JSONValue, in scope: ProfileScope) throws -> ConversationMeta? {
         guard let fields = item.objectValue, let value = fields["reference"] else { return nil }
         var meta = try decodeMeta(fields, reference: try decodeReference(value, scope: scope), scope: scope)
-        meta.lastMessageAt = fields["lastMessageAt"]?.doubleValue.map { Date(timeIntervalSince1970: $0 / 1_000) }
+        meta.lastUserMessageAt = fields["lastMessageAt"]?.doubleValue.map { Date(timeIntervalSince1970: $0 / 1_000) }
         return meta
     }
 

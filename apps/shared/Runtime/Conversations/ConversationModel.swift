@@ -216,7 +216,7 @@ nonisolated struct ConversationMeta: Codable, Equatable, Identifiable, Sendable 
     var scheduleID: UUID?
     var parentID: UUID?
     var childIDs: [UUID]
-    var lastMessageAt: Date?
+    var lastUserMessageAt: Date?
     var remoteAgent: RemoteAgentBinding?
 
     init(
@@ -234,7 +234,7 @@ nonisolated struct ConversationMeta: Codable, Equatable, Identifiable, Sendable 
         scheduleID: UUID? = nil,
         parentID: UUID? = nil,
         childIDs: [UUID] = [],
-        lastMessageAt: Date? = nil,
+        lastUserMessageAt: Date? = nil,
         remoteAgent: RemoteAgentBinding? = nil
     ) {
         self.schemaVersion = schemaVersion
@@ -251,7 +251,7 @@ nonisolated struct ConversationMeta: Codable, Equatable, Identifiable, Sendable 
         self.scheduleID = scheduleID
         self.parentID = parentID
         self.childIDs = childIDs
-        self.lastMessageAt = lastMessageAt
+        self.lastUserMessageAt = lastUserMessageAt
         self.remoteAgent = remoteAgent
     }
 
@@ -261,7 +261,7 @@ nonisolated struct ConversationMeta: Codable, Equatable, Identifiable, Sendable 
         return "New conversation"
     }
 
-    var activityDate: Date { lastMessageAt ?? lastActivity ?? createdAt }
+    var activityDate: Date { lastUserMessageAt ?? lastActivity ?? createdAt }
     var modelID: String? { model?.modelID }
 
     private enum CodingKeys: String, CodingKey {
@@ -298,7 +298,7 @@ nonisolated struct ConversationMeta: Codable, Equatable, Identifiable, Sendable 
         scheduleID = try values.decodeIfPresent(UUID.self, forKey: .scheduleID)
         parentID = try values.decodeIfPresent(UUID.self, forKey: .parentID)
         childIDs = try values.decodeIfPresent([UUID].self, forKey: .childIDs) ?? []
-        lastMessageAt = nil
+        lastUserMessageAt = nil
         remoteAgent = try values.decodeIfPresent(RemoteAgentBinding.self, forKey: .remoteAgent)
     }
 }

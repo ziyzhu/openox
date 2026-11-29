@@ -19,10 +19,9 @@ const trackedKinds = new Set([ConversationPresentation.definition.kind, Conversa
 function rank(left: Ranked, right: Ranked) {
   return Number(right.pinned) - Number(left.pinned) || right.at - left.at || right.id - left.id;
 }
-function messageTime(entry: EntryRecord) {
+function userMessageTime(entry: EntryRecord) {
   if (entry.kind === "pi.reset" || entry.kind === "pi.compaction") return undefined;
-  const times = (entry.model ?? []).flatMap(message => (message.role === "user" || message.role === "assistant")
-    && Number.isFinite(message.timestamp) && message.timestamp > 0 ? [message.timestamp] : []);
+  const times = (entry.model ?? []).flatMap(message => message.role === "user" && Number.isFinite(message.timestamp) && message.timestamp > 0 ? [message.timestamp] : []);
   return times.length ? Math.max(...times) : undefined;
 }
 function holdsNativeTranscript(entry: EntryRecord) {
@@ -34,7 +33,7 @@ function legacyTime(fields: JsonObject | undefined) {
   return typeof seconds === "number" ? (seconds + referenceDateOffsetSeconds) * 1_000 : 0;
 }
 function changedConversation(change: CommitChange) {
-  if (change.type === "entry") return messageTime(change.value) === undefined ? undefined : change.value.conversationId;
+  if (change.type === "entry") return userMessageTime(change.value) === undefined ? undefined : change.value.conversationId;
   if (change.type === "document" && trackedKinds.has(change.record.kind)) return change.conversationId;
   return undefined;
 }
@@ -69,7 +68,7 @@ export class ConversationIndexer {
     await this.flushing;
   }
 
-  async lastMessageAt(id: ConversationId, fields: JsonObject | undefined) {
+  async lastUserMessageAt(id: ConversationId, fields: JsonObject | undefined) {
     const conversation = await this.harness.conversation(id, context);
     if (!conversation) return undefined;
     let cursor: Cursor | undefined;
@@ -77,7 +76,7 @@ export class ConversationIndexer {
     do {
       const page = await conversation.entries({}, size, cursor, context);
       for (const entry of page.items) {
-        const at = messageTime(entry);
+        const at = userMessageTime(entry);
         if (at !== undefined) return at;
         if (holdsNativeTranscript(entry)) return legacyTime(fields);
       }
@@ -104,7 +103,7 @@ export class ConversationIndexer {
 
   async checkedAt(id: ConversationId, indexed: ConversationIndexRow, fields: JsonObject | undefined) {
     if (this.checked.has(id)) return indexed.at;
-    const at = await this.lastMessageAt(id, fields);
+    const at = await this.lastUserMessageAt(id, fields);
     this.checked.add(id);
     if (at !== indexed.at) this.refresh(id);
     return at;
@@ -142,7 +141,7 @@ export class ConversationIndexer {
       this.harness.snapshot(ConversationApplicationMetadata, id, context),
     ]);
     if (!presentation?.visible || files?.deletedConversations.includes(id)) return undefined;
-    const at = await this.lastMessageAt(id, metadata?.fields);
+    const at = await this.lastUserMessageAt(id, metadata?.fields);
     this.checked.add(id);
     return at === undefined ? undefined : { at, pinned: favorite?.favorite ?? false };
   }

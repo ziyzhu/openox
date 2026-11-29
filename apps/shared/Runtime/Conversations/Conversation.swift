@@ -582,14 +582,14 @@ final class Conversation: Identifiable {
             if self.transcriptPreview != transcriptPreview { self.transcriptPreview = transcriptPreview }
             let hasTranscript = !document.projection.isEmpty
             if self.hasTranscript != hasTranscript { self.hasTranscript = hasTranscript }
-            let lastMessageAt = document.lastMessageAt
-            if self.lastMessageAt != lastMessageAt { self.lastMessageAt = lastMessageAt }
+            let lastUserMessageAt = document.lastUserMessageAt
+            if self.lastUserMessageAt != lastUserMessageAt { self.lastUserMessageAt = lastUserMessageAt }
         }
     }
     private(set) var transcriptRevision: UInt64 = 0
     private(set) var transcriptPreview: String?
     private(set) var hasTranscript = false
-    private(set) var lastMessageAt: Date?
+    private(set) var lastUserMessageAt: Date?
     private var currentExecutionFiles: [FileItem] = []
     var currentExecutionTransientAttachments: [(sequence: Int, attachment: TransientAttachment)] = []
     private var currentExecutionActivatedSkills: [String: ActivatedSkillContext] = [:]
@@ -926,7 +926,7 @@ final class Conversation: Identifiable {
             scheduleID: scheduleID,
             parentID: parentID,
             childIDs: childIDs,
-            lastMessageAt: lastMessageAt,
+            lastUserMessageAt: lastUserMessageAt,
             remoteAgent: remoteAgent
         )
     }

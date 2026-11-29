@@ -12,7 +12,6 @@ struct ConversationSidebar: View {
     let summaries: [ConversationMeta]
     let canLoadMore: Bool
     let activities: [UUID: Conversation.Activity]
-    let currentId: UUID?
     let onLoadMore: () async -> Void
     let onSearch: () async -> Void
     let onNewConversation: () -> Void
@@ -198,7 +197,6 @@ struct ConversationSidebar: View {
         SidebarRow(
             meta: meta,
             activity: activities[meta.id] ?? .idle(.read),
-            isActive: meta.id == currentId,
             edgeInset: edgeInset,
             onPress: { onPress(meta) }
         ) {
@@ -243,7 +241,6 @@ struct ConversationSidebar: View {
 private struct SidebarRow: View {
     let meta: ConversationMeta
     let activity: Conversation.Activity
-    let isActive: Bool
     let edgeInset: CGFloat
     let onPress: () -> Void
     let onTap: () -> Void
@@ -282,7 +279,7 @@ private struct SidebarRow: View {
                 .animation(reduceMotion ? nil : Theme.Animation.standard, value: activity)
             }
         }
-        .buttonStyle(SidebarRowButtonStyle(isActive: isActive, edgeInset: edgeInset, onPress: onPress))
+        .buttonStyle(SidebarRowButtonStyle(edgeInset: edgeInset, onPress: onPress))
         .accessibilityLabel(meta.displayTitle)
         .accessibilityValue(accessibilityValue)
         .accessibilityIdentifier(A11yID.Sidebar.row(meta.id.uuidString))
@@ -386,18 +383,16 @@ private extension Conversation.Activity.AwaitingAction {
 }
 
 private struct SidebarRowButtonStyle: ButtonStyle {
-    let isActive: Bool
     let edgeInset: CGFloat
     let onPress: () -> Void
 
     func makeBody(configuration: Configuration) -> some View {
-        let tinted = isActive || configuration.isPressed
-        return configuration.label
+        configuration.label
             .padding(.horizontal, Theme.Spacing.sm)
             .padding(.vertical, 9)
             .background {
                 RoundedRectangle(cornerRadius: Theme.Radius.md, style: .continuous)
-                    .fill(Theme.Colors.onSurface.opacity(tinted ? 0.08 : 0))
+                    .fill(Theme.Colors.onSurface.opacity(configuration.isPressed ? 0.08 : 0))
             }
             .padding(.horizontal, edgeInset - Theme.Spacing.sm)
             .padding(.vertical, 2)

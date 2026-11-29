@@ -233,7 +233,7 @@ export class ApplicationPresentation {
   }
   async find(reference: ConversationReference) {
     const id = this.runtime.conversations.id(reference);
-    const { item, visible } = await this.summary(id, fields => this.runtime.index.lastMessageAt(id, fields));
+    const { item, visible } = await this.summary(id, fields => this.runtime.index.lastUserMessageAt(id, fields));
     return { item: visible ? item ?? null : null };
   }
   private async summary(id: ConversationId, lastMessageAt: (fields: JsonObject | undefined) => Promise<number | undefined>) {
