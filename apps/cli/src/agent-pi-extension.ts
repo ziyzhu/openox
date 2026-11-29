@@ -65,9 +65,22 @@ async function callProfile(name, toolCallId, args, signal, onUpdate) {
     throw new Error(unavailable);
   }
   if (!response.ok || !response.body) throw new Error((await response.text().catch(() => "")) || unavailable);
+  const reader = response.body.getReader();
+  const aborted = new Promise((_, reject) => {
+    if (!signal) return;
+    const fail = () => {
+      reader.cancel().catch(() => {});
+      reject(signal.reason instanceof Error ? signal.reason : new Error("Aborted"));
+    };
+    if (signal.aborted) fail();
+    else signal.addEventListener("abort", fail, { once: true });
+  });
+  aborted.catch(() => {});
   const decoder = new TextDecoder();
   let buffer = "";
-  for await (const chunk of response.body) {
+  for (;;) {
+    const { value: chunk, done } = await Promise.race([reader.read(), aborted]);
+    if (done) break;
     buffer += decoder.decode(chunk, { stream: true });
     for (let newline = buffer.indexOf("\n"); newline !== -1; newline = buffer.indexOf("\n")) {
       const record = JSON.parse(buffer.slice(0, newline));

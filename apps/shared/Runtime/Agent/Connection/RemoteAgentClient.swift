@@ -39,6 +39,7 @@ final class RemoteAgentClient {
     private var pending: [Int: (method: String, continuation: CheckedContinuation<JSONValue, Error>)] = [:]
     private var listeners: [String: [UUID: @Sendable (RemoteAgentInbound) -> Void]] = [:]
     private var toolHandlers: [String: ToolHandler] = [:]
+    private var toolTasks: [String: [UUID: Task<JSONValue, Never>]] = [:]
     private var opened: Set<String> = []
     private var applied: [String: RemoteAgentSelection] = [:]
     var onConnect: (@MainActor () -> Void)?
@@ -84,6 +85,9 @@ final class RemoteAgentClient {
 
     func setToolHandler(_ handler: ToolHandler?, for conversationID: String) {
         toolHandlers[conversationID] = handler
+        guard handler == nil, let tasks = toolTasks.removeValue(forKey: conversationID) else { return }
+        Log.agent.info("RemoteAgent.tools cancel conversation=\(conversationID) count=\(tasks.count)")
+        for task in tasks.values { task.cancel() }
     }
 
     func isOpen(_ conversationID: String) -> Bool { opened.contains(conversationID) }
@@ -168,7 +172,8 @@ final class RemoteAgentClient {
             let response: JSONValue
             if method == "tools.call", let conversationID = params.objectValue?["id"]?.stringValue,
                let handler = self?.toolHandlers[conversationID] {
-                response = .object(["jsonrpc": .string("2.0"), "id": id, "result": await handler(params)])
+                let result = await self?.runTool(handler, params: params, conversationID: conversationID) ?? .null
+                response = .object(["jsonrpc": .string("2.0"), "id": id, "result": result])
             } else {
                 Log.agent.warning("RemoteAgent.request rejected method=\(method)")
                 response = .object(["jsonrpc": .string("2.0"), "id": id, "error": .object([
@@ -180,6 +185,14 @@ final class RemoteAgentClient {
             do { try await socket.send(.data(try await response.encoded())) }
             catch { Log.agent.error("RemoteAgent.request reply failed method=\(method) reconnected=\(socket !== task) error=\(error.localizedDescription)") }
         }
+    }
+
+    private func runTool(_ handler: @escaping ToolHandler, params: JSONValue, conversationID: String) async -> JSONValue {
+        let token = UUID()
+        let task = Task { await handler(params) }
+        toolTasks[conversationID, default: [:]][token] = task
+        defer { toolTasks[conversationID]?[token] = nil }
+        return await task.value
     }
 
     private func fail(_ id: Int, _ error: Error) {

@@ -191,10 +191,30 @@ extension Conversation {
 
     private nonisolated static func stopRemote(client: RemoteAgentClient, conversationID: String) {
         Task { @MainActor in
-            do { _ = try await client.call("conversations.stop", .object(["id": .string(conversationID)]), timeout: .seconds(10)) }
-            catch { Log.session.error("Conversation.remote stop failed conversation=\(conversationID) error=\(error.localizedDescription)") }
+            var delay: Duration = .seconds(1)
+            for attempt in 1...stopAttempts {
+                do {
+                    _ = try await client.call("conversations.stop", .object(["id": .string(conversationID)]), timeout: .seconds(10))
+                    Log.session.info("Conversation.remote stopped conversation=\(conversationID) attempt=\(attempt)")
+                    return
+                } catch {
+                    let retryable = switch error {
+                    case RemoteAgentError.disconnected, RemoteAgentError.timedOut: attempt < stopAttempts
+                    default: false
+                    }
+                    guard retryable else {
+                        Log.session.error("Conversation.remote stop failed conversation=\(conversationID) attempt=\(attempt) error=\(error.localizedDescription)")
+                        return
+                    }
+                    Log.session.info("Conversation.remote stop retry conversation=\(conversationID) attempt=\(attempt) error=\(error.localizedDescription)")
+                    try? await Task.sleep(for: delay)
+                    delay *= 2
+                }
+            }
         }
     }
+
+    private nonisolated static var stopAttempts: Int { 5 }
 
     private static var remoteEndedAway: String {
         String(localized: "The agent finished or restarted while Ox was away, so the end of this reply couldn't be shown. Send a message to continue.")
