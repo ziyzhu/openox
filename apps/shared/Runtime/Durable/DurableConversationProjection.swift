@@ -55,18 +55,55 @@ nonisolated enum DurableConversationProjection {
         decoder.userInfo[.fileDirectoryListing] = files
         var latest: [Turn] = []
         var seen = Set<TurnID>()
+        var storedBytes = 0
+        var restoredBytes = 0
         for entry in entries.reversed() {
             guard let fields = entry.objectValue,
                   ["ox.native.turn", "ox.native.presentation"].contains(fields["kind"]?.stringValue ?? ""),
-                  let value = fields["data"]?.objectValue?["turn"] else { continue }
+                  let stored = fields["data"]?.objectValue?["turn"] else { continue }
+            let (value, restored) = restoringStepText(stored)
+            restoredBytes += restored
             do {
-                let turn = try decoder.decode(Turn.self, from: Data(value.jsonString().utf8))
+                let json = Data(value.jsonString().utf8)
+                storedBytes += json.count - restored
+                let turn = try decoder.decode(Turn.self, from: json)
                 if seen.insert(turn.id).inserted { latest.append(turn) }
             } catch {
                 Log.session.warning("PiDurable presentation annotation ignored entry=\(fields["id"]?.intValue ?? -1) error=\(error.localizedDescription)")
             }
         }
+        if storedBytes > 0 {
+            Log.session.info("PiDurable annotations count=\(latest.count) storedBytes=\(storedBytes) restoredBytes=\(restoredBytes)")
+        }
         return latest.reversed()
+    }
+
+    private static func restoringStepText(_ turn: JSONValue) -> (JSONValue, Int) {
+        guard var fields = turn.objectValue, var agent = fields["agent"]?.objectValue,
+              let steps = agent["steps"]?.arrayValue, let generations = agent["generations"]?.arrayValue else { return (turn, 0) }
+        var texts: [String: [String]] = [:]
+        for generation in generations {
+            guard let id = generation.objectValue?["id"]?.stringValue,
+                  let content = generation.objectValue?["assistantMessage"]?.objectValue?["content"]?.arrayValue else { continue }
+            texts[id] = content.compactMap { block in
+                guard block.objectValue?["type"]?.stringValue == "text" else { return nil }
+                return block.objectValue?["text"]?.objectValue?["text"]?.stringValue
+            }
+        }
+        var restoredBytes = 0
+        let restoredSteps = steps.map { step -> JSONValue in
+            guard var value = step.objectValue, let index = value["generationTextIndex"]?.intValue,
+                  let generation = value["generation"]?.stringValue,
+                  let candidates = texts[generation], candidates.indices.contains(index) else { return step }
+            value["generationTextIndex"] = nil
+            value["text"] = .string(candidates[index])
+            restoredBytes += candidates[index].utf8.count
+            return .object(value)
+        }
+        guard restoredBytes > 0 else { return (turn, 0) }
+        agent["steps"] = .array(restoredSteps)
+        fields["agent"] = .object(agent)
+        return (.object(fields), restoredBytes)
     }
 
     private struct Builder {

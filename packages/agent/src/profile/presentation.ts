@@ -45,6 +45,39 @@ function presentedTurn(entry: EntryRecord): JsonValue | undefined {
   if (entry.kind !== "ox.native.presentation" && entry.kind !== "ox.native.turn") return undefined;
   return entry.data && typeof entry.data === "object" && !Array.isArray(entry.data) ? entry.data.turn : undefined;
 }
+function objectValue(value: JsonValue | undefined): JsonObject | undefined {
+  return value && typeof value === "object" && !Array.isArray(value) ? value : undefined;
+}
+function generationTexts(generations: JsonValue[]) {
+  const texts = new Map<string, string[]>();
+  for (const generation of generations) {
+    const fields = objectValue(generation);
+    const content = objectValue(fields?.assistantMessage)?.content;
+    if (typeof fields?.id !== "string" || !Array.isArray(content)) continue;
+    texts.set(fields.id, content.flatMap(block => {
+      const text = objectValue(objectValue(block)?.text)?.text;
+      return objectValue(block)?.type === "text" && typeof text === "string" ? [text] : [];
+    }));
+  }
+  return texts;
+}
+function compactTurn(turn: JsonValue): JsonValue {
+  const fields = objectValue(turn);
+  const agent = objectValue(fields?.agent);
+  if (!fields || !agent || !Array.isArray(agent.steps) || !Array.isArray(agent.generations)) return turn;
+  const texts = generationTexts(agent.generations);
+  let compacted = false;
+  const steps = agent.steps.map(step => {
+    const value = objectValue(step);
+    if (value?.type !== "text" || typeof value.text !== "string" || typeof value.generation !== "string") return step;
+    const index = texts.get(value.generation)?.indexOf(value.text) ?? -1;
+    if (index < 0) return step;
+    compacted = true;
+    const { text: _, ...rest } = value;
+    return { ...rest, generationTextIndex: index };
+  });
+  return compacted ? { ...fields, agent: { ...agent, steps } } : turn;
+}
 function isRunning(turn: JsonValue): boolean {
   const agent = turn && typeof turn === "object" && !Array.isArray(turn) ? turn.agent : undefined;
   const outcome = agent && typeof agent === "object" && !Array.isArray(agent) ? agent.outcome : undefined;
@@ -296,13 +329,14 @@ export class ApplicationPresentation {
       let latest = found.latest;
       for (const turn of frozen.turns ?? []) {
         const key = turnID(turn)!;
-        const stored = turns.get(key), encoded = canonicalJSON(turn);
+        const compact = compactTurn(turn);
+        const stored = turns.get(key), encoded = canonicalJSON(compact);
         if (stored !== undefined) {
-          const previous = canonicalJSON(stored);
+          const previous = canonicalJSON(compactTurn(stored));
           if (previous === encoded || (isRunning(turn) && encoded.length < previous.length * 2)) continue;
         }
-        latest = (await tx.appendEntry(id, { kind: "ox.native.presentation", data: { turn } })).id;
-        turns.set(key, turn);
+        latest = (await tx.appendEntry(id, { kind: "ox.native.presentation", data: { turn: compact } })).id;
+        turns.set(key, compact);
       }
       await presentation(tx, id, frozen, latest);
     }, context);
