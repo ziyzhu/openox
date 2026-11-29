@@ -59,7 +59,11 @@ final class RemoteAgentClient {
         return try await withCheckedThrowingContinuation { continuation in
             pending[id] = (method, continuation)
             Task { @MainActor [weak self] in
-                do { try await task.send(.data(data)) } catch { self?.fail(id, error) }
+                do { try await task.send(.data(data)) } catch {
+                    let reason = error.localizedDescription
+                    self?.disconnect(task, reason: reason)
+                    self?.fail(id, RemoteAgentError.disconnected(reason))
+                }
             }
             Task { @MainActor [weak self] in
                 try? await Task.sleep(for: timeout)
@@ -83,8 +87,6 @@ final class RemoteAgentClient {
     }
 
     func isOpen(_ conversationID: String) -> Bool { opened.contains(conversationID) }
-
-    var isConnected: Bool { socket != nil }
 
     func appliedSelection(_ conversationID: String) -> RemoteAgentSelection? { applied[conversationID] }
 
@@ -173,8 +175,10 @@ final class RemoteAgentClient {
                     "code": .int(-32601), "message": .string("Ox conversation is not running"),
                 ])])
             }
-            do { try await task.send(.data(try await response.encoded())) }
-            catch { Log.agent.error("RemoteAgent.request reply failed method=\(method) error=\(error.localizedDescription)") }
+            guard let self else { return }
+            let socket = connectedSocket()
+            do { try await socket.send(.data(try await response.encoded())) }
+            catch { Log.agent.error("RemoteAgent.request reply failed method=\(method) reconnected=\(socket !== task) error=\(error.localizedDescription)") }
         }
     }
 

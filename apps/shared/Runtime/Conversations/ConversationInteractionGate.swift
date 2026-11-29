@@ -50,7 +50,7 @@ final class ConversationInteractionGate {
 
         func cancel() {
             switch self {
-            case .prompt(let prompt, let continuation):
+            case .prompt(_, let continuation):
                 continuation.resume(returning: .cancelled)
             case .serviceControl(_, let continuation): continuation.resume(returning: nil)
             }

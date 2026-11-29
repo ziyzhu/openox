@@ -242,7 +242,7 @@ export class AgentServer {
 
   private notification(socket: AgentSocket, method: string, params: unknown): void {
     if (method === "tools.progress" && Value.Check(AgentSchemas, AgentSchemas.AgentToolProgressNotification, params)) {
-      this.bridge.receiveProgress(socket, params as { id: string; toolCallId: string; message: string });
+      this.bridge.receiveProgress(params as { id: string; toolCallId: string; message: string });
     } else {
       agentLog("rpc.notification_ignored", { connection: socket.data.id, method });
     }

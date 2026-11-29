@@ -15,9 +15,11 @@ type ToolCall = {
   started: number;
   write: (record: Record<string, unknown>) => void;
   close: () => void;
+  detached?: ReturnType<typeof setTimeout>;
 };
 
 const KEEPALIVE_MS = 15000;
+const DETACHED_GRACE_MS = 600000;
 const encoder = new TextEncoder();
 const unavailable: AgentToolCallResult = { content: [{ type: "text", text: OX_UNAVAILABLE }], isError: true };
 
@@ -48,10 +50,11 @@ export class ToolBridge {
   receiveResponse(socket: AgentSocket, message: Record<string, unknown>): void {
     const id = String(message.id);
     const call = this.calls.get(id);
-    if (!call || call.socket !== socket) {
+    if (!call) {
       agentLog("tool.unmatched_response", { connection: socket.data.id });
       return;
     }
+    if (call.socket !== socket) agentLog("tool.reattached_response", { connection: socket.data.id, conversation: call.conversationId, name: call.name });
     const error = message.error as { message?: unknown } | undefined;
     if (error) this.finish(id, { content: [{ type: "text", text: String(error.message ?? "Tool call failed") }], isError: true }, "error");
     else if (!Value.Check(AgentSchemas, AgentSchemas.AgentToolCallResult, message.result)) {
@@ -62,16 +65,20 @@ export class ToolBridge {
     }
   }
 
-  receiveProgress(socket: AgentSocket, params: { id: string; toolCallId: string; message: string }): void {
+  receiveProgress(params: { id: string; toolCallId: string; message: string }): void {
     for (const call of this.calls.values()) {
-      if (call.socket === socket && call.conversationId === params.id && call.toolCallId === params.toolCallId) {
+      if (call.conversationId === params.id && call.toolCallId === params.toolCallId) {
         call.write({ type: "progress", message: params.message });
       }
     }
   }
 
   socketClosed(socket: AgentSocket): void {
-    for (const [id, call] of [...this.calls]) if (call.socket === socket) this.finish(id, unavailable, "unavailable");
+    for (const [id, call] of this.calls) {
+      if (call.socket !== socket || call.detached) continue;
+      call.detached = setTimeout(() => this.finish(id, unavailable, "unavailable"), DETACHED_GRACE_MS);
+      agentLog("tool.detached", { connection: socket.data.id, conversation: call.conversationId, name: call.name, graceMs: DETACHED_GRACE_MS });
+    }
   }
 
   private async handle(request: Request, address: string | undefined): Promise<Response> {
@@ -123,6 +130,7 @@ export class ToolBridge {
     const call = this.calls.get(id);
     if (!call) return;
     this.calls.delete(id);
+    clearTimeout(call.detached);
     if (result) call.write({ type: "result", ...result });
     call.close();
     agentLog("tool.call", {

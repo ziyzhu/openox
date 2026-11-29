@@ -83,13 +83,13 @@ extension Conversation {
     func submitRemote(_ input: ConversationInput, configuration: AgentConfiguration, binding: RemoteAgentBinding) async throws -> ConversationRunResult {
         let client = RemoteAgentDirectory.shared.client(for: binding.endpoint)
         await recordRemoteTurns(.request)
+        await receiveAgentEvent(.runStarted(turnID: nil))
         let result: ConversationRunResult
         do {
             try Task.checkCancellation()
             let context = try await remoteContext(configuration: configuration, turnState: input.turnState)
             let tools = Self.remoteTools(configuration.tools)
-            let (conversationID, openedSeq) = try await openRemote(binding, client: client, context: context, tools: tools)
-            try await applyRemoteSelection(client: client, conversationID: conversationID)
+            let (conversationID, openedSeq) = try await prepareRemote(binding, client: client, context: context, tools: tools)
             let startSeq = openedSeq ?? binding.lastSeq
             if let startSeq, remoteAgent?.conversationID == conversationID { remoteAgent?.lastSeq = startSeq }
             let inbound = client.inbound(for: conversationID)
@@ -219,6 +219,20 @@ extension Conversation {
         }
     }
 
+    private func prepareRemote(_ binding: RemoteAgentBinding, client: RemoteAgentClient, context: JSONValue, tools: JSONValue) async throws -> (String, Int?) {
+        func open(_ binding: RemoteAgentBinding) async throws -> (String, Int?) {
+            let (conversationID, seq) = try await openRemote(binding, client: client, context: context, tools: tools)
+            try await applyRemoteSelection(client: client, conversationID: conversationID)
+            return (conversationID, seq)
+        }
+        do {
+            return try await open(binding)
+        } catch RemoteAgentError.disconnected(let reason) {
+            Log.session.info("Conversation.remote prepare retry id=\(id) reason=\(LogPrivacy.text(reason, limit: 200))")
+            return try await open(remoteAgent ?? binding)
+        }
+    }
+
     private func openRemote(_ binding: RemoteAgentBinding, client: RemoteAgentClient, context: JSONValue, tools: JSONValue) async throws -> (String, Int?) {
         if let conversationID = binding.conversationID {
             guard !client.isOpen(conversationID) else { return (conversationID, nil) }
@@ -316,7 +330,7 @@ extension Conversation {
                     return ConversationRunResult(outcome: .failed(message: params.objectValue?["error"]?.stringValue ?? "The agent process exited", kind: .provider))
                 }
             case .disconnected(let reason):
-                guard !client.isConnected else { continue }
+                guard !client.isOpen(conversationID) else { continue }
                 switch await reconnectRemote(client: client, session: session, since: lastSeq) {
                 case .resumed(let seq): lastSeq = seq
                 case .ended(let message, let seq):
