@@ -37,9 +37,9 @@ nonisolated struct OxFunctionError: LocalizedError, Sendable {
         if let error = error as? APIServiceError {
             let guidance: (String, String) = switch error {
             case .invalidConfiguration: ("invalid_contract", "Inspect the API service manifest and repair its configuration before invoking it.")
-            case .authorizationRequired, .authorizationFailed, .http(401): ("authentication_required", "Use the access contract from ox.service.inspect and request access only if needed. Verify any possible effects before retrying a write.")
+            case .authorizationRequired, .authorizationFailed, .http(401, _): ("authentication_required", "Use the access contract from ox.service.inspect and request access only if needed. Verify any possible effects before retrying a write.")
             case .invalidRequest: ("invalid_argument", "Inspect the action input and API handler, then correct the request. Verify any earlier effects before retrying a write.")
-            case .destinationDenied, .mutationDenied, .http(403): ("permission_denied", "Do not bypass destination restrictions, authentication, or Action approval checks. Inspect the service contract and any earlier effects before proceeding.")
+            case .destinationDenied, .mutationDenied, .http(403, _): ("permission_denied", "Do not bypass destination restrictions, authentication, or Action approval checks. Inspect the service contract and any earlier effects before proceeding.")
             case .responseTooLarge: ("resource_limit", "Narrow the requested response. Verify any possible effects before retrying a write.")
             case .http: ("http_error", "Inspect the HTTP failure and resulting service state. Do not automatically replay a write.")
             case .invalidResponse: ("invalid_output", "Inspect the API response and any possible effects. Do not repeat a write merely because its response was invalid.")

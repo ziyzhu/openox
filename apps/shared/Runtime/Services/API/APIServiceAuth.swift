@@ -79,7 +79,7 @@ nonisolated enum APIServiceError: LocalizedError {
     case destinationDenied
     case mutationDenied
     case responseTooLarge
-    case http(Int)
+    case http(Int, body: String = "")
     case authorizationFailed
     case invalidResponse
 
@@ -91,7 +91,7 @@ nonisolated enum APIServiceError: LocalizedError {
         case .destinationDenied: "The API request destination is outside this service's base URL."
         case .mutationDenied: "This capability must require approval before sending a mutation."
         case .responseTooLarge: "The API response exceeded the size limit."
-        case .http(let status): "The API returned HTTP \(status)."
+        case .http(let status, let body): body.isEmpty ? "The API returned HTTP \(status)." : "The API returned HTTP \(status): \(body)"
         case .authorizationFailed: "Authorization failed. Log in again and grant the required permissions."
         case .invalidResponse: "The API returned an invalid response."
         }

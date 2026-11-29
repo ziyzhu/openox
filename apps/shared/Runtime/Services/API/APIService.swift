@@ -185,7 +185,9 @@ final class APIService {
             authorization.rejectCredential()
             throw APIServiceError.authorizationRequired
         }
-        guard (200..<300).contains(response.status) else { throw APIServiceError.http(response.status) }
+        guard (200..<300).contains(response.status) else {
+            throw APIServiceError.http(response.status, body: String(decoding: response.data.prefix(2048), as: UTF8.self))
+        }
         if response.data.isEmpty { return .null }
         guard let value = try? await JSONValue.decode(response.data) else { throw APIServiceError.invalidResponse }
         return value
