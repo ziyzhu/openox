@@ -81,105 +81,93 @@ extension Conversation {
     }
 
     func submitRemote(_ input: ConversationInput, configuration: AgentConfiguration, binding: RemoteAgentBinding) async throws -> ConversationRunResult {
-        let client = RemoteAgentDirectory.shared.client(for: binding.endpoint)
         await recordRemoteTurns(.request)
         await receiveAgentEvent(.runStarted(turnID: nil))
-        let result: ConversationRunResult
-        do {
-            try Task.checkCancellation()
-            let context = try await remoteContext(configuration: configuration, turnState: input.turnState)
-            let tools = Self.remoteTools(configuration.tools)
-            let (conversationID, openedSeq) = try await prepareRemote(binding, client: client, context: context, tools: tools)
-            let startSeq = openedSeq ?? binding.lastSeq
-            if let startSeq, remoteAgent?.conversationID == conversationID { remoteAgent?.lastSeq = startSeq }
-            let inbound = client.inbound(for: conversationID)
-            client.setToolHandler({ [weak self] params in
-                await self?.callRemoteTool(params, tools: configuration.tools, client: client) ?? Self.remoteToolFailure("Ox conversation closed")
-            }, for: conversationID)
-            defer { client.setToolHandler(nil, for: conversationID) }
-            var request = try await remoteMessage(input, client: client, conversationID: conversationID)
-            request["id"] = .string(conversationID)
-            request["context"] = context
-            Log.session.info("Conversation.remote send id=\(id) agent=\(binding.endpoint.absoluteString) conversation=\(conversationID)")
-            let events = RemoteAgentEvents(scope: scope, model: binding.model?.id ?? model.id)
-            let message = request
-            result = await withTaskCancellationHandler {
-                await withTaskGroup(of: ConversationRunResult?.self) { group in
-                    group.addTask { @MainActor in
-                        do {
-                            let sent = try await client.call("conversations.send", .object(message))
-                            return sent.objectValue?["disposition"]?.stringValue == "handled" ? ConversationRunResult(outcome: .completed) : nil
-                        } catch {
-                            return self.remoteFailure(error)
-                        }
-                    }
-                    group.addTask { @MainActor in
-                        await self.consumeRemote(inbound, events: events, client: client, session: RemoteSession(
-                            conversationID: conversationID, context: context, tools: tools, seq: startSeq))
-                    }
-                    var outcome = ConversationRunResult(outcome: .aborted)
-                    for await value in group {
-                        guard let value else { continue }
-                        outcome = value
-                        break
-                    }
-                    group.cancelAll()
-                    return outcome
-                }
-            } onCancel: {
-                Self.stopRemote(client: client, conversationID: conversationID)
-            }
-        } catch {
-            result = Task.isCancelled ? ConversationRunResult(outcome: .aborted) : remoteFailure(error)
-        }
-        return await finishRemote(result)
+        return await runRemote(binding, configuration: configuration, turnState: input.turnState, start: .send(input))
     }
 
     func resumeRemoteRun() {
         guard let binding = remoteAgent, let conversationID = binding.conversationID, let since = binding.lastSeq,
               case .user? = turns.last else { return }
         Log.session.info("Conversation.remote resume id=\(id) conversation=\(conversationID) since=\(since)")
-        resumeRun("remote=\(conversationID)") { await self.attachRemote(binding, conversationID: conversationID, since: since) }
+        resumeRun("remote=\(conversationID)") {
+            await self.runRemote(binding, configuration: self.agentConfiguration(client: self.client, model: self.model),
+                                 turnState: await self.promptTurnState(), start: .attach(conversationID, since: since))
+        }
     }
 
-    private func attachRemote(_ binding: RemoteAgentBinding, conversationID: String, since: Int) async -> ConversationRunResult {
-        let client = RemoteAgentDirectory.shared.client(for: binding.endpoint)
-        let configuration = agentConfiguration(client: self.client, model: model)
-        let result: ConversationRunResult
-        do {
-            let context = try await remoteContext(configuration: configuration, turnState: await promptTurnState())
-            let tools = Self.remoteTools(configuration.tools)
-            let inbound = client.inbound(for: conversationID)
-            let opened = try await client.call("conversations.open", .object([
-                "id": .string(conversationID), "context": context, "tools": tools, "since": .int(since),
-            ]))
-            client.markOpen(conversationID)
-            let fields = opened.objectValue ?? [:]
-            let seq = fields["seq"]?.intValue ?? 0
-            let running = fields["state"]?.stringValue == "running"
-            Log.session.info("Conversation.remote attached id=\(id) since=\(since) seq=\(seq) running=\(running) replay=\(fields["replay"]?.stringValue ?? "none")")
-            if fields["replay"]?.stringValue != "complete" || seq < since {
-                if remoteAgent?.conversationID == conversationID { remoteAgent?.lastSeq = seq }
-                result = ConversationRunResult(outcome: .failed(message: Self.remoteEndedAway, kind: .provider))
-            } else if seq == since, !running {
-                result = ConversationRunResult(outcome: .failed(message: String(localized: "This message didn't reach the agent. Send it again."), kind: .provider))
-            } else {
-                client.setToolHandler({ [weak self] params in
-                    await self?.callRemoteTool(params, tools: configuration.tools, client: client) ?? Self.remoteToolFailure("Ox conversation closed")
-                }, for: conversationID)
-                defer { client.setToolHandler(nil, for: conversationID) }
-                let events = RemoteAgentEvents(scope: scope, model: binding.model?.id ?? model.id)
-                let session = RemoteSession(conversationID: conversationID, context: context, tools: tools, seq: since)
-                result = await withTaskCancellationHandler {
-                    await consumeRemote(inbound, events: events, client: client, session: session)
-                } onCancel: {
-                    Self.stopRemote(client: client, conversationID: conversationID)
-                }
-            }
-        } catch {
-            result = Task.isCancelled ? ConversationRunResult(outcome: .aborted) : remoteFailure(error)
+    private func runRemote(_ binding: RemoteAgentBinding, configuration: AgentConfiguration, turnState: JSONValue?,
+                           start: RemoteStart) async -> ConversationRunResult {
+        let session = RemoteSession(client: RemoteAgentDirectory.shared.client(for: binding.endpoint), conversationID: start.conversationID)
+        let work = Task { @MainActor in
+            await self.driveRemote(session, binding: binding, configuration: configuration, turnState: turnState, start: start)
+        }
+        let result = await withTaskCancellationHandler {
+            await work.value
+        } onCancel: {
+            Task { @MainActor in await session.requestStop() }
         }
         return await finishRemote(result)
+    }
+
+    private func driveRemote(_ session: RemoteSession, binding: RemoteAgentBinding, configuration: AgentConfiguration,
+                             turnState: JSONValue?, start: RemoteStart) async -> ConversationRunResult {
+        let client = session.client
+        do {
+            session.context = try await remoteContext(configuration: configuration, turnState: turnState)
+            session.tools = Self.remoteTools(configuration.tools)
+            var since: Int?
+            var message: JSONValue?
+            if case .send(let input) = start {
+                let (conversationID, openedSeq) = try await prepareRemote(binding, client: client, context: session.context, tools: session.tools)
+                await client.deliverStop(conversationID)
+                guard !session.stopRequested else { return ConversationRunResult(outcome: .aborted) }
+                session.conversationID = conversationID
+                since = openedSeq ?? binding.lastSeq
+                if let since, remoteAgent?.conversationID == conversationID { remoteAgent?.lastSeq = since }
+                var request = try await remoteMessage(input, client: client, conversationID: conversationID)
+                request["id"] = .string(conversationID)
+                request["context"] = session.context
+                message = .object(request)
+            } else if case .attach(_, let seq) = start {
+                since = seq
+            }
+            guard let conversationID = session.conversationID else { return ConversationRunResult(outcome: .aborted) }
+            let inbound = client.inbound(for: conversationID)
+            client.setToolHandler({ [weak self] params in
+                await self?.callRemoteTool(params, tools: configuration.tools, client: client) ?? Self.remoteToolFailure("Ox conversation closed")
+            }, for: conversationID)
+            defer { client.setToolHandler(nil, for: conversationID) }
+            let events = RemoteAgentEvents(scope: scope, model: binding.model?.id ?? model.id)
+            guard let message else {
+                return await consumeRemote(inbound, events: events, session: session, since: since, attach: true)
+            }
+            Log.session.info("Conversation.remote send id=\(id) agent=\(binding.endpoint.absoluteString) conversation=\(conversationID)")
+            return await withTaskGroup(of: ConversationRunResult?.self) { group in
+                group.addTask { @MainActor in
+                    guard !session.stopRequested else { return ConversationRunResult(outcome: .aborted) }
+                    do {
+                        let sent = try await client.call("conversations.send", message)
+                        return sent.objectValue?["disposition"]?.stringValue == "handled" ? ConversationRunResult(outcome: .completed) : nil
+                    } catch {
+                        return session.stopRequested ? ConversationRunResult(outcome: .aborted) : self.remoteFailure(error)
+                    }
+                }
+                group.addTask { @MainActor in
+                    await self.consumeRemote(inbound, events: events, session: session, since: since, attach: false)
+                }
+                var outcome = ConversationRunResult(outcome: .aborted)
+                for await value in group {
+                    guard let value else { continue }
+                    outcome = value
+                    break
+                }
+                group.cancelAll()
+                return outcome
+            }
+        } catch {
+            return session.stopRequested ? ConversationRunResult(outcome: .aborted) : remoteFailure(error)
+        }
     }
 
     private func finishRemote(_ result: ConversationRunResult) async -> ConversationRunResult {
@@ -188,33 +176,6 @@ extension Conversation {
         await recordRemoteTurns(.reply)
         return result
     }
-
-    private nonisolated static func stopRemote(client: RemoteAgentClient, conversationID: String) {
-        Task { @MainActor in
-            var delay: Duration = .seconds(1)
-            for attempt in 1...stopAttempts {
-                do {
-                    _ = try await client.call("conversations.stop", .object(["id": .string(conversationID)]), timeout: .seconds(10))
-                    Log.session.info("Conversation.remote stopped conversation=\(conversationID) attempt=\(attempt)")
-                    return
-                } catch {
-                    let retryable = switch error {
-                    case RemoteAgentError.disconnected, RemoteAgentError.timedOut: attempt < stopAttempts
-                    default: false
-                    }
-                    guard retryable else {
-                        Log.session.error("Conversation.remote stop failed conversation=\(conversationID) attempt=\(attempt) error=\(error.localizedDescription)")
-                        return
-                    }
-                    Log.session.info("Conversation.remote stop retry conversation=\(conversationID) attempt=\(attempt) error=\(error.localizedDescription)")
-                    try? await Task.sleep(for: delay)
-                    delay *= 2
-                }
-            }
-        }
-    }
-
-    private nonisolated static var stopAttempts: Int { 5 }
 
     private static var remoteEndedAway: String {
         String(localized: "The agent finished or restarted while Ox was away, so the end of this reply couldn't be shown. Send a message to continue.")
@@ -315,19 +276,29 @@ extension Conversation {
     }
 
     private func consumeRemote(_ inbound: AsyncStream<RemoteAgentInbound>, events: RemoteAgentEvents,
-                               client: RemoteAgentClient, session: RemoteSession) async -> ConversationRunResult {
-        let conversationID = session.conversationID
+                               session: RemoteSession, since: Int?, attach: Bool) async -> ConversationRunResult {
+        guard let conversationID = session.conversationID else { return ConversationRunResult(outcome: .aborted) }
+        let client = session.client
         var events = events
         var invocations: [String: UUID] = [:]
         var prompts: Set<String> = []
-        var lastSeq = session.seq
+        var lastSeq = since
         defer { if let lastSeq, remoteAgent?.conversationID == conversationID { remoteAgent?.lastSeq = lastSeq } }
+        if attach {
+            switch await attachRemote(session, since: lastSeq) {
+            case .resumed(let seq): lastSeq = seq
+            case .ended(let result): return result
+            }
+        }
         for await message in inbound {
             switch message {
             case .event(let value, let seq):
                 if let seq {
                     guard seq > (lastSeq ?? 0) else { continue }
                     lastSeq = seq
+                }
+                if session.stopRequested, value.objectValue?["type"]?.stringValue == "agent_start" {
+                    Task { await client.stop(conversationID) }
                 }
                 let adopted = await adoptRemoteImages(value, into: &events)
                 let (agentEvents, progress) = events.receive(adopted)
@@ -336,7 +307,7 @@ extension Conversation {
                     await receiveAgentEvent(event)
                 }
                 if case .settled(let aborted) = progress {
-                    if aborted { return ConversationRunResult(outcome: .aborted) }
+                    if aborted || session.stopRequested { return ConversationRunResult(outcome: .aborted) }
                     if let assistant = events.lastAssistant, assistant.stopReason == .error {
                         return remoteModelFailure(assistant)
                     }
@@ -346,18 +317,14 @@ extension Conversation {
                 guard let promptID = params.objectValue?["promptId"]?.stringValue, prompts.insert(promptID).inserted else { continue }
                 Task { await answerRemotePrompt(params, client: client, conversationID: conversationID) }
             case .changed(let params):
-                if params.objectValue?["state"]?.stringValue == "exited" {
-                    return ConversationRunResult(outcome: .failed(message: params.objectValue?["error"]?.stringValue ?? "The agent process exited", kind: .provider))
-                }
+                guard params.objectValue?["state"]?.stringValue == "exited" else { continue }
+                if session.stopRequested { return ConversationRunResult(outcome: .aborted) }
+                return ConversationRunResult(outcome: .failed(message: params.objectValue?["error"]?.stringValue ?? "The agent process exited", kind: .provider))
             case .disconnected:
                 guard !client.isOpen(conversationID) else { continue }
-                switch await reconnectRemote(client: client, session: session, since: lastSeq) {
+                switch await attachRemote(session, since: lastSeq) {
                 case .resumed(let seq): lastSeq = seq
-                case .ended(let message, let seq):
-                    lastSeq = seq
-                    return ConversationRunResult(outcome: .failed(message: message, kind: .provider))
-                case .stopped:
-                    return ConversationRunResult(outcome: .aborted)
+                case .ended(let result): return result
                 }
             }
         }
@@ -382,32 +349,39 @@ extension Conversation {
 
     private var configurationToolNames: Set<String> { [ConversationTool.schema.name] }
 
-    private func reconnectRemote(client: RemoteAgentClient, session: RemoteSession, since: Int?) async -> RemoteReconnect {
+    private func attachRemote(_ session: RemoteSession, since: Int?) async -> RemoteAttach {
+        guard let conversationID = session.conversationID else { return .ended(ConversationRunResult(outcome: .aborted)) }
         var delay: Duration = .seconds(1)
         var attempt = 0
-        while !Task.isCancelled {
+        while !session.stopRequested {
             attempt += 1
             do {
-                var request: [String: JSONValue] = ["id": .string(session.conversationID), "context": session.context, "tools": session.tools]
+                var request: [String: JSONValue] = ["id": .string(conversationID), "context": session.context, "tools": session.tools]
                 if let since { request["since"] = .int(since) }
-                let opened = try await client.call("conversations.open", .object(request), timeout: .seconds(15))
-                client.markOpen(session.conversationID)
+                let opened = try await session.client.call("conversations.open", .object(request), timeout: .seconds(15))
+                session.client.markOpen(conversationID)
                 let fields = opened.objectValue ?? [:]
                 let replay = fields["replay"]?.stringValue ?? "none"
                 let seq = fields["seq"]?.intValue ?? 0
-                let restarted = seq < (since ?? 0)
-                Log.session.info("Conversation.remote reconnected id=\(id) attempt=\(attempt) since=\(since ?? -1) seq=\(seq) replay=\(replay) restarted=\(restarted)")
-                guard replay == "gap" || restarted else { return .resumed(seq: since) }
-                if fields["state"]?.stringValue == "idle" || restarted { return .ended(Self.remoteEndedAway, seq: seq) }
-                return .resumed(seq: seq)
+                let running = fields["state"]?.stringValue == "running"
+                Log.session.info("Conversation.remote attached id=\(id) attempt=\(attempt) since=\(since ?? -1) seq=\(seq) replay=\(replay) running=\(running)")
+                if seq < (since ?? 0) || (replay == "gap" && !running) {
+                    if remoteAgent?.conversationID == conversationID { remoteAgent?.lastSeq = seq }
+                    return .ended(ConversationRunResult(outcome: .failed(message: Self.remoteEndedAway, kind: .provider)))
+                }
+                if replay == "gap" { return .resumed(seq: seq) }
+                if seq == since, !running {
+                    return .ended(ConversationRunResult(outcome: .failed(message: String(localized: "This message didn't reach the agent. Send it again."), kind: .provider)))
+                }
+                return .resumed(seq: since)
             } catch {
-                Log.session.info("Conversation.remote reconnect id=\(id) attempt=\(attempt) error=\(LogPrivacy.text(error.localizedDescription, limit: 200))")
-                try? await Task.sleep(for: delay)
+                Log.session.info("Conversation.remote attach retry id=\(id) attempt=\(attempt) error=\(LogPrivacy.text(error.localizedDescription, limit: 200))")
+                await session.pause(for: delay)
                 delay = min(delay * 2, .seconds(15))
             }
         }
-        Log.session.info("Conversation.remote reconnect stopped id=\(id) attempts=\(attempt)")
-        return .stopped
+        Log.session.info("Conversation.remote attach stopped id=\(id) attempts=\(attempt)")
+        return .ended(ConversationRunResult(outcome: .aborted))
     }
 
     var localSubscriptionAccount: (any SubscriptionAccount)? {
@@ -619,17 +593,49 @@ nonisolated enum RemoteTurnRecord: Sendable {
     case reply
 }
 
-nonisolated enum RemoteReconnect: Sendable {
+nonisolated enum RemoteAttach: Sendable {
     case resumed(seq: Int?)
-    case ended(String, seq: Int)
-    case stopped
+    case ended(ConversationRunResult)
 }
 
-nonisolated struct RemoteSession: Sendable {
-    let conversationID: String
-    let context: JSONValue
-    let tools: JSONValue
-    let seq: Int?
+enum RemoteStart {
+    case send(ConversationInput)
+    case attach(String, since: Int)
+
+    var conversationID: String? {
+        if case .attach(let id, _) = self { id } else { nil }
+    }
+}
+
+final class RemoteSession {
+    let client: RemoteAgentClient
+    var conversationID: String?
+    var context: JSONValue = .object([:])
+    var tools: JSONValue = .array([])
+    private(set) var stopRequested = false
+    private var sleeper: Task<Void, Never>?
+
+    init(client: RemoteAgentClient, conversationID: String?) {
+        self.client = client
+        self.conversationID = conversationID
+    }
+
+    func requestStop() async {
+        guard !stopRequested else { return }
+        stopRequested = true
+        sleeper?.cancel()
+        Log.session.info("Conversation.remote stop requested conversation=\(conversationID ?? "unsent")")
+        guard let conversationID else { return }
+        client.setToolHandler(nil, for: conversationID)
+        await client.stop(conversationID)
+    }
+
+    func pause(for delay: Duration) async {
+        let task = Task<Void, Never> { try? await Task.sleep(for: delay) }
+        sleeper = task
+        await task.value
+        sleeper = nil
+    }
 }
 
 extension Conversation {

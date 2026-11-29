@@ -81,6 +81,7 @@ const DIALOG_METHODS = new Set(["select", "confirm", "input", "editor"]);
 const IDLE_CLOSE_MS = 10 * 60 * 1000;
 const SOCKET_IDLE_SECONDS = 30;
 const STARTUP_TIMEOUT_MS = 120 * 1000;
+const ABORT_TIMEOUT_MS = 5 * 1000;
 const MODELS_CACHE_MS = 60 * 1000;
 const PI_FAILURE = -32000;
 const UNKNOWN_CONVERSATION = -32001;
@@ -449,8 +450,15 @@ export class AgentServer {
   }
 
   private async abort(id: string) {
-    const conversation = this.known(id);
-    if (conversation.process.kind === "live") await conversation.process.pi.command("abort");
+    const process = this.conversations.get(id)?.process;
+    if (process?.kind !== "live") return {};
+    const started = performance.now();
+    try {
+      await withTimeout(process.pi.command("abort"), ABORT_TIMEOUT_MS, "pi did not stop in time");
+    } catch (error) {
+      agentLog("pi.abort_failed", { conversation: id, pid: process.pi.pid, durationMs: Math.round(performance.now() - started), error: (error as Error).message });
+      void process.pi.shutdown();
+    }
     return {};
   }
 

@@ -1809,6 +1809,10 @@ final class Conversation: Identifiable {
 
     private func expireBackgroundExecution(runID: RunID) {
         guard activeRun?.id == runID else { return }
+        guard remoteAgent == nil else {
+            Log.session.info("Conversation.backgroundLeaseExpired id=\(id) run=\(runID.rawValue) agent=remote action=continue")
+            return
+        }
         Log.session.warning("Conversation.backgroundLeaseExpired id=\(id) run=\(runID.rawValue)")
         backgroundExpiredRun = runID
         stream.flush()

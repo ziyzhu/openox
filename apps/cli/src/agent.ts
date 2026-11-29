@@ -20,11 +20,15 @@ const LOGIN_USAGE = `Usage: ox agent login <provider> [--api-key] [--no-browser]
 
 Signs pi on this machine in to a model provider for ox agent serve.`;
 const DESCRIBE_USAGE = `Usage: ox agent describe [--endpoint ws://127.0.0.1:${AGENT_DEFAULT_PORT}] [--json]`;
+const STOP_USAGE = `Usage: ox agent stop <agent-conversation-id> [--endpoint ws://127.0.0.1:${AGENT_DEFAULT_PORT}]
+
+Stops the conversation's running turn on that agent. List ids with ox profile agents conversations <ws-url>.`;
 
 export const AGENT_COMMANDS: Record<string, SubCommand> = {
   serve: { desc: "Serve pi on this machine to Ox over WebSocket JSON-RPC, published through Tailscale Serve", fn: serve },
   login: { desc: "Sign pi on this machine in to a model provider (--api-key, --no-browser)", fn: login },
   describe: { desc: "Show an agent endpoint's implementation, default folder and methods (--endpoint, --json)", fn: describe },
+  stop: { desc: "Stop a conversation's running turn on an agent endpoint (<agent-conversation-id>, --endpoint)", fn: stop },
 };
 
 type Publication = { kind: "local" } | { kind: "tailscale"; binary: string; tailnet: Tailnet };
@@ -144,9 +148,32 @@ async function describe(args: string[]): Promise<void> {
   }
 }
 
-function parse<T extends NonNullable<ParseArgsConfig["options"]>>(args: string[], options: T, usage: string) {
+async function stop(args: string[]): Promise<void> {
+  const { values, positionals } = parse(args, {
+    endpoint: { type: "string" },
+    help: { type: "boolean", short: "h" },
+  }, STOP_USAGE, true);
+  if (values.help) {
+    console.log(STOP_USAGE);
+    return;
+  }
+  const [conversation] = positionals;
+  if (!conversation || positionals.length > 1) fail(`expected one agent conversation id\n${STOP_USAGE}`);
+  const endpoint = agentEndpoint(values.endpoint ? String(values.endpoint) : undefined);
+  const client = await AgentClient.connect(endpoint).catch((error: Error) => fail(error.message));
   try {
-    return parseArgs({ args, options, strict: true });
+    await client.request("conversations.stop", { id: conversation });
+    console.log(`stopped ${conversation}`);
+  } catch (error) {
+    fail((error as Error).message);
+  } finally {
+    client.close();
+  }
+}
+
+function parse<T extends NonNullable<ParseArgsConfig["options"]>>(args: string[], options: T, usage: string, allowPositionals = false) {
+  try {
+    return parseArgs({ args, options, strict: true, allowPositionals });
   } catch (error) {
     return fail(`${(error as Error).message}\n${usage}`);
   }

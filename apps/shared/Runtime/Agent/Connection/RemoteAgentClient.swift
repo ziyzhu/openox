@@ -42,6 +42,7 @@ final class RemoteAgentClient {
     private var toolTasks: [String: [UUID: Task<JSONValue, Never>]] = [:]
     private var opened: Set<String> = []
     private var applied: [String: RemoteAgentSelection] = [:]
+    private var pendingStops: Set<String> = []
     var onConnect: (@MainActor () -> Void)?
     var onDisconnect: (@MainActor (String) -> Void)?
 
@@ -90,6 +91,22 @@ final class RemoteAgentClient {
         for task in tasks.values { task.cancel() }
     }
 
+    func stop(_ conversationID: String) async {
+        pendingStops.insert(conversationID)
+        await deliverStop(conversationID)
+    }
+
+    func deliverStop(_ conversationID: String) async {
+        guard pendingStops.contains(conversationID) else { return }
+        do {
+            _ = try await call("conversations.stop", .object(["id": .string(conversationID)]), timeout: .seconds(15))
+            pendingStops.remove(conversationID)
+            Log.agent.info("RemoteAgent.stop delivered endpoint=\(endpoint.absoluteString) conversation=\(conversationID)")
+        } catch {
+            Log.agent.warning("RemoteAgent.stop pending endpoint=\(endpoint.absoluteString) conversation=\(conversationID) error=\(LogPrivacy.text(error.localizedDescription, limit: 200))")
+        }
+    }
+
     func isOpen(_ conversationID: String) -> Bool { opened.contains(conversationID) }
 
     func appliedSelection(_ conversationID: String) -> RemoteAgentSelection? { applied[conversationID] }
@@ -118,6 +135,7 @@ final class RemoteAgentClient {
                     if !connected {
                         connected = true
                         self?.onConnect?()
+                        for conversationID in self?.pendingStops ?? [] { Task { await self?.deliverStop(conversationID) } }
                     }
                     let data: Data = switch message {
                     case .data(let value): value
