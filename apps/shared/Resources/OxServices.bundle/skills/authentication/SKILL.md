@@ -38,6 +38,8 @@ API services with `auth: { type: "none" }` and their own sign-in actions (SMS or
 6. Authenticated actions receive the saved secret as `{ $secret: key, field: "token" }` input and send it in their request headers.
 7. On an auth failure, call the service's refresh action once and pipe its credential the same way. If refresh fails, restart at step 1. Never loop on sign-in.
 
+A successful request to send a code does not prove delivery. After one send, ask whether the code arrived before sending another; if none arrives, stop and investigate rather than resending. Reuse saved device identifiers across sign-ins; new identifiers can trigger extra verification. Collect a code in the same script that submits it, and show the form only after the user says the code arrived, so the form does not wait while they switch apps.
+
 Sign-in that needs a code requires the user, so it cannot finish in a background run; refresh can.
 
 ## MCP authorization
