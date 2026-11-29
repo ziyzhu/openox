@@ -19,6 +19,7 @@ struct ServiceAvatar: View {
 
     @Environment(\.localDomainArtwork) private var localArtwork
     @State private var faviconState = FaviconState.loading
+    private static let decodedFavicons = NSCache<NSString, UIImage>()
 
     var body: some View {
         ZStack {
@@ -34,9 +35,14 @@ struct ServiceAvatar: View {
             }
         }
         .frame(width: size, height: size)
-        .task(id: "\(service.domain):\(colorScheme):\(serviceManager.faviconRevision)") {
+        .task(id: faviconKey) {
             guard localArtwork[service.domain] == nil, loadsFavicon else {
                 faviconState = .unavailable
+                return
+            }
+            let key = faviconKey
+            if let cached = Self.decodedFavicons.object(forKey: key) {
+                faviconState = .loaded(cached)
                 return
             }
             let theme = colorScheme == .dark ? "dark" : "light"
@@ -48,22 +54,27 @@ struct ServiceAvatar: View {
                 faviconState = .unavailable
                 return
             }
+            Self.decodedFavicons.setObject(image, forKey: key)
             withAnimation(reduceMotion ? nil : Theme.Animation.quick) {
                 faviconState = .loaded(image)
             }
         }
     }
 
+    private var faviconKey: NSString {
+        "\(service.domain):\(colorScheme):\(serviceManager.faviconRevision)" as NSString
+    }
+
     private var favicon: UIImage? {
         if let data = localArtwork[service.domain], let image = UIImage(data: data) { return image }
-        guard loadsFavicon, case .loaded(let image) = faviconState else { return nil }
-        return image
+        guard loadsFavicon else { return nil }
+        if case .loaded(let image) = faviconState { return image }
+        return Self.decodedFavicons.object(forKey: faviconKey)
     }
 
     private var isLoadingFavicon: Bool {
-        guard localArtwork[service.domain] == nil, loadsFavicon else { return false }
-        if case .loading = faviconState { return true }
-        return false
+        guard localArtwork[service.domain] == nil, loadsFavicon, case .loading = faviconState else { return false }
+        return Self.decodedFavicons.object(forKey: faviconKey) == nil
     }
 
     private var loadsFavicon: Bool {

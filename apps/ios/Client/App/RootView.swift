@@ -6,7 +6,6 @@ import Security
 
 private enum ConversationTransition: Equatable {
     case idle
-    case sliding(UUID)
     case opening(UUID)
 }
 
@@ -775,41 +774,14 @@ struct RootView: View {
     }
 
     private var openingShellMeta: ConversationMeta? {
-        switch conversationTransition {
-        case .idle: nil
-        case .sliding(let id): conversations.summary(id)
-        case .opening(let id): conversations.currentId == id ? nil : conversations.summary(id)
-        }
+        guard case .opening(let id) = conversationTransition, conversations.currentId != id else { return nil }
+        return conversations.summary(id)
     }
 
     private func openConversationFromSidebar(_ id: UUID) {
-        guard !isSplitLayout, showSidebar else {
-            conversationTransition = .idle
-            openConversation(id)
-            return
-        }
-        guard conversations.currentId != id else {
-            conversationTransition = .idle
-            openConversation(id)
-            setSidebar(false)
-            return
-        }
-        conversations.open(id)
-        guard conversations.currentId != id else {
-            conversationTransition = .idle
-            Log.ui.info("ConversationUX.lifecycle conversation=\(id) phase=shellOpening source=memory")
-            setSidebar(false)
-            return
-        }
-        conversationTransition = .sliding(id)
-        Log.ui.info("ConversationUX.lifecycle conversation=\(id) phase=shellOpening source=storage")
-        setSidebar(false) { finishConversationSlide(id) }
-    }
-
-    private func finishConversationSlide(_ id: UUID) {
-        guard conversationTransition == .sliding(id) else { return }
-        conversationTransition = .opening(id)
-        Log.ui.info("ConversationUX.lifecycle conversation=\(id) phase=shellSettled loading=\(isLoadingConversation)")
+        openConversation(id)
+        guard !isSplitLayout, showSidebar else { return }
+        setSidebar(false)
     }
 
     private func finishConversationOpening(_ visibleId: UUID) {
@@ -830,11 +802,14 @@ struct RootView: View {
 
     private func openConversation(_ id: UUID) {
         guard conversations.currentId != id else {
+            conversationTransition = .idle
             conversationHistoryRequestID = UUID()
             return
         }
-        conversationTransition = .opening(id)
         conversations.open(id)
+        let inMemory = conversations.currentId == id
+        conversationTransition = inMemory ? .idle : .opening(id)
+        Log.ui.info("ConversationUX.lifecycle conversation=\(id) phase=shellOpening source=\(inMemory ? "memory" : "storage")")
     }
 
     private func showServices(for conversationID: UUID) {

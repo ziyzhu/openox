@@ -577,7 +577,13 @@ final class ConversationManager {
     }
 
     func preloadTopConversations(reason: String) {
-        let ids = orderedSummaries.prefix(Self.maxHydratedConversations).map { canonicalID($0.id) }
+        let current = currentId.map(canonicalID)
+        let ids = orderedSummaries
+            .prefix(Self.maxHydratedConversations)
+            .map { canonicalID($0.id) }
+            .filter { $0 != current }
+            .prefix(Self.maxHydratedConversations - 1)
+        ids.reversed().forEach(touch)
         backgroundPreload?.cancel()
         backgroundPreload = Task(priority: .utility) { [weak self] in
             for id in ids {
