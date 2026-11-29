@@ -74,8 +74,7 @@ export class ProfileRuntime {
     const host = hostRoots.filter(root => !this.files.physical || !["artifacts", "conversations"].includes(root)).map(name => ({ name, directory: true }));
     return [...local, ...host.filter(entry => !local.some(item => item.name === entry.name))];
   }
-  private preparedConversations = new Set<ConversationId>();
-  private preparingConversations = new Map<ConversationId, Promise<void>>();
+  private preparedConversations = new Map<ConversationId, Promise<void>>();
   private projections = new Map<ConversationId, Projection>();
   private attaching = new Map<ConversationId, Promise<void>>();
   private closing?: Promise<void>;
@@ -116,14 +115,12 @@ export class ProfileRuntime {
   private ready() { if (this.closing) throw new Error("Profile runtime closed or closing"); }
   async prepareConversation(reference: ConversationReference) {
     const id = this.conversations.id(reference);
-    if (this.preparedConversations.has(id)) return;
-    let pending = this.preparingConversations.get(id);
-    if (!pending) {
-      pending = this.decodeConversation(id).then(() => { this.preparedConversations.add(id); })
-        .finally(() => this.preparingConversations.delete(id));
-      this.preparingConversations.set(id, pending);
+    let prepared = this.preparedConversations.get(id);
+    if (!prepared) {
+      prepared = this.decodeConversation(id).catch(error => { this.preparedConversations.delete(id); throw error; });
+      this.preparedConversations.set(id, prepared);
     }
-    await pending;
+    await prepared;
   }
 
   private async decodeConversation(id: ConversationId) {
@@ -305,7 +302,7 @@ export class ProfileRuntime {
   close(): Promise<void> {
     if (!this.closing) this.closing = (async () => {
       await this.filesystem.close();
-      await Promise.allSettled(this.preparingConversations.values());
+      await Promise.allSettled(this.preparedConversations.values());
       await this.files.flush();
       await Promise.allSettled(this.attaching.values());
       await this.index.close();

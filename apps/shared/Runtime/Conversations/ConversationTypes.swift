@@ -10,10 +10,6 @@ nonisolated struct ConversationID: Hashable, Codable, Sendable, CustomStringConv
     var description: String { rawValue.uuidString }
 }
 
-nonisolated struct HydrationGeneration: Hashable, Sendable {
-    let rawValue: UInt64
-}
-
 nonisolated struct SaveID: Hashable, Sendable, CustomStringConvertible {
     let rawValue: UUID
 

@@ -7,12 +7,12 @@ final class ConversationManager {
     private struct Record {
         enum HydrationState {
             case unloaded(ConversationMeta)
-            case loading(ConversationMeta, HydrationGeneration)
+            case loading(ConversationMeta, Task<ConversationLoadResult?, Never>, in: ProfileScope)
             case loaded(Conversation)
 
             var meta: ConversationMeta {
                 switch self {
-                case .unloaded(let meta), .loading(let meta, _): meta
+                case .unloaded(let meta), .loading(let meta, _, _): meta
                 case .loaded(let conversation): conversation.metadata
                 }
             }
@@ -25,8 +25,8 @@ final class ConversationManager {
                 switch self {
                 case .unloaded:
                     .unloaded(meta)
-                case .loading(_, let generation):
-                    .loading(meta, generation)
+                case .loading(_, let task, let scope):
+                    .loading(meta, task, in: scope)
                 case .loaded:
                     self
                 }
@@ -75,7 +75,7 @@ final class ConversationManager {
     private enum Selection {
         case empty
         case deferred(ConversationID, previous: Conversation?)
-        case opening(ConversationID, HydrationGeneration, previous: Conversation?)
+        case opening(ConversationID, request: UUID, previous: Conversation?)
         case active(Conversation)
     }
 
@@ -96,13 +96,9 @@ final class ConversationManager {
     private var records: [ConversationID: Record] = [:]
     private var selection: Selection = .empty
     private(set) var summaryListing = SummaryListing.pending
-    @ObservationIgnored private var accessOrdinals: [ConversationID: UInt64] = [:]
-    @ObservationIgnored private var hydrationOrdinal: UInt64 = 0
-    @ObservationIgnored private var hydrationGeneration: UInt64 = 0
+    @ObservationIgnored private var recentlyUsed: [ConversationID] = []
     @ObservationIgnored private var recoveryPreparation: (scope: ProfileScope, task: Task<Void, Error>)?
-    @ObservationIgnored private var hydrationTasks: [ConversationID: (generation: HydrationGeneration, task: Task<Conversation?, Never>)] = [:]
     @ObservationIgnored private var backgroundPreload: Task<Void, Never>?
-    @ObservationIgnored private var foregroundLoads = 0
     @ObservationIgnored private let repository: ProfileRepository
     @ObservationIgnored private let storage: StorageRoot
     @ObservationIgnored private let providerRegistry: ProviderRegistry
@@ -528,7 +524,7 @@ final class ConversationManager {
         guard let conversation = records[id]?.hydration.conversation, conversation.isTemporary else { return }
         conversation.release()
         records[id] = nil
-        accessOrdinals[id] = nil
+        recentlyUsed.removeAll { $0 == id }
         if currentId == id.rawValue { selection = .empty }
         Log.session.info("ConversationManager.temporary discarded conversation=\(id)")
     }
@@ -545,16 +541,15 @@ final class ConversationManager {
             Log.session.info("ConversationManager.open deferred id=\(id)")
             return
         }
-        hydrationGeneration &+= 1
-        let generation = HydrationGeneration(rawValue: hydrationGeneration)
-        selection = .opening(id, generation, previous: current)
+        let request = UUID()
+        selection = .opening(id, request: request, previous: current)
         let startedAt = Date()
         Task { [weak self] in
             guard let self else { return }
-            let conversation = await self.hydrateInForeground(id)
+            let conversation = await self.hydrate(id)
             Log.session.info("ConversationManager.open loaded id=\(id) found=\(conversation != nil) durationMs=\(Self.elapsedMs(since: startedAt))")
-            guard case .opening(let openingID, let openingGeneration, _) = self.selection,
-                  openingID == id, openingGeneration == generation else { return }
+            guard case .opening(let openingID, let openingRequest, _) = self.selection,
+                  openingID == id, openingRequest == request else { return }
             if let conversation { self.setCurrent(conversation) }
             else { self.selection = self.current.map(Selection.active) ?? .empty }
         }
@@ -565,7 +560,7 @@ final class ConversationManager {
         guard contains(rawID), let record = records[id], case .unloaded = record.hydration else { return }
         Log.session.info("ConversationManager.preload id=\(id) reason=\(reason)")
         Task(priority: .userInitiated) { [weak self] in
-            guard let self, await self.hydrateInForeground(id) != nil else { return }
+            guard let self, await self.hydrate(id) != nil else { return }
             self.trimHydrated()
         }
     }
@@ -579,7 +574,7 @@ final class ConversationManager {
         backgroundPreload = Task(priority: .utility) { [weak self] in
             for id in ids {
                 guard let self, !Task.isCancelled else { return }
-                while self.foregroundLoads > 0, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(20)) }
+                while self.isLoading, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(20)) }
                 guard !Task.isCancelled, let record = self.records[id], case .unloaded = record.hydration else { continue }
                 Log.session.info("ConversationManager.preload id=\(id) reason=\(reason)")
                 if await self.hydrate(id) != nil { self.trimHydrated() }
@@ -587,10 +582,12 @@ final class ConversationManager {
         }
     }
 
-    private func hydrateInForeground(_ id: ConversationID) async -> Conversation? {
-        foregroundLoads += 1
-        defer { foregroundLoads -= 1 }
-        return await hydrate(id)
+    private var loadedConversations: [Conversation] {
+        records.values.compactMap { $0.hydration.conversation }
+    }
+
+    private var isLoading: Bool {
+        records.values.contains { if case .loading = $0.hydration { true } else { false } }
     }
 
     func openForClient(_ rawID: UUID) async throws -> Conversation {
@@ -617,48 +614,50 @@ final class ConversationManager {
     }
 
     private func hydrate(_ id: ConversationID) async -> Conversation? {
-        if let conversation = records[id]?.hydration.conversation { return conversation }
-        if let pending = hydrationTasks[id] { return await pending.task.value }
-        if records[id] == nil {
+        switch records[id]?.hydration {
+        case .loaded(let conversation):
+            return conversation
+        case .loading(_, let task, let scope):
+            return await finishHydration(id, task: task, in: scope)
+        case .unloaded(let meta):
+            guard contains(id.rawValue) else { return nil }
+            let scope = repositoryScope
+            Log.session.info("ConversationManager.hydrate id=\(id)")
+            let task = Task { [repository] () -> ConversationLoadResult? in
+                let startedAt = Date()
+                let state = await repository.loadConversation(id, in: scope, history: .latest)
+                let readMs = Self.elapsedMs(since: startedAt)
+                let readAt = Date()
+                let loaded = await state?.preparingDocument()
+                Log.session.info("ConversationManager.hydrate loaded id=\(id) readMs=\(readMs) prepareMs=\(Self.elapsedMs(since: readAt))")
+                return loaded
+            }
+            records[id]?.hydration = .loading(meta, task, in: scope)
+            return await finishHydration(id, task: task, in: scope)
+        case nil:
             guard await locate(id) else { return nil }
             return await hydrate(id)
         }
-        guard var record = records[id], contains(id.rawValue) else { return nil }
-        hydrationGeneration &+= 1
-        let generation = HydrationGeneration(rawValue: hydrationGeneration)
-        let scope = repositoryScope
-        record.hydration = .loading(record.hydration.meta, generation)
-        records[id] = record
-        Log.session.info("ConversationManager.hydrate id=\(id) generation=\(generation.rawValue)")
-        let task = Task { [weak self, repository] () -> Conversation? in
-            let startedAt = Date()
-            let state = await repository.loadConversation(id, in: scope, history: .latest)
-            let readMs = Self.elapsedMs(since: startedAt)
-            let readAt = Date()
-            let loaded = await state?.preparingDocument()
-            Log.session.info("ConversationManager.hydrate loaded id=\(id) readMs=\(readMs) prepareMs=\(Self.elapsedMs(since: readAt))")
-            guard let self, self.repositoryScope == scope,
-                  var record = self.records[id], self.contains(id.rawValue),
-                  case .loading(_, let activeGeneration) = record.hydration,
-                  activeGeneration == generation else { return nil }
-            guard let loaded else {
-                record.hydration = .unloaded(record.hydration.meta)
-                self.records[id] = record
-                Log.session.error("ConversationManager.hydrate unavailable id=\(id)")
-                return nil
-            }
-            let restored = record.persistence.isDirty ? loaded.replacingMeta(record.hydration.meta) : loaded
-            let conversation = self.restoredConversation(from: restored, in: scope)
-            conversation.storedTurns = loaded.state.turns
-            record.hydration = .loaded(conversation)
-            self.records[id] = record
-            self.touch(id)
-            if loaded.needsPersistence || conversation.state != loaded.state { self.persist(conversation) }
-            return conversation
+    }
+
+    private func finishHydration(_ id: ConversationID, task: Task<ConversationLoadResult?, Never>, in scope: ProfileScope) async -> Conversation? {
+        let loaded = await task.value
+        if let conversation = records[id]?.hydration.conversation { return conversation }
+        guard repositoryScope == scope, var record = records[id], contains(id.rawValue),
+              case .loading(_, let active, _) = record.hydration, active == task else { return nil }
+        guard let loaded else {
+            record.hydration = .unloaded(record.hydration.meta)
+            records[id] = record
+            Log.session.error("ConversationManager.hydrate unavailable id=\(id)")
+            return nil
         }
-        hydrationTasks[id] = (generation, task)
-        let conversation = await task.value
-        if hydrationTasks[id]?.generation == generation { hydrationTasks[id] = nil }
+        let restored = record.persistence.isDirty ? loaded.replacingMeta(record.hydration.meta) : loaded
+        let conversation = restoredConversation(from: restored, in: scope)
+        conversation.storedTurns = loaded.state.turns
+        record.hydration = .loaded(conversation)
+        records[id] = record
+        touch(id)
+        if loaded.needsPersistence || conversation.state != loaded.state { persist(conversation) }
         return conversation
     }
 
@@ -706,7 +705,7 @@ final class ConversationManager {
         let sourceID = reference.compatibilityID
         if case .debouncing(_, let task) = records[sourceID]?.persistence { task.cancel() }
         records.removeValue(forKey: sourceID)
-        accessOrdinals.removeValue(forKey: sourceID)
+        recentlyUsed.removeAll { $0 == sourceID }
         if current === source { setCurrent(replacement) }
         Log.session.info("ConversationManager.rerun replaced source=\(sourceID.rawValue) target=\(target.compatibilityID.rawValue)")
     }
@@ -759,7 +758,7 @@ final class ConversationManager {
         let renamed = try await repository.renameFile(named: file.fileName, to: newFilename, in: scope)
         guard repositoryScope == scope else { return renamed }
         let directory = renamed.fileURL.deletingLastPathComponent()
-        for conversation in records.values.compactMap({ $0.hydration.conversation }) {
+        for conversation in loadedConversations {
             conversation.renameFileReferences(from: file.fileName, to: renamed.fileName, directory: directory)
         }
         Log.session.info("ConversationManager.renameFile from=\(file.fileName) to=\(renamed.fileName)")
@@ -775,7 +774,7 @@ final class ConversationManager {
     }
 
     func filesChanged() {
-        for conversation in records.values.compactMap({ $0.hydration.conversation }) {
+        for conversation in loadedConversations {
             conversation.filesChanged()
         }
     }
@@ -851,7 +850,7 @@ final class ConversationManager {
                 self.records[id] = deleting
             }
             self.records[id] = nil
-            self.accessOrdinals[id] = nil
+            self.recentlyUsed.removeAll { $0 == id }
         }
         if wasCurrent {
             selection = .empty
@@ -875,7 +874,7 @@ final class ConversationManager {
     }
 
     private var conversationsForLifecycle: [Conversation] {
-        var conversations = records.values.compactMap { $0.hydration.conversation }
+        var conversations = loadedConversations
         if let current, !conversations.contains(where: { $0 === current }) { conversations.append(current) }
         return conversations
     }
@@ -902,7 +901,7 @@ final class ConversationManager {
     }
 
     func stopAllAndFlush() async -> Bool {
-        let conversations = records.values.compactMap { $0.hydration.conversation }
+        let conversations = loadedConversations
         for conversation in conversations { conversation.cancelAll() }
         for conversation in conversations { await conversation.waitForRun() }
         return await flushAllNow()
@@ -930,11 +929,12 @@ final class ConversationManager {
             }
             record.hydration.conversation?.release()
         }
-        hydrationTasks.values.forEach { $0.task.cancel() }
-        hydrationTasks.removeAll()
+        for record in records.values {
+            if case .loading(_, let task, _) = record.hydration { task.cancel() }
+        }
         records.removeAll()
         summaryListing = .pending
-        accessOrdinals.removeAll()
+        recentlyUsed.removeAll()
         selection = .empty
         ensureRepositoryScope()
         Log.session.info("ConversationManager.reset generation=\(repositoryScope.generation)")
@@ -942,7 +942,7 @@ final class ConversationManager {
 
     func debugSession(matching needle: String) -> Conversation? {
         let lower = needle.lowercased()
-        return records.values.compactMap { $0.hydration.conversation }.first {
+        return loadedConversations.first {
             $0.id.uuidString.lowercased().hasPrefix(lower)
         }
     }
@@ -1051,7 +1051,7 @@ final class ConversationManager {
                     if case .debouncing(_, let task) = record.persistence { task.cancel() }
                     record.persistence = .clean
                     records[reference.compatibilityID] = record
-                    accessOrdinals[reference.compatibilityID] = accessOrdinals.removeValue(forKey: oldID)
+                    recentlyUsed = recentlyUsed.map { $0 == oldID ? reference.compatibilityID : $0 }
                 }
                 if existing == nil { persist(conversation) }
             }
@@ -1184,7 +1184,7 @@ final class ConversationManager {
         let id = ConversationID(conversation.id)
         if case .debouncing(_, let task) = records[id]?.persistence { task.cancel() }
         records[id] = nil
-        accessOrdinals[id] = nil
+        recentlyUsed.removeAll { $0 == id }
         let preparation = conversation.startedDurablePreparation
         let durable = preparation != nil || conversation.conversationReference != nil
         conversation.release(cancelling: false)
@@ -1206,16 +1206,16 @@ final class ConversationManager {
 
     private func touch(_ id: ConversationID) {
         guard records[id] != nil else { return }
-        hydrationOrdinal &+= 1
-        accessOrdinals[id] = hydrationOrdinal
+        recentlyUsed.removeAll { $0 == id }
+        recentlyUsed.append(id)
     }
 
     private func trimHydrated() {
-        while records.values.compactMap({ $0.hydration.conversation }).count > Self.maxHydratedConversations {
+        while loadedConversations.count > Self.maxHydratedConversations {
             guard let candidate = records
                 .filter({ $0.key.rawValue != currentId && $0.value.hydration.conversation.map { !$0.isBusy } == true })
-                .min(by: { (accessOrdinals[$0.key] ?? 0) < (accessOrdinals[$1.key] ?? 0) }) else {
-                Log.session.warning("ConversationManager.evict deferred loaded=\(records.values.compactMap { $0.hydration.conversation }.count)")
+                .min(by: { (recentlyUsed.firstIndex(of: $0.key) ?? -1) < (recentlyUsed.firstIndex(of: $1.key) ?? -1) }) else {
+                Log.session.warning("ConversationManager.evict deferred loaded=\(loadedConversations.count)")
                 return
             }
             guard evict(candidate.key) else { return }
@@ -1225,7 +1225,7 @@ final class ConversationManager {
     func releaseInactive() {
         let inactive = records.filter { $0.key.rawValue != currentId && $0.value.hydration.conversation.map { !$0.isBusy && !$0.isTemporary } == true }.map(\.key)
         let released = inactive.filter { evict($0) }.count
-        Log.session.info("ConversationManager.releaseInactive released=\(released) deferred=\(inactive.count - released) loaded=\(records.values.compactMap { $0.hydration.conversation }.count)")
+        Log.session.info("ConversationManager.releaseInactive released=\(released) deferred=\(inactive.count - released) loaded=\(loadedConversations.count)")
     }
 
     private func evict(_ id: ConversationID) -> Bool {
@@ -1241,7 +1241,7 @@ final class ConversationManager {
         conversation.release(cancelling: false)
         record.hydration = .unloaded(meta)
         records[id] = record
-        accessOrdinals[id] = nil
+        recentlyUsed.removeAll { $0 == id }
         Log.session.info("ConversationManager.evict id=\(id)")
         return true
     }
