@@ -102,6 +102,8 @@ final class ConversationManager {
     @ObservationIgnored private var recoveryPreparation: (scope: ProfileScope, task: Task<Void, Error>)?
     @ObservationIgnored private var hydrationTasks: [ConversationID: (generation: HydrationGeneration, task: Task<Conversation?, Never>)] = [:]
     @ObservationIgnored private var pinnedPreload: Task<Void, Never>?
+    @ObservationIgnored private var recentPreload: Task<Void, Never>?
+    @ObservationIgnored private var foregroundLoads = 0
     @ObservationIgnored private var preloadedPins: (scope: ProfileScope, ids: Set<ConversationID>)?
     @ObservationIgnored private let repository: ProfileRepository
     @ObservationIgnored private let storage: StorageRoot
@@ -239,6 +241,7 @@ final class ConversationManager {
             var loaded = 0
             for id in pinned {
                 guard let self, !Task.isCancelled, self.repositoryScope == scope else { return }
+                await self.waitForForegroundLoads()
                 if await self.hydrate(id) != nil {
                     loaded += 1
                     if self.preloadedPins?.scope == scope { self.preloadedPins?.ids.insert(id) }
@@ -573,9 +576,11 @@ final class ConversationManager {
         hydrationGeneration &+= 1
         let generation = HydrationGeneration(rawValue: hydrationGeneration)
         selection = .opening(id, generation, previous: current)
+        foregroundLoads += 1
         Task { [weak self] in
             guard let self else { return }
             let conversation = await self.hydrate(id)
+            self.foregroundLoads -= 1
             guard case .opening(let openingID, let openingGeneration, _) = self.selection,
                   openingID == id, openingGeneration == generation else { return }
             if let conversation { self.setCurrent(conversation) }
@@ -587,14 +592,32 @@ final class ConversationManager {
         let id = canonicalID(rawID)
         guard contains(rawID), let record = records[id], case .unloaded = record.hydration else { return }
         Log.session.info("ConversationManager.preload id=\(id) reason=\(reason)")
+        foregroundLoads += 1
         Task(priority: .userInitiated) { [weak self] in
-            guard let self, await self.hydrate(id) != nil else { return }
+            guard let self else { return }
+            let conversation = await self.hydrate(id)
+            self.foregroundLoads -= 1
+            guard conversation != nil else { return }
             self.trimHydrated()
         }
     }
 
     func preloadRecent() {
-        for meta in orderedSummaries.prefix(Self.recentPreloadCount) { preload(meta.id, reason: "recent") }
+        let ids = orderedSummaries.prefix(Self.recentPreloadCount).map { canonicalID($0.id) }
+        recentPreload?.cancel()
+        recentPreload = Task(priority: .utility) { [weak self] in
+            for id in ids {
+                guard let self, !Task.isCancelled else { return }
+                await self.waitForForegroundLoads()
+                guard let record = self.records[id], case .unloaded = record.hydration else { continue }
+                Log.session.info("ConversationManager.preload id=\(id) reason=recent")
+                if await self.hydrate(id) != nil { self.trimHydrated() }
+            }
+        }
+    }
+
+    private func waitForForegroundLoads() async {
+        while foregroundLoads > 0, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(20)) }
     }
 
     func openForClient(_ rawID: UUID) async throws -> Conversation {
