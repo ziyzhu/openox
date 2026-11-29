@@ -320,6 +320,7 @@ private struct SidebarStatusDot: View {
     let activity: Conversation.Activity
     let isPinned: Bool
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
@@ -335,7 +336,7 @@ private struct SidebarStatusDot: View {
                         .frame(width: 10, height: 10)
                 }
             case .running(.thinking), .running(.streaming):
-                CellularAutomatonLoader.small
+                pulsingDot
             case .running(.awaiting):
                 mark(Theme.Colors.attention.dynamic, symbol: "exclamationmark.circle.fill")
             case .idle(.unread):
@@ -347,6 +348,19 @@ private struct SidebarStatusDot: View {
         .frame(width: 16, height: 16)
         .transition(.opacity.combined(with: .scale(scale: 0.8)))
         .accessibilityHidden(true)
+    }
+
+    private var pulsingDot: some View {
+        Circle()
+            .fill(Theme.Colors.primary.dynamic)
+            .frame(width: 8, height: 8)
+            .phaseAnimator([false, true]) { dot, dimmed in
+                dot
+                    .opacity(dimmed && !reduceMotion ? 0.3 : 1)
+                    .scaleEffect(dimmed && !reduceMotion ? 0.75 : 1)
+            } animation: { _ in
+                .easeInOut(duration: 0.8)
+            }
     }
 
     @ViewBuilder
