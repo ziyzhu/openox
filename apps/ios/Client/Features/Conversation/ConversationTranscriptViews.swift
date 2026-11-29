@@ -323,7 +323,7 @@ private struct ServiceInspectorRow: View {
     private var browserCard: some View {
         LivePageCard(
             service: service,
-            fallbackSystemImage: "safari",
+            fallbackSystemImage: "globe",
             title: link.serviceName,
             subtitle: subtitle,
             mount: nil,
@@ -528,7 +528,7 @@ private struct InteractionResponseBubble: View {
     }
 
     var body: some View {
-        Label(response.title, systemImage: response.completed ? "checkmark.circle" : "xmark.circle")
+        Label(response.title, systemImage: response.completed ? "checkmark.circle.fill" : "xmark.circle.fill")
             .font(Theme.Fonts.bodyMd)
             .foregroundStyle(Theme.Colors.onSurface)
             .padding(.horizontal, Theme.Spacing.lg)
@@ -906,7 +906,7 @@ struct ResponseFooterBlockView: View, Equatable {
             .accessibilityIdentifier(actionIdentifier(A11yID.ConversationControls.Message.share))
             if controls.canBranch {
                 iconButton(
-                    systemName: "arrow.branch",
+                    systemName: "arrow.triangle.branch",
                     label: A11yLabel.branchMessage,
                     id: actionIdentifier(A11yID.ConversationControls.Message.branch)
                 ) {

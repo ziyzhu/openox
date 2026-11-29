@@ -78,7 +78,7 @@ struct NotificationSetupContent: View {
                     CellularAutomatonLoader.small
                         .frame(minWidth: 180)
                 } else {
-                    Label("Open Notification Settings", systemImage: "gear")
+                    Label("Open Notification Settings", systemImage: "gearshape")
                         .frame(minWidth: 180)
                 }
             }

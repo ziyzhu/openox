@@ -37,7 +37,7 @@ struct ConversationImportView: View {
 
                 Label(
                     "\(proposal.header.artifactCount) files · \(filesSize)",
-                    systemImage: "doc.on.doc"
+                    systemImage: "doc"
                 )
                 .font(Theme.Fonts.bodySm)
                 .foregroundStyle(Theme.Colors.onSurfaceMuted)

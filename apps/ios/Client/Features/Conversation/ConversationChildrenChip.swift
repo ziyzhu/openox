@@ -91,11 +91,11 @@ struct ConversationChildrenChip: View {
 
     private static func symbol(_ state: ChildConversationState) -> String {
         switch state {
-        case .running: "ellipsis.circle"
-        case .needsUser: "exclamationmark.circle"
-        case .idle: "checkmark.circle"
-        case .stopped: "stop.circle"
-        case .failed: "xmark.circle"
+        case .running: "ellipsis.circle.fill"
+        case .needsUser: "exclamationmark.circle.fill"
+        case .idle: "checkmark.circle.fill"
+        case .stopped: "stop.circle.fill"
+        case .failed: "xmark.circle.fill"
         }
     }
 }

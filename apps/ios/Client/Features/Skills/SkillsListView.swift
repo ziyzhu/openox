@@ -177,12 +177,12 @@ struct SkillsListView: View {
             .accessibilityIdentifier(A11yID.Settings.skillDelete(skill.name))
             }
             if skill.owner != .user {
-                Button("Customize", systemImage: "doc.on.doc") {
+                Button("Customize", systemImage: "pencil") {
                     skills.customize(skill, name: skill.name + "-copy")
                 }
             }
             if skill.owner.id != "repository:local" {
-                Button("Add to Local Repository", systemImage: "square.and.arrow.up") { skills.share(skill, manager: serviceManager) }
+                Button("Add to Local Repository", systemImage: "tray.and.arrow.down") { skills.share(skill, manager: serviceManager) }
             }
         } preview: {
             SkillContextMenuPreview(skill: skill)

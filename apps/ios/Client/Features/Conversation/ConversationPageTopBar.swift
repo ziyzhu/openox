@@ -80,7 +80,7 @@ struct ConversationModelAccessNotice: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: Theme.Spacing.sm) {
-                Image(systemName: "exclamationmark.circle")
+                Image(systemName: "exclamationmark.circle.fill")
                     .foregroundStyle(Theme.Colors.primary)
                 Text(verbatim: L10n.string("Choose a model"))
                     .frame(maxWidth: .infinity, alignment: .leading)
