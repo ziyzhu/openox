@@ -17,7 +17,6 @@ struct ConversationPageTopBar: View {
         ConversationHeader(
             title: conversation.title,
             agentTitle: conversation.remoteAgentName ?? Device.localAgentName,
-            agentStatus: conversation.remoteAgent.map { RemoteAgentDirectory.shared.statuses[$0.endpoint] ?? .checking },
             parent: parent,
             iconButtonSize: iconButtonSize,
             onShowSidebar: onShowSidebar,

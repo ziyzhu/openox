@@ -12775,6 +12775,17 @@
         }
       }
     },
+    "Status" : {
+      "comment" : "Label for a remote agent's connection status in the agent sheet.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "状态"
+          }
+        }
+      }
+    },
     "Stay notified" : {
       "extractionState" : "manual",
       "localizations" : {

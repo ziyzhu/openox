@@ -101,6 +101,10 @@ struct AgentSelectionGroup: View {
                 }
                 .disabled(!conversation.canChangeAgent)
                 .accessibilityIdentifier(A11yID.ConversationControls.agentMenu)
+                if let endpoint = conversation.remoteAgent?.endpoint {
+                    Divider().settingsContentInset()
+                    RemoteAgentStatusRow(endpoint: endpoint)
+                }
             }
             .settingsSurface()
             if !conversation.canChangeAgent {
@@ -127,6 +131,50 @@ struct AgentSelectionGroup: View {
     private func select(_ endpoint: URL?) {
         let selected = conversation.selectAgent(endpoint)
         Log.ui.info("AgentPicker.agent conversation=\(conversation.id) agent=\(endpoint?.absoluteString ?? "local") selected=\(selected)")
+    }
+}
+
+struct RemoteAgentStatusRow: View {
+    let endpoint: URL
+    private var agents: RemoteAgentDirectory { .shared }
+    private var status: RemoteAgentStatus { agents.statuses[endpoint] ?? .checking }
+
+    var body: some View {
+        HStack(spacing: Theme.Spacing.xs) {
+            Text("Status")
+                .font(Theme.Fonts.bodyMd)
+                .foregroundStyle(Theme.Colors.onSurface)
+            Spacer(minLength: 0)
+            switch status {
+            case .checking:
+                pill(tint: Theme.Colors.onSurfaceMuted.dynamic) { Text("Checking…") }
+            case .online(let implementation, let version, _, _):
+                pill(tint: Theme.Colors.success.dynamic) { Text("Online") }
+                let release = [implementation, version].filter { !$0.isEmpty }.joined(separator: " ")
+                if !release.isEmpty {
+                    pill(tint: Theme.Colors.onSurfaceMuted.dynamic) { Text(verbatim: release) }
+                        .accessibilityIdentifier(A11yID.ConversationControls.agentStatusVersion)
+                }
+            case .offline:
+                pill(tint: Theme.Colors.error.dynamic) { Text("Offline") }
+            }
+        }
+        .lineLimit(1)
+        .truncationMode(.middle)
+        .padding(.horizontal, SettingsLayout.horizontalInset)
+        .padding(.vertical, SettingsLayout.rowVerticalInset)
+        .animation(Theme.Animation.standard, value: status)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(A11yID.ConversationControls.agentStatus)
+    }
+
+    private func pill(tint: Color, content: () -> Text) -> some View {
+        content()
+            .font(Theme.Fonts.captionMd)
+            .foregroundStyle(tint)
+            .padding(.horizontal, Theme.Spacing.sm)
+            .padding(.vertical, Theme.Spacing.xs)
+            .background(tint.opacity(0.12), in: Capsule())
     }
 }
 
@@ -194,10 +242,6 @@ struct RemoteAgentModelPicker<Header: View>: View {
                         .accessibilityValue(Text(verbatim: folder))
                         .accessibilityIdentifier(A11yID.ConversationControls.agentFolder)
                         .settingsSurface()
-                }
-                if case .offline(let error) = agents.statuses[endpoint] {
-                    SettingsErrorMessage(message: String(localized: "\(agents.displayName(for: endpoint)) is offline: \(error)"),
-                                         systemImage: "exclamationmark.circle.fill")
                 }
             }
             .settingsPagePadding()

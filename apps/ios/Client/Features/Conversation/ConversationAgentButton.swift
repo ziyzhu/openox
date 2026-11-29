@@ -8,7 +8,6 @@ struct ConversationAgentButton: View {
 
     let title: String
     let agent: String?
-    var agentStatus: RemoteAgentStatus?
     var parent: Parent?
     let size: CGFloat
     let action: () -> Void
@@ -56,13 +55,6 @@ struct ConversationAgentButton: View {
                     if parent != nil {
                         Image(systemName: "arrow.turn.up.left")
                     }
-                    if agentStatus != nil {
-                        Image(systemName: "circle.fill")
-                            .font(.system(size: 6))
-                            .foregroundStyle(statusColor)
-                            .symbolEffect(.pulse, options: .repeating, isActive: isCheckingAgent)
-                            .accessibilityIdentifier(A11yID.ConversationControls.agentStatus)
-                    }
                     Text(verbatim: subtitle)
                 }
                 .font(Theme.Fonts.caption)
@@ -86,32 +78,8 @@ struct ConversationAgentButton: View {
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
-    private var statusColor: Color {
-        switch agentStatus {
-        case .online: Theme.Colors.success.dynamic
-        case .offline: Theme.Colors.error.dynamic
-        case .checking, nil: Theme.Colors.onSurfaceMuted.dynamic
-        }
-    }
-
-    private var isCheckingAgent: Bool {
-        switch agentStatus {
-        case .checking: true
-        case .online, .offline, nil: false
-        }
-    }
-
-    private var statusLabel: String? {
-        switch agentStatus {
-        case .online: String(localized: "Online")
-        case .offline: String(localized: "Offline")
-        case .checking: String(localized: "Checking…")
-        case nil: nil
-        }
-    }
-
     private var accessibilityValue: String {
-        [parentTitle.map { String(localized: "From \($0)") }, agent.map { String(localized: "Agent: \($0)") }, statusLabel]
+        [parentTitle.map { String(localized: "From \($0)") }, agent.map { String(localized: "Agent: \($0)") }]
             .compactMap(\.self)
             .joined(separator: ", ")
     }

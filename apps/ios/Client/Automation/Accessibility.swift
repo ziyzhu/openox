@@ -179,6 +179,7 @@ nonisolated enum A11yID {
         static let export = "conversation.export"
         static let agentPicker = "conversation.agentPicker"
         static let agentStatus = "conversation.agentStatus"
+        static let agentStatusVersion = "conversation.agentStatus.version"
         static let modelMenuItem = "conversation.modelMenuItem"
         static let agentMenu = "conversation.agentMenu"
         static let agentAdd = "conversation.agentAdd"

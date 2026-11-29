@@ -52,7 +52,6 @@ struct ConversationOpeningShell: View {
         ConversationHeader(
             title: meta.displayTitle,
             agentTitle: meta.remoteAgent.map { RemoteAgentDirectory.shared.displayName(for: $0.endpoint) } ?? Device.localAgentName,
-            agentStatus: meta.remoteAgent.map { RemoteAgentDirectory.shared.statuses[$0.endpoint] ?? .checking },
             parent: meta.parentID.map { _ in ConversationAgentButton.Parent(title: parentTitle) {} },
             iconButtonSize: iconButtonSize,
             onShowSidebar: onShowSidebar,
