@@ -422,10 +422,10 @@ enum RemoteMCPOAuth {
         request.httpBody = OAuthSupport.formEncoded(form)
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         let response = try await send(request)
-        if previousRefreshToken != nil,
-           [400, 401].contains(response.response.statusCode),
-           let failure = try? JSONSerialization.jsonObject(with: response.data) as? [String: Any],
-           failure["error"] as? String == "invalid_grant" {
+        if previousRefreshToken != nil, [400, 401].contains(response.response.statusCode) {
+            let failure = try? JSONSerialization.jsonObject(with: response.data) as? [String: Any]
+            let code = (failure?["error"] as? String).map { String($0.prefix(64)) } ?? "-"
+            Log.service.error("RemoteMCPOAuth.refresh rejected status=\(response.response.statusCode) error=\(code)")
             throw RemoteMCPError.authorizationRequired(RemoteMCPAuthorizationChallenge(header: nil))
         }
         guard (200...299).contains(response.response.statusCode),
