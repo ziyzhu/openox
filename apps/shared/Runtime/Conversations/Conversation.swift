@@ -12,6 +12,7 @@ final class Conversation: Identifiable {
     let javaScriptOutputs = JavaScriptOutputStore()
     var appFileRevisions: [String: String] = [:]
     @ObservationIgnored private(set) var durableRoute: DurableConversationRoute?
+    @ObservationIgnored var remoteSession: RemoteSession?
     @ObservationIgnored var preparedConfiguration: AgentConfiguration?
     enum DurablePreparation {
         case deferred(@MainActor () -> Task<Void, Error>)
@@ -1809,7 +1810,7 @@ final class Conversation: Identifiable {
 
     private func expireBackgroundExecution(runID: RunID) {
         guard activeRun?.id == runID else { return }
-        guard remoteAgent == nil else {
+        guard case .local = agentRoute else {
             Log.session.info("Conversation.backgroundLeaseExpired id=\(id) run=\(runID.rawValue) agent=remote action=continue")
             return
         }

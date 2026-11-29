@@ -902,7 +902,7 @@ final class ConversationManager {
 
     func stopAllAndFlush() async -> Bool {
         let conversations = loadedConversations
-        for conversation in conversations { conversation.cancelAll() }
+        for conversation in conversations { conversation.detachForTermination() }
         for conversation in conversations { await conversation.waitForRun() }
         return await flushAllNow()
     }

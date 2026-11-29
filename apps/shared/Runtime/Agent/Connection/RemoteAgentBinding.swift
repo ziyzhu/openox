@@ -13,4 +13,5 @@ nonisolated struct RemoteAgentBinding: Codable, Equatable, Sendable {
     var folder: String?
     var cwd: String?
     var lastSeq: Int?
+    var detached: Bool?
 }
