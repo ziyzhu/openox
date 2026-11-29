@@ -111,7 +111,7 @@ extension Conversation {
             Task { @MainActor in await session.requestStop() }
         }
         if remoteSession === session { remoteSession = nil }
-        guard !session.detached else {
+        guard session.phase != .detached else {
             if let conversationID = session.conversationID, remoteAgent?.conversationID == conversationID { remoteAgent?.detached = true }
             Log.session.info("Conversation.remote detached id=\(id) conversation=\(session.conversationID ?? "unsent")")
             await receiveAgentEvent(.runFinished(result))
@@ -132,7 +132,7 @@ extension Conversation {
             if case .send(let input) = start {
                 let (conversationID, openedSeq) = try await prepareRemote(binding, client: client, context: session.context, tools: session.tools)
                 await client.deliverStop(conversationID)
-                guard !session.stopRequested else { return ConversationRunResult(outcome: .aborted) }
+                guard session.phase == .running else { return ConversationRunResult(outcome: .aborted) }
                 session.conversationID = conversationID
                 since = openedSeq ?? binding.lastSeq
                 if let since, remoteAgent?.conversationID == conversationID { remoteAgent?.lastSeq = since }
@@ -156,12 +156,12 @@ extension Conversation {
             Log.session.info("Conversation.remote send id=\(id) agent=\(binding.endpoint.absoluteString) conversation=\(conversationID)")
             return await withTaskGroup(of: ConversationRunResult?.self) { group in
                 group.addTask { @MainActor in
-                    guard !session.stopRequested else { return ConversationRunResult(outcome: .aborted) }
+                    guard session.phase == .running else { return ConversationRunResult(outcome: .aborted) }
                     do {
                         let sent = try await client.call("conversations.send", message)
                         return sent.objectValue?["disposition"]?.stringValue == "handled" ? ConversationRunResult(outcome: .completed) : nil
                     } catch {
-                        return session.stopRequested ? ConversationRunResult(outcome: .aborted) : self.remoteFailure(error)
+                        return session.phase == .running ? self.remoteFailure(error) : ConversationRunResult(outcome: .aborted)
                     }
                 }
                 group.addTask { @MainActor in
@@ -177,7 +177,7 @@ extension Conversation {
                 return outcome
             }
         } catch {
-            return session.stopRequested ? ConversationRunResult(outcome: .aborted) : remoteFailure(error)
+            return session.phase == .running ? remoteFailure(error) : ConversationRunResult(outcome: .aborted)
         }
     }
 
@@ -308,7 +308,7 @@ extension Conversation {
                     guard seq > (lastSeq ?? 0) else { continue }
                     lastSeq = seq
                 }
-                if session.stopRequested, value.objectValue?["type"]?.stringValue == "agent_start" {
+                if session.phase == .stopping, value.objectValue?["type"]?.stringValue == "agent_start" {
                     Task { await client.stop(conversationID) }
                 }
                 let adopted = await adoptRemoteImages(value, into: &events)
@@ -318,7 +318,7 @@ extension Conversation {
                     await receiveAgentEvent(event)
                 }
                 if case .settled(let aborted) = progress {
-                    if aborted || session.stopRequested { return ConversationRunResult(outcome: .aborted) }
+                    if aborted || session.phase == .stopping { return ConversationRunResult(outcome: .aborted) }
                     if let assistant = events.lastAssistant, assistant.stopReason == .error {
                         return remoteModelFailure(assistant)
                     }
@@ -329,7 +329,7 @@ extension Conversation {
                 Task { await answerRemotePrompt(params, client: client, conversationID: conversationID) }
             case .changed(let params):
                 guard params.objectValue?["state"]?.stringValue == "exited" else { continue }
-                if session.stopRequested { return ConversationRunResult(outcome: .aborted) }
+                if session.phase == .stopping { return ConversationRunResult(outcome: .aborted) }
                 return ConversationRunResult(outcome: .failed(message: params.objectValue?["error"]?.stringValue ?? "The agent process exited", kind: .provider))
             case .disconnected:
                 guard !client.isOpen(conversationID) else { continue }
@@ -364,7 +364,7 @@ extension Conversation {
         guard let conversationID = session.conversationID else { return .ended(ConversationRunResult(outcome: .aborted)) }
         var delay: Duration = .seconds(1)
         var attempt = 0
-        while !session.stopRequested, !session.detached {
+        while session.phase == .running {
             attempt += 1
             do {
                 var request: [String: JSONValue] = ["id": .string(conversationID), "context": session.context, "tools": session.tools]
@@ -624,8 +624,9 @@ final class RemoteSession {
     var context: JSONValue = .object([:])
     var tools: JSONValue = .array([])
     var work: Task<ConversationRunResult, Never>?
-    private(set) var stopRequested = false
-    private(set) var detached = false
+    enum Phase { case running, stopping, detached }
+
+    private(set) var phase = Phase.running
     private var sleeper: Task<Void, Never>?
 
     init(client: RemoteAgentClient, conversationID: String?) {
@@ -634,8 +635,8 @@ final class RemoteSession {
     }
 
     func requestStop() async {
-        guard !stopRequested, !detached else { return }
-        stopRequested = true
+        guard phase == .running else { return }
+        phase = .stopping
         sleeper?.cancel()
         Log.session.info("Conversation.remote stop requested conversation=\(conversationID ?? "unsent")")
         guard let conversationID else { return }
@@ -644,8 +645,8 @@ final class RemoteSession {
     }
 
     func detach() {
-        guard !stopRequested, !detached else { return }
-        detached = true
+        guard phase == .running else { return }
+        phase = .detached
         sleeper?.cancel()
         work?.cancel()
     }
