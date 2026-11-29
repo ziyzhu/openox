@@ -55,8 +55,29 @@ struct ConversationPage: View {
     }
     @FocusState private var composerFocused: Bool
     @State private var webInputFocused = false
-    @State private var editedBlockID: UUID?
-    @State private var editDraft = AttributedString()
+    private enum MessageEditing: Equatable {
+        case inactive
+        case editing(blockID: UUID, draft: AttributedString)
+
+        var blockID: UUID? {
+            if case .editing(let blockID, _) = self { blockID } else { nil }
+        }
+
+        var draft: AttributedString {
+            if case .editing(_, let draft) = self { draft } else { AttributedString() }
+        }
+    }
+    @State private var messageEditing = MessageEditing.inactive
+    private var editedBlockID: UUID? { messageEditing.blockID }
+    private var editDraft: Binding<AttributedString> {
+        Binding(
+            get: { messageEditing.draft },
+            set: { draft in
+                guard let blockID = messageEditing.blockID else { return }
+                messageEditing = .editing(blockID: blockID, draft: draft)
+            }
+        )
+    }
     @State private var pendingFilePreview: FileItem?
     @State private var navigationFile: FileItem?
     @State private var navigationSkill: SkillDraft?
@@ -435,7 +456,7 @@ struct ConversationPage: View {
             if blockID == nil {
                 ClientAutomation.setEditDraft = nil
             } else {
-                ClientAutomation.setEditDraft = { editDraft = AttributedString($0) }
+                ClientAutomation.setEditDraft = { editDraft.wrappedValue = AttributedString($0) }
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { notification in
@@ -1441,7 +1462,7 @@ struct ConversationPage: View {
         ConversationComposer(
             composer: composer,
             isEditingMessage: editedBlockID != nil,
-            editDraft: $editDraft,
+            editDraft: editDraft,
             speech: speechInput,
             attachedServices: conversation.attachedServices,
             conversationFiles: conversationFiles,
@@ -1720,22 +1741,20 @@ struct ConversationPage: View {
         guard case let .userText(text, _) = block.kind else { return }
         Log.ui.info("ConversationPage.beginEditing conversation=\(conversation.id) block=\(block.id) chars=\(text.count)")
         composer.setAttachmentMenuPresented(false)
-        editDraft = AttributedString(text)
         withAnimation(reduceMotion ? nil : Theme.Animation.handoff, completionCriteria: .logicallyComplete) {
-            editedBlockID = block.id
+            messageEditing = .editing(blockID: block.id, draft: AttributedString(text))
         } completion: {
             composerFocused = true
         }
     }
 
     private func commitEdit(blockID: UUID) {
-        let trimmed = String(editDraft.characters).trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = String(messageEditing.draft.characters).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         Log.ui.info("ConversationPage.commitEdit conversation=\(conversation.id) block=\(blockID) chars=\(trimmed.count)")
         prepareComposerSubmission()
         withAnimation(reduceMotion ? nil : Theme.Animation.handoff, completionCriteria: .logicallyComplete) {
-            editedBlockID = nil
-            editDraft = AttributedString()
+            messageEditing = .inactive
         } completion: {
             Task { latestSubmissionID = await conversation.editAndRerun(at: blockID, newText: trimmed)?.id }
         }
@@ -1745,8 +1764,7 @@ struct ConversationPage: View {
         guard let editedBlockID else { return }
         Log.ui.info("ConversationPage.cancelEditing conversation=\(conversation.id) block=\(editedBlockID) reason=\(reason)")
         withAnimation(reduceMotion ? nil : Theme.Animation.handoff, completionCriteria: .logicallyComplete) {
-            self.editedBlockID = nil
-            editDraft = AttributedString()
+            messageEditing = .inactive
         } completion: {
             if keepFocus { composerFocused = true }
         }
