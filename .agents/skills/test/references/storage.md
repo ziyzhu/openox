@@ -677,6 +677,15 @@ stop migration with both packages intact. Repository packages using the reserved
 name must be renamed by their author; frozen invocations, schedules, and
 transcripts remain unchanged.
 
+The `2026-11-29-authenticate-skill` Profile milestone renames the bundled
+`authentication` System skill to `authenticate`. An existing Profile package
+named `authenticate` moves to `user-authenticate`, preserving its resources and
+explicit user source selection. Unequal destination collisions stop migration
+with both packages intact. `authentication` is no longer reserved. Repository
+packages using the reserved name must be renamed by their author; frozen
+invocations, schedules, and transcripts that cite `skills/authentication/`
+remain unchanged.
+
 Schedules are a version 1 Pi Durable session-scoped document, `ox.schedules`, in
 each Profile's `.ox/state.sqlite`. Its ID-keyed records hold prompt definitions,
 recurrence, optional condition/deadline and conversation references, execution

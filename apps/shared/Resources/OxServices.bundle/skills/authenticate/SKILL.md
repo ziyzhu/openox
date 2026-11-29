@@ -1,5 +1,5 @@
 ---
-name: authentication
+name: authenticate
 description: "Use to establish or recover service access: website sign-in, new website accounts, API credentials, MCP authorization, and iOS permissions, including missing or defective authentication support. Model-provider credentials use the native provider authentication flow instead."
 ---
 

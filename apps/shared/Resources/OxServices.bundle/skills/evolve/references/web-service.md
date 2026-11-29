@@ -40,7 +40,7 @@ Default to observed same-origin structured `fetch`, then stable fetched HTML wit
 - Before implementing session discovery, login, authenticated behavior, or repairing legacy authentication, read `references/web-authentication.md`. Preserve current website data and login state.
 - Before implementing bot-control or payment handoffs, read `references/web-handoffs.md`. For transaction fulfillment, also read `skills/checkout/SKILL.md`.
 - Before setting or replacing the product favicon, read `references/service-icon.md`; its verification must pass before inspection or invocation.
-- For new web authentication, implement and inspect listSessions and executable login before authenticated exploration. Follow `skills/authentication/SKILL.md` for sign-in and verification, and `references/web-authentication.md` for handler contracts. API credentials, OAuth callbacks, and native OS grants retain their own contracts.
+- For new web authentication, implement and inspect listSessions and executable login before authenticated exploration. Follow `skills/authenticate/SKILL.md` for sign-in and verification, and `references/web-authentication.md` for handler contracts. API credentials, OAuth callbacks, and native OS grants retain their own contracts.
 
 ## Author service.json
 

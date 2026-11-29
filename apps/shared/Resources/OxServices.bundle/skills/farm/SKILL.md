@@ -22,7 +22,7 @@ A Git host service supports this skill when it declares these actions; inspect i
 | `commitFiles` | Commit a set of files to a branch of a repository the account can write to. |
 | `createPullRequest` | Open a pull request from a branch or fork. |
 
-When website sign-in is needed for the host or the farm, read `skills/authentication/SKILL.md` and resume here after sign-in is verified. Never ask for passwords or tokens in conversation.
+When website sign-in is needed for the host or the farm, read `skills/authenticate/SKILL.md` and resume here after sign-in is verified. Never ask for passwords or tokens in conversation.
 
 ## Find and connect
 

@@ -1,6 +1,6 @@
 # Website Sessions and Login
 
-For using authentication, method/account selection, human handoff, failure classification, and destination verification, read `skills/authentication/SKILL.md`. This reference owns service implementation and safe authoring verification.
+For using authentication, method/account selection, human handoff, failure classification, and destination verification, read `skills/authenticate/SKILL.md`. This reference owns service implementation and safe authoring verification.
 
 A session is a currently authenticated website context, not an open page, remembered account, or Ox-created record. Preserve login state. Never sign out, clear website data, or repeat login solely for testing. Pages share persistent website data; opening another page does not isolate accounts.
 

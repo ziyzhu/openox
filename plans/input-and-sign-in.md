@@ -1,6 +1,6 @@
 # Generic input form and custom sign-in
 
-Status: implemented. `ox.user.input` is the only typed-input form, `ox.secret.add` saves only given values, and the authentication skill describes custom sign-in. Outstanding work is below.
+Status: implemented. `ox.user.input` is the only typed-input form, `ox.secret.add` saves only given values, and the authenticate skill describes custom sign-in. Outstanding work is below.
 
 ## Hinge service
 
