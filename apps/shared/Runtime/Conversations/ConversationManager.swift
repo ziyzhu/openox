@@ -216,6 +216,19 @@ final class ConversationManager {
         catch { Log.session.error("ConversationManager.recovery blocked error=\(error.localizedDescription)") }
         if case .deferred(let id, _) = selection { open(id.rawValue) }
         preloadTopConversations(reason: "summaries")
+        resumeDetachedRemoteRuns()
+    }
+
+    private func resumeDetachedRemoteRuns() {
+        let ids = records.compactMap { id, record -> ConversationID? in
+            guard case .unloaded(let meta) = record.hydration, meta.remoteAgent?.detached == true else { return nil }
+            return id
+        }
+        guard !ids.isEmpty else { return }
+        Log.session.info("ConversationManager.resumeDetached count=\(ids.count)")
+        Task(priority: .userInitiated) { [weak self] in
+            for id in ids { _ = await self?.hydrate(id) }
+        }
     }
 
     @discardableResult
