@@ -85,17 +85,19 @@ struct ConversationPage: View {
     }
     @State private var modalPresentation: ModalPresentation?
 
-    private enum AlertPresentation: Identifiable {
+    private enum AlertPresentation: Equatable {
         case deleteConversation
         case branch(UUID)
         case retry(UUID)
 
-        var id: String {
-            switch self {
-            case .deleteConversation: "deleteConversation"
-            case .branch(let id): "branch:\(id)"
-            case .retry(let id): "retry:\(id)"
-            }
+        var deletesConversation: Bool { self == .deleteConversation }
+
+        var branchBlockID: UUID? {
+            if case .branch(let id) = self { id } else { nil }
+        }
+
+        var retryBlockID: UUID? {
+            if case .retry(let id) = self { id } else { nil }
         }
     }
     @State private var alertPresentation: AlertPresentation?
@@ -137,6 +139,17 @@ struct ConversationPage: View {
                     modalPresentation = presentation
                 } else if modalPresentation?.id == presentation.id {
                     modalPresentation = nil
+                }
+            }
+        )
+    }
+
+    private func presentsAlert(_ matches: @escaping (AlertPresentation) -> Bool) -> Binding<Bool> {
+        Binding(
+            get: { alertPresentation.map(matches) ?? false },
+            set: { presented in
+                if !presented, let alertPresentation, matches(alertPresentation) {
+                    self.alertPresentation = nil
                 }
             }
         )
@@ -517,40 +530,41 @@ struct ConversationPage: View {
                 EmptyView()
             }
         }
-        .alert(item: $alertPresentation) { presented in
-            switch presented {
-            case .deleteConversation:
-                Alert(
-                    title: Text("Delete this conversation?"),
-                    message: Text("This removes the conversation from your history. This can't be undone."),
-                    primaryButton: .cancel(),
-                    secondaryButton: .destructive(Text("Delete")) {
-                        Log.ui.info("ConversationPage.deleteConversation conversation=\(conversation.id) blocks=\(conversation.transcript.count)")
-                        conversation.cancelAll()
-                        onDeleteConversation()
-                    }
-                )
-            case .branch(let id):
-                Alert(
-                    title: Text("Branch into a new conversation?"),
-                    message: Text("Forks this conversation at this reply and switches to the new one. The original stays put."),
-                    primaryButton: .cancel(),
-                    secondaryButton: .default(Text("Branch")) {
-                        Log.ui.info("ConversationPage.branch conversation=\(conversation.id) atBlock=\(id)")
-                        onBranch(id)
-                    }
-                )
-            case .retry(let id):
-                Alert(
-                    title: Text("Regenerate this reply?"),
-                    message: Text("Creates a new branch from this prompt. The original conversation is kept."),
-                    primaryButton: .cancel(),
-                    secondaryButton: .destructive(Text("Regenerate")) {
-                        Log.ui.info("ConversationPage.retry conversation=\(conversation.id) atBlock=\(id)")
-                        Task { latestSubmissionID = await conversation.retry(at: id)?.id }
-                    }
-                )
+        .alert("Delete this conversation?", isPresented: presentsAlert(\.deletesConversation)) {
+            Button("Cancel", role: .cancel) {}
+            Button("Delete", role: .destructive) {
+                Log.ui.info("ConversationPage.deleteConversation conversation=\(conversation.id) blocks=\(conversation.transcript.count)")
+                conversation.cancelAll()
+                onDeleteConversation()
             }
+        } message: {
+            Text("This removes the conversation from your history. This can't be undone.")
+        }
+        .alert(
+            "Branch into a new conversation?",
+            isPresented: presentsAlert { $0.branchBlockID != nil },
+            presenting: alertPresentation?.branchBlockID
+        ) { id in
+            Button("Cancel", role: .cancel) {}
+            Button("Branch") {
+                Log.ui.info("ConversationPage.branch conversation=\(conversation.id) atBlock=\(id)")
+                onBranch(id)
+            }
+        } message: { _ in
+            Text("Forks this conversation at this reply and switches to the new one. The original stays put.")
+        }
+        .alert(
+            "Regenerate this reply?",
+            isPresented: presentsAlert { $0.retryBlockID != nil },
+            presenting: alertPresentation?.retryBlockID
+        ) { id in
+            Button("Cancel", role: .cancel) {}
+            Button("Regenerate", role: .destructive) {
+                Log.ui.info("ConversationPage.retry conversation=\(conversation.id) atBlock=\(id)")
+                Task { latestSubmissionID = await conversation.retry(at: id)?.id }
+            }
+        } message: { _ in
+            Text("Creates a new branch from this prompt. The original conversation is kept.")
         }
         .fileMutationAlerts(
             $fileMutation,
