@@ -437,8 +437,7 @@ struct ConversationPage: View {
             Log.ui.info("ConversationUX.webInput conversation=\(conversation.id) focused=\(focused)")
         }
         .onChange(of: ObjectIdentifier(conversation)) { _, _ in
-            sendHandoff = .idle
-            scroller.cancelSendHandoff()
+            resetSendHandoff()
             speechInput.cancel(reason: "conversationChanged")
             cancelEditing(reason: "conversationChanged", keepFocus: false)
         }
@@ -565,7 +564,7 @@ struct ConversationPage: View {
             Button("Cancel", role: .cancel) {}
             Button("Regenerate", role: .destructive) {
                 Log.ui.info("ConversationPage.retry conversation=\(conversation.id) atBlock=\(id)")
-                Task { latestSubmissionID = await conversation.retry(at: id)?.id }
+                Task { anchorSubmission(await conversation.retry(at: id)?.id) }
             }
         } message: { _ in
             Text("Creates a new branch from this prompt. The original conversation is kept.")
@@ -1034,7 +1033,7 @@ struct ConversationPage: View {
         guard isModelConfigured else { return nil }
         return {
             Log.ui.info("ConversationPage.resumeStopped conversation=\(conversation.id)")
-            latestSubmissionID = conversation.enqueue(L10n.string("Continue", comment: "Message sent when the user resumes a stopped conversation reply.")).id
+            anchorSubmission(conversation.enqueue(L10n.string("Continue", comment: "Message sent when the user resumes a stopped conversation reply.")).id)
         }
     }
 
@@ -1053,7 +1052,7 @@ struct ConversationPage: View {
             Log.ui.info("ConversationPage.retryFailed conversation=\(conversation.id)")
             guard let receipt = conversation.retryFailedTurn() else { return }
             if conversation.anchor(forSubmissionID: receipt.id) != nil {
-                latestSubmissionID = receipt.id
+                anchorSubmission(receipt.id)
             }
         }
     }
@@ -1232,8 +1231,7 @@ struct ConversationPage: View {
     private func openTranscriptAtBottom(total: Int) {
         releaseAnchorFloor(reason: "open")
         hasOpenedTranscript = true
-        latestSubmissionID = nil
-        sendHandoff = .idle
+        anchorSubmission(nil)
         transcriptWindow.open(conversation.blockOrdinals)
         let range = transcriptWindow.range(in: conversation.blockOrdinals)
         Log.ui.info("ConversationUX.lifecycle conversation=\(conversation.id) phase=viewportOpening target=bottom range=\(range.lowerBound)..<\(range.upperBound) total=\(total) anchor=\(submissionAnchor?.id.uuidString ?? "none") scale=\(displayScale) dynamicType=\(String(describing: dynamicTypeSize)) reduceMotion=\(reduceMotion) reduceTransparency=\(reduceTransparency)")
@@ -1700,6 +1698,18 @@ struct ConversationPage: View {
         Log.ui.info("ConversationUX.floor conversation=\(conversation.id) phase=release reason=\(reason) released=\(Int(released)) floor=\(Int(viewportLayout.anchorFloor))")
     }
 
+    private func anchorSubmission(_ id: UUID?) {
+        latestSubmissionID = id
+        guard let handoffID = sendHandoff.submissionID, handoffID != id else { return }
+        Log.ui.info("ConversationUX.sendHandoff conversation=\(conversation.id) phase=superseded submission=\(handoffID) anchor=\(id?.uuidString ?? "none")")
+        resetSendHandoff()
+    }
+
+    private func resetSendHandoff() {
+        sendHandoff = .idle
+        scroller.cancelSendHandoff()
+    }
+
     private func holdForSend(_ receipt: Conversation.SubmissionReceipt) {
         releaseAnchorFloor(reason: "send")
         latestSubmissionID = receipt.id
@@ -1739,7 +1749,7 @@ struct ConversationPage: View {
         withAnimation(reduceMotion ? nil : Theme.Animation.handoff, completionCriteria: .logicallyComplete) {
             messageEditing = .inactive
         } completion: {
-            Task { latestSubmissionID = await conversation.editAndRerun(at: blockID, newText: trimmed)?.id }
+            Task { anchorSubmission(await conversation.editAndRerun(at: blockID, newText: trimmed)?.id) }
         }
     }
 

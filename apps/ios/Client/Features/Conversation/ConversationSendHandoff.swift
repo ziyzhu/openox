@@ -17,6 +17,14 @@ enum ConversationSendHandoff: Equatable {
     case positioned(Capture, offset: CGFloat, anchorTop: CGFloat)
     case animating(UUID)
 
+    var submissionID: UUID? {
+        switch self {
+        case .idle: nil
+        case .waitingForAnchor(let capture), .positioned(let capture, _, _): capture.submissionID
+        case .animating(let id): id
+        }
+    }
+
     mutating func measure(frame: CGRect, submissionID: UUID) {
         guard case .waitingForAnchor(var capture) = self,
               capture.submissionID == submissionID else { return }
