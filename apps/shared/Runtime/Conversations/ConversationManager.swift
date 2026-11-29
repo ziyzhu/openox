@@ -110,7 +110,6 @@ final class ConversationManager {
     @ObservationIgnored private let debugRepositorySaveGate: ProfileRepositorySaveGate
     private static let saveDebounceNs: UInt64 = 1_000_000_000
     private static let maxHydratedConversations = 5
-    private static let preloadCount = 3
     private static let firstSummaryPageSize = 20
     private static let summaryPageSize = 50
 
@@ -578,11 +577,7 @@ final class ConversationManager {
     }
 
     func preloadTopConversations(reason: String) {
-        let sorted = orderedSummaries
-        let unread = sorted.filter { !$0.isFavorite && $0.hasUnreadResponse }
-        let ids = (sorted.filter(\.isFavorite) + unread + sorted.filter { !$0.isFavorite && !$0.hasUnreadResponse })
-            .prefix(Self.preloadCount)
-            .map { canonicalID($0.id) }
+        let ids = orderedSummaries.prefix(Self.maxHydratedConversations).map { canonicalID($0.id) }
         backgroundPreload?.cancel()
         backgroundPreload = Task(priority: .utility) { [weak self] in
             for id in ids {
