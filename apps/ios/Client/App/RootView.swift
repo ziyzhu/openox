@@ -590,10 +590,6 @@ struct RootView: View {
                     openConversationFromSidebar(meta.id)
                 }
             },
-            onPress: { meta in
-                guard startup == .ready else { return }
-                conversations.preload(meta.id, reason: "press")
-            },
             onDelete: { meta in
                 sidebarAction("deleteConversation") {
                     conversations.delete(meta.id)

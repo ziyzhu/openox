@@ -566,16 +566,6 @@ final class ConversationManager {
         }
     }
 
-    func preload(_ rawID: UUID, reason: String) {
-        let id = canonicalID(rawID)
-        guard contains(rawID), let record = records[id], case .unloaded = record.hydration else { return }
-        Log.session.info("ConversationManager.preload id=\(id) reason=\(reason)")
-        Task(priority: .userInitiated) { [weak self] in
-            guard let self, await self.hydrate(id) != nil else { return }
-            self.trimHydrated()
-        }
-    }
-
     func preloadTopConversations(reason: String) {
         let current = currentId.map(canonicalID)
         let ids = orderedSummaries

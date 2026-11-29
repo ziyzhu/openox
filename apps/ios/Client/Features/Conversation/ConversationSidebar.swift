@@ -16,7 +16,6 @@ struct ConversationSidebar: View {
     let onSearch: () async -> Void
     let onNewConversation: () -> Void
     let onOpen: (ConversationMeta) -> Void
-    let onPress: (ConversationMeta) -> Void
     let onDelete: (ConversationMeta) -> Void
     let onRename: (ConversationMeta, String) -> Void
     let onToggleFavorite: (ConversationMeta) -> Void
@@ -197,8 +196,7 @@ struct ConversationSidebar: View {
         SidebarRow(
             meta: meta,
             activity: activities[meta.id] ?? .idle(.read),
-            edgeInset: edgeInset,
-            onPress: { onPress(meta) }
+            edgeInset: edgeInset
         ) {
             searchPresented = false
             onOpen(meta)
@@ -242,7 +240,6 @@ private struct SidebarRow: View {
     let meta: ConversationMeta
     let activity: Conversation.Activity
     let edgeInset: CGFloat
-    let onPress: () -> Void
     let onTap: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -270,7 +267,7 @@ private struct SidebarRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .buttonStyle(SidebarRowButtonStyle(edgeInset: edgeInset, onPress: onPress))
+        .buttonStyle(SidebarRowButtonStyle(edgeInset: edgeInset))
         .accessibilityLabel(meta.displayTitle)
         .accessibilityValue(accessibilityValue)
         .accessibilityIdentifier(A11yID.Sidebar.row(meta.id.uuidString))
@@ -380,7 +377,6 @@ private extension Conversation.Activity.AwaitingAction {
 
 private struct SidebarRowButtonStyle: ButtonStyle {
     let edgeInset: CGFloat
-    let onPress: () -> Void
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -393,8 +389,5 @@ private struct SidebarRowButtonStyle: ButtonStyle {
             .padding(.horizontal, edgeInset - Theme.Spacing.sm)
             .padding(.vertical, 2)
             .contentShape(Rectangle())
-            .onChange(of: configuration.isPressed) { _, pressed in
-                if pressed { onPress() }
-            }
     }
 }
