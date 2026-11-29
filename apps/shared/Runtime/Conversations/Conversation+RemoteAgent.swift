@@ -329,15 +329,15 @@ extension Conversation {
                 if params.objectValue?["state"]?.stringValue == "exited" {
                     return ConversationRunResult(outcome: .failed(message: params.objectValue?["error"]?.stringValue ?? "The agent process exited", kind: .provider))
                 }
-            case .disconnected(let reason):
+            case .disconnected:
                 guard !client.isOpen(conversationID) else { continue }
                 switch await reconnectRemote(client: client, session: session, since: lastSeq) {
                 case .resumed(let seq): lastSeq = seq
                 case .ended(let message, let seq):
                     lastSeq = seq
                     return ConversationRunResult(outcome: .failed(message: message, kind: .provider))
-                case .unreachable:
-                    return remoteFailure(RemoteAgentError.disconnected(reason))
+                case .stopped:
+                    return ConversationRunResult(outcome: .aborted)
                 }
             }
         }
@@ -363,10 +363,9 @@ extension Conversation {
     private var configurationToolNames: Set<String> { [ConversationTool.schema.name] }
 
     private func reconnectRemote(client: RemoteAgentClient, session: RemoteSession, since: Int?) async -> RemoteReconnect {
-        let deadline = ContinuousClock.now + .seconds(600)
         var delay: Duration = .seconds(1)
         var attempt = 0
-        while ContinuousClock.now < deadline, !Task.isCancelled {
+        while !Task.isCancelled {
             attempt += 1
             do {
                 var request: [String: JSONValue] = ["id": .string(session.conversationID), "context": session.context, "tools": session.tools]
@@ -387,7 +386,8 @@ extension Conversation {
                 delay = min(delay * 2, .seconds(15))
             }
         }
-        return .unreachable
+        Log.session.info("Conversation.remote reconnect stopped id=\(id) attempts=\(attempt)")
+        return .stopped
     }
 
     var localSubscriptionAccount: (any SubscriptionAccount)? {
@@ -602,7 +602,7 @@ nonisolated enum RemoteTurnRecord: Sendable {
 nonisolated enum RemoteReconnect: Sendable {
     case resumed(seq: Int?)
     case ended(String, seq: Int)
-    case unreachable
+    case stopped
 }
 
 nonisolated struct RemoteSession: Sendable {
