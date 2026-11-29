@@ -223,7 +223,7 @@ final class ConversationComposerModel {
         }
     }
 
-    func takeMessage(in conversation: Conversation) async throws -> Message? {
+    func takeMessage(in conversation: Conversation, text override: String? = nil) async throws -> Message? {
         guard canSubmit else { return nil }
         submission = .publishing
         defer { submission = .editing }
@@ -237,7 +237,7 @@ final class ConversationComposerModel {
             case .staged: remaining.next()
             }
         }
-        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = (override ?? draft).trimmingCharacters(in: .whitespacesAndNewlines)
         let message = Message(id: draftID, text: text, attachments: attachments)
         clearDraft()
         return message

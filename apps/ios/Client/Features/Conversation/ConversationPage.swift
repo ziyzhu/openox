@@ -1635,7 +1635,7 @@ struct ConversationPage: View {
         if composer.needsPublishing { prepareComposerSubmission() }
         Task {
             do {
-                guard let message = try await composer.takeMessage(in: conversation) else { return }
+                guard let message = try await composer.takeMessage(in: conversation, text: skillInvocation?.expandedIntent) else { return }
                 enqueue(message, skillInvocation: skillInvocation)
             } catch {
                 Log.ui.error("ConversationPage.send failed conversation=\(conversation.id) error=\(error.localizedDescription)")
@@ -1725,7 +1725,6 @@ struct ConversationPage: View {
         }
         Log.ui.info("ConversationComposer.skillSubmit conversation=\(conversation.id) name=\(skill.name) argumentChars=\(argument.count)")
         let invocation = UserSkillInvocation(skill: skill, argument: argument)
-        composer.draft = invocation.expandedIntent
         composer.delayStopControl()
         submitDraft(skillInvocation: invocation)
     }
