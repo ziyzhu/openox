@@ -9,6 +9,7 @@ struct ConversationOpeningShell: View {
     @State private var composer = ConversationComposerModel()
     @State private var speech = ConversationSpeechInput()
     @State private var editDraft = AttributedString()
+    @State private var loaderDelayElapsed = false
     @FocusState private var composerFocused: Bool
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -22,14 +23,18 @@ struct ConversationOpeningShell: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                if showsLoader {
+                if showsLoader && loaderDelayElapsed {
                     CellularAutomatonLoader()
                         .transition(.opacity)
                         .accessibilityIdentifier(A11yID.ConversationControls.openingLoader)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .animation(reduceMotion ? nil : Theme.Animation.quick, value: showsLoader)
+            .animation(reduceMotion ? nil : Theme.Animation.quick, value: showsLoader && loaderDelayElapsed)
+            .task {
+                try? await Task.sleep(for: .milliseconds(250))
+                loaderDelayElapsed = true
+            }
             .safeAreaBar(edge: .top, spacing: 0) { header }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 inertComposer
