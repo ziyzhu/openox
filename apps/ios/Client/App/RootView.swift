@@ -1073,7 +1073,7 @@ struct RootView: View {
 
     private func preloadRecentConversations() {
         guard startup == .ready else { return }
-        conversations.preloadRecent()
+        conversations.preloadTopConversations(reason: "sidebar")
     }
 
     private func refreshConversationSummaries(reason: String) {
