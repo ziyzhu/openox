@@ -461,12 +461,6 @@ struct RequestCardOptions: View {
 
     private var customAnswerRow: some View {
         HStack(spacing: Theme.Spacing.md) {
-            Image(systemName: "pencil")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Theme.Colors.onSurfaceMuted)
-                .frame(width: 28, height: 28)
-                .background(Theme.Colors.surfaceSunken, in: Circle())
-                .accessibilityHidden(true)
             TextField("Type your answer…", text: $customAnswer)
                 .font(Theme.Fonts.bodyMd)
                 .foregroundStyle(Theme.Colors.onSurface)
