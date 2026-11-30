@@ -339,7 +339,7 @@ private struct SidebarStatusDot: View {
             case .running(.awaiting):
                 mark(Theme.Colors.attention.dynamic, symbol: "exclamationmark.circle.fill")
             case .idle(.unread):
-                mark(Theme.Colors.success.dynamic, symbol: "checkmark.circle.fill")
+                mark(Theme.Colors.indicator.dynamic, symbol: "checkmark.circle.fill")
             case .idle(.failed):
                 mark(Theme.Colors.error.dynamic, symbol: "xmark.circle.fill")
             }
@@ -351,14 +351,19 @@ private struct SidebarStatusDot: View {
 
     private var pulsingDot: some View {
         Circle()
-            .fill(Theme.Colors.onSurfaceMuted.dynamic)
+            .fill(Theme.Colors.indicator.dynamic)
             .frame(width: 8, height: 8)
-            .phaseAnimator([false, true]) { dot, dimmed in
-                dot
-                    .opacity(dimmed ? 0.3 : 1)
-                    .scaleEffect(dimmed ? 0.75 : 1)
-            } animation: { _ in
-                .easeInOut(duration: 0.8)
+            .background {
+                Circle()
+                    .fill(Theme.Colors.indicator.dynamic)
+                    .keyframeAnimator(initialValue: 0.0, repeating: true) { halo, expansion in
+                        halo
+                            .scaleEffect(1 + expansion)
+                            .opacity(0.5 * (1 - expansion))
+                    } keyframes: { _ in
+                        CubicKeyframe(1, duration: 1.2)
+                        LinearKeyframe(1, duration: 0.3)
+                    }
             }
     }
 

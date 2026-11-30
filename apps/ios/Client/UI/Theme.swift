@@ -52,6 +52,7 @@ enum Theme {
         static let error           = DynamicColor(light: 0xB8422E, dark: 0xE25A45)
         static let success         = DynamicColor(light: 0x2E9E4F, dark: 0x3CC468)
         static let attention       = DynamicColor(light: 0xF2B705, dark: 0xFFD60A)
+        static let indicator       = DynamicColor(light: 0x1A7CF5, dark: 0x3D9BFF)
         static let route           = DynamicColor(light: 0x1A7CF5, dark: 0x3D9BFF)
         static let routeOutline    = DynamicColor(light: 0x0B4FB3, dark: 0x0A3D8F)
         static let routeAlternate  = DynamicColor(light: 0xA9CBF7, dark: 0x5B7FB0)
