@@ -70,7 +70,7 @@ private struct ShareView: View {
             .padding(ShareTheme.outerInset)
         }
         .task { await load() }
-        .sensoryFeedback(.impact(weight: .light), trigger: adding) { _, adding in adding }
+        .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.4), trigger: adding) { _, adding in adding }
     }
 
     @ViewBuilder

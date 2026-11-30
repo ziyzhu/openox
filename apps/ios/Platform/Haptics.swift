@@ -28,9 +28,9 @@ enum Haptics {
         Log.ui.debug("Haptics.impact event=\(event.rawValue)")
         switch event {
         case .send, .speechStarted, .speechStopped:
-            driver.impact(.medium)
+            driver.impact(intensity: 0.6)
         default:
-            driver.impact(.light)
+            driver.impact(intensity: 0.4)
         }
     }
 
@@ -51,21 +51,19 @@ enum Haptics {
 
     private final class Driver {
         private weak var view: UIView?
-        private var lightImpactGenerator: UIImpactFeedbackGenerator?
-        private var mediumImpactGenerator: UIImpactFeedbackGenerator?
+        private var impactGenerator: UIImpactFeedbackGenerator?
         private var selectionGenerator: UISelectionFeedbackGenerator?
         private var notificationGenerator: UINotificationFeedbackGenerator?
 
         func prepareImpact() {
             refresh()
-            lightImpactGenerator?.prepare()
+            impactGenerator?.prepare()
         }
 
-        func impact(_ style: UIImpactFeedbackGenerator.FeedbackStyle) {
+        func impact(intensity: CGFloat) {
             refresh()
-            let generator = style == .medium ? mediumImpactGenerator : lightImpactGenerator
-            generator?.impactOccurred()
-            generator?.prepare()
+            impactGenerator?.impactOccurred(intensity: intensity)
+            impactGenerator?.prepare()
         }
 
         func selection() {
@@ -82,16 +80,14 @@ enum Haptics {
         private func refresh() {
             guard let activeView else {
                 view = nil
-                lightImpactGenerator = nil
-                mediumImpactGenerator = nil
+                impactGenerator = nil
                 selectionGenerator = nil
                 notificationGenerator = nil
                 return
             }
             guard activeView !== view else { return }
             view = activeView
-            lightImpactGenerator = UIImpactFeedbackGenerator(style: .light, view: activeView)
-            mediumImpactGenerator = UIImpactFeedbackGenerator(style: .medium, view: activeView)
+            impactGenerator = UIImpactFeedbackGenerator(style: .soft, view: activeView)
             selectionGenerator = UISelectionFeedbackGenerator(view: activeView)
             notificationGenerator = UINotificationFeedbackGenerator(view: activeView)
         }
