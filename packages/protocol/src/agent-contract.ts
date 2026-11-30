@@ -66,9 +66,16 @@ export const AgentSchemas = {
   AgentSendRequest: object("AgentSendRequest", {
     id: conversationId(), text: S(), images: optional(A(Type.Object({ data: S(), mimeType: S() }))),
     delivery: optional(Type.Union([Type.Literal("prompt"), Type.Literal("steer"), Type.Literal("followUp")])),
+    steerId: optional(S({ description: "Client id for a steer so conversations.unsteer can withdraw it before pi reads it." })),
     context: optional(R("AgentContext")),
   }),
   AgentSendResult: object("AgentSendResult", { disposition: S() }),
+  AgentUnsteerRequest: object("AgentUnsteerRequest", {
+    id: conversationId(), steerIds: A(S(), { description: "Steers this client wants back; other queued steers stay queued in order." }),
+  }),
+  AgentUnsteerResult: object("AgentUnsteerResult", {
+    withdrawn: A(S(), { description: "Requested steers pi will not read. Missing ids were already read, or returned when the run ended." }),
+  }),
   AgentFileWriteRequest: object("AgentFileWriteRequest", {
     id: conversationId(), name: S({ minLength: 1, maxLength: 240, description: "Plain file name; the file lands in the conversation's attachment folder on the agent's machine." }),
     size: I({ minimum: 0, maximum: AGENT_FILE_BYTES, description: "Total bytes of the file." }),
@@ -124,6 +131,7 @@ export const AgentMethods = {
   "conversations.open": method("AgentOpenRequest", "AgentOpenResult"),
   "conversations.close": method("AgentConversationRequest", "AgentEmptyResult"),
   "conversations.send": method("AgentSendRequest", "AgentSendResult"),
+  "conversations.unsteer": method("AgentUnsteerRequest", "AgentUnsteerResult"),
   "conversations.stop": method("AgentConversationRequest", "AgentEmptyResult"),
   "conversations.respond": method("AgentRespondRequest", "AgentEmptyResult"),
   "conversations.setModel": method("AgentSetModelRequest", "AgentEmptyResult"),

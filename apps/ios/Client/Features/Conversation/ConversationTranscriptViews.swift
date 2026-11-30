@@ -543,65 +543,89 @@ struct QueuedBubble: View {
     let message: Conversation.QueuedMessage
     let onOpenAttachment: (FileItem) -> Void
     let onOpenSkill: (Skill) -> Void
+    let onEdit: () -> Void
     let onCancel: () -> Void
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 4) {
             HStack {
                 Spacer(minLength: 40)
-                if let response = UserInteractionResponse.parse(message.text) {
-                    InteractionResponseBubble(response: response)
-                        .opacity(0.55)
-                } else if let scheduleName = message.scheduleName {
-                    ScheduleBubble(name: scheduleName)
-                        .opacity(0.55)
-                } else if let invocation = message.skillInvocation {
-                    UserSkillBubble(
-                        invocation: invocation,
-                        attachments: message.attachments,
-                        sourcePrefix: "queued:\(message.id.uuidString)",
-                        onOpenAttachment: onOpenAttachment,
-                        onOpenSkill: onOpenSkill
-                    )
+                bubble
                     .opacity(0.55)
-                } else {
-                    UserBubble(
-                        text: message.text,
-                        attachments: message.attachments,
-                        sourcePrefix: "queued:\(message.id.uuidString)",
-                        onOpenAttachment: onOpenAttachment
-                    )
-                    .opacity(0.55)
+                    .contentShape(.contextMenuPreview, UserBubble.shape)
+                    .contextMenu {
+                        if message.canEdit {
+                            Button(action: onEdit) {
+                                Label(L10n.string("Edit queued messages", comment: "Action on a message sent while the agent was working; takes back every waiting message and joins them into the composer to edit."), systemImage: "pencil")
+                            }
+                        }
+                    }
+            }
+            .accessibilityElement(children: message.skillInvocation == nil ? .combine : .contain)
+            .accessibilityIdentifier(A11yID.ConversationControls.Message.user)
+            HStack(spacing: 12) {
+                if message.canEdit {
+                    Button(action: onEdit) {
+                        Image(systemName: "pencil")
+                            .frame(minWidth: 24, minHeight: 24)
+                    }
+                    .buttonStyle(OxPressedSurfaceButtonStyle())
+                    .accessibilityLabel(L10n.string("Edit queued messages", comment: "Action on a message sent while the agent was working; takes back every waiting message and joins them into the composer to edit."))
+                    .accessibilityIdentifier(A11yID.ConversationControls.Message.editQueued)
+                }
+                deliveryTag
+            }
+            .font(Theme.Fonts.caption)
+            .foregroundStyle(Theme.Colors.onSurfaceMuted)
+            .padding(.trailing, 4)
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder
+    private var bubble: some View {
+        if let response = UserInteractionResponse.parse(message.text) {
+            InteractionResponseBubble(response: response)
+        } else if let scheduleName = message.scheduleName {
+            ScheduleBubble(name: scheduleName)
+        } else if let invocation = message.skillInvocation {
+            UserSkillBubble(
+                invocation: invocation,
+                attachments: message.attachments,
+                sourcePrefix: "queued:\(message.id.uuidString)",
+                onOpenAttachment: onOpenAttachment,
+                onOpenSkill: onOpenSkill
+            )
+        } else {
+            UserBubble(
+                text: message.text,
+                attachments: message.attachments,
+                sourcePrefix: "queued:\(message.id.uuidString)",
+                onOpenAttachment: onOpenAttachment
+            )
+        }
+    }
+
+    @ViewBuilder
+    private var deliveryTag: some View {
+        switch message.delivery {
+        case .queued:
+            Button(action: onCancel) {
+                HStack(spacing: 3) {
+                    Image(systemName: "clock")
+                    Text("Queued", comment: "Tag on a conversation message the user sent while the agent was still working; it is delivered when the current turn finishes. Tapping cancels it.")
+                    Image(systemName: "xmark.circle.fill")
                 }
             }
-            switch message.delivery {
-            case .queued:
-                Button {
-                    onCancel()
-                } label: {
-                    HStack(spacing: 3) {
-                        Image(systemName: "clock")
-                        Text("Queued", comment: "Tag on a conversation message the user sent while the agent was still working; it is delivered when the current turn finishes. Tapping cancels it.")
-                        Image(systemName: "xmark.circle.fill")
-                    }
-                    .font(Theme.Fonts.caption)
-                    .foregroundStyle(Theme.Colors.onSurfaceMuted)
-                }
-                .buttonStyle(OxPressedSurfaceButtonStyle())
-                .padding(.trailing, 4)
-                .accessibilityLabel(L10n.string("Cancel queued message", comment: "Accessibility label for the button that cancels a message queued while the agent is working."))
-            case .steering:
-                HStack(spacing: 3) {
-                    Image(systemName: "arrow.turn.down.right")
-                    Text("Sending", comment: "Tag on a conversation message the user sent while the agent was working; the agent reads it after its current step.")
-                }
-                .font(Theme.Fonts.caption)
-                .foregroundStyle(Theme.Colors.onSurfaceMuted)
-                .padding(.trailing, 4)
+            .buttonStyle(OxPressedSurfaceButtonStyle())
+            .accessibilityLabel(L10n.string("Cancel queued message", comment: "Accessibility label for the button that cancels a message queued while the agent is working."))
+            .accessibilityIdentifier(A11yID.ConversationControls.Message.cancelQueued)
+        case .steering:
+            HStack(spacing: 3) {
+                Image(systemName: "arrow.turn.down.right")
+                Text("Sending", comment: "Tag on a conversation message the user sent while the agent was working; the agent reads it after its current step.")
             }
         }
-        .accessibilityElement(children: message.skillInvocation == nil ? .combine : .contain)
-        .accessibilityIdentifier(A11yID.ConversationControls.Message.user)
     }
 }
 

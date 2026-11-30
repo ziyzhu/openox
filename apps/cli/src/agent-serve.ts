@@ -25,6 +25,7 @@ import { approvalArguments, exitMessage, PiProcess, piVersion, type Approval, ty
 import type { PushKind } from "@openox/protocol/push";
 import { PushRegistry } from "./agent-push.ts";
 import { expandHome, SessionIndex, type Origin } from "./agent-sessions.ts";
+import { SteerQueue } from "./agent-steers.ts";
 import { admission, HEALTH_NAME, type Tailnet } from "./agent-tailscale.ts";
 import { ToolBridge } from "./agent-tools.ts";
 
@@ -56,6 +57,7 @@ type Conversation = {
   prompts: Map<string, AgentPromptNotification>;
   activeTools: Set<string>;
   steering: number;
+  steers: SteerQueue;
   events: EventLog;
   reply: string;
   idleTimer?: ReturnType<typeof setTimeout>;
@@ -75,6 +77,7 @@ type SendParams = {
   text: string;
   images?: { data: string; mimeType: string }[];
   delivery?: "prompt" | "steer" | "followUp";
+  steerId?: string;
   context?: AgentContext;
 };
 
@@ -124,6 +127,7 @@ export class AgentServer {
     "conversations.open": (params: OpenParams, socket) => this.open(params, socket),
     "conversations.close": (params: { id: string }, socket) => this.close(params.id, socket),
     "conversations.send": (params: SendParams) => this.send(params),
+    "conversations.unsteer": (params: { id: string; steerIds: string[] }) => this.known(params.id).steers.withdraw(() => this.runningPi(params.id), params.steerIds),
     "conversations.stop": (params: { id: string }) => this.abort(params.id),
     "conversations.respond": (params: AgentRespondRequest) => this.respond(params),
     "conversations.setModel": (params: { id: string; provider: string; model: string }) =>
@@ -419,10 +423,7 @@ export class AgentServer {
     if (params.context) conversation.context = params.context;
     const images = params.images?.map((image) => ({ type: "image", data: image.data, mimeType: image.mimeType }));
     if (params.delivery === "steer") {
-      const process = conversation.process;
-      if (process.kind !== "live" || process.run !== "running") return { disposition: "idle" };
-      const data = await process.pi.command<{ disposition?: string } | undefined>("steer", { message: params.text, images });
-      return { disposition: data?.disposition ?? "queued" };
+      return await conversation.steers.send(() => this.runningPi(conversation.id), { id: params.steerId, message: params.text, images });
     }
     const pi = await this.ensure(conversation);
     const command = params.delivery === "followUp" ? "follow_up" : "prompt";
@@ -504,6 +505,7 @@ export class AgentServer {
   private register(id: string, cwd: string, origin: Origin, context: AgentContext, tools: AgentTool[], title: string | null): Conversation {
     const conversation: Conversation = {
       id, cwd, origin, context, tools, title, subscribers: new Set(), process: { kind: "stopped" }, prompts: new Map(), activeTools: new Set(), steering: 0,
+      steers: new SteerQueue(id),
       events: new EventLog(this.options.eventLimits ?? DEFAULT_EVENT_LIMITS), reply: "",
     };
     this.conversations.set(id, conversation);
@@ -584,6 +586,7 @@ export class AgentServer {
     conversation.process = { kind: "stopped" };
     conversation.prompts.clear();
     conversation.activeTools.clear();
+    conversation.steers.reset();
     const error = exit.requested ? undefined : exitMessage(exit);
     this.notify(conversation, "conversations.changed", { id: conversation.id, state: "exited", title: conversation.title, error });
     if (error) this.pushUnwatched(conversation, "failed", error);
@@ -595,11 +598,12 @@ export class AgentServer {
       return;
     }
     if (record.type === "entry_appended" && (record.entry as { customType?: unknown } | undefined)?.customType === ORIGIN_ENTRY) return;
+    conversation.steers.observe(record);
     const text = conversation.events.append((seq) => JSON.stringify({ jsonrpc: "2.0", method: "conversations.event", params: { id: conversation.id, seq, event: record } }));
     for (const socket of conversation.subscribers) this.sendText(socket, text);
     if (record.type === "agent_start") this.setRun(conversation, pi, "running");
     else if (record.type === "agent_settled") this.settle(conversation, pi);
-    else if (record.type === "queue_update") conversation.steering = Array.isArray(record.steering) ? record.steering.length : 0;
+    else if (record.type === "queue_update") this.queued(conversation, pi, Array.isArray(record.steering) ? record.steering.length : 0);
     else if (record.type === "session_info_changed") this.retitle(conversation, typeof record.name === "string" ? record.name : null);
     else if (record.type === "tool_execution_start") conversation.activeTools.add(String(record.toolCallId));
     else if (record.type === "tool_execution_end") conversation.activeTools.delete(String(record.toolCallId));
@@ -608,6 +612,21 @@ export class AgentServer {
 
   private settle(conversation: Conversation, pi: PiProcess): void {
     this.setRun(conversation, pi, "idle");
+    conversation.steers.reset();
+    this.returnSteers(conversation, pi);
+  }
+
+  private queued(conversation: Conversation, pi: PiProcess, steering: number): void {
+    conversation.steering = steering;
+    if (this.runState(conversation) === "idle") this.returnSteers(conversation, pi);
+  }
+
+  private runningPi(id: string): PiProcess | undefined {
+    const process = this.conversations.get(id)?.process;
+    return process?.kind === "live" && process.run === "running" ? process.pi : undefined;
+  }
+
+  private returnSteers(conversation: Conversation, pi: PiProcess): void {
     if (conversation.steering === 0) return;
     agentLog("steer.returned", { conversation: conversation.id, count: conversation.steering });
     conversation.steering = 0;

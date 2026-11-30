@@ -1500,7 +1500,7 @@ final class Conversation: Identifiable {
             attachments: attachments,
             skillInvocation: nil,
             latency: TurnLatencyTrace(submissionID: submissionID.rawValue, conversationID: id, kind: "steer"),
-            state: .steering
+            state: .steering(.sending)
         ))
         Log.session.info("Conversation.steer id=\(id) submission=\(submissionID.rawValue) run=\(run.id.rawValue.uuidString.prefix(8)) phase=\(run.phase.logLabel) attachments=\(attachments.count)")
         Task { await steerRemote(ConversationInput(text: intent, attachments: attachments), submissionID: submissionID, session: session) }
@@ -1509,7 +1509,43 @@ final class Conversation: Identifiable {
 
     var hasPendingSteer: Bool { submissions.isSteering }
 
-    func isSteering(_ submissionID: SubmissionID) -> Bool { submissions.isSteering(submissionID) }
+    func isSendingSteer(_ submissionID: SubmissionID) -> Bool { submissions.state(of: submissionID) == .steering(.sending) }
+
+    func acceptSteer(_ submissionID: SubmissionID) {
+        submissions.advanceSteer(submissionID, from: .sending, to: .pending)
+    }
+
+    func withdrawQueued(stopping: Bool = false) async -> QueuedMessage.Withdrawal {
+        let order = submissions.submissions.map(\.id)
+        let steers = submissions.submissions.filter { $0.isEditable && $0.state == .steering(.pending) }.map(\.id)
+        for id in steers { submissions.advanceSteer(id, from: .pending, to: .withdrawing) }
+        var taken = takeWithdrawn { $0.state == .queued && $0.needsPosting }
+        let session = remoteSession
+        if stopping { stopCurrentTurn() }
+        var withdrawn: Set<SubmissionID>? = []
+        if !steers.isEmpty, let session, let conversationID = session.conversationID {
+            withdrawn = await unsteerRemote(steers, client: session.client, conversationID: conversationID)
+        }
+        let ended = session == nil || remoteSession !== session || session?.acceptsSteer != true
+        taken += takeWithdrawn { $0.state == .steering(.withdrawing) && (ended || withdrawn?.contains($0.id) == true) }
+        taken += takeWithdrawn { $0.state == .queued && $0.needsPosting }
+        for id in steers { submissions.advanceSteer(id, from: .withdrawing, to: .pending) }
+        taken.sort { (order.firstIndex(of: $0.id) ?? .max) < (order.firstIndex(of: $1.id) ?? .max) }
+        Log.session.info("Conversation.withdraw id=\(id) stopping=\(stopping) taken=\(taken.count) steers=\(steers.count) withdrawn=\(withdrawn?.count ?? -1) ended=\(ended) queueDepth=\(submissions.count)")
+        guard taken.isEmpty else {
+            return .withdrawn(text: taken.map(\.text).joined(separator: "\n\n"), attachments: taken.flatMap(\.attachments))
+        }
+        return withdrawn == nil || steers.isEmpty ? .unavailable : .delivered
+    }
+
+    private func takeWithdrawn(where matches: (Submission) -> Bool) -> [Submission] {
+        let taken = submissions.submissions.filter { $0.isEditable && matches($0) }.compactMap { submissions.take($0.id) }
+        for submission in taken {
+            if activeRun?.activeSubmission?.id == submission.id { activeRun?.task.cancel() }
+            submission.latency.finish(outcome: "withdrawn", client: client.id, model: model.id)
+        }
+        return taken
+    }
 
     func returnSteer(_ submissionID: SubmissionID, reason: String) {
         guard submissions.unsteer(submissionID) else { return }

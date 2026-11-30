@@ -175,6 +175,16 @@ final class ConversationComposerModel {
         caretEndRequest += 1
     }
 
+    func restore(text: String, attachments: [FileItem]) {
+        let current = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        draft = current.isEmpty ? text : text + "\n\n" + current
+        let restored = attachments.filter { file in !draftAttachments.contains { $0.id == .file(file.id) } }
+        draftAttachments.insert(contentsOf: restored.map(DraftAttachment.ready), at: 0)
+        attachmentMenuPresented = false
+        caretEndRequest += 1
+        Log.ui.info("ConversationComposer.restore draft=\(draftID) chars=\(text.count) attachments=\(restored.count) merged=\(!current.isEmpty)")
+    }
+
     func startMention() {
         attachmentMenuPresented = false
         if activeMention == nil {

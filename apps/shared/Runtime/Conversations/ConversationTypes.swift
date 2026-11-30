@@ -383,10 +383,17 @@ extension Conversation {
         let skillInvocation: UserSkillInvocation?
         var scheduleName: String? = nil
         var delivery = Delivery.queued
+        var canEdit = false
 
         enum Delivery {
             case queued
             case steering
+        }
+
+        enum Withdrawal {
+            case withdrawn(text: String, attachments: [FileItem])
+            case delivered
+            case unavailable
         }
     }
 

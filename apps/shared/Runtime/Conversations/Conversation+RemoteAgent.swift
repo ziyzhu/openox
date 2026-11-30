@@ -306,15 +306,30 @@ extension Conversation {
         }
         do {
             var request = try await remoteMessage(input, client: session.client, conversationID: conversationID)
-            guard isSteering(submissionID), session.acceptsSteer else { return }
+            guard isSendingSteer(submissionID), session.acceptsSteer else { return }
             request["id"] = .string(conversationID)
             request["delivery"] = .string("steer")
+            request["steerId"] = .string(submissionID.rawValue.uuidString)
             let sent = try await session.client.call("conversations.send", .object(request))
             let disposition = sent.objectValue?["disposition"]?.stringValue ?? "unknown"
             Log.session.info("Conversation.remote steer id=\(id) conversation=\(conversationID) submission=\(submissionID.rawValue) disposition=\(disposition)")
-            if disposition != "queued" { returnSteer(submissionID, reason: disposition) }
+            if disposition == "queued" { acceptSteer(submissionID) } else { returnSteer(submissionID, reason: disposition) }
         } catch {
             returnSteer(submissionID, reason: LogPrivacy.text(error.localizedDescription, limit: 200))
+        }
+    }
+
+    func unsteerRemote(_ submissionIDs: [SubmissionID], client: RemoteAgentClient, conversationID: String) async -> Set<SubmissionID>? {
+        do {
+            let result = try await client.call("conversations.unsteer", .object([
+                "id": .string(conversationID), "steerIds": .array(submissionIDs.map { .string($0.rawValue.uuidString) }),
+            ]))
+            let withdrawn = Set((result.objectValue?["withdrawn"]?.arrayValue ?? []).compactMap { $0.stringValue.flatMap(UUID.init(uuidString:)).map(SubmissionID.init) })
+            Log.session.info("Conversation.remote unsteer id=\(id) conversation=\(conversationID) requested=\(submissionIDs.count) withdrawn=\(withdrawn.count)")
+            return withdrawn
+        } catch {
+            Log.session.error("Conversation.remote unsteer failed id=\(id) conversation=\(conversationID) requested=\(submissionIDs.count) error=\(LogPrivacy.text(error.localizedDescription, limit: 200))")
+            return nil
         }
     }
 

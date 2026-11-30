@@ -1063,7 +1063,8 @@ struct ConversationPage: View {
         let row = QueuedBubble(
             message: queued,
             onOpenAttachment: { openAttachment($0) },
-            onOpenSkill: { openSkill($0) }
+            onOpenSkill: { openSkill($0) },
+            onEdit: { editQueued() }
         ) { conversation.cancelQueued(queued.id) }
             .transition(.opacity)
             .padding(.top, ConversationTranscriptMetrics.blockSpacing)
@@ -1472,8 +1473,8 @@ struct ConversationPage: View {
             onCancelEdit: { cancelEditing(reason: "user", keepFocus: true) },
             onSend: { send() },
             onStop: {
-                Log.ui.info("ConversationPage.stop conversation=\(conversation.id)")
-                conversation.stopCurrentTurn()
+                Log.ui.info("ConversationPage.stop conversation=\(conversation.id) queued=\(conversation.queuedMessages.count)")
+                editQueued(stopping: true)
             },
             onSpeechBegin: beginSpeech,
             onInputFrameChange: { composerInputFrame = $0 }
@@ -1738,6 +1739,24 @@ struct ConversationPage: View {
             messageEditing = .editing(blockID: block.id, draft: AttributedString(text))
         } completion: {
             composerFocused = true
+        }
+    }
+
+    private func editQueued(stopping: Bool = false) {
+        Log.ui.info("ConversationPage.editQueued conversation=\(conversation.id) queued=\(conversation.queuedMessages.count) stopping=\(stopping)")
+        Task {
+            switch await conversation.withdrawQueued(stopping: stopping) {
+            case .withdrawn(let text, let attachments):
+                cancelEditing(reason: "editQueued", keepFocus: false)
+                composer.restore(text: text, attachments: attachments)
+                composerFocused = true
+            case .delivered where stopping, .unavailable where stopping:
+                break
+            case .delivered:
+                toast = Toast(message: String(localized: "Ox already read your queued messages.", comment: "Shown when the user tries to edit messages sent while the agent was working, but the agent has already read them."))
+            case .unavailable:
+                toast = Toast(message: String(localized: "Queued messages can’t be edited right now.", comment: "Shown when messages sent while the agent was working could not be taken back for editing."), role: .error)
+            }
         }
     }
 
