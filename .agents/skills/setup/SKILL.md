@@ -68,6 +68,10 @@ No Apple Account is needed. Install the required [runtime in Xcode](https://deve
 
 For seeded QA, use [device templates](references/device-templates.md). [ChatGPT login transfer](references/chatgpt-login.md) is a separate, opt-in workflow.
 
+## Agents
+
+To run conversations on the local agent or on pi on another computer with `ox agent serve`, follow the [agent setup guide](references/agents.md).
+
 ## Contributing
 
 For source changes, run `bun run lint`, `bun run build`, and `bun run test`, and build each affected native target. The [build guide](../build/SKILL.md) covers native builds and project generation; regenerate the tracked iOS project when `apps/ios/project.yml` or `apps/shared/version.yml` changes. Follow the [release guide](../release/SKILL.md#app-store-releases) only for App Store work. Keep credentials and diagnostics outside Git, and report what you actually verified and any remaining blockers.
