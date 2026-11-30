@@ -200,7 +200,7 @@ struct ConversationSidebar: View {
             activity: activities[meta.id] ?? .idle(.read),
             edgeInset: edgeInset
         ) {
-            Haptics.selection(.conversationOpened)
+            Haptics.impact(.conversationOpened)
             searchPresented = false
             onOpen(meta)
         }
@@ -410,5 +410,8 @@ private struct SidebarRowButtonStyle: ButtonStyle {
             .padding(.horizontal, edgeInset - Theme.Spacing.sm)
             .padding(.vertical, 2)
             .contentShape(Rectangle())
+            .onChange(of: configuration.isPressed) { _, isPressed in
+                if isPressed { Haptics.prepareImpact() }
+            }
     }
 }

@@ -28,7 +28,7 @@ enum Haptics {
     static func impact(_ event: Event) {
         Log.ui.debug("Haptics.impact event=\(event.rawValue)")
         switch event {
-        case .send, .speechStarted, .speechStopped:
+        case .conversationOpened, .send, .speechStarted, .speechStopped:
             driver.impact(intensity: 1.0)
         default:
             driver.impact(intensity: 0.75)
