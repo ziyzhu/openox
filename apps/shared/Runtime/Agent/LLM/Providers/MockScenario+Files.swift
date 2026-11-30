@@ -24,9 +24,11 @@ extension Scenario {
             return [execute("""
             await ox.fs.write({ path: "weekend-guide.md", content: "# Ocean Beach\\n\\nA windy, open shoreline on San Francisco's west side.", purpose: "Create weekend guide" });
             await ox.fs.write({ path: "trail-times.csv", content: "Trail,Miles,Hours\\nLands End,3.4,1.5\\nMount Sutro,1.2,0.5", purpose: "Create trail times" });
+            await ox.fs.write({ path: "dunes.svg", content: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 160"><rect width="240" height="160" fill="#F6D7A7"/><path d="M0 120 Q60 80 120 120 T240 110 V160 H0Z" fill="#D9A55B"/></svg>', purpose: "Create dunes drawing" });
+            await ox.fs.write({ path: "tide.svg", content: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 240"><rect width="160" height="240" fill="#BFE3F2"/><path d="M0 170 Q40 150 80 170 T160 170 V240 H0Z" fill="#3B6EA5"/></svg>', purpose: "Create tide drawing" });
             """)]
         }
-        return [.say("Two quiet places, ready to browse.\n\n![Weekend guide](weekend-guide.md)\n\n![Trail times](trail-times.csv)\n\n![Valley lake](https://images.unsplash.com/photo-1470770841072-f978cf4d019e?w=960&h=640&fit=crop)"), .stop(.stop)]
+        return [.say("Two quiet places, ready to browse.\n\n![Weekend guide](weekend-guide.md)\n\n![Trail times](trail-times.csv)\n\n![Valley lake](https://images.unsplash.com/photo-1470770841072-f978cf4d019e?w=960&h=640&fit=crop)\n\n![Dunes](dunes.svg)\n\n![Tide](tide.svg)"), .stop(.stop)]
     }
 
     static let diagrams = Scenario(name: "diagrams") { ctx in

@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import Observation
+import UniformTypeIdentifiers
 
 struct StreamingMarkdownText: View {
     let source: String
@@ -396,17 +397,18 @@ nonisolated private enum MarkdownRenderBlock: Equatable, Sendable {
     case prose([MarkdownBlock])
     case block(MarkdownBlock)
     case embeds([MarkdownBlock])
+    case images([MarkdownBlock])
 
     var first: MarkdownBlock {
         switch self {
-        case .prose(let blocks), .embeds(let blocks): blocks.first ?? .paragraph("")
+        case .prose(let blocks), .embeds(let blocks), .images(let blocks): blocks.first ?? .paragraph("")
         case .block(let block): block
         }
     }
 
     var last: MarkdownBlock {
         switch self {
-        case .prose(let blocks), .embeds(let blocks): blocks.last ?? .paragraph("")
+        case .prose(let blocks), .embeds(let blocks), .images(let blocks): blocks.last ?? .paragraph("")
         case .block(let block): block
         }
     }
@@ -430,6 +432,13 @@ nonisolated private enum MarkdownRenderBlock: Equatable, Sendable {
                 if proseBytes >= proseByteLimit, !followsHeading { closeProse() }
                 prose.append(block)
                 proseBytes += byteCount(block)
+            case .embed(_, let path) where isImage(path):
+                closeProse()
+                if case .images(let images) = grouped.last {
+                    grouped[grouped.count - 1] = .images(images + [block])
+                } else {
+                    grouped.append(.images([block]))
+                }
             case .embed:
                 closeProse()
                 switch grouped.last {
@@ -447,6 +456,11 @@ nonisolated private enum MarkdownRenderBlock: Equatable, Sendable {
         }
         closeProse()
         return grouped
+    }
+
+    private static func isImage(_ path: String) -> Bool {
+        path.hasPrefix("https:")
+            || UTType(filenameExtension: URL(fileURLWithPath: path).pathExtension)?.conforms(to: .image) == true
     }
 
     private static func byteCount(_ block: MarkdownBlock) -> Int {
@@ -490,6 +504,10 @@ private struct MarkdownRenderBlockView: View {
             .defaultScrollAnchor(.leading)
             .excludesCompactPageSwitch()
             .accessibilityIdentifier("\(accessibilityIdentifier).embeds")
+        case .images(let blocks):
+            images(blocks.compactMap { block in
+                if case let .embed(alt, path) = block { (alt, path) } else { nil }
+            })
         case .block(let block):
             MarkdownBlockView(
                 block: block,
@@ -517,6 +535,23 @@ private struct MarkdownRenderBlockView: View {
             StreamingFadeSelectableText(attributed: attributed, resetKey: fadeKey)
         } else {
             SelectableText(attributed)
+        }
+    }
+
+    @ViewBuilder
+    private func images(_ images: [(alt: String, path: String)]) -> some View {
+        if images.count == 1 {
+            MarkdownEmbedView(alt: images[0].alt, path: images[0].path)
+        } else {
+            Grid(alignment: .leading, horizontalSpacing: 6, verticalSpacing: 6) {
+                ForEach(Array(stride(from: 0, to: images.count, by: 2)), id: \.self) { start in
+                    GridRow {
+                        ForEach(start..<min(start + 2, images.count), id: \.self) { index in
+                            MarkdownEmbedView(alt: images[index].alt, path: images[index].path, layout: .tile)
+                        }
+                    }
+                }
+            }
         }
     }
 }

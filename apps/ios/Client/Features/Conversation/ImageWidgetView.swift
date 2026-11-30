@@ -2,7 +2,13 @@ import SwiftUI
 import UIKit
 
 struct ImageWidgetView: View {
+    enum Layout {
+        case fit
+        case tile
+    }
+
     let image: ImageWidget
+    var layout = Layout.fit
     var scope: ProfileScope? = StorageRoot.currentScope
 
     private enum LoadState {
@@ -45,22 +51,18 @@ struct ImageWidgetView: View {
         switch state {
         case .loading:
             CellularAutomatonLoader(size: 16, tint: Theme.Colors.onSurfaceMuted.dynamic)
-                .frame(maxWidth: .infinity)
-                .frame(height: 160)
+                .placeholderFrame(layout)
                 .placeholderCard()
                 .accessibilityLabel("Loading image")
         case let .ready(loaded):
             Button { preview = Preview(image: loaded) } label: {
-                Image(uiImage: loaded)
-                    .resizable()
-                    .scaledToFit()
+                content(loaded)
                     .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.md, style: .continuous))
-                    .frame(maxWidth: 320 * loaded.size.width / max(loaded.size.height, 1))
             }
             .buttonStyle(OxPressedSurfaceButtonStyle())
             .accessibilityLabel("Open image")
             .accessibilityHint("Pinch or double-tap to zoom")
-            .accessibilityIdentifier(A11yID.ConversationControls.Message.imageOpen)
+            .accessibilityIdentifier(openIdentifier)
         case .failed:
             Button { retry += 1 } label: {
                 VStack(spacing: Theme.Spacing.xs) {
@@ -72,12 +74,38 @@ struct ImageWidgetView: View {
                         .font(Theme.Fonts.bodySm)
                 }
                 .foregroundStyle(Theme.Colors.onSurfaceMuted)
-                .frame(maxWidth: .infinity)
-                .frame(height: 160)
+                .placeholderFrame(layout)
                 .placeholderCard()
             }
             .buttonStyle(OxPressedSurfaceButtonStyle())
             .accessibilityIdentifier(A11yID.ConversationControls.Message.imageRetry)
+        }
+    }
+
+    @ViewBuilder
+    private func content(_ loaded: UIImage) -> some View {
+        switch layout {
+        case .fit:
+            Image(uiImage: loaded)
+                .resizable()
+                .scaledToFit()
+                .frame(maxWidth: 320 * loaded.size.width / max(loaded.size.height, 1))
+        case .tile:
+            Color.clear
+                .aspectRatio(1, contentMode: .fit)
+                .overlay {
+                    Image(uiImage: loaded)
+                        .resizable()
+                        .scaledToFill()
+                }
+                .contentShape(Rectangle())
+        }
+    }
+
+    private var openIdentifier: String {
+        switch image.source {
+        case let .artifact(file): A11yID.ConversationControls.Message.file(file.id)
+        case .remote: A11yID.ConversationControls.Message.imageOpen
         }
     }
 
@@ -117,6 +145,16 @@ struct ImageWidgetView: View {
 }
 
 private extension View {
+    @ViewBuilder
+    func placeholderFrame(_ layout: ImageWidgetView.Layout) -> some View {
+        switch layout {
+        case .fit:
+            frame(maxWidth: .infinity).frame(height: 160)
+        case .tile:
+            frame(maxWidth: .infinity, maxHeight: .infinity).aspectRatio(1, contentMode: .fit)
+        }
+    }
+
     func placeholderCard() -> some View {
         background(Theme.Colors.background, in: RoundedRectangle(cornerRadius: Theme.Radius.md, style: .continuous))
             .conversationCardOutline(cornerRadius: Theme.Radius.md)

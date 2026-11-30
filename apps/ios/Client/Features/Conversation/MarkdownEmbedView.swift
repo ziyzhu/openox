@@ -3,6 +3,7 @@ import SwiftUI
 struct MarkdownEmbedView: View {
     let alt: String
     let path: String
+    var layout = ImageWidgetView.Layout.fit
     @Environment(\.conversationFileResolver) private var resolver
     @Environment(\.conversationLinkHandler) private var openLink
     @Environment(\.conversationViewport) private var viewport
@@ -20,7 +21,7 @@ struct MarkdownEmbedView: View {
 
     var body: some View {
         if path.hasPrefix("https:") {
-            ImageWidgetView(image: ImageWidget(source: .remote(path)))
+            ImageWidgetView(image: ImageWidget(source: .remote(path)), layout: layout)
         } else {
             fileContent
         }
@@ -49,7 +50,7 @@ struct MarkdownEmbedView: View {
         case .found(let file) where file.kind == .html:
             InlineCanvasCard(file: file, rowID: StableID.uuid("markdown.embed.\(path)"))
         case .found(let file) where file.kind == .image || file.isSVG:
-            ImageWidgetView(image: ImageWidget(source: .artifact(file)))
+            ImageWidgetView(image: ImageWidget(source: .artifact(file)), layout: layout)
         case .found(let file) where file.isVideo:
             VideoWidgetView(video: VideoWidget(source: .artifact(file)))
         case .found(let file):
