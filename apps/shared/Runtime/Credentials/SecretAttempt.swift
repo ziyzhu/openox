@@ -37,10 +37,10 @@ nonisolated struct SecretUse: Equatable, Sendable {
 
     func allow() -> Bool {
         do {
-            try Secret.setAccess(key: key, consumer: consumer, policy: .allow)
+            try Secret.setAccess(key: key, consumer: consumerNamespace, policy: .allow)
             return true
         } catch {
-            Log.service.error("SecretUse.allow key=\(key) consumer=\(consumer) error=\(error.localizedDescription)")
+            Log.service.error("SecretUse.allow key=\(key) consumer=\(consumerNamespace) error=\(error.localizedDescription)")
             return false
         }
     }

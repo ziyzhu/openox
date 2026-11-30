@@ -98,7 +98,7 @@ extension ServiceOperations {
                         action: use.action,
                         defaultPolicy: .ask,
                         purpose: purpose,
-                        prompt: L10n.string("Allow \(qualifiedName) to use the saved secret \(label)?\nOnly the service that owns it can read it, on its own domain. It never enters the conversation.")
+                        prompt: L10n.string("Allow \(service.title) to use the saved secret \(label)?\nOnly the service that owns it can read it, on its own domain. It never enters the conversation.")
                     )
                     return true
                 } catch {
