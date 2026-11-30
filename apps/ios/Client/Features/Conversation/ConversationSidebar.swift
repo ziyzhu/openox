@@ -352,7 +352,7 @@ private struct SidebarStatusDot: View {
 
     private var pulsingDot: some View {
         Circle()
-            .fill(Theme.Colors.primary.dynamic)
+            .fill(Theme.Colors.onSurfaceMuted.dynamic)
             .frame(width: 8, height: 8)
             .phaseAnimator([false, true]) { dot, dimmed in
                 dot
