@@ -677,7 +677,7 @@ final class Conversation: Identifiable {
         if let blockID = document.firstBlockID(forSubmissionID: submissionID) {
             return .turn(blockID: blockID, submissionID: submissionID)
         }
-        if submissions.queued(submissionID) != nil {
+        if queuedMessages.contains(where: { $0.id == submissionID }) {
             return .queued(submissionID)
         }
         return nil
@@ -1478,6 +1478,71 @@ final class Conversation: Identifiable {
             }
             return outcome
         }
+    }
+
+    @discardableResult
+    func send(
+        _ intent: String,
+        attachments: [FileItem] = [],
+        skillInvocation: UserSkillInvocation? = nil
+    ) -> SubmissionReceipt {
+        guard skillInvocation == nil, let run = activeRun, run.phase != .preparing,
+              let session = remoteSession, session.acceptsSteer else {
+            return enqueue(intent, attachments: attachments, skillInvocation: skillInvocation)
+        }
+        let submissionID = SubmissionID()
+        publishFollowIntents([])
+        notice = .none
+        submissions.append(Submission(
+            id: submissionID,
+            kind: .user,
+            text: intent,
+            attachments: attachments,
+            skillInvocation: nil,
+            latency: TurnLatencyTrace(submissionID: submissionID.rawValue, conversationID: id, kind: "steer"),
+            state: .steering
+        ))
+        Log.session.info("Conversation.steer id=\(id) submission=\(submissionID.rawValue) run=\(run.id.rawValue.uuidString.prefix(8)) phase=\(run.phase.logLabel) attachments=\(attachments.count)")
+        Task { await steerRemote(ConversationInput(text: intent, attachments: attachments), submissionID: submissionID, session: session) }
+        return SubmissionReceipt(id: submissionID.rawValue, disposition: .steering)
+    }
+
+    var hasPendingSteer: Bool { submissions.isSteering }
+
+    func isSteering(_ submissionID: SubmissionID) -> Bool { submissions.isSteering(submissionID) }
+
+    func returnSteer(_ submissionID: SubmissionID, reason: String) {
+        guard submissions.unsteer(submissionID) else { return }
+        Log.session.info("Conversation.steer returned id=\(id) submission=\(submissionID.rawValue) reason=\(reason)")
+        if !isBusy { startWorker() }
+    }
+
+    func returnSteers(reason: String) {
+        let count = submissions.unsteerAll()
+        guard count > 0 else { return }
+        Log.session.info("Conversation.steer returned id=\(id) count=\(count) reason=\(reason)")
+    }
+
+    func deliverSteer() async {
+        guard let submission = submissions.takeSteering() else {
+            Log.session.warning("Conversation.steer unmatched id=\(id)")
+            return
+        }
+        let at = Date()
+        if document.hasOpenGeneration {
+            Log.session.warning("Conversation.steer closedOpenGeneration id=\(id) submission=\(submission.id.rawValue)")
+            document.apply(.finishGeneration(.completed(at: at)))
+        }
+        if document.hasOpenAgentTurn { document.apply(.finishAgentTurn(.completed(at: at))) }
+        await recordRemoteTurns(.reply)
+        document.apply(.appendUser(intent: submission.text, attachments: submission.attachments, at: at, submissionID: submission.id))
+        submission.latency.mark(.posted)
+        markActivity(at)
+        await recordRemoteTurns(.request)
+        document.apply(.beginAgentTurn(at: at))
+        submission.latency.mark(.consumed)
+        submission.latency.finish(outcome: "steered", client: client.id, model: model.id)
+        Log.session.info("Conversation.steer delivered id=\(id) submission=\(submission.id.rawValue) pending=\(submissions.isSteering)")
     }
 
     @discardableResult

@@ -119,6 +119,7 @@ extension Conversation {
         } onCancel: {
             Task { @MainActor in await session.requestStop() }
         }
+        returnSteers(reason: "runEnded")
         setRemoteLink(nil)
         if remoteSession === session { remoteSession = nil }
         guard session.phase != .detached else {
@@ -208,7 +209,7 @@ extension Conversation {
         .array(tools.map { .object(["name": .string($0.name), "description": .string($0.description), "parameters": $0.parameters]) })
     }
 
-    private func recordRemoteTurns(_ part: RemoteTurnRecord) async {
+    func recordRemoteTurns(_ part: RemoteTurnRecord) async {
         guard let start = turns.lastIndex(where: { if case .user = $0 { true } else { false } }) else { return }
         let recorded = switch part {
         case .request: [turns[start]]
@@ -298,6 +299,25 @@ extension Conversation {
         return request
     }
 
+    func steerRemote(_ input: ConversationInput, submissionID: SubmissionID, session: RemoteSession) async {
+        guard let conversationID = session.conversationID else {
+            returnSteer(submissionID, reason: "unsent")
+            return
+        }
+        do {
+            var request = try await remoteMessage(input, client: session.client, conversationID: conversationID)
+            guard isSteering(submissionID), session.acceptsSteer else { return }
+            request["id"] = .string(conversationID)
+            request["delivery"] = .string("steer")
+            let sent = try await session.client.call("conversations.send", .object(request))
+            let disposition = sent.objectValue?["disposition"]?.stringValue ?? "unknown"
+            Log.session.info("Conversation.remote steer id=\(id) conversation=\(conversationID) submission=\(submissionID.rawValue) disposition=\(disposition)")
+            if disposition != "queued" { returnSteer(submissionID, reason: disposition) }
+        } catch {
+            returnSteer(submissionID, reason: LogPrivacy.text(error.localizedDescription, limit: 200))
+        }
+    }
+
     private func consumeRemote(_ inbound: AsyncStream<RemoteAgentInbound>, events: RemoteAgentEvents,
                                session: RemoteSession, since: Int?, attach: Bool) async -> ConversationRunResult {
         guard let conversationID = session.conversationID else { return ConversationRunResult(outcome: .aborted) }
@@ -305,6 +325,8 @@ extension Conversation {
         var events = events
         var invocations: [String: (execution: StepID, invocation: UUID)] = [:]
         var prompts: Set<String> = []
+        var promptSeen = false
+        var heldGeneration: AgentEvent?
         var lastSeq = since
         defer { if let lastSeq, remoteAgent?.conversationID == conversationID { remoteAgent?.lastSeq = lastSeq } }
         if attach {
@@ -328,6 +350,19 @@ extension Conversation {
                 let adopted = await adoptRemoteImages(value, into: &events)
                 let (agentEvents, progress) = events.receive(adopted)
                 for event in agentEvents {
+                    if case .messageStart(.user) = event {
+                        let isPrompt = attach ? events.lastAssistant == nil : !promptSeen
+                        promptSeen = true
+                        if !isPrompt { await deliverSteer() }
+                    }
+                    if let held = heldGeneration {
+                        heldGeneration = nil
+                        await receiveAgentEvent(held)
+                    }
+                    if case .generationStarted = event, hasPendingSteer {
+                        heldGeneration = event
+                        continue
+                    }
                     presentRemoteTool(event, invocations: &invocations)
                     await receiveAgentEvent(event)
                 }
@@ -718,6 +753,7 @@ final class RemoteSession {
     enum Phase { case running, stopping, detached }
 
     private(set) var phase = Phase.running
+    var acceptsSteer: Bool { phase == .running && conversationID != nil }
     private var sleeper: Task<Void, Never>?
 
     init(client: RemoteAgentClient, conversationID: String?) {

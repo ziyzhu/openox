@@ -382,12 +382,19 @@ extension Conversation {
         let attachments: [FileItem]
         let skillInvocation: UserSkillInvocation?
         var scheduleName: String? = nil
+        var delivery = Delivery.queued
+
+        enum Delivery {
+            case queued
+            case steering
+        }
     }
 
     struct SubmissionReceipt: Equatable {
         enum Disposition: String {
             case posted
             case queued
+            case steering
         }
 
         let id: UUID

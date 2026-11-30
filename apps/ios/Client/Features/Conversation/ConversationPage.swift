@@ -1685,7 +1685,7 @@ struct ConversationPage: View {
 
     private func enqueue(_ message: ConversationComposerModel.Message, skillInvocation: UserSkillInvocation? = nil) {
         sendTranscriptTail = scroller.transcriptTail
-        let receipt = conversation.enqueue(
+        let receipt = conversation.send(
             message.text,
             attachments: message.attachments,
             skillInvocation: skillInvocation

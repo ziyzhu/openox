@@ -55,6 +55,7 @@ type Conversation = {
   process: ProcessState;
   prompts: Map<string, AgentPromptNotification>;
   activeTools: Set<string>;
+  steering: number;
   events: EventLog;
   reply: string;
   idleTimer?: ReturnType<typeof setTimeout>;
@@ -416,9 +417,15 @@ export class AgentServer {
   private async send(params: SendParams) {
     const conversation = this.known(params.id);
     if (params.context) conversation.context = params.context;
-    const pi = await this.ensure(conversation);
     const images = params.images?.map((image) => ({ type: "image", data: image.data, mimeType: image.mimeType }));
-    const command = params.delivery === "steer" ? "steer" : params.delivery === "followUp" ? "follow_up" : "prompt";
+    if (params.delivery === "steer") {
+      const process = conversation.process;
+      if (process.kind !== "live" || process.run !== "running") return { disposition: "idle" };
+      const data = await process.pi.command<{ disposition?: string } | undefined>("steer", { message: params.text, images });
+      return { disposition: data?.disposition ?? "queued" };
+    }
+    const pi = await this.ensure(conversation);
+    const command = params.delivery === "followUp" ? "follow_up" : "prompt";
     const data = await pi.command<{ disposition?: string } | undefined>(command, { message: params.text, images });
     return { disposition: data?.disposition ?? "queued" };
   }
@@ -496,7 +503,7 @@ export class AgentServer {
 
   private register(id: string, cwd: string, origin: Origin, context: AgentContext, tools: AgentTool[], title: string | null): Conversation {
     const conversation: Conversation = {
-      id, cwd, origin, context, tools, title, subscribers: new Set(), process: { kind: "stopped" }, prompts: new Map(), activeTools: new Set(),
+      id, cwd, origin, context, tools, title, subscribers: new Set(), process: { kind: "stopped" }, prompts: new Map(), activeTools: new Set(), steering: 0,
       events: new EventLog(this.options.eventLimits ?? DEFAULT_EVENT_LIMITS), reply: "",
     };
     this.conversations.set(id, conversation);
@@ -591,11 +598,20 @@ export class AgentServer {
     const text = conversation.events.append((seq) => JSON.stringify({ jsonrpc: "2.0", method: "conversations.event", params: { id: conversation.id, seq, event: record } }));
     for (const socket of conversation.subscribers) this.sendText(socket, text);
     if (record.type === "agent_start") this.setRun(conversation, pi, "running");
-    else if (record.type === "agent_settled") this.setRun(conversation, pi, "idle");
+    else if (record.type === "agent_settled") this.settle(conversation, pi);
+    else if (record.type === "queue_update") conversation.steering = Array.isArray(record.steering) ? record.steering.length : 0;
     else if (record.type === "session_info_changed") this.retitle(conversation, typeof record.name === "string" ? record.name : null);
     else if (record.type === "tool_execution_start") conversation.activeTools.add(String(record.toolCallId));
     else if (record.type === "tool_execution_end") conversation.activeTools.delete(String(record.toolCallId));
     else if (record.type === "message_end") conversation.reply = assistantText(record) ?? conversation.reply;
+  }
+
+  private settle(conversation: Conversation, pi: PiProcess): void {
+    this.setRun(conversation, pi, "idle");
+    if (conversation.steering === 0) return;
+    agentLog("steer.returned", { conversation: conversation.id, count: conversation.steering });
+    conversation.steering = 0;
+    pi.command("clear_queue").catch((error) => agentLog("steer.clearFailed", { conversation: conversation.id, error: String(error) }));
   }
 
   private setRun(conversation: Conversation, pi: PiProcess, run: RunState): void {

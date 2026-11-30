@@ -574,20 +574,31 @@ struct QueuedBubble: View {
                     .opacity(0.55)
                 }
             }
-            Button {
-                onCancel()
-            } label: {
+            switch message.delivery {
+            case .queued:
+                Button {
+                    onCancel()
+                } label: {
+                    HStack(spacing: 3) {
+                        Image(systemName: "clock")
+                        Text("Queued", comment: "Tag on a conversation message the user sent while the agent was still working; it is delivered when the current turn finishes. Tapping cancels it.")
+                        Image(systemName: "xmark.circle.fill")
+                    }
+                    .font(Theme.Fonts.caption)
+                    .foregroundStyle(Theme.Colors.onSurfaceMuted)
+                }
+                .buttonStyle(OxPressedSurfaceButtonStyle())
+                .padding(.trailing, 4)
+                .accessibilityLabel(L10n.string("Cancel queued message", comment: "Accessibility label for the button that cancels a message queued while the agent is working."))
+            case .steering:
                 HStack(spacing: 3) {
-                    Image(systemName: "clock")
-                    Text("Queued", comment: "Tag on a conversation message the user sent while the agent was still working; it is delivered when the current turn finishes. Tapping cancels it.")
-                    Image(systemName: "xmark.circle.fill")
+                    Image(systemName: "arrow.turn.down.right")
+                    Text("Sending", comment: "Tag on a conversation message the user sent while the agent was working; the agent reads it after its current step.")
                 }
                 .font(Theme.Fonts.caption)
                 .foregroundStyle(Theme.Colors.onSurfaceMuted)
+                .padding(.trailing, 4)
             }
-            .buttonStyle(OxPressedSurfaceButtonStyle())
-            .padding(.trailing, 4)
-            .accessibilityLabel(L10n.string("Cancel queued message", comment: "Accessibility label for the button that cancels a message queued while the agent is working."))
         }
         .accessibilityElement(children: message.skillInvocation == nil ? .combine : .contain)
         .accessibilityIdentifier(A11yID.ConversationControls.Message.user)

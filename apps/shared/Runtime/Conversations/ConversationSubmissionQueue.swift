@@ -14,6 +14,7 @@ final class ConversationSubmissionQueue {
 
         enum State {
             case queued
+            case steering
             case posted
             case consumed
             case cancelled
@@ -36,8 +37,13 @@ final class ConversationSubmissionQueue {
         }
 
         var queuedMessage: Conversation.QueuedMessage? {
-            guard needsPosting else { return nil }
-            return Conversation.QueuedMessage(id: id.rawValue, text: text, attachments: attachments, skillInvocation: skillInvocation, scheduleName: scheduleName)
+            let delivery: Conversation.QueuedMessage.Delivery
+            switch state {
+            case .steering: delivery = .steering
+            case .queued where needsPosting: delivery = .queued
+            case .queued, .posted, .consumed, .cancelled: return nil
+            }
+            return Conversation.QueuedMessage(id: id.rawValue, text: text, attachments: attachments, skillInvocation: skillInvocation, scheduleName: scheduleName, delivery: delivery)
         }
 
         mutating func post() {
@@ -62,7 +68,8 @@ final class ConversationSubmissionQueue {
 
     var isEmpty: Bool { submissions.isEmpty }
     var count: Int { submissions.count }
-    var next: Submission? { submissions.first }
+    var next: Submission? { submissions.first { $0.state != .steering } }
+    var isSteering: Bool { submissions.contains { $0.state == .steering } }
     var queuedMessages: [Conversation.QueuedMessage] { submissions.compactMap(\.queuedMessage) }
 
     func queued(_ id: UUID) -> Submission? {
@@ -71,6 +78,27 @@ final class ConversationSubmissionQueue {
 
     func append(_ submission: Submission) {
         submissions.append(submission)
+    }
+
+    func isSteering(_ id: SubmissionID) -> Bool {
+        submissions.contains { $0.id == id && $0.state == .steering }
+    }
+
+    func takeSteering() -> Submission? {
+        guard let index = submissions.firstIndex(where: { $0.state == .steering }) else { return nil }
+        return submissions.remove(at: index)
+    }
+
+    func unsteer(_ id: SubmissionID) -> Bool {
+        guard let index = submissions.firstIndex(where: { $0.id == id && $0.state == .steering }) else { return false }
+        submissions[index].state = .queued
+        return true
+    }
+
+    func unsteerAll() -> Int {
+        let indices = submissions.indices.filter { submissions[$0].state == .steering }
+        for index in indices { submissions[index].state = .queued }
+        return indices.count
     }
 
     func take(_ id: SubmissionID) -> Submission? {

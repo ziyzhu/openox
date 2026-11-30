@@ -35,7 +35,9 @@ nonisolated struct RemoteAgentEvents {
             stream.reset()
             return ([.generationStarted(model: model, turnID: nil)], .running)
         case "message_start":
-            guard case .assistant(let message)? = fields["message"].flatMap(decodeMessage) else { return ([], .running) }
+            let decoded = fields["message"].flatMap(decodeMessage)
+            if case .user(let message)? = decoded { return ([.messageStart(.user(message))], .running) }
+            guard case .assistant(let message)? = decoded else { return ([], .running) }
             if message.model != "unknown" { model = message.model }
             stream.message = message
             return ([.messageStart(.assistant(message))] + stream.reasoningEvents(message, completed: false)
