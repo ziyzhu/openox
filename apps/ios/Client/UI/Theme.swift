@@ -114,11 +114,9 @@ enum Theme {
         static let quick = SwiftUI.Animation.smooth(duration: 0.15)
         static let standard = SwiftUI.Animation.smooth(duration: 0.2)
         static let handoff = SwiftUI.Animation.smooth(duration: 0.24)
-        static let pageDuration: Double = 0.22
-        static let page = page(duration: pageDuration)
-        static func page(duration: Double) -> SwiftUI.Animation {
-            .timingCurve(0.33, 1, 0.68, 1, duration: duration)
-        }
+        static let pageDuration: Double = 0.24
+        static let pageBounce: Double = 0.1
+        static let page = SwiftUI.Animation.spring(duration: pageDuration, bounce: pageBounce)
         static let ride = SwiftUI.Animation.smooth(duration: 0.5)
         static let streamFade: Double = 0.2
         static let thinkingHold: Double = 1.2
