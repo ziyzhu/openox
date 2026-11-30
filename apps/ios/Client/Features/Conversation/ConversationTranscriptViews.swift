@@ -19,6 +19,29 @@ private struct AttachmentThumb: View {
     }
 }
 
+private struct AttachmentGrid<Cell: View>: View {
+    let count: Int
+    let alignment: Alignment
+    @ViewBuilder let cell: (Int) -> Cell
+
+    var body: some View {
+        if count == 1 {
+            cell(0)
+        } else if count > 1 {
+            Grid(alignment: alignment, horizontalSpacing: 6, verticalSpacing: 6) {
+                ForEach(Array(stride(from: 0, to: count, by: 2)), id: \.self) { index in
+                    GridRow {
+                        cell(index)
+                        if index + 1 < count {
+                            cell(index + 1)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 private struct ConversationFileRow: View {
     let file: FileItem
     var previewSourceID: String? = nil
@@ -411,20 +434,7 @@ struct UserBubble: View {
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 6) {
-            if attachments.count == 1 {
-                attachmentThumb(at: 0)
-            } else if attachments.count > 1 {
-                Grid(alignment: .trailing, horizontalSpacing: 6, verticalSpacing: 6) {
-                    ForEach(Array(stride(from: 0, to: attachments.count, by: 2)), id: \.self) { index in
-                        GridRow {
-                            attachmentThumb(at: index)
-                            if index + 1 < attachments.count {
-                                attachmentThumb(at: index + 1)
-                            }
-                        }
-                    }
-                }
-            }
+            AttachmentGrid(count: attachments.count, alignment: .trailing, cell: attachmentThumb)
             if !text.isEmpty {
                 Text(text)
                     .font(Theme.Fonts.bodyMd)
@@ -686,6 +696,8 @@ struct BlockView: View, Equatable {
             }
         case .agentContent(let item):
             agentContentBubble([item])
+        case .agentImages(let files):
+            agentImages(files)
         case let .thinking(trace):
             ThinkingRow(
                 trace: trace,
@@ -894,6 +906,31 @@ struct BlockView: View, Equatable {
             }
             .animation(Theme.Animation.standard, value: isStreamingTail)
         }
+    }
+
+    private func agentImages(_ files: [FileItem]) -> some View {
+        AttachmentGrid(count: files.count, alignment: .leading) { offset in
+            let file = files[offset]
+            AttachmentThumb(
+                attachment: file,
+                sourceID: "block:\(block.id.uuidString):\(offset):\(file.id)",
+                onOpen: onOpenAttachment
+            )
+            .accessibilityLabel(file.userFacingAccessibilityLabel)
+            .accessibilityIdentifier(A11yID.ConversationControls.Message.file(file.id))
+            .contextMenuPreviewShape()
+            .contextMenu {
+                FileContextMenu(file: file, canMutate: fileControls.canMutate) {
+                    fileControls.onRename(file)
+                } onDelete: {
+                    fileControls.onDelete(file)
+                }
+            } preview: {
+                FileContextMenuPreview(file: file)
+            }
+        }
+        .padding(.horizontal, 4)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func fileRow(_ file: FileItem, sourceID: String) -> some View {

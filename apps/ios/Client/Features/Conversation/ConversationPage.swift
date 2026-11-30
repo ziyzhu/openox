@@ -870,7 +870,7 @@ struct ConversationPage: View {
                 prepareServiceControl: prepareServiceControl
             )
                 .padding(.horizontal, 4)
-        case .userText, .userSkill, .agentContent, .thinking, .contextCompaction:
+        case .userText, .userSkill, .agentContent, .agentImages, .thinking, .contextCompaction:
             transcriptContentBlock(block, latestCanvasBlockIDs: latestCanvasBlockIDs)
         }
     }
@@ -934,7 +934,7 @@ struct ConversationPage: View {
             kind = .userText(text, attachments: attachments)
         case .userSkill(let invocation, let attachments):
             kind = .userSkill(invocation, attachments: attachments)
-        case .agentContent, .thinking, .contextCompaction, .serviceControl, .responseFooter:
+        case .agentContent, .agentImages, .thinking, .contextCompaction, .serviceControl, .responseFooter:
             return nil
         }
         return Block(id: block.sourceBlockID, createdAt: block.createdAt, kind: kind)
