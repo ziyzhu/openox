@@ -544,10 +544,9 @@ private struct SourceChip: View {
                     .frame(width: 16, height: 20)
             case .domain(let domain):
                 DomainFavicon(domain: domain, size: 16)
-            case .service:
-                Image(systemName: "puzzlepiece.extension")
-                    .foregroundStyle(Theme.Colors.onSurfaceMuted)
-                    .frame(width: 16, height: 20)
+            case .service(let service):
+                ServiceAvatar(service: service, size: 16, shape: .roundedRect(4))
+                    .frame(height: 20)
             }
             Text(label)
                 .font(Theme.Fonts.caption)
