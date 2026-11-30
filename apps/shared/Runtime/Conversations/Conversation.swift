@@ -215,7 +215,7 @@ final class Conversation: Identifiable {
         feedback: feedback,
         present: { [unowned self] interaction in
             replaceRunPhase(.awaiting(interaction))
-            leaveBackgroundLease()
+            pauseBackgroundLease()
         },
         settle: { [unowned self] in
             replaceRunPhase(.thinking)
@@ -468,7 +468,7 @@ final class Conversation: Identifiable {
                 case .payment: .paymentNeeded
                 case nil: .inputNeeded
                 }
-                leaveBackgroundLease()
+                pauseBackgroundLease()
                 interactions.announce(attention, key: "handoff.\(page.id)") { [weak self] in self?.handoffSession === session }
                 defer {
                     handoffSession = nil
@@ -1774,9 +1774,9 @@ final class Conversation: Identifiable {
         }
     }
 
-    private func leaveBackgroundLease() {
+    private func pauseBackgroundLease() {
         guard let runID = activeRun?.id else { return }
-        execution.backgroundLease.leave(runID: runID)
+        execution.backgroundLease.pause(runID: runID)
     }
 
     private func expireBackgroundExecution(runID: RunID) {

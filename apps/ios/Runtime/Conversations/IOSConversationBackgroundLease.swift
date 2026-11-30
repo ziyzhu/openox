@@ -31,15 +31,17 @@ final class IOSConversationBackgroundLease: ConversationBackgroundLease {
         case idle
         case submitted(Crew)
         case running(BGContinuedProcessingTask, Crew)
+        case paused(BGContinuedProcessingTask, Crew, release: Task<Void, Never>)
         case rejected
     }
 
     private let identifier = "\(Bundle.main.bundleIdentifier ?? "ai.openox").conversation.lease"
+    private let pauseGrace = Duration.seconds(10)
     private var state = State.unregistered
 
     var isHeld: Bool {
         switch state {
-        case .submitted, .running: true
+        case .submitted, .running, .paused: true
         case .unregistered, .idle, .rejected: false
         }
     }
@@ -67,7 +69,35 @@ final class IOSConversationBackgroundLease: ConversationBackgroundLease {
             state = .running(task, crew)
             present(task, crew)
             Log.session.info("ConversationBackground.join conversation=\(conversationID) run=\(runID.rawValue) members=\(crew.members.count) state=running")
+        case .paused(let task, var crew, let release):
+            release.cancel()
+            crew.members[runID] = member
+            crew.joined.insert(runID)
+            state = .running(task, crew)
+            present(task, crew)
+            Log.session.info("ConversationBackground.resume conversation=\(conversationID) run=\(runID.rawValue) members=\(crew.members.count) task=\(identifier)")
         }
+    }
+
+    func pause(runID: RunID) {
+        if case .paused = state { return }
+        guard case .running(let task, var crew) = state else {
+            leave(runID: runID)
+            return
+        }
+        guard let member = crew.members.removeValue(forKey: runID) else { return }
+        Log.session.info("ConversationBackground.pause conversation=\(member.conversationID) run=\(runID.rawValue) members=\(crew.members.count)")
+        guard crew.members.isEmpty else {
+            state = .running(task, crew)
+            present(task, crew)
+            return
+        }
+        let release = Task { @MainActor [weak self, pauseGrace] in
+            guard (try? await Task.sleep(for: pauseGrace)) != nil, !Task.isCancelled else { return }
+            self?.release()
+        }
+        state = .paused(task, crew, release: release)
+        present(task, crew)
     }
 
     func leave(runID: RunID) {
@@ -92,11 +122,26 @@ final class IOSConversationBackgroundLease: ConversationBackgroundLease {
                 present(task, crew)
                 return
             }
-            task.progress.completedUnitCount = crew.total
-            task.setTaskCompleted(success: true)
-            state = .idle
-            Log.session.info("ConversationBackground.finish task=\(identifier) conversations=\(crew.joined.count) elapsedMs=\(Self.elapsedMs(since: crew.submittedAt))")
+            finish(task, crew)
+        case .paused(let task, let crew, let release):
+            guard crew.joined.contains(runID) else { return }
+            Log.session.info("ConversationBackground.leave run=\(runID.rawValue) members=0 state=paused")
+            release.cancel()
+            finish(task, crew)
         }
+    }
+
+    private func release() {
+        guard case .paused(let task, let crew, _) = state else { return }
+        Log.session.info("ConversationBackground.release task=\(identifier) graceMs=\(pauseGrace.components.seconds * 1_000)")
+        finish(task, crew)
+    }
+
+    private func finish(_ task: BGContinuedProcessingTask, _ crew: Crew) {
+        task.progress.completedUnitCount = crew.total
+        task.setTaskCompleted(success: true)
+        state = .idle
+        Log.session.info("ConversationBackground.finish task=\(identifier) conversations=\(crew.joined.count) elapsedMs=\(Self.elapsedMs(since: crew.submittedAt))")
     }
 
     private func register() {
@@ -140,6 +185,12 @@ final class IOSConversationBackgroundLease: ConversationBackgroundLease {
     }
 
     private func expire() {
+        if case .paused(let task, let crew, let release) = state {
+            release.cancel()
+            Log.session.info("ConversationBackground.expire task=\(identifier) members=0 state=paused")
+            finish(task, crew)
+            return
+        }
         guard case .running(let task, let crew) = state else { return }
         state = .idle
         Log.session.warning("ConversationBackground.expire task=\(identifier) members=\(crew.members.count) conversations=\(crew.joined.count) elapsedMs=\(Self.elapsedMs(since: crew.submittedAt))")

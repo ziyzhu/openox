@@ -23,6 +23,7 @@ enum ConversationAttention: String {
 protocol ConversationBackgroundLease: AnyObject {
     var isHeld: Bool { get }
     func join(runID: RunID, conversationID: UUID, title: @escaping @MainActor () -> String, onExpiration: @escaping @MainActor () -> Void)
+    func pause(runID: RunID)
     func leave(runID: RunID)
 }
 
