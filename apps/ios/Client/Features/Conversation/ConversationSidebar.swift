@@ -200,6 +200,7 @@ struct ConversationSidebar: View {
             activity: activities[meta.id] ?? .idle(.read),
             edgeInset: edgeInset
         ) {
+            Haptics.selection(.conversationOpened)
             searchPresented = false
             onOpen(meta)
         }

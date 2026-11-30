@@ -2,6 +2,7 @@ import UIKit
 
 enum Haptics {
     enum Event: String {
+        case conversationOpened
         case copy
         case fileSaveFailed
         case fileSaved
