@@ -57,9 +57,9 @@ final class IOSConversationBackgroundLease: ConversationBackgroundLease {
         }
 
         var subtitle: String {
-            let shown = members.isEmpty ? awaiting : members
-            if shown.count == 1, let member = shown.values.first { return member.title() }
-            let count = shown.count
+            let shown = Array((members.isEmpty ? awaiting : members).values)
+            let count = Set(shown.map(\.conversationID)).count
+            if count == 1, let member = shown.first { return member.title() }
             return L10n.string("\(count) conversations", comment: "Background progress subtitle while several conversations keep running.")
         }
     }
@@ -201,7 +201,7 @@ final class IOSConversationBackgroundLease: ConversationBackgroundLease {
         task.progress.completedUnitCount = crew.total
         task.setTaskCompleted(success: true)
         state = .idle
-        Log.session.info("ConversationBackground.finish task=\(identifier) conversations=\(crew.joined.count) percentBefore=\(crew.percent) elapsedMs=\(Self.elapsedMs(since: crew.submittedAt))")
+        Log.session.info("ConversationBackground.finish task=\(identifier) runs=\(crew.joined.count) elapsedMs=\(Self.elapsedMs(since: crew.submittedAt))")
     }
 
     private func register() {
@@ -262,7 +262,7 @@ final class IOSConversationBackgroundLease: ConversationBackgroundLease {
         }
         guard case .running(let task, let crew) = state else { return }
         state = .idle
-        Log.session.warning("ConversationBackground.expire task=\(identifier) members=\(crew.members.count) conversations=\(crew.joined.count) percent=\(crew.percent) elapsedMs=\(Self.elapsedMs(since: crew.submittedAt))")
+        Log.session.warning("ConversationBackground.expire task=\(identifier) members=\(crew.members.count) runs=\(crew.joined.count) percent=\(crew.percent) elapsedMs=\(Self.elapsedMs(since: crew.submittedAt))")
         task.updateTitle(L10n.string("Open Ox to continue", comment: "Background progress title after iOS ends background time."), subtitle: crew.subtitle)
         for member in crew.members.values { member.onExpiration() }
         task.setTaskCompleted(success: false)
