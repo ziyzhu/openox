@@ -320,7 +320,6 @@ private struct SidebarStatusDot: View {
     let activity: Conversation.Activity
     let isPinned: Bool
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
@@ -356,8 +355,8 @@ private struct SidebarStatusDot: View {
             .frame(width: 8, height: 8)
             .phaseAnimator([false, true]) { dot, dimmed in
                 dot
-                    .opacity(dimmed && !reduceMotion ? 0.3 : 1)
-                    .scaleEffect(dimmed && !reduceMotion ? 0.75 : 1)
+                    .opacity(dimmed ? 0.3 : 1)
+                    .scaleEffect(dimmed ? 0.75 : 1)
             } animation: { _ in
                 .easeInOut(duration: 0.8)
             }
