@@ -95,6 +95,8 @@ launchctl kickstart -k gui/$(id -u)/dev.openox.agent-serve
 
 The second command restarts the agent, for example after you update the CLI.
 
+On macOS, pi runs in a sandbox that denies Desktop, Documents, Downloads, Movies, Music, Pictures, iCloud Drive and cloud storage folders, unless the conversation's folder is inside one of them. Commands there fail at once instead of waiting on a privacy prompt that a background agent can't show, so the agent needs no Full Disk Access.
+
 ## Check and troubleshoot
 
 See what an agent reports:
@@ -124,3 +126,4 @@ tail -f ~/Library/Logs/ox-agent-serve.log | jq -c 'select(.event=="tool.call" or
 | pi has no signed-in model provider yet | Run `ox agent login <provider>`. |
 | pi was not found | Reinstall the CLI with npm, or set `OX_AGENT_PI` to a pi executable. |
 | Ox can't connect | Check that both devices are online in Tailscale and that `ox agent serve` is still running. |
+| A conversation stays busy with no progress | Look for a tool command sleeping at 0% CPU under the pi process (`pgrep -P <pi pid>`, then `lsof -p <pid>` for its folder). Tap Stop or kill that command. |

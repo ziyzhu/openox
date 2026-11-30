@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import packageMetadata from "../package.json";
 import { agentLog } from "./agent-log.ts";
@@ -8,6 +10,8 @@ export type Approval = "default" | "approve" | "no-approve";
 
 const STDERR_TAIL_BYTES = 4096;
 const SHUTDOWN_GRACE_MS = 5000;
+const SANDBOX_EXEC = "/usr/bin/sandbox-exec";
+const PROTECTED_FOLDERS = ["Desktop", "Documents", "Downloads", "Movies", "Music", "Pictures", "Library/Mobile Documents", "Library/CloudStorage"];
 
 export type PiSource = "override" | "bundled" | "path";
 export type PiCommand = { argv: string[]; source: PiSource };
@@ -28,6 +32,14 @@ export function piCommand(): PiCommand {
 function bundledPi(): string | undefined {
   try { return join(dirname(Bun.resolveSync(PI_PACKAGE, import.meta.dir)), "bundle", "cli.js"); }
   catch { return undefined; }
+}
+
+function sandboxPrefix(cwd: string): string[] {
+  if (process.platform !== "darwin" || !existsSync(SANDBOX_EXEC)) return [];
+  const denied = PROTECTED_FOLDERS.map((folder) => join(homedir(), folder));
+  const chosen = denied.some((folder) => cwd.startsWith(`${folder}/`) || cwd === folder) ? `(allow file-read* file-write* (subpath ${JSON.stringify(cwd)}))` : "";
+  const paths = denied.map((folder) => `(subpath ${JSON.stringify(folder)})`).join(" ");
+  return [SANDBOX_EXEC, "-p", `(version 1)(allow default)(deny file-read* file-write* ${paths})${chosen}`];
 }
 
 export async function piVersion(pi: PiCommand): Promise<string> {
@@ -67,8 +79,9 @@ export class PiProcess {
     onRecord: (record: PiRecord) => void,
   ) {
     this.onRecord = onRecord;
+    const sandbox = sandboxPrefix(options.cwd);
     this.child = Bun.spawn({
-      cmd: [...pi.argv, "--mode", "rpc", ...args],
+      cmd: [...sandbox, ...pi.argv, "--mode", "rpc", ...args],
       cwd: options.cwd,
       env: { ...process.env, ...options.env },
       stdin: "pipe",
@@ -76,7 +89,7 @@ export class PiProcess {
       stderr: "pipe",
     });
     this.pid = this.child.pid;
-    agentLog("pi.spawn", { pid: this.pid, label: options.label });
+    agentLog("pi.spawn", { pid: this.pid, label: options.label, sandboxed: sandbox.length > 0 });
     const output = this.readRecords(this.child.stdout);
     const diagnostics = this.readStderr(this.child.stderr);
     this.exited = this.child.exited.then(async (code) => {

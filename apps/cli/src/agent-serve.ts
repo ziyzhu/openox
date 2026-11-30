@@ -407,7 +407,7 @@ export class AgentServer {
   private context(conversation: Conversation): AgentContext {
     const workspace = [
       `Working folder on ${hostname()}: ${conversation.cwd}. Create files here unless the user names another place.`,
-      "macOS may block protected folders such as Desktop, Documents and Downloads until the user allows access on this Mac; if a read stalls or is denied there, ask the user to allow it on this Mac.",
+      "Desktop, Documents, Downloads, Movies, Music, Pictures, iCloud Drive and cloud storage folders on this Mac are off-limits unless they contain the working folder; access there fails with \"Operation not permitted\". Search with mdfind or a named folder rather than walking the home folder. If the user needs one of those folders, ask them to start a conversation in it.",
     ].join("\n\n");
     return { sections: { ...conversation.context.sections, ox_agent_workspace: workspace } };
   }
