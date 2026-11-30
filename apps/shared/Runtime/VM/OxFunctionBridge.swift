@@ -36,6 +36,7 @@ public protocol OxFunctionBridge: AnyObject {
     func resolveRepositoryConflict(service: String, repository: String, purpose: String) async throws -> JSONValue?
     func syncRepository(repository: String, purpose: String) async throws -> JSONValue?
     func enableRepository(repository: String, enabled: Bool, purpose: String) async throws -> JSONValue?
+    func enableService(_ service: String, repository: String, enabled: Bool, purpose: String) async throws -> JSONValue?
     func disconnectRepository(repository: String, purpose: String) async throws -> JSONValue?
     func exportRepository(name: String, services: [String], skills: [String], purpose: String) async throws -> JSONValue?
     func loginService(domain: String, purpose: String) async throws -> JSONValue?

@@ -504,9 +504,6 @@ final class ServiceManager {
         guard repositoryLoadWaiters == nil, repositoryState != .syncing else {
             throw Repository.Failure(message: "Repositories are updating; wait before changing enablement")
         }
-        guard repositoryID != Repository.localID || enabled else {
-            throw Repository.Failure(message: "The Local repository is always enabled.")
-        }
         guard let selected = repositories.first(where: { $0.id == repositoryID }) else {
             throw Repository.Failure(message: "Repository not found")
         }
@@ -532,6 +529,37 @@ final class ServiceManager {
         } catch {
             repositoryState = .failed(error.localizedDescription)
             Log.service.error("ServiceManager.repository enable failed id=\(repositoryID) enabled=\(enabled) error=\(error.localizedDescription)")
+            throw error
+        }
+    }
+
+    @discardableResult
+    func setServiceEnabled(_ serviceID: String, in repositoryID: String, enabled: Bool, locale: String?) async throws -> Repository.ServiceReference {
+        guard repositoryLoadWaiters == nil, repositoryState != .syncing else {
+            throw Repository.Failure(message: "Repositories are updating; wait before changing enablement")
+        }
+        guard let selected = repositories.first(where: { $0.id == repositoryID })?.services.first(where: { $0.runtimeID == serviceID }) else {
+            throw Repository.Failure(message: "Service not found in repository")
+        }
+        do {
+            try Task.checkCancellation()
+            if selected.isEnabled != enabled {
+                repositoryState = .syncing
+                try await repository.setServiceEnabled(repositoryID: repositoryID, serviceID: serviceID, enabled: enabled)
+                await refreshServices(locale: locale)
+            }
+            guard let updated = repositories.first(where: { $0.id == repositoryID })?.services.first(where: { $0.runtimeID == serviceID }),
+                  updated.isEnabled == enabled else {
+                throw Repository.Failure(message: "Service enablement could not be verified; inspect repositories before retrying")
+            }
+            if case .failed = repositoryState {
+                throw Repository.Failure(message: "Service enablement may be saved, but the catalog could not be loaded; inspect repositories before retrying")
+            }
+            Log.service.info("ServiceManager.service enabled repository=\(repositoryID) service=\(serviceID) enabled=\(enabled) changed=\(selected.isEnabled != updated.isEnabled)")
+            return updated
+        } catch {
+            repositoryState = .failed(error.localizedDescription)
+            Log.service.error("ServiceManager.service enable failed repository=\(repositoryID) service=\(serviceID) enabled=\(enabled) error=\(error.localizedDescription)")
             throw error
         }
     }

@@ -178,6 +178,7 @@ extension Conversation {
                         "state": .string(repository.state.appInformationValue),
                         "serviceCount": .int(repository.serviceCount),
                         "skillCount": .int(repository.skills.count),
+                        "disabledServices": .array(repository.services.filter { !$0.isEnabled }.map { .string($0.runtimeID) }),
                     ])
                 }),
                 "truncated": .bool(repositories.count > limit),

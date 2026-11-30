@@ -401,6 +401,39 @@ final class ServiceOperations {
         }
     }
 
+    func enableService(_ service: String, repository: String, enabled: Bool, purpose: String) async throws -> JSONValue? {
+        guard let selected = serviceManager.repositories.first(where: { $0.id == repository }),
+              selected.services.contains(where: { $0.runtimeID == service }) else {
+            throw RuntimeError.bridge("ox.repository.enable: select an existing repository ID and one of its services from ox.repository.list")
+        }
+        let args: JSONValue = .object([
+            "repository": .string(selected.id),
+            "name": .string(selected.name),
+            "service": .string(service),
+            "enabled": .bool(enabled),
+        ])
+        return try await tracked(Actions.repositoryEnable, args, purpose: purpose) {
+            try Task.checkCancellation()
+            let previous = self.serviceManager.repositories.first(where: { $0.id == repository })?
+                .services.first(where: { $0.runtimeID == service })?.isEnabled
+            let updated = try await self.serviceManager.setServiceEnabled(
+                service,
+                in: repository,
+                enabled: enabled,
+                locale: AppLocale.shared.serviceLocale(for: AppRegion.shared.region)
+            )
+            let repositoryState = self.serviceManager.repositories.first(where: { $0.id == repository })
+            return .object([
+                "id": .string(repository),
+                "service": .string(updated.runtimeID),
+                "enabled": .bool(updated.isEnabled),
+                "changed": .bool(previous != updated.isEnabled),
+                "serviceCount": .int(repositoryState?.services.count(where: \.isEnabled) ?? 0),
+                "skillCount": .int(repositoryState?.skills.count ?? 0),
+            ])
+        }
+    }
+
     func syncRepository(repository: String, purpose: String) async throws -> JSONValue? {
         guard let selected = serviceManager.repositories.first(where: {
             $0.id == repository && [.remote, .mounted].contains($0.provenance)

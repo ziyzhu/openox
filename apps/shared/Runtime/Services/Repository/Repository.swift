@@ -40,6 +40,7 @@ actor Repository {
     struct ServiceReference: Identifiable, Equatable, Sendable {
         let id: String
         let runtimeID: String
+        let isEnabled: Bool
     }
 
     struct Descriptor: Identifiable, Equatable, Sendable {
@@ -193,31 +194,43 @@ actor Repository {
     struct Configuration: Codable {
         var formatVersion = 1
         var bundledEnabled = true
+        var localEnabled = true
         var developmentEnabled = true
         var repositories: [InstalledRepository] = []
         var resolutions: [String: String] = [:]
+        var disabledServices: [String: [String]] = [:]
+
+        func isServiceEnabled(_ serviceID: String, in repositoryID: String) -> Bool {
+            disabledServices[repositoryID]?.contains(serviceID) != true
+        }
 
         init(
             formatVersion: Int = 1,
             bundledEnabled: Bool = true,
+            localEnabled: Bool = true,
             developmentEnabled: Bool = true,
             repositories: [InstalledRepository] = [],
-            resolutions: [String: String] = [:]
+            resolutions: [String: String] = [:],
+            disabledServices: [String: [String]] = [:]
         ) {
             self.formatVersion = formatVersion
             self.bundledEnabled = bundledEnabled
+            self.localEnabled = localEnabled
             self.developmentEnabled = developmentEnabled
             self.repositories = repositories
             self.resolutions = resolutions
+            self.disabledServices = disabledServices
         }
 
         init(from decoder: Decoder) throws {
             let values = try decoder.container(keyedBy: CodingKeys.self)
             formatVersion = try values.decodeIfPresent(Int.self, forKey: .formatVersion) ?? 1
             bundledEnabled = try values.decodeIfPresent(Bool.self, forKey: .bundledEnabled) ?? true
+            localEnabled = try values.decodeIfPresent(Bool.self, forKey: .localEnabled) ?? true
             developmentEnabled = try values.decodeIfPresent(Bool.self, forKey: .developmentEnabled) ?? true
             repositories = try values.decodeIfPresent([InstalledRepository].self, forKey: .repositories) ?? []
             resolutions = try values.decodeIfPresent([String: String].self, forKey: .resolutions) ?? [:]
+            disabledServices = try values.decodeIfPresent([String: [String]].self, forKey: .disabledServices) ?? [:]
         }
     }
 
@@ -404,7 +417,8 @@ actor Repository {
     private func selectCandidates(from repositories: [LoadedRepository]) -> (selected: [Candidate], conflicts: [Conflict]) {
         var candidates: [String: [Candidate]] = [:]
         for repository in repositories where repository.descriptor.isEnabled {
-            for service in repository.package.services {
+            for service in repository.package.services
+            where configuration.isServiceEnabled(service.id.runtimeID, in: repository.descriptor.id) {
                 candidates[service.id.runtimeID, default: []].append(Candidate(repository: repository, service: service))
             }
         }
@@ -543,7 +557,7 @@ actor Repository {
             if let message = localPreparation?.failureMessage { throw Failure(message: message) }
             return try Self.loadPackage(at: localRoot, provenance: .local)
         }
-        return loaded(package, id: Self.localID, fallbackName: "Local", provenance: .local, isEnabled: true, root: localRoot)
+        return loaded(package, id: Self.localID, fallbackName: "Local", provenance: .local, isEnabled: configuration.localEnabled, root: localRoot)
     }
 
     private func loadBundledRepository() -> LoadedRepository {
@@ -621,7 +635,7 @@ actor Repository {
                 lastSyncedAt: lastSyncedAt,
                 isEnabled: isEnabled,
                 provenance: provenance,
-                services: Self.serviceReferences(in: loadedPackage),
+                services: serviceReferences(in: loadedPackage, repositoryID: id),
                 state: state,
                 directoryName: directoryName
             ),
@@ -678,9 +692,15 @@ actor Repository {
         return package
     }
 
-    private static func serviceReferences(in package: Package) -> [ServiceReference] {
+    private func serviceReferences(in package: Package, repositoryID: String) -> [ServiceReference] {
         package.services
-            .map { ServiceReference(id: $0.id.rawValue, runtimeID: $0.id.runtimeID) }
+            .map {
+                ServiceReference(
+                    id: $0.id.rawValue,
+                    runtimeID: $0.id.runtimeID,
+                    isEnabled: configuration.isServiceEnabled($0.id.runtimeID, in: repositoryID)
+                )
+            }
             .sorted { $0.id.localizedStandardCompare($1.id) == .orderedAscending }
     }
 

@@ -10,6 +10,13 @@ extension Repository {
             throw OxFunctionError(code: "permission_denied", message: "Only files inside the Local repository are writable.", recovery: "Copy source into repositories/local/ before editing it.")
         }
         if let message = localPreparation?.failureMessage { throw Failure(message: message) }
+        try requireEnabledLocalRepository()
+    }
+
+    func requireEnabledLocalRepository() throws {
+        guard configuration.localEnabled else {
+            throw OxFunctionError(code: "permission_denied", message: "The Local repository is disabled.", recovery: "Enable the Local repository before editing it.")
+        }
     }
 
     func withRepositoryFile<T: Sendable>(

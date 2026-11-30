@@ -12,7 +12,7 @@ extension Repository {
         if repositoryID == Self.bundledID {
             configuration.bundledEnabled = enabled
         } else if repositoryID == Self.localID {
-            throw Failure(message: "The Local repository is always enabled.")
+            configuration.localEnabled = enabled
         } else if repositoryID == Self.developmentID, developmentRemote != nil {
             configuration.developmentEnabled = enabled
         } else if let index = configuration.repositories.firstIndex(where: { $0.id == repositoryID }) {
@@ -27,6 +27,20 @@ extension Repository {
             throw error
         }
         Log.service.info("Repository.enabled id=\(repositoryID) enabled=\(enabled)")
+    }
+
+    func setServiceEnabled(repositoryID: String, serviceID: String, enabled: Bool) throws {
+        let previous = configuration
+        var disabled = Set(configuration.disabledServices[repositoryID] ?? [])
+        if enabled { disabled.remove(serviceID) } else { disabled.insert(serviceID) }
+        configuration.disabledServices[repositoryID] = disabled.isEmpty ? nil : disabled.sorted()
+        do {
+            try saveConfiguration()
+        } catch {
+            configuration = previous
+            throw error
+        }
+        Log.service.info("Repository.serviceEnabled repository=\(repositoryID) service=\(serviceID) enabled=\(enabled)")
     }
 
     func setResolution(serviceID: String, repositoryID: String) async throws -> Bool {
@@ -142,6 +156,7 @@ extension Repository {
         else { throw Failure(message: "Repository not found") }
         configuration.repositories.remove(at: index)
         configuration.resolutions = configuration.resolutions.filter { $0.value != repositoryID }
+        configuration.disabledServices[repositoryID] = nil
         try saveConfiguration()
         do {
             try Secret.removeRepositoryToken(repositoryID: repositoryID)

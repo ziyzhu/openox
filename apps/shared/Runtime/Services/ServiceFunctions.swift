@@ -62,6 +62,10 @@ extension Conversation: OxFunctionBridge {
         try await serviceOperations.enableRepository(repository: repository, enabled: enabled, purpose: purpose)
     }
 
+    public func enableService(_ service: String, repository: String, enabled: Bool, purpose: String) async throws -> JSONValue? {
+        try await serviceOperations.enableService(service, repository: repository, enabled: enabled, purpose: purpose)
+    }
+
     public func syncRepository(repository: String, purpose: String) async throws -> JSONValue? {
         try await serviceOperations.syncRepository(repository: repository, purpose: purpose)
     }

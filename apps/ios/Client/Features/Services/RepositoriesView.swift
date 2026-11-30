@@ -106,9 +106,7 @@ struct RepositoriesView: View {
 
     private func repositoryRow(_ repository: Repository.Descriptor) -> some View {
         HStack(spacing: 0) {
-            if repository.id != Repository.localID {
-                enablementToggle(repository)
-            }
+            enablementToggle(repository)
 
             NavigationLink {
                 RepositoryDetailView(repositoryID: repository.id)
@@ -538,9 +536,40 @@ struct RepositoryDetailView: View {
         repository.lastSyncedAt?.formatted(date: .abbreviated, time: .shortened) ?? String(localized: "Unavailable")
     }
 
-    @ViewBuilder
     private func serviceRow(_ reference: Repository.ServiceReference) -> some View {
-        if let service = manager.service(domain: reference.runtimeID) {
+        HStack(spacing: 0) {
+            serviceEnablementToggle(reference)
+            serviceLink(reference)
+        }
+        .settingsRowPadding()
+    }
+
+    private func serviceEnablementToggle(_ reference: Repository.ServiceReference) -> some View {
+        Button {
+            Task {
+                do {
+                    try await manager.setServiceEnabled(reference.runtimeID, in: repositoryID, enabled: !reference.isEnabled, locale: locale)
+                } catch {
+                    Log.ui.error("Repository.serviceEnable repository=\(repositoryID) service=\(reference.runtimeID) failed=\(error.localizedDescription)")
+                }
+            }
+        } label: {
+            Image(systemName: reference.isEnabled ? "checkmark.square.fill" : "square")
+                .font(.system(size: 21, weight: .medium))
+                .foregroundStyle(reference.isEnabled ? Theme.Colors.primary : Theme.Colors.onSurfaceMuted)
+                .frame(width: 44, height: 44, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(manager.repositoryState == .syncing || repository?.isEnabled != true)
+        .accessibilityLabel(Text(verbatim: reference.id))
+        .accessibilityValue(reference.isEnabled ? "Enabled" : "Disabled")
+        .accessibilityIdentifier(A11yID.Settings.repositoryServiceEnabled(repositoryID, reference.runtimeID))
+    }
+
+    @ViewBuilder
+    private func serviceLink(_ reference: Repository.ServiceReference) -> some View {
+        if reference.isEnabled, let service = manager.service(domain: reference.runtimeID) {
             NavigationLink {
                 ServiceDetailView(
                     initialService: service,
@@ -559,7 +588,6 @@ struct RepositoryDetailView: View {
                         .foregroundStyle(Theme.Colors.onSurfaceMuted)
                 }
                 .contentShape(Rectangle())
-                .settingsRowPadding()
             }
             .buttonStyle(.plain)
         } else {
@@ -567,7 +595,6 @@ struct RepositoryDetailView: View {
                 .font(Theme.Fonts.bodySm)
                 .foregroundStyle(Theme.Colors.onSurfaceMuted)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .settingsRowPadding()
         }
     }
 

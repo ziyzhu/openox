@@ -29,8 +29,9 @@ nonisolated enum OxRepositories {
                                             "state": .object(["type": .string("string"), "enum": .array(["ready", "failed"].map(JSONValue.string))]),
                                             "serviceCount": .object(["type": .string("integer"), "minimum": .int(0)]),
                                             "skillCount": .object(["type": .string("integer"), "minimum": .int(0)]),
+                                            "disabledServices": .object(["type": .string("array"), "items": .object(["type": .string("string")])]),
                                         ]),
-                                        "required": .array(["id", "path", "name", "provenance", "enabled", "state", "serviceCount", "skillCount"].map(JSONValue.string)),
+                                        "required": .array(["id", "path", "name", "provenance", "enabled", "state", "serviceCount", "skillCount", "disabledServices"].map(JSONValue.string)),
                                         "additionalProperties": .bool(false),
                                     ]),
                                 ]),
@@ -160,6 +161,7 @@ nonisolated enum OxRepositories {
                             "type": .string("object"),
                             "properties": .object([
                                 "repository": .object(["type": .string("string"), "minLength": .int(1), "maxLength": .int(100)]),
+                                "service": .object(["type": .string("string"), "minLength": .int(1), "maxLength": .int(253)]),
                                 "enabled": .object(["type": .string("boolean")]),
                             ]),
                             "required": .array([.string("repository"), .string("enabled")]),
@@ -169,6 +171,7 @@ nonisolated enum OxRepositories {
                             "type": .string("object"),
                             "properties": .object([
                                 "id": .object(["type": .string("string")]),
+                                "service": .object(["type": .string("string")]),
                                 "enabled": .object(["type": .string("boolean")]),
                                 "changed": .object(["type": .string("boolean")]),
                                 "serviceCount": .object(["type": .string("integer"), "minimum": .int(0)]),
@@ -255,9 +258,13 @@ nonisolated enum OxRepositories {
             }
             ctx.setObject(syncRepositoryBlock as AnyObject, forKeyedSubscript: "__nativeRepositorySync" as NSString)
 
-            let enableRepositoryBlock: @convention(block) (String, Bool, String) -> JSValue = { repository, enabled, purpose in
-                env.call(suspendingTimeout: true) {
-                    try await $0.enableRepository(repository: repository, enabled: enabled, purpose: purpose)
+            let enableRepositoryBlock: @convention(block) (String, JSValue, Bool, String) -> JSValue = { repository, serviceValue, enabled, purpose in
+                let service = serviceValue.isString ? serviceValue.toString() : nil
+                return env.call(suspendingTimeout: true) {
+                    if let service {
+                        return try await $0.enableService(service, repository: repository, enabled: enabled, purpose: purpose)
+                    }
+                    return try await $0.enableRepository(repository: repository, enabled: enabled, purpose: purpose)
                 }
             }
             ctx.setObject(enableRepositoryBlock as AnyObject, forKeyedSubscript: "__nativeRepositoryEnable" as NSString)
@@ -283,7 +290,7 @@ nonisolated enum OxRepositories {
             resolve: (value) => { const options = __oxOptions(value, 'ox.repository.resolve'); return __nativeRepositoryResolve(String(options.service), String(options.repository), String(options.purpose)); },
             connect: (value) => { const options = __oxOptions(value, 'ox.repository.connect'); return __nativeRepositoryConnect(String(options.origin), options.commit ?? null, options.token === undefined ? null : String(options.token.$secret), String(options.purpose)); },
             sync: (value) => { const options = __oxOptions(value, 'ox.repository.sync'); return __nativeRepositorySync(String(options.repository), String(options.purpose)); },
-            enable: (value) => { const options = __oxOptions(value, 'ox.repository.enable'); return __nativeRepositoryEnable(String(options.repository), options.enabled, String(options.purpose)); },
+            enable: (value) => { const options = __oxOptions(value, 'ox.repository.enable'); return __nativeRepositoryEnable(String(options.repository), options.service, options.enabled, String(options.purpose)); },
             export: (value) => { const options = __oxOptions(value, 'ox.repository.export'); return __nativeRepositoryExport(String(options.name), options.services ?? [], options.skills ?? [], String(options.purpose)); },
             disconnect: (value) => { const options = __oxOptions(value, 'ox.repository.disconnect'); return __nativeRepositoryDisconnect(String(options.repository), String(options.purpose)); },
         """

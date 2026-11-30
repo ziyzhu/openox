@@ -3,6 +3,7 @@ import Foundation
 extension Repository {
     func saveSkill(_ skill: Skill, replacing: String? = nil, createOnly: Bool = false) throws {
         try materializeLocalRepository()
+        try requireEnabledLocalRepository()
         guard !SkillFiles.reservedNames.contains(skill.name) else { throw SkillError.reserved(skill.name) }
         try SkillFiles.validate(skill)
         var package = try Self.loadPackage(at: localRoot, provenance: .local)
@@ -41,6 +42,7 @@ extension Repository {
             throw Failure(message: "Use a lowercase website domain for the Local service.")
         }
         try materializeLocalRepository()
+        try requireEnabledLocalRepository()
         var package = try Self.loadPackage(at: localRoot, provenance: .local)
         guard !package.services.contains(where: { $0.id.runtimeID == domain }) else {
             throw Failure(message: "A Local service already exists for \(domain).")
@@ -85,6 +87,7 @@ extension Repository {
     func saveMCPService(_ manifest: MCPCatalogManifest, creating: Bool) throws {
         guard manifest.isValid else { throw Failure(message: "Invalid MCP manifest.") }
         try materializeLocalRepository()
+        try requireEnabledLocalRepository()
         var package = try Self.loadPackage(at: localRoot, provenance: .local)
         let service = Package.Service(id: try ServiceID(kind: .mcp, runtimeID: manifest.id))
         let serviceRoot = localRoot.appendingPathComponent(service.id.path, isDirectory: true)
@@ -113,6 +116,7 @@ extension Repository {
 
     func copyServiceToLocal(id: String) throws {
         try materializeLocalRepository()
+        try requireEnabledLocalRepository()
         guard let source = activeSources[id] else { throw Failure(message: "Service not found") }
         guard source.provenance != .local else { return }
         guard source.kind != .iOS else { throw Failure(message: "Native iOS services cannot be copied to Local.") }
@@ -164,6 +168,7 @@ extension Repository {
 
     func importLocalService(_ payload: ServicePackagePayload, replacing: Bool) throws {
         try materializeLocalRepository()
+        try requireEnabledLocalRepository()
         let originalPackage = try Self.loadPackage(at: localRoot, provenance: .local)
         let service = Package.Service(id: try ServiceID(kind: payload.kind, runtimeID: payload.domain))
         let existing = originalPackage.services.first(where: { $0.id.runtimeID == payload.domain })
