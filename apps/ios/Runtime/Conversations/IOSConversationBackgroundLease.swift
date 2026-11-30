@@ -1,6 +1,15 @@
 @preconcurrency import BackgroundTasks
 import Foundation
 
+protocol ContinuedProcessing: AnyObject {
+    var progress: Progress { get }
+    var expirationHandler: (() -> Void)? { get set }
+    func updateTitle(_ title: String, subtitle: String)
+    func setTaskCompleted(success: Bool)
+}
+
+extension BGContinuedProcessingTask: ContinuedProcessing {}
+
 @MainActor
 final class IOSConversationBackgroundLease: ConversationBackgroundLease {
     static let shared = IOSConversationBackgroundLease()
@@ -59,8 +68,8 @@ final class IOSConversationBackgroundLease: ConversationBackgroundLease {
         case unregistered
         case idle
         case submitted(Crew)
-        case running(BGContinuedProcessingTask, Crew)
-        case paused(BGContinuedProcessingTask, Crew, release: Task<Void, Never>)
+        case running(any ContinuedProcessing, Crew)
+        case paused(any ContinuedProcessing, Crew, release: Task<Void, Never>)
         case rejected
     }
 
@@ -113,7 +122,6 @@ final class IOSConversationBackgroundLease: ConversationBackgroundLease {
               crew.members[runID]?.step(at: .now) == true else { return }
         state = .running(task, crew)
         present(task, crew)
-        Log.session.debug("ConversationBackground.advance run=\(runID.rawValue) steps=\(crew.members[runID]?.steps ?? 0) percent=\(crew.percent)")
     }
 
     func pause(runID: RunID) {
@@ -173,7 +181,7 @@ final class IOSConversationBackgroundLease: ConversationBackgroundLease {
         }
     }
 
-    private func hold(_ task: BGContinuedProcessingTask, _ crew: Crew) {
+    private func hold(_ task: any ContinuedProcessing, _ crew: Crew) {
         let release = Task { @MainActor [weak self, pauseGrace] in
             guard (try? await Task.sleep(for: pauseGrace)) != nil, !Task.isCancelled else { return }
             self?.release()
@@ -189,7 +197,7 @@ final class IOSConversationBackgroundLease: ConversationBackgroundLease {
         finish(task, crew)
     }
 
-    private func finish(_ task: BGContinuedProcessingTask, _ crew: Crew) {
+    private func finish(_ task: any ContinuedProcessing, _ crew: Crew) {
         task.progress.completedUnitCount = crew.total
         task.setTaskCompleted(success: true)
         state = .idle
@@ -215,6 +223,11 @@ final class IOSConversationBackgroundLease: ConversationBackgroundLease {
             state = .idle
             guard (error as? BGTaskScheduler.Error)?.code != .unavailable else {
                 Log.session.info("ConversationBackground.submit unavailable conversation=\(conversationID) run=\(runID.rawValue) task=\(identifier)")
+                #if DEBUG && targetEnvironment(simulator)
+                guard SimEnv.backgroundLeaseSimulated else { return }
+                state = .submitted(crew)
+                start(SimulatedContinuedProcessingTask(expireAfter: SimEnv.backgroundLeaseExpiry), crew)
+                #endif
                 return
             }
             let failure = error as NSError
@@ -228,6 +241,10 @@ final class IOSConversationBackgroundLease: ConversationBackgroundLease {
             Log.session.info("ConversationBackground.receive detached task=\(identifier)")
             return
         }
+        start(task, crew)
+    }
+
+    private func start(_ task: any ContinuedProcessing, _ crew: Crew) {
         state = .running(task, crew)
         task.expirationHandler = { [weak self] in
             Task { @MainActor in self?.expire() }
@@ -251,10 +268,11 @@ final class IOSConversationBackgroundLease: ConversationBackgroundLease {
         task.setTaskCompleted(success: false)
     }
 
-    private func present(_ task: BGContinuedProcessingTask, _ crew: Crew) {
+    private func present(_ task: any ContinuedProcessing, _ crew: Crew) {
         task.updateTitle(crew.title, subtitle: crew.subtitle)
         task.progress.totalUnitCount = crew.total
         task.progress.completedUnitCount = crew.completed
+        Log.session.debug("ConversationBackground.present title=\(crew.title) subtitle=\(crew.subtitle) percent=\(crew.percent) members=\(crew.members.count) awaiting=\(crew.awaiting.count)")
     }
 
     private static func elapsedMs(since date: Date) -> Int {
