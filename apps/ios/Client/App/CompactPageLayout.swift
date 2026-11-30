@@ -170,8 +170,12 @@ struct CompactPageLayout<Sidebar: View, Workspace: View>: View {
         transaction.animation = animation
     }
 
+    private var closesByTap: Bool {
+        page == .workspace && !interaction.dragActive
+    }
+
     private func snapBlurWhenTapped(_ transaction: inout Transaction) {
-        guard page == .workspace, !interaction.dragActive else { return }
+        guard closesByTap else { return }
         transaction.animation = nil
     }
 
@@ -195,6 +199,9 @@ struct CompactPageLayout<Sidebar: View, Workspace: View>: View {
 
             sidebar
                 .frame(width: size.width)
+                .transaction({ $0.animation = nil }) {
+                    $0.background(Theme.Colors.conversationSurface.opacity(closesByTap ? 1 : 0), ignoresSafeAreaEdges: .all)
+                }
                 .visualEffect { [shift = sidebarShift] view, _ in view.offset(x: shift) }
                 .transaction(value: page) { retimeSidebarMotion(&$0) }
                 .opacity(sidebarOpacity)
