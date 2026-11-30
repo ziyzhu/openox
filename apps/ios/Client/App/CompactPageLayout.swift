@@ -86,10 +86,17 @@ struct CompactPageLayout<Sidebar: View, Workspace: View>: View {
 
     private let minimumDistance: CGFloat = 8
     private let horizontalIntentRatio: CGFloat = 1.2
+    private let edgeShadowRadius: CGFloat = 8
+    private let edgeShadowExtent: CGFloat = 24
 
     private var travel: CGFloat {
         let settled = page == .sidebar ? size.width : 0
         return min(size.width, max(0, settled + dragPhase.translation))
+    }
+
+    private var workspaceOffset: CGFloat {
+        guard size.width > 0 else { return travel }
+        return travel + edgeShadowExtent * travel / size.width
     }
 
     var body: some View {
@@ -102,10 +109,14 @@ struct CompactPageLayout<Sidebar: View, Workspace: View>: View {
             workspace
                 .environment(\.sidebarInteraction, interaction)
                 .safeAreaPadding(safeAreaInsets)
-                .background(Theme.Colors.conversationSurface)
+                .background {
+                    Rectangle()
+                        .fill(Theme.Colors.conversationSurface)
+                        .shadow(color: .black.opacity(0.12), radius: edgeShadowRadius, x: -2)
+                }
                 .ignoresSafeArea(.container)
                 .geometryGroup()
-                .visualEffect { [travel] view, _ in view.offset(x: travel) }
+                .visualEffect { [workspaceOffset] view, _ in view.offset(x: workspaceOffset) }
                 .allowsHitTesting(page == .workspace && !interaction.actionsSuppressed)
                 .accessibilityHidden(page != .workspace)
         }
@@ -186,12 +197,11 @@ struct CompactPageLayout<Sidebar: View, Workspace: View>: View {
         let opensSidebar = page == .workspace && target == .sidebar
         let destination = target == .sidebar ? size.width : 0
         let distance = destination - travel
-        let initialVelocity = abs(distance) > 1 ? min(10, max(-10, velocity / distance)) : 0
-        var transaction = Transaction(animation: .interpolatingSpring(
-            duration: 0.32,
-            bounce: 0,
-            initialVelocity: initialVelocity
-        ))
+        let towardDestination = velocity * distance > 0
+        let velocityMatched = towardDestination ? 3 * abs(distance / velocity) : Theme.Animation.pageDuration
+        let duration = min(Theme.Animation.pageDuration, max(0.12, velocityMatched))
+        Log.ui.info("RootView.sidebarDrag phase=settle target=\(target.rawValue) durationMs=\(Int(duration * 1_000))")
+        var transaction = Transaction(animation: Theme.Animation.page(duration: duration))
         transaction.addAnimationCompletion(criteria: .logicallyComplete) {
             interaction.dragActive = false
             if opensSidebar, page == .sidebar, dragPhase == .idle { onOpened() }
