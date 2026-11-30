@@ -358,7 +358,7 @@ private struct SidebarStatusDot: View {
                     .fill(Theme.Colors.indicator.dynamic)
                     .keyframeAnimator(initialValue: 0.0, repeating: true) { halo, expansion in
                         halo
-                            .scaleEffect(1 + expansion)
+                            .scaleEffect(1 + 2 * expansion)
                             .opacity(0.5 * (1 - expansion))
                     } keyframes: { _ in
                         CubicKeyframe(1, duration: 1.2)
