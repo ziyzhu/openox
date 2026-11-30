@@ -338,7 +338,7 @@ private struct SidebarStatusDot: View {
                         .frame(width: 10, height: 10)
                 }
             case .running(.thinking), .running(.streaming):
-                pulsingDot
+                CellularAutomatonLoader.mini
             case .running(.awaiting):
                 mark(Theme.Colors.attention.dynamic, symbol: "exclamationmark.circle.fill")
             case .idle(.unread):
@@ -350,24 +350,6 @@ private struct SidebarStatusDot: View {
         .frame(width: 16, height: 16)
         .transition(.opacity.combined(with: .scale(scale: 0.8)))
         .accessibilityHidden(true)
-    }
-
-    private var pulsingDot: some View {
-        Circle()
-            .fill(Theme.Colors.indicator.dynamic)
-            .frame(width: 8, height: 8)
-            .background {
-                Circle()
-                    .fill(Theme.Colors.indicator.dynamic)
-                    .keyframeAnimator(initialValue: 0.0, repeating: true) { halo, expansion in
-                        halo
-                            .scaleEffect(1 + 2 * expansion)
-                            .opacity(0.5 * (1 - expansion))
-                    } keyframes: { _ in
-                        CubicKeyframe(1, duration: 1.2)
-                        LinearKeyframe(1, duration: 0.3)
-                    }
-            }
     }
 
     @ViewBuilder
