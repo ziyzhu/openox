@@ -14,6 +14,15 @@ extension Conversation {
         remoteAgent.flatMap { $0.thinkingLevel ?? RemoteAgentDirectory.shared.defaultThinkingLevels[$0.endpoint] }
     }
 
+    var remoteLinkLabel: String? {
+        guard let presentedRemoteLink, let name = remoteAgentName else { return nil }
+        return switch presentedRemoteLink {
+        case .connecting: String(localized: "Connecting to \(name)…")
+        case .reconnecting: String(localized: "Reconnecting to \(name)…")
+        case .catchingUp: String(localized: "Catching up…")
+        }
+    }
+
     var canChangeAgent: Bool { transcript.isEmpty && queuedMessages.isEmpty && !isBusy && !isTemporary }
 
     @discardableResult
@@ -110,6 +119,7 @@ extension Conversation {
         } onCancel: {
             Task { @MainActor in await session.requestStop() }
         }
+        setRemoteLink(nil)
         if remoteSession === session { remoteSession = nil }
         guard session.phase != .detached else {
             if let conversationID = session.conversationID, remoteAgent?.conversationID == conversationID { remoteAgent?.detached = true }
@@ -130,7 +140,9 @@ extension Conversation {
             var since: Int?
             var message: JSONValue?
             if case .send(let input) = start {
+                setRemoteLink(.connecting)
                 let (conversationID, openedSeq) = try await prepareRemote(binding, client: client, context: session.context, tools: session.tools)
+                setRemoteLink(nil)
                 await client.deliverStop(conversationID)
                 guard session.phase == .running else { return ConversationRunResult(outcome: .aborted) }
                 session.conversationID = conversationID
@@ -296,6 +308,7 @@ extension Conversation {
         var lastSeq = since
         defer { if let lastSeq, remoteAgent?.conversationID == conversationID { remoteAgent?.lastSeq = lastSeq } }
         if attach {
+            setRemoteLink(.connecting)
             switch await attachRemote(session, since: lastSeq) {
             case .resumed(let seq): lastSeq = seq
             case .ended(let result): return result
@@ -307,6 +320,7 @@ extension Conversation {
                 if let seq {
                     guard seq > (lastSeq ?? 0) else { continue }
                     lastSeq = seq
+                    if case .catchingUp(let through) = remoteLink, seq >= through { setRemoteLink(nil) }
                 }
                 if session.phase == .stopping, value.objectValue?["type"]?.stringValue == "agent_start" {
                     Task { await client.stop(conversationID) }
@@ -333,6 +347,7 @@ extension Conversation {
                 return ConversationRunResult(outcome: .failed(message: params.objectValue?["error"]?.stringValue ?? "The agent process exited", kind: .provider))
             case .disconnected:
                 guard !client.isOpen(conversationID) else { continue }
+                setRemoteLink(.reconnecting)
                 switch await attachRemote(session, since: lastSeq) {
                 case .resumed(let seq): lastSeq = seq
                 case .ended(let result): return result
@@ -365,6 +380,23 @@ extension Conversation {
 
     private var configurationToolNames: Set<String> { [ConversationTool.schema.name] }
 
+    private func setRemoteLink(_ link: RemoteLink?) {
+        guard link != remoteLink else { return }
+        Log.session.info("Conversation.remote link id=\(id) state=\(link.map { "\($0)" } ?? "live")")
+        remoteLink = link
+        remoteLinkReveal?.cancel()
+        remoteLinkReveal = nil
+        guard let link, presentedRemoteLink == nil else {
+            presentedRemoteLink = link
+            return
+        }
+        remoteLinkReveal = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled, let self, remoteLink == link else { return }
+            presentedRemoteLink = link
+        }
+    }
+
     private func attachRemote(_ session: RemoteSession, since: Int?) async -> RemoteAttach {
         guard let conversationID = session.conversationID else { return .ended(ConversationRunResult(outcome: .aborted)) }
         var delay: Duration = .seconds(1)
@@ -381,6 +413,7 @@ extension Conversation {
                 let seq = fields["seq"]?.intValue ?? 0
                 let running = fields["state"]?.stringValue == "running"
                 Log.session.info("Conversation.remote attached id=\(id) attempt=\(attempt) since=\(since ?? -1) seq=\(seq) replay=\(replay) running=\(running)")
+                setRemoteLink(replay == "complete" && seq > (since ?? seq) ? .catchingUp(through: seq) : nil)
                 if seq < (since ?? 0) || (replay == "gap" && !running) {
                     if remoteAgent?.conversationID == conversationID { remoteAgent?.lastSeq = seq }
                     guard !running, recoverRemoteReply(fields["messages"]?.arrayValue ?? []) else {
@@ -399,6 +432,7 @@ extension Conversation {
                 delay = min(delay * 2, .seconds(15))
             }
         }
+        setRemoteLink(nil)
         Log.session.info("Conversation.remote attach stopped id=\(id) attempts=\(attempt)")
         return .ended(ConversationRunResult(outcome: .aborted))
     }
@@ -653,6 +687,12 @@ extension Conversation {
 nonisolated enum RemoteTurnRecord: Sendable {
     case request
     case reply
+}
+
+enum RemoteLink: Equatable {
+    case connecting
+    case reconnecting
+    case catchingUp(through: Int)
 }
 
 nonisolated enum RemoteAttach: Sendable {

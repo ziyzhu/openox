@@ -12,6 +12,9 @@ final class Conversation: Identifiable {
     let javaScriptOutputs = JavaScriptOutputStore()
     var appFileRevisions: [String: String] = [:]
     @ObservationIgnored var remoteSession: RemoteSession?
+    @ObservationIgnored var remoteLink: RemoteLink?
+    @ObservationIgnored var remoteLinkReveal: Task<Void, Never>?
+    var presentedRemoteLink: RemoteLink?
     @ObservationIgnored var preparedConfiguration: AgentConfiguration?
     @ObservationIgnored private(set) var durableBinding = DurableBinding.detached
     var durablePreparation: Task<Void, Error>? {
@@ -385,7 +388,7 @@ final class Conversation: Identifiable {
     }
 
     var thinkingActivity: ThinkingActivity? {
-        guard activity.isThinking,
+        guard activity.isThinking || presentedRemoteLink != nil,
               document.hasOpenAgentTurn,
               let turnID = document.lastAgentTurnID else { return nil }
         return ThinkingActivity(turnID: turnID, startedAt: document.currentAgentTurnAt)

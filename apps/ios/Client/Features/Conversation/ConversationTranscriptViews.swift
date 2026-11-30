@@ -601,6 +601,7 @@ struct BlockView: View, Equatable {
     let conversationID: UUID
     let browserPageMount: WebPageMountCoordinator
     let isThinkingTail: Bool
+    let remoteLinkLabel: String?
     var allowsLoader = true
     let controls: MessageControls
     let fileControls: FileControls
@@ -614,6 +615,7 @@ struct BlockView: View, Equatable {
             && lhs.isLatestCanvas == rhs.isLatestCanvas
             && lhs.isStreamingTail == rhs.isStreamingTail
             && lhs.isThinkingTail == rhs.isThinkingTail
+            && lhs.remoteLinkLabel == rhs.remoteLinkLabel
             && lhs.allowsLoader == rhs.allowsLoader
             && lhs.controls.isCopied == rhs.controls.isCopied
             && lhs.editMenuCanMutate == rhs.editMenuCanMutate
@@ -657,6 +659,7 @@ struct BlockView: View, Equatable {
                 blockID: block.id,
                 startedAt: block.createdAt,
                 isLive: isThinkingTail,
+                linkLabel: remoteLinkLabel,
                 allowsLoader: allowsLoader
             )
             .padding(.horizontal, 4)

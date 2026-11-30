@@ -8,6 +8,7 @@ struct ThinkingRow: View {
     let blockID: UUID
     let startedAt: Date
     let isLive: Bool
+    var linkLabel: String?
     var allowsLoader = true
     @Environment(ServiceManager.self) private var serviceManager
     @Environment(\.openConversation) private var openConversation
@@ -38,6 +39,7 @@ struct ThinkingRow: View {
     @State private var animationTask: Task<Void, Never>?
 
     private var liveTargetLabel: String {
+        if let linkLabel { return linkLabel }
         if trace.completedAt != nil { return String(localized: "Plowing…") }
         guard let last = trace.entries.last else {
             return L10n.string("Plowing…")
@@ -184,8 +186,8 @@ struct ThinkingRow: View {
             seenEntries = trace.entries.count
         }
         .onChange(of: trace.entries.count) { _, count in
-            for entry in trace.entries.suffix(max(0, count - seenEntries)) {
-                route(previewLabel(entry))
+            if linkLabel == nil {
+                for entry in trace.entries.suffix(max(0, count - seenEntries)) { route(previewLabel(entry)) }
             }
             seenEntries = count
         }

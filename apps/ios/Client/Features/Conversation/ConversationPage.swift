@@ -912,6 +912,7 @@ struct ConversationPage: View {
             conversationID: conversation.id,
             browserPageMount: browserPageMount,
             isThinkingTail: block.isLiveThinking,
+            remoteLinkLabel: block.isLiveThinking ? conversation.remoteLinkLabel : nil,
             allowsLoader: sendHandoff == .idle,
             controls: messageControls(
                 sourceBlockID: block.sourceBlockID,
