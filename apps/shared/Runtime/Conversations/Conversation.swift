@@ -1607,6 +1607,12 @@ final class Conversation: Identifiable {
         document.apply(.replaceGenerationText(stream.present(assistant)))
     }
 
+    func replaceTurns(from index: Int, with replacement: [Turn]) {
+        stream.cancel()
+        document.apply(.replaceTurns(from: index, with: replacement))
+        requestPersistence(.agentTurnFinished)
+    }
+
     func prepareDurableRecovery() async throws {
         try await durablePreparation?.value
         if activeRun?.phase != .preparing { await waitForRun() }

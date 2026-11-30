@@ -36,6 +36,7 @@ nonisolated enum ConversationDocumentEvent {
     case sealLastTurn(at: Date)
     case sealAllTurns
     case truncate(beforeTurn: Int)
+    case replaceTurns(from: Int, with: [Turn])
 }
 
 nonisolated struct ConversationDocument: Sendable {
@@ -475,6 +476,9 @@ nonisolated struct ConversationDocument: Sendable {
             reproject()
         case let .truncate(beforeTurn):
             turns = ConversationFormat.normalize(Array(turns.prefix(beforeTurn)))
+            reproject()
+        case let .replaceTurns(from, replacement):
+            turns = ConversationFormat.normalize(Array(turns.prefix(from)) + replacement)
             reproject()
         }
     }

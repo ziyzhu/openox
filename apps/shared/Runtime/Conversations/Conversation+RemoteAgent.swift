@@ -378,7 +378,10 @@ extension Conversation {
                 Log.session.info("Conversation.remote attached id=\(id) attempt=\(attempt) since=\(since ?? -1) seq=\(seq) replay=\(replay) running=\(running)")
                 if seq < (since ?? 0) || (replay == "gap" && !running) {
                     if remoteAgent?.conversationID == conversationID { remoteAgent?.lastSeq = seq }
-                    return .ended(ConversationRunResult(outcome: .failed(message: Self.remoteEndedAway, kind: .provider)))
+                    guard !running, recoverRemoteReply(fields["messages"]?.arrayValue ?? []) else {
+                        return .ended(ConversationRunResult(outcome: .failed(message: Self.remoteEndedAway, kind: .provider)))
+                    }
+                    return .ended(ConversationRunResult(outcome: .completed))
                 }
                 if replay == "gap" { return .resumed(seq: seq) }
                 if seq == since, !running {
@@ -393,6 +396,49 @@ extension Conversation {
         }
         Log.session.info("Conversation.remote attach stopped id=\(id) attempts=\(attempt)")
         return .ended(ConversationRunResult(outcome: .aborted))
+    }
+
+    private func recoverRemoteReply(_ messages: [JSONValue]) -> Bool {
+        func role(_ value: JSONValue) -> String? { value.objectValue?["role"]?.stringValue }
+        guard let start = turns.lastIndex(where: { if case .user = $0 { true } else { false } }),
+              let requestIndex = messages.lastIndex(where: { role($0) == "user" }) else {
+            Log.session.info("Conversation.remote recovery skipped id=\(id) reason=no-request")
+            return false
+        }
+        let reply = messages[(requestIndex + 1)...].filter { ["assistant", "toolResult"].contains(role($0)) }
+        let earlier = Set(turns[..<start].flatMap { turn -> [Int] in
+            guard case .agent(let agent, _) = turn else { return [] }
+            return agent.generations.compactMap { $0.assistantMessage.map { Int(($0.timestamp.timeIntervalSince1970 * 1000).rounded()) } }
+        })
+        let stamps = reply.filter { role($0) == "assistant" }.compactMap { $0.objectValue?["timestamp"]?.doubleValue.map { Int($0.rounded()) } }
+        guard !stamps.isEmpty, earlier.isDisjoint(with: stamps) else {
+            Log.session.info("Conversation.remote recovery skipped id=\(id) reason=no-new-reply assistants=\(stamps.count)")
+            return false
+        }
+        let existing = turns.indices.contains(start + 1) ? turns[start + 1] : nil
+        do {
+            var entries: [JSONValue] = []
+            var replyData: [String: JSONValue] = [:]
+            if let existing {
+                let encoded = try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(existing))
+                entries.append(.object(["kind": .string("ox.native.turn"), "data": .object(["turn": encoded]), "model": .array([])]))
+                replyData["turn"] = .object(["id": .string(existing.id.rawValue.uuidString)])
+            }
+            entries.append(.object(["kind": .string("remote.reply"), "id": .int(1), "data": .object(replyData),
+                                    "model": .array(reply.map(RemoteAgentEvents.portable))]))
+            let reserved = Set(turns.map(\.id)).subtracting([existing?.id].compactMap { $0 })
+            let rebuilt = try DurableConversationProjection.turns(from: entries, scope: scope, reserving: reserved)
+            guard case .agent? = rebuilt.first, rebuilt.count == 1 else {
+                Log.session.error("Conversation.remote recovery failed id=\(id) reason=unexpected-turns count=\(rebuilt.count)")
+                return false
+            }
+            replaceTurns(from: start + 1, with: rebuilt)
+            Log.session.info("Conversation.remote recovered id=\(id) messages=\(reply.count) assistants=\(stamps.count) replaced=\(existing != nil)")
+            return true
+        } catch {
+            Log.session.error("Conversation.remote recovery failed id=\(id) error=\(LogPrivacy.text(error.localizedDescription, limit: 200))")
+            return false
+        }
     }
 
     var localSubscriptionAccount: (any SubscriptionAccount)? {
