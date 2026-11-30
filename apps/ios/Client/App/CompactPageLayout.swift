@@ -113,6 +113,7 @@ struct CompactPageLayout<Sidebar: View, Workspace: View>: View {
                     Rectangle()
                         .fill(Theme.Colors.conversationSurface)
                         .shadow(color: .black.opacity(0.12), radius: edgeShadowRadius, x: -2)
+                        .ignoresSafeArea()
                 }
                 .ignoresSafeArea(.container)
                 .geometryGroup()
