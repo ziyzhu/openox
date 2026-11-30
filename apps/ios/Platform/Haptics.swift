@@ -28,9 +28,9 @@ enum Haptics {
         Log.ui.debug("Haptics.impact event=\(event.rawValue)")
         switch event {
         case .send, .speechStarted, .speechStopped:
-            driver.impact(intensity: 0.6)
+            driver.impact(intensity: 1.0)
         default:
-            driver.impact(intensity: 0.4)
+            driver.impact(intensity: 0.75)
         }
     }
 
@@ -87,7 +87,7 @@ enum Haptics {
             }
             guard activeView !== view else { return }
             view = activeView
-            impactGenerator = UIImpactFeedbackGenerator(style: .soft, view: activeView)
+            impactGenerator = UIImpactFeedbackGenerator(style: .medium, view: activeView)
             selectionGenerator = UISelectionFeedbackGenerator(view: activeView)
             notificationGenerator = UINotificationFeedbackGenerator(view: activeView)
         }
