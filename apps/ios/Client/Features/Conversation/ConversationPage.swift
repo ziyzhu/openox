@@ -32,10 +32,12 @@ struct ConversationPage: View {
     let onInitialTranscriptPresented: () -> Void
     @Environment(ServiceManager.self) private var serviceManager
     private var providerRegistry: ProviderRegistry { .shared }
-    private var isModelConfigured: Bool { providerRegistry.defaultModel != nil }
+    private var hasLocalDefaultModel: Bool { providerRegistry.defaultModel != nil }
+
+    private var isModelConfigured: Bool { conversation.remoteAgent != nil || hasLocalDefaultModel }
 
     private var modelAccessNeedsAttention: Bool {
-        providerRegistry.client(id: conversation.modelSelection.providerID) == nil
+        conversation.remoteAgent == nil && providerRegistry.client(id: conversation.modelSelection.providerID) == nil
     }
 
     @State var composer = ConversationComposerModel()
@@ -1469,7 +1471,7 @@ struct ConversationPage: View {
             onAttachmentChoice: handleAttachChoice,
             onServices: startServiceMention,
             onSubmitSkill: submitSkill,
-            onPreparationIntent: { conversation.setModelPreparationIntent(isModelConfigured && $0) },
+            onPreparationIntent: { conversation.setModelPreparationIntent(hasLocalDefaultModel && $0) },
             onCancelEdit: { cancelEditing(reason: "user", keepFocus: true) },
             onSend: { send() },
             onStop: {
