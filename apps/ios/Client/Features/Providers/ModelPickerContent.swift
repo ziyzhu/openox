@@ -743,12 +743,20 @@ private struct ProviderPickerView: View {
     let onSelect: () -> Void
 
     var body: some View {
-        let directClients = clients.filter { $0.inferenceLocation == .onDevice }
-            + clients.filter { $0.inferenceLocation != .onDevice && ($0.credentialKind == .subscriptionKey || $0.subscriptionAccount != nil && !$0.acceptsAPIKey) }
-        let directIDs = Set(directClients.map(\.id))
-        let apiClients = clients.filter { !directIDs.contains($0.id) }
+        let visibleClients = clients.filter { isConfigured($0) || $0.id == selectedClientID }
+        let visibleIDs = Set(visibleClients.map(\.id))
+        let remainingClients = clients.filter { !visibleIDs.contains($0.id) }
+        let subscriptionClients = remainingClients.filter(isSubscription)
+        let apiClients = remainingClients.filter { !isSubscription($0) }
             .sorted { ($0.gettingStartedOffer?.priority ?? .max) < ($1.gettingStartedOffer?.priority ?? .max) }
-        let visibleClients = directClients + apiClients.filter { $0.id == selectedClientID }
+        let subscriptionOption = SettingsSelectionOption<String?>(
+            id: "subscription",
+            value: nil,
+            title: L10n.string("Subscription provider"),
+            systemImage: "plus",
+            accessibilityIdentifier: A11yID.ConversationControls.modelSubscriptionProviders,
+            children: subscriptionClients.map { providerOption($0) }
+        )
         let apiOption = SettingsSelectionOption<String?>(
             id: "api",
             value: nil,
@@ -768,6 +776,7 @@ private struct ProviderPickerView: View {
         SettingsSelectionPickerView(
             title: "Provider",
             options: visibleClients.map { providerOption($0) }
+                + (subscriptionClients.isEmpty ? [] : [subscriptionOption])
                 + (apiClients.isEmpty ? [] : [apiOption]) + [customOption],
             selection: $selectedClientID,
             onSelect: {
@@ -775,6 +784,17 @@ private struct ProviderPickerView: View {
                 onSelect()
             }
         )
+    }
+
+    private func isSubscription(_ client: any ProviderClient) -> Bool {
+        client.credentialKind == .subscriptionKey || client.subscriptionAccount != nil && !client.acceptsAPIKey
+    }
+
+    private func isConfigured(_ client: any ProviderClient) -> Bool {
+        let needsAuthentication = client.usesAPIKey || client.subscriptionAccount != nil
+        let hasCredential = client.acceptsAPIKey && Credentials.key(for: client.credentialID) != nil
+        let signedIn = client.subscriptionAccount?.isSignedIn == true
+        return client.inferenceLocation == .onDevice || !needsAuthentication || hasCredential || signedIn
     }
 
     private func providerOption(_ client: any ProviderClient, showsSubtitle: Bool = false) -> SettingsSelectionOption<String?> {

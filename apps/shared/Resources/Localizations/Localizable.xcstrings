@@ -12893,6 +12893,17 @@
         }
       }
     },
+    "Subscription provider" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "订阅提供商"
+          }
+        }
+      }
+    },
     "Suggest next steps" : {
       "localizations" : {
         "zh-Hans" : {

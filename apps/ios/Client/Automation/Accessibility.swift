@@ -201,6 +201,7 @@ nonisolated enum A11yID {
         static let modelAuthOAuth = "conversation.modelAuth.oauth"
         static let modelAuthNone = "conversation.modelAuth.none"
         static let modelAPIProviders = "conversation.modelAPIProviders"
+        static let modelSubscriptionProviders = "conversation.modelSubscriptionProviders"
         static let modelCustomProviders = "conversation.modelCustomProviders"
         static let modelClose = "conversation.modelClose"
         static let agentClose = "conversation.agentClose"
