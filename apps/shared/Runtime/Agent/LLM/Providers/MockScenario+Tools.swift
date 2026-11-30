@@ -6,8 +6,14 @@ extension Scenario {
             return [
                 .say("Fanning out two reads at once.\n"),
                 .think("Dispatching two independent reads."),
-                execute("console.log({ city: \"SF\", tempF: 64 });"),
-                execute("console.log({ city: \"NYC\", tempF: 58 });"),
+                execute("""
+                const unit = await ox.user.choose({ purpose: "Pick the SF unit", body: "Report SF in which unit?", options: ["F", "C"] });
+                console.log({ city: "SF", temp: unit === "C" ? 18 : 64, unit });
+                """),
+                execute("""
+                const listing = await ox.fs.ls({ path: "/", purpose: "Read NYC" });
+                console.log({ city: "NYC", tempF: 58, listed: listing.length > 0 });
+                """),
             ]
         }
         let reads = ctx.resultsText("execute")

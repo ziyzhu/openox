@@ -11,22 +11,9 @@ nonisolated enum ConversationDocumentEvent {
     case appendText(String, id: StepID = StepID())
     case replaceGenerationText(String, id: StepID = StepID())
     case beginExecution(source: String, id: StepID = StepID())
-    case finishExecution(output: String, isError: Bool)
+    case execution(StepID, ExecutionEvent)
     case recordToolExchange(ToolCall, ToolResultMessage, id: StepID = StepID())
-    case embedServiceControl(ServiceControl)
-    case embedServiceInspector(ServiceInspectorLink)
-    case embedShoveler(Shoveler)
-    case embedVideo(VideoWidget)
-    case embedImage(ImageWidget)
-    case embedFile(FileItem)
-    case embedSkill(Skill)
-    case attachMedia(FileItem)
-    case appendInvocation(Invocation)
-    case recordInvocation(Invocation)
-    case setInvocationTrace(InvocationTrace)
-    case appendProgress(String)
     case resolveInvocation(id: UUID, outcome: Invocation.Outcome)
-    case redactExecution(Set<String>)
     case appendReasoning(String, id: StepID = StepID())
     case appendContextCompaction(ContextCompaction, id: StepID = StepID())
     case appendPrompt(AgentPrompt, choice: Bool, id: StepID = StepID())
@@ -37,6 +24,14 @@ nonisolated enum ConversationDocumentEvent {
     case sealAllTurns
     case truncate(beforeTurn: Int)
     case replaceTurns(from: Int, with: [Turn])
+}
+
+nonisolated enum ExecutionEvent {
+    case embed(ExecutionEffect)
+    case recordInvocation(Invocation)
+    case setInvocationTrace(InvocationTrace)
+    case redact(Set<String>)
+    case finish(output: String, isError: Bool)
 }
 
 nonisolated struct ConversationDocument: Sendable {
@@ -105,22 +100,11 @@ nonisolated struct ConversationDocument: Sendable {
                         case let .execute(execution):
                             state.apply(.beginExecution(source: execution.source, id: step.id))
                             for effect in execution.effects {
-                                switch effect {
-                                case let .invocation(invocation): state.apply(.appendInvocation(invocation))
-                                case let .progress(message): state.apply(.appendProgress(message))
-                                case let .serviceControl(control): state.apply(.embedServiceControl(control))
-                                case let .serviceInspector(link): state.apply(.embedServiceInspector(link))
-                                case let .shoveler(shoveler): state.apply(.embedShoveler(shoveler))
-                                case let .video(video): state.apply(.embedVideo(video))
-                                case let .image(image): state.apply(.embedImage(image))
-                                case let .artifact(file): state.apply(.embedFile(file))
-                                case let .skill(skill): state.apply(.embedSkill(skill))
-                                case let .media(file): state.apply(.attachMedia(file))
-                                }
+                                state.apply(.execution(step.id, .embed(effect)))
                             }
-                            if let trace = execution.invocationTrace { state.apply(.setInvocationTrace(trace)) }
+                            if let trace = execution.invocationTrace { state.apply(.execution(step.id, .setInvocationTrace(trace))) }
                             if execution.outcome != .running {
-                                state.apply(.finishExecution(output: execution.output, isError: execution.isError))
+                                state.apply(.execution(step.id, .finish(output: execution.output, isError: execution.isError)))
                             }
                         case let .confirm(prompt):
                             state.replayPrompt(prompt, choice: false, id: step.id)
@@ -153,12 +137,14 @@ nonisolated struct ConversationDocument: Sendable {
         return turn.generations.last?.outcome == .running
     }
 
-    var hasOpenExecution: Bool {
+    var openExecutionID: StepID? {
         guard let generation = openGeneration,
               case let .agent(turn, _) = turns.last,
-              Self.openExecutionIndex(in: turn, generation: generation.id) != nil else { return false }
-        return true
+              let index = Self.openExecutionIndex(in: turn, generation: generation.id) else { return nil }
+        return turn.steps[index].id
     }
+
+    var hasOpenExecution: Bool { openExecutionID != nil }
 
     var lastAgentTurnID: TurnID? {
         guard case let .agent(_, id) = turns.last else { return nil }
@@ -245,13 +231,12 @@ nonisolated struct ConversationDocument: Sendable {
         }
     }
 
-    var runningExecution: Execution? {
-        guard case let .agent(turn, _) = turns.last else { return nil }
-        for step in turn.steps.reversed() {
-            guard case let .execute(execution) = step.kind else { continue }
-            return execution.outcome == .running ? execution : nil
-        }
-        return nil
+    func runningExecution(_ id: StepID) -> Execution? {
+        guard let generation = openGeneration,
+              case let .agent(turn, _) = turns.last,
+              let index = Self.openExecutionIndex(in: turn, generation: generation.id, id: id),
+              case let .execute(execution) = turn.steps[index].kind else { return nil }
+        return execution
     }
 
     func responseText(forSubmissionID submissionID: SubmissionID) -> String {
@@ -390,66 +375,12 @@ nonisolated struct ConversationDocument: Sendable {
             reconcileTail()
         case let .beginExecution(source, id):
             beginExecution(source: source, id: id)
-        case let .finishExecution(output, isError):
-            finishExecution(output: output, isError: isError)
-            reconcileTail()
+        case let .execution(id, event):
+            applyExecution(event, to: id)
         case let .recordToolExchange(toolCall, result, id):
             recordToolExchange(toolCall, result: result, id: id)
-        case let .embedServiceControl(control):
-            embedServiceControl(control)
-            reconcileTail()
-        case let .embedServiceInspector(link):
-            embedServiceInspector(link)
-            reconcileTail()
-        case let .embedShoveler(shoveler):
-            embedShoveler(shoveler)
-            reconcileTail()
-        case let .embedVideo(video):
-            embedVideo(video)
-
-        case let .embedImage(image):
-            mutateExecution { $0.effects.append(.image(image)) }
-            reconcileTail()
-        case let .embedFile(file):
-            embedFile(file)
-            reconcileTail()
-        case let .embedSkill(skill):
-            embedSkill(skill)
-            reconcileTail()
-        case let .attachMedia(file):
-            attachMedia(file)
-        case let .appendInvocation(invocation):
-            appendInvocation(invocation)
-            reconcileTail()
-        case let .recordInvocation(invocation):
-            mutateExecution { execution in
-                var trace = execution.invocationTrace ?? InvocationTrace()
-                if let preview = trace.begin(invocation) { execution.effects.append(.invocation(preview)) }
-                execution.invocationTrace = trace
-            }
-            reconcileTail()
-        case let .setInvocationTrace(trace):
-            mutateExecution { $0.invocationTrace = trace }
-            reconcileTail()
-        case let .appendProgress(message):
-            appendProgress(message)
-            reconcileTail()
         case let .resolveInvocation(id, outcome):
             _ = resolveInvocation(id: id, outcome: outcome)
-        case let .redactExecution(values):
-            mutateExecution { execution in
-                execution.effects = execution.effects.map { effect in
-                    guard case .invocation(var invocation) = effect else { return effect }
-                    invocation.args = SecretAttempt.redact(invocation.args, values: values)
-                    switch invocation.outcome {
-                    case .succeeded(let value): invocation.outcome = .succeeded(value.map { SecretAttempt.redact($0, values: values) })
-                    case .failed(let message): invocation.outcome = .failed(SecretAttempt.redact(message, values: values))
-                    case .running: break
-                    }
-                    return .invocation(invocation)
-                }
-            }
-            reconcileTail()
         case let .appendReasoning(text, id):
             appendReasoning(text, id: id)
             reconcileTail()
@@ -694,14 +625,6 @@ nonisolated struct ConversationDocument: Sendable {
         }
     }
 
-    private mutating func appendInvocation(_ invocation: Invocation) {
-        mutateExecution { $0.effects.append(.invocation(invocation)) }
-    }
-
-    private mutating func appendProgress(_ message: String) {
-        mutateExecution { $0.effects.append(.progress(message)) }
-    }
-
     private mutating func resolveInvocation(id: UUID, outcome: Invocation.Outcome) -> Bool {
         guard let generation = openGeneration else {
             Log.session.info("ConversationDocument.resolveInvocation ignored id=\(id) reason=no-open-generation")
@@ -736,65 +659,72 @@ nonisolated struct ConversationDocument: Sendable {
         return resolved
     }
 
-    private mutating func embedServiceControl(_ control: ServiceControl) {
-        mutateExecution { $0.effects.append(.serviceControl(control)) }
-    }
-
-    private mutating func embedServiceInspector(_ link: ServiceInspectorLink) {
-        mutateExecution { $0.effects.append(.serviceInspector(link)) }
-    }
-
-    private mutating func embedShoveler(_ shoveler: Shoveler) {
-        mutateExecution { $0.effects.append(.shoveler(shoveler)) }
-    }
-
-    private mutating func embedVideo(_ video: VideoWidget) {
-        mutateExecution { $0.effects.append(.video(video)) }
-    }
-
-    private mutating func embedFile(_ file: FileItem) {
-        upsertExecutionEffect(.artifact(file)) { effect in
-            guard case let .artifact(existing) = effect else { return false }
-            return existing.fileName.caseInsensitiveCompare(file.fileName) == .orderedSame
-        }
-    }
-
-    private mutating func embedSkill(_ skill: Skill) {
-        upsertExecutionEffect(.skill(skill)) { effect in
-            guard case let .skill(existing) = effect else { return false }
-            return existing.name.caseInsensitiveCompare(skill.name) == .orderedSame
-        }
-    }
-
-    private mutating func upsertExecutionEffect(
-        _ effect: ExecutionEffect,
-        matching isMatch: (ExecutionEffect) -> Bool
-    ) {
-        mutateExecution { execution in
-            if let index = execution.effects.lastIndex(where: isMatch) {
-                execution.effects[index] = effect
-            } else {
-                execution.effects.append(effect)
+    private mutating func applyExecution(_ event: ExecutionEvent, to id: StepID) {
+        switch event {
+        case let .embed(effect):
+            mutateExecution(id) { execution in
+                if let index = Self.replacedEffectIndex(for: effect, in: execution.effects) {
+                    execution.effects[index] = effect
+                } else {
+                    execution.effects.append(effect)
+                }
+            }
+            switch effect {
+            case .video, .media: return
+            case .invocation, .progress, .serviceControl, .serviceInspector, .shoveler, .image, .artifact, .skill: break
+            }
+        case let .recordInvocation(invocation):
+            mutateExecution(id) { execution in
+                var trace = execution.invocationTrace ?? InvocationTrace()
+                if let preview = trace.begin(invocation) { execution.effects.append(.invocation(preview)) }
+                execution.invocationTrace = trace
+            }
+        case let .setInvocationTrace(trace):
+            mutateExecution(id) { $0.invocationTrace = trace }
+        case let .redact(values):
+            mutateExecution(id) { execution in
+                execution.effects = execution.effects.map { effect in
+                    guard case .invocation(var invocation) = effect else { return effect }
+                    invocation.args = SecretAttempt.redact(invocation.args, values: values)
+                    switch invocation.outcome {
+                    case .succeeded(let value): invocation.outcome = .succeeded(value.map { SecretAttempt.redact($0, values: values) })
+                    case .failed(let message): invocation.outcome = .failed(SecretAttempt.redact(message, values: values))
+                    case .running: break
+                    }
+                    return .invocation(invocation)
+                }
+            }
+        case let .finish(output, isError):
+            mutateExecution(id) { execution in
+                for index in execution.effects.indices {
+                    guard case .invocation(var invocation) = execution.effects[index], invocation.outcome == .running else { continue }
+                    invocation.outcome = .failed("Execution finished before the invocation completed")
+                    execution.effects[index] = .invocation(invocation)
+                    Log.session.info("ConversationDocument.finishExecution abandoned invocation id=\(invocation.id) name=\(invocation.name)")
+                }
+                if let trace = execution.invocationTrace {
+                    Log.session.info("Conversation.invocation trace completed recorded=\(trace.recordedCalls) omitted=\(trace.omittedCalls) previewBytes=\(trace.previewBytes)")
+                }
+                execution.outcome = isError ? .failed(output: output) : .succeeded(output: output)
             }
         }
+        reconcileTail()
     }
 
-    private mutating func attachMedia(_ file: FileItem) {
-        mutateExecution { $0.effects.append(.media(file)) }
-    }
-
-    private mutating func finishExecution(output: String, isError: Bool) {
-        mutateExecution { execution in
-            for index in execution.effects.indices {
-                guard case .invocation(var invocation) = execution.effects[index], invocation.outcome == .running else { continue }
-                let outcome = Invocation.Outcome.failed("Execution finished before the invocation completed")
-                invocation.outcome = outcome
-                execution.effects[index] = .invocation(invocation)
+    private static func replacedEffectIndex(for effect: ExecutionEffect, in effects: [ExecutionEffect]) -> Int? {
+        switch effect {
+        case let .artifact(file):
+            effects.lastIndex { existing in
+                guard case let .artifact(existing) = existing else { return false }
+                return existing.fileName.caseInsensitiveCompare(file.fileName) == .orderedSame
             }
-            if let trace = execution.invocationTrace {
-                Log.session.info("Conversation.invocation trace completed recorded=\(trace.recordedCalls) omitted=\(trace.omittedCalls) previewBytes=\(trace.previewBytes)")
+        case let .skill(skill):
+            effects.lastIndex { existing in
+                guard case let .skill(existing) = existing else { return false }
+                return existing.name.caseInsensitiveCompare(skill.name) == .orderedSame
             }
-            execution.outcome = isError ? .failed(output: output) : .succeeded(output: output)
+        case .invocation, .progress, .serviceControl, .serviceInspector, .shoveler, .video, .image, .media:
+            nil
         }
     }
 
@@ -871,13 +801,13 @@ nonisolated struct ConversationDocument: Sendable {
         turns[turns.count - 1] = .agent(turn, id: id)
     }
 
-    private mutating func mutateExecution(_ body: (inout Execution) -> Void) {
+    private mutating func mutateExecution(_ id: StepID, _ body: (inout Execution) -> Void) {
         guard let generation = openGeneration else {
             Self.reject("execution-mutation-invalid")
             return
         }
         mutateTurn { turn in
-            guard let index = Self.openExecutionIndex(in: turn, generation: generation.id),
+            guard let index = Self.openExecutionIndex(in: turn, generation: generation.id, id: id),
                   case .execute(var execution) = turn.steps[index].kind else {
                 Self.reject("execution-mutation-invalid")
                 return
@@ -887,9 +817,10 @@ nonisolated struct ConversationDocument: Sendable {
         }
     }
 
-    private static func openExecutionIndex(in turn: AgentTurn, generation: AgentGenerationID) -> Int? {
+    private static func openExecutionIndex(in turn: AgentTurn, generation: AgentGenerationID, id: StepID? = nil) -> Int? {
         turn.steps.lastIndex { step in
             guard step.generation == generation,
+                  id == nil || step.id == id,
                   case let .execute(execution) = step.kind else { return false }
             return execution.outcome == .running
         }

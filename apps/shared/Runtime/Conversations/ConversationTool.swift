@@ -10,6 +10,7 @@ nonisolated final class ConversationTool: AgentTool, @unchecked Sendable {
     init(conversation: Conversation) { self.conversation = conversation }
 
     var name: String { Self.schema.name }
+    var executionMode: AgentToolExecutionMode { .parallel }
     var description: String { Self.schema.description }
     var parameters: JSONValue { Self.schema.parameters }
 
@@ -63,17 +64,19 @@ nonisolated final class ConversationTool: AgentTool, @unchecked Sendable {
     @MainActor
     private func execute(source: String, failureNote: (@MainActor (String) -> String?)?) async throws -> ToolResult {
         guard let session = conversation else { return ToolResult(text: "Conversation is no longer available", isError: true) }
-        session.beginExecution(source: source)
+        let execution = session.beginExecution(source: source)
         do {
-            return try await execute(source: source, in: session, failureNote: failureNote)
+            return try await Execution.$currentID.withValue(execution) {
+                try await execute(source: source, in: session, execution: execution, failureNote: failureNote)
+            }
         } catch {
-            session.finishExecution(output: error.localizedDescription, isError: true)
+            session.finishExecution(execution, output: error.localizedDescription, isError: true)
             throw error
         }
     }
 
     @MainActor
-    private func execute(source: String, in session: Conversation, failureNote: (@MainActor (String) -> String?)?) async throws -> ToolResult {
+    private func execute(source: String, in session: Conversation, execution: StepID, failureNote: (@MainActor (String) -> String?)?) async throws -> ToolResult {
         let output: ModelOutput
         let diagnosticContent: JSONValue?
         var logs: [VirtualMachineLog]
@@ -91,29 +94,29 @@ nonisolated final class ConversationTool: AgentTool, @unchecked Sendable {
             failure = error.localizedDescription
         }
         let wallTime = ContinuousClock.now - started
-        let redactions = session.currentExecutionRedactions
+        let redactions = session.executionRedactions(execution)
         if !redactions.isEmpty {
             logs = logs.map { VirtualMachineLog(level: $0.level, message: SecretAttempt.redact($0.message, values: redactions)) }
             returned = returned.map { SecretAttempt.redact($0, values: redactions) }
             failure = failure.map { SecretAttempt.redact($0, values: redactions) }
         }
-        let attachments = session.executionAttachments()
-        let activatedSkills = session.executionActivatedSkills()
-        let invocations = session.executionInvocations()
+        let attachments = session.executionAttachments(execution)
+        let activatedSkills = session.executionActivatedSkills(execution)
+        let invocations = session.executionInvocations(execution)
         if let error = failure, !invocations.isEmpty {
-            failure = "\(error)\n\n\(try Self.failureReceipt(invocations, omittedCalls: session.executionOmittedInvocations()))"
+            failure = "\(error)\n\n\(try Self.failureReceipt(invocations, omittedCalls: session.executionOmittedInvocations(execution)))"
         }
         do {
             output = try await modelOutput(logs: logs, returned: returned, error: failure, wallTime: wallTime, store: session.javaScriptOutputs)
         } catch {
             failure = error.localizedDescription
-            output = ModelOutput(text: "[error] \(error.localizedDescription)\n\n\(try Self.failureReceipt(invocations, omittedCalls: session.executionOmittedInvocations()))", truncated: true)
+            output = ModelOutput(text: "[error] \(error.localizedDescription)\n\n\(try Self.failureReceipt(invocations, omittedCalls: session.executionOmittedInvocations(execution)))", truncated: true)
         }
         diagnosticContent = output.truncated ? nil : await logOutput(logs: logs + (returned.map { [VirtualMachineLog(level: "log", message: $0)] } ?? []), error: failure)
         let failed = failure != nil
         Log.session.info("tool.output maxOutputTokens=\(JavaScriptOutputLimits.maxOutputTokens) outputBytes=\(output.text.utf8.count) truncated=\(output.truncated)")
         if failed, let note = failureNote?(failure ?? output.text) { try? session.appendReportedProgress(note) }
-        session.finishExecution(output: output.text, isError: failed)
+        session.finishExecution(execution, output: output.text, isError: failed)
         return ToolResult(
             content: [.text(TextContent(output.text))] + attachments.files.map(ContentBlock.attachment),
             diagnosticContent: diagnosticContent,

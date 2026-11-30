@@ -16,7 +16,8 @@ extension Conversation {
                     loadsFilesLazily: client.supportsTools(for: request.model),
                     wireProtocol: client.wireProtocol(for: request.model)
                 )
-            }
+            },
+            toolExecutionMode: .parallel
         )
     }
 }

@@ -175,24 +175,26 @@ extension Conversation {
     }
 
     func fetchWebResource(_ request: WebFetchRequest) async throws -> (Int, WebFetchResponse) {
-        ensureExecutionContext()
-        guard currentExecutionFetchCount < WebExecutionLimits.maxFetches else {
+        let execution = ensureExecutionContext().id
+        let sequence = executions[execution, default: ExecutionContext()].fetchCount
+        guard sequence < WebExecutionLimits.maxFetches else {
             throw RuntimeError.bridge("ox.web.fetch: one JavaScript execution may fetch at most eight resources")
         }
-        let sequence = currentExecutionFetchCount
-        currentExecutionFetchCount += 1
+        executions[execution]?.fetchCount += 1
         let response = try await WebFetchClient.shared.fetch(request)
-        let totalBytes = currentExecutionFetchBytes + response.data.count
+        let totalBytes = (executions[execution]?.fetchBytes ?? 0) + response.data.count
         guard totalBytes <= WebExecutionLimits.maxBytes else { throw WebFetchError.executionTooLarge }
-        currentExecutionFetchBytes = totalBytes
+        executions[execution]?.fetchBytes = totalBytes
         return (sequence, response)
     }
 
     func appendTransientAttachment(_ attachment: TransientAttachment, sequence: Int? = nil) throws {
-        guard currentExecutionTransientAttachments.count < WebExecutionLimits.maxTransientAttachments else { throw WebAttachmentError.tooMany }
-        let totalBytes = currentExecutionTransientAttachments.reduce(attachment.data.count) { $0 + $1.attachment.data.count }
+        guard let execution = currentExecutionID else { throw RuntimeError.bridge("No JavaScript execution is active") }
+        let attachments = executions[execution, default: ExecutionContext()].transientAttachments
+        guard attachments.count < WebExecutionLimits.maxTransientAttachments else { throw WebAttachmentError.tooMany }
+        let totalBytes = attachments.reduce(attachment.data.count) { $0 + $1.attachment.data.count }
         guard totalBytes <= WebExecutionLimits.maxBytes else { throw WebAttachmentError.tooLarge }
-        currentExecutionTransientAttachments.append((sequence ?? currentExecutionTransientAttachments.count, attachment))
+        executions[execution]?.transientAttachments.append((sequence ?? attachments.count, attachment))
     }
 
     private func webFetchJSON(

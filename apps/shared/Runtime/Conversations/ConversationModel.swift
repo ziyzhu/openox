@@ -140,6 +140,8 @@ nonisolated struct ContextCompaction: Codable, Equatable, Sendable {
 }
 
 nonisolated struct Execution: Codable, Equatable, Sendable {
+    @TaskLocal static var currentID: StepID?
+
     var source: String
     var effects: [ExecutionEffect]
     var outcome: ExecutionOutcome

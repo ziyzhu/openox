@@ -268,6 +268,15 @@ nonisolated struct ConversationPendingPrompt: Equatable, Sendable {
 }
 
 extension Conversation {
+    struct ExecutionContext {
+        var files: [FileItem] = []
+        var transientAttachments: [(sequence: Int, attachment: TransientAttachment)] = []
+        var activatedSkills: [String: ActivatedSkillContext] = [:]
+        var fetchCount = 0
+        var fetchBytes = 0
+        var redactions: Set<String> = []
+    }
+
     enum ExecutionLease {
         case userInitiated
         case externallyManaged

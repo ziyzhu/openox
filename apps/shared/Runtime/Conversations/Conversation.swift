@@ -345,6 +345,7 @@ final class Conversation: Identifiable {
     private(set) var notice = Notice.none
 
     private var handoffSession: ServiceHandoffSession?
+    @ObservationIgnored private var handoffWaiters: [CheckedContinuation<Void, Never>] = []
 
     var activity: Activity {
         let control: ServiceControl?
@@ -390,7 +391,7 @@ final class Conversation: Identifiable {
         return ThinkingActivity(turnID: turnID, startedAt: document.currentAgentTurnAt)
     }
 
-    @ObservationIgnored private var standaloneServiceInvocations: Set<UUID> = []
+    @ObservationIgnored private var standaloneServiceInvocations: [UUID: StepID] = [:]
     @ObservationIgnored var importedMCPFileDigests: Set<String> = []
 
     var serviceOperations: ServiceOperations {
@@ -440,27 +441,35 @@ final class Conversation: Identifiable {
                 setAttachedServices(attachedServices.compactMap { $0.domain == domain ? replacement : $0 })
             },
             begin: { [unowned self] name, args, purpose in
-                let standalone = ensureExecutionContext()
-                let invocation = appendInvocation(name: name, purpose: purpose, args: args)
-                if standalone { standaloneServiceInvocations.insert(invocation) }
+                let execution = ensureExecutionContext()
+                let invocation = Execution.$currentID.withValue(execution.id) {
+                    appendInvocation(name: name, purpose: purpose, args: args)
+                }
+                if execution.standalone { standaloneServiceInvocations[invocation] = execution.id }
                 return invocation
             },
             finish: { [unowned self] invocation, result in
+                let standalone = standaloneServiceInvocations.removeValue(forKey: invocation)
                 switch result {
                 case .success(let value):
                     resolveInvocation(invocationID: invocation, outcome: .succeeded(value))
-                    if standaloneServiceInvocations.remove(invocation) != nil { finishStandaloneExecution() }
+                    if let standalone { finishStandaloneExecution(standalone) }
                 case .failure(let error):
                     resolveInvocation(invocationID: invocation, outcome: .failed(error.localizedDescription))
-                    if standaloneServiceInvocations.remove(invocation) != nil {
-                        finishStandaloneExecution(output: error.localizedDescription, isError: true)
-                    }
+                    if let standalone { finishStandaloneExecution(standalone, output: error.localizedDescription, isError: true) }
                 }
             },
             native: nativeServiceOperations,
             presentServiceHandoff: { [weak self] service, page, session in
                 guard let self else { return .failed }
-                guard handoffSession == nil else { return .failed }
+                while handoffSession != nil {
+                    Log.session.info("Conversation.handoff waiting domain=\(service.domain) queued=\(handoffWaiters.count + 1)")
+                    await withCheckedContinuation { self.handoffWaiters.append($0) }
+                }
+                guard !Task.isCancelled else {
+                    if !handoffWaiters.isEmpty { handoffWaiters.removeFirst().resume() }
+                    return .failed
+                }
                 handoffSession = session
                 let attention: ConversationAttention = switch session.control {
                 case .login: .loginNeeded
@@ -472,6 +481,7 @@ final class Conversation: Identifiable {
                 interactions.announce(attention, key: "handoff.\(page.id)") { [weak self] in self?.handoffSession === session }
                 defer {
                     handoffSession = nil
+                    if !handoffWaiters.isEmpty { handoffWaiters.removeFirst().resume() }
                     interactions.clearAttentionNotification()
                     if !Task.isCancelled { startBackgroundExecution() }
                 }
@@ -584,12 +594,7 @@ final class Conversation: Identifiable {
     private(set) var transcriptPreview: String?
     private(set) var hasTranscript = false
     private(set) var lastUserMessageAt: Date?
-    private var currentExecutionFiles: [FileItem] = []
-    var currentExecutionTransientAttachments: [(sequence: Int, attachment: TransientAttachment)] = []
-    private var currentExecutionActivatedSkills: [String: ActivatedSkillContext] = [:]
-    var currentExecutionFetchCount = 0
-    var currentExecutionFetchBytes = 0
-    private(set) var currentExecutionRedactions: Set<String> = []
+    @ObservationIgnored var executions: [StepID: ExecutionContext] = [:]
 
     private struct ReferencedFilesCache {
         struct Key: Equatable {
@@ -983,43 +988,53 @@ final class Conversation: Identifiable {
         document.apply(.appendText(delta))
     }
 
-    func beginExecution(source: String) {
+    var currentExecutionID: StepID? {
+        if let id = Execution.currentID, document.runningExecution(id) != nil { return id }
+        return document.openExecutionID
+    }
+
+    @discardableResult
+    func beginExecution(source: String) -> StepID {
         stream.flush()
-        currentExecutionFiles = []
-        currentExecutionTransientAttachments = []
-        currentExecutionActivatedSkills = [:]
-        currentExecutionFetchCount = 0
-        currentExecutionFetchBytes = 0
-        currentExecutionRedactions = []
-        document.apply(.beginExecution(source: source))
+        let id = StepID()
+        executions[id] = ExecutionContext()
+        document.apply(.beginExecution(source: source, id: id))
+        Log.session.info("Conversation.beginExecution id=\(id.rawValue) running=\(executions.count)")
+        return id
     }
 
-    func executionAttachments() -> (files: [FileItem], transient: [TransientAttachment]) {
-        (
-            currentExecutionFiles,
-            currentExecutionTransientAttachments.sorted { $0.sequence < $1.sequence }.map(\.attachment)
-        )
+    func executionAttachments(_ id: StepID) -> (files: [FileItem], transient: [TransientAttachment]) {
+        let context = executions[id] ?? ExecutionContext()
+        return (context.files, context.transientAttachments.sorted { $0.sequence < $1.sequence }.map(\.attachment))
     }
 
-    func executionInvocations() -> [Invocation] {
-        document.runningExecution?.effects.compactMap {
+    func executionInvocations(_ id: StepID) -> [Invocation] {
+        document.runningExecution(id)?.effects.compactMap {
             if case let .invocation(invocation) = $0 { return invocation }
             return nil
         } ?? []
     }
 
-    func executionOmittedInvocations() -> Int {
-        document.runningExecution?.invocationTrace?.omittedCalls ?? 0
+    func executionOmittedInvocations(_ id: StepID) -> Int {
+        document.runningExecution(id)?.invocationTrace?.omittedCalls ?? 0
     }
 
-    func executionActivatedSkills() -> [ActivatedSkillContext] {
-        currentExecutionActivatedSkills.values.sorted {
+    func executionActivatedSkills(_ id: StepID) -> [ActivatedSkillContext] {
+        (executions[id]?.activatedSkills.values).map(Array.init)?.sorted {
             $0.name.localizedStandardCompare($1.name) == .orderedAscending
-        }
+        } ?? []
+    }
+
+    func executionRedactions(_ id: StepID) -> Set<String> {
+        executions[id]?.redactions ?? []
     }
 
     func activateSkill(name: String, path: String, content: String) {
-        currentExecutionActivatedSkills[path] = ActivatedSkillContext(
+        guard let id = currentExecutionID else {
+            Log.session.info("Conversation.activateSkill ignored name=\(name) reason=no-execution")
+            return
+        }
+        executions[id, default: ExecutionContext()].activatedSkills[path] = ActivatedSkillContext(
             name: name,
             path: path,
             content: content
@@ -1027,28 +1042,31 @@ final class Conversation: Identifiable {
         Log.session.info("Conversation.activateSkill name=\(name) chars=\(content.count)")
     }
 
-    func finishExecution(output: String, isError: Bool) {
-        document.apply(.finishExecution(output: output, isError: isError))
-        currentExecutionTransientAttachments = []
-        currentExecutionActivatedSkills = [:]
-        currentExecutionFetchBytes = 0
+    func finishExecution(_ id: StepID, output: String, isError: Bool) {
+        document.apply(.execution(id, .finish(output: output, isError: isError)))
+        executions[id] = nil
+        Log.session.info("Conversation.finishExecution id=\(id.rawValue) failed=\(isError) running=\(executions.count)")
     }
 
     @discardableResult
     func embedServiceControl(_ control: ServiceControl) -> PendingServiceControl {
-        let standalone = ensureExecutionContext()
-        document.apply(.embedServiceControl(control))
-        let source = document.projection.last.flatMap { block -> PendingServiceControl.Source? in
-            guard case .agentContent(let items) = block.kind, let itemIndex = items.indices.last else { return nil }
+        let execution = ensureExecutionContext()
+        document.apply(.execution(execution.id, .embed(.serviceControl(control))))
+        let source = document.projection.reversed().lazy.compactMap { block -> PendingServiceControl.Source? in
+            guard case .agentContent(let items) = block.kind,
+                  let itemIndex = items.lastIndex(where: { item in
+                      guard case .serviceControl(let embedded) = item else { return false }
+                      return embedded == control
+                  }) else { return nil }
             return PendingServiceControl.Source(blockID: block.id, itemIndex: itemIndex)
-        }
+        }.first
         let pending = PendingServiceControl(
             id: UUID(),
             control: control,
             source: source,
             accessPreflight: attachedService(domain: control.domain)?.access.loginPreflight
         )
-        if standalone { finishStandaloneExecution() }
+        if execution.standalone { finishStandaloneExecution(execution.id) }
         Log.session.info("Conversation.embedServiceControl id=\(pending.id.uuidString) domain=\(control.domain)")
         return pending
     }
@@ -1062,33 +1080,33 @@ final class Conversation: Identifiable {
     }
 
     func embedFile(_ file: FileItem) {
-        let standalone = ensureExecutionContext()
-        appendExecutionFile(file)
-        document.apply(.embedFile(file))
+        let execution = ensureExecutionContext()
+        appendExecutionFile(file, to: execution.id)
+        document.apply(.execution(execution.id, .embed(.artifact(file))))
         NotificationCenter.default.post(name: .fileChanged, object: file.fileURL)
-        if standalone { finishStandaloneExecution() }
+        if execution.standalone { finishStandaloneExecution(execution.id) }
         Log.session.info("Conversation.embedFile filename=\(file.fileName)")
     }
 
     private func embedServiceInspector(_ link: ServiceInspectorLink) {
-        let standalone = ensureExecutionContext()
-        document.apply(.embedServiceInspector(link))
-        if standalone { finishStandaloneExecution() }
+        let execution = ensureExecutionContext()
+        document.apply(.execution(execution.id, .embed(.serviceInspector(link))))
+        if execution.standalone { finishStandaloneExecution(execution.id) }
         Log.session.info("Conversation.embedServiceInspector domain=\(link.domain)")
     }
 
     func embedSkill(_ skill: Skill) {
-        let standalone = ensureExecutionContext()
-        document.apply(.embedSkill(skill))
-        if standalone { finishStandaloneExecution() }
+        let execution = ensureExecutionContext()
+        document.apply(.execution(execution.id, .embed(.skill(skill))))
+        if execution.standalone { finishStandaloneExecution(execution.id) }
         Log.session.info("Conversation.embedSkill name=\(skill.name)")
     }
 
     private func attachMedia(_ file: FileItem) {
-        let standalone = ensureExecutionContext()
-        appendExecutionFile(file)
-        document.apply(.attachMedia(file))
-        if standalone { finishStandaloneExecution() }
+        let execution = ensureExecutionContext()
+        appendExecutionFile(file, to: execution.id)
+        document.apply(.execution(execution.id, .embed(.media(file))))
+        if execution.standalone { finishStandaloneExecution(execution.id) }
         Log.session.info("Conversation.attachMedia filename=\(file.fileName)")
     }
 
@@ -1096,16 +1114,16 @@ final class Conversation: Identifiable {
         document.renameFileReferences(from: oldName, to: newName, directory: directory)
     }
 
-    private func appendExecutionFile(_ file: FileItem) {
-        guard !currentExecutionFiles.contains(where: {
+    private func appendExecutionFile(_ file: FileItem, to id: StepID) {
+        guard !executions[id, default: ExecutionContext()].files.contains(where: {
             $0.fileName.caseInsensitiveCompare(file.fileName) == .orderedSame
         }) else { return }
-        currentExecutionFiles.append(file)
+        executions[id, default: ExecutionContext()].files.append(file)
     }
 
     @discardableResult
-    func ensureExecutionContext() -> Bool {
-        guard !document.hasOpenExecution else { return false }
+    func ensureExecutionContext() -> (id: StepID, standalone: Bool) {
+        if let id = currentExecutionID { return (id, false) }
         Log.session.info("Conversation.ensureExecutionContext effect outside execution; opening a standalone turn")
         if !document.hasOpenAgentTurn {
             if case let .agent(_, id) = document.turns.last {
@@ -1117,12 +1135,11 @@ final class Conversation: Identifiable {
         if !document.hasOpenGeneration {
             document.apply(.beginGeneration(model: model.id, at: Date()))
         }
-        beginExecution(source: "")
-        return true
+        return (beginExecution(source: ""), true)
     }
 
-    private func finishStandaloneExecution(output: String = "", isError: Bool = false) {
-        document.apply(.finishExecution(output: output, isError: isError))
+    private func finishStandaloneExecution(_ id: StepID, output: String = "", isError: Bool = false) {
+        finishExecution(id, output: output, isError: isError)
         guard !isBusy else { return }
         let outcome: TurnOutcome = isError
             ? .failed(at: Date(), message: output)
@@ -1137,10 +1154,10 @@ final class Conversation: Identifiable {
     }
 
     func appendReportedProgress(_ message: String) throws {
-        guard document.hasOpenExecution else {
+        guard let id = currentExecutionID else {
             throw RuntimeError.bridge("ox.user.progress: no JavaScript execution is active")
         }
-        document.apply(.appendProgress(message))
+        document.apply(.execution(id, .embed(.progress(message))))
     }
 
     @discardableResult
@@ -1168,10 +1185,10 @@ final class Conversation: Identifiable {
 
     @discardableResult
     func appendInvocation(name: String, purpose: String, args: JSONValue) -> UUID {
-        ensureExecutionContext()
+        let execution = ensureExecutionContext().id
         let invocation = Invocation(name: name, purpose: purpose, args: args)
         if Invocation.parentID == nil {
-            document.apply(.recordInvocation(invocation))
+            document.apply(.execution(execution, .recordInvocation(invocation)))
         }
         activeLatency?.recordCallStarted(id: invocation.id.uuidString, name: name, kind: .function)
         Log.session.info("Conversation.invocation appended id=\(invocation.id) name=\(name) parent=\(Invocation.parentID?.uuidString ?? "none")")
@@ -1214,41 +1231,48 @@ final class Conversation: Identifiable {
     }
 
     func redactInExecution(_ values: some Sequence<String>) {
-        let added = Set(values.filter { $0.count >= 4 }).subtracting(currentExecutionRedactions)
+        guard let execution = currentExecutionID else {
+            Log.session.info("Conversation.redactInExecution ignored id=\(id) reason=no-execution")
+            return
+        }
+        let added = Set(values.filter { $0.count >= 4 }).subtracting(executionRedactions(execution))
         guard !added.isEmpty else { return }
-        currentExecutionRedactions.formUnion(added)
-        if document.runningExecution != nil { document.apply(.redactExecution(added)) }
-        Log.session.info("Conversation.redactInExecution id=\(id) values=\(currentExecutionRedactions.count)")
+        executions[execution, default: ExecutionContext()].redactions.formUnion(added)
+        document.apply(.execution(execution, .redact(added)))
+        Log.session.info("Conversation.redactInExecution id=\(id) values=\(executionRedactions(execution).count)")
     }
 
     private func redactedOutcome(_ outcome: Invocation.Outcome) -> Invocation.Outcome {
-        guard !currentExecutionRedactions.isEmpty else { return outcome }
+        let redactions = currentExecutionID.map(executionRedactions) ?? []
+        guard !redactions.isEmpty else { return outcome }
         return switch outcome {
-        case .succeeded(let value): .succeeded(value.map { SecretAttempt.redact($0, values: currentExecutionRedactions) })
-        case .failed(let message): .failed(SecretAttempt.redact(message, values: currentExecutionRedactions))
+        case .succeeded(let value): .succeeded(value.map { SecretAttempt.redact($0, values: redactions) })
+        case .failed(let message): .failed(SecretAttempt.redact(message, values: redactions))
         case .running: .running
         }
     }
 
     func tracked<T>(_ action: String, _ args: JSONValue, purpose: String, groupsCalls: Bool = false, _ body: () async throws -> T) async throws -> T {
-        let standalone = ensureExecutionContext()
-        let invocationID = appendInvocation(name: action, purpose: purpose, args: args)
-        do {
-            try await requireApproval(
-                action: action,
-                args: args.toAny(),
-                purpose: purpose
-            )
-            let value = try await Invocation.$parentID.withValue(groupsCalls ? invocationID : Invocation.parentID) {
-                try await body()
+        let execution = ensureExecutionContext()
+        return try await Execution.$currentID.withValue(execution.id) {
+            let invocationID = appendInvocation(name: action, purpose: purpose, args: args)
+            do {
+                try await requireApproval(
+                    action: action,
+                    args: args.toAny(),
+                    purpose: purpose
+                )
+                let value = try await Invocation.$parentID.withValue(groupsCalls ? invocationID : Invocation.parentID) {
+                    try await body()
+                }
+                resolveInvocation(invocationID: invocationID, outcome: .succeeded(Self.outcomeValue(value)))
+                if execution.standalone { finishStandaloneExecution(execution.id) }
+                return value
+            } catch {
+                resolveInvocation(invocationID: invocationID, outcome: .failed(error.localizedDescription))
+                if execution.standalone { finishStandaloneExecution(execution.id, output: error.localizedDescription, isError: true) }
+                throw error
             }
-            resolveInvocation(invocationID: invocationID, outcome: .succeeded(Self.outcomeValue(value)))
-            if standalone { finishStandaloneExecution() }
-            return value
-        } catch {
-            resolveInvocation(invocationID: invocationID, outcome: .failed(error.localizedDescription))
-            if standalone { finishStandaloneExecution(output: error.localizedDescription, isError: true) }
-            throw error
         }
     }
 

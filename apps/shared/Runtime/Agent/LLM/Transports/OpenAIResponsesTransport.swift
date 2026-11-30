@@ -719,7 +719,7 @@ public struct OpenAIResponsesTransport: ProviderClient {
             "input": input,
             "tools": toolDecls,
             "tool_choice": "auto",
-            "parallel_tool_calls": false,
+            "parallel_tool_calls": true,
             "store": false,
             "stream": true,
             "reasoning": reasoning,

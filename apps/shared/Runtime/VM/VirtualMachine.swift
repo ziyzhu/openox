@@ -54,7 +54,6 @@ public actor VirtualMachine {
     nonisolated public let fileSystem = VirtualFileSystem()
 
     private let runtime: VirtualMachineRuntime
-    private var tail: Task<Void, Never>?
 
     public init() {
         runtime = VirtualMachineRuntime()
@@ -89,19 +88,7 @@ public actor VirtualMachine {
         timeout: TimeInterval = VirtualMachine.defaultTimeout,
         imageOutput: (@MainActor @Sendable (TransientAttachment) throws -> Void)? = nil
     ) async throws -> VirtualMachineOutput {
-        let previous = tail
-        let runtime = runtime
-        let execution = Task {
-            await previous?.value
-            try Task.checkCancellation()
-            return try await runtime.run(source: source, bridge: bridge, timeout: timeout, imageOutput: imageOutput)
-        }
-        tail = Task { _ = try? await execution.value }
-        return try await withTaskCancellationHandler {
-            try await execution.value
-        } onCancel: {
-            execution.cancel()
-        }
+        try await runtime.run(source: source, bridge: bridge, timeout: timeout, imageOutput: imageOutput)
     }
 }
 
@@ -125,7 +112,7 @@ nonisolated private final class VirtualMachineRuntime: @unchecked Sendable {
     func run(source: String, bridge: (any OxFunctionBridge)?, request: APIRequest? = nil, timeout: TimeInterval,
              imageOutput: (@MainActor @Sendable (TransientAttachment) throws -> Void)? = nil) async throws -> VirtualMachineOutput {
         let handle = RunHandle()
-        let environment = RunEnvironment(bridge: bridge, handle: handle, request: request, imageOutput: imageOutput)
+        let environment = RunEnvironment(bridge: bridge, handle: handle, request: request, imageOutput: imageOutput, execution: Execution.currentID)
         let started = Date()
         let elapsedMs: @Sendable () -> Int = { Int(Date().timeIntervalSince(started) * 1000) }
 
@@ -224,23 +211,25 @@ nonisolated private final class VirtualMachineRuntime: @unchecked Sendable {
                 defer {
                     if suspendingTimeout { handle.resumeTimeout() }
                 }
-                await body(
-                    { value in
-                        if handle.isSettled { return }
-                        thread.perform { callbacks.resolve?.call(withArguments: [value?.toAny() ?? NSNull()]) }
-                    },
-                    { failure in
-                        if handle.isSettled { return }
-                        thread.perform {
-                            guard let owningCtx = callbacks.reject?.context else { return }
-                            let err = JSValue(newErrorFromMessage: failure.message, in: owningCtx)!
-                            for (key, value) in failure.value.objectValue ?? [:] {
-                                err.setObject(value.toAny(), forKeyedSubscript: key as NSString)
+                await Execution.$currentID.withValue(environment.execution) {
+                    await body(
+                        { value in
+                            if handle.isSettled { return }
+                            thread.perform { callbacks.resolve?.call(withArguments: [value?.toAny() ?? NSNull()]) }
+                        },
+                        { failure in
+                            if handle.isSettled { return }
+                            thread.perform {
+                                guard let owningCtx = callbacks.reject?.context else { return }
+                                let err = JSValue(newErrorFromMessage: failure.message, in: owningCtx)!
+                                for (key, value) in failure.value.objectValue ?? [:] {
+                                    err.setObject(value.toAny(), forKeyedSubscript: key as NSString)
+                                }
+                                callbacks.reject?.call(withArguments: [err])
                             }
-                            callbacks.reject?.call(withArguments: [err])
                         }
-                    }
-                )
+                    )
+                }
             }
             handle.trackBridgeTask(task)
             return promise
@@ -603,13 +592,15 @@ nonisolated private final class RunEnvironment: @unchecked Sendable {
 
     let request: APIRequest?
     let imageOutput: (@MainActor @Sendable (TransientAttachment) throws -> Void)?
+    let execution: StepID?
 
     init(bridge: (any OxFunctionBridge)?, handle: RunHandle, request: APIRequest?,
-         imageOutput: (@MainActor @Sendable (TransientAttachment) throws -> Void)?) {
+         imageOutput: (@MainActor @Sendable (TransientAttachment) throws -> Void)?, execution: StepID?) {
         self.bridge = bridge
         self.handle = handle
         self.request = request
         self.imageOutput = imageOutput
+        self.execution = execution
     }
 
     var activeBridge: (any OxFunctionBridge)? {

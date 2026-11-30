@@ -291,7 +291,7 @@ extension Conversation {
         guard let conversationID = session.conversationID else { return ConversationRunResult(outcome: .aborted) }
         let client = session.client
         var events = events
-        var invocations: [String: UUID] = [:]
+        var invocations: [String: (execution: StepID, invocation: UUID)] = [:]
         var prompts: Set<String> = []
         var lastSeq = since
         defer { if let lastSeq, remoteAgent?.conversationID == conversationID { remoteAgent?.lastSeq = lastSeq } }
@@ -342,17 +342,22 @@ extension Conversation {
         return ConversationRunResult(outcome: .aborted)
     }
 
-    private func presentRemoteTool(_ event: AgentEvent, invocations: inout [String: UUID]) {
+    private func presentRemoteTool(_ event: AgentEvent, invocations: inout [String: (execution: StepID, invocation: UUID)]) {
         switch event {
         case .toolExecutionStart(let call) where !configurationToolNames.contains(call.name):
-            beginExecution(source: "")
-            invocations[call.id] = appendInvocation(name: call.name, purpose: Self.remoteToolPurpose(call), args: call.arguments)
+            let execution = beginExecution(source: "")
+            let invocation = Execution.$currentID.withValue(execution) {
+                appendInvocation(name: call.name, purpose: Self.remoteToolPurpose(call), args: call.arguments)
+            }
+            invocations[call.id] = (execution, invocation)
         case .toolExecutionEnd(let call, let result):
-            guard let invocation = invocations.removeValue(forKey: call.id) else { return }
+            guard let started = invocations.removeValue(forKey: call.id) else { return }
             let text = result.content.compactMap { if case .text(let text) = $0 { text.text } else { nil } }.joined(separator: "\n")
-            for case .attachment(let file) in result.content { embedFile(file) }
-            resolveInvocation(invocationID: invocation, outcome: result.isError ? .failed(text) : .succeeded(.string(text)))
-            finishExecution(output: text, isError: result.isError)
+            Execution.$currentID.withValue(started.execution) {
+                for case .attachment(let file) in result.content { embedFile(file) }
+                resolveInvocation(invocationID: started.invocation, outcome: result.isError ? .failed(text) : .succeeded(.string(text)))
+            }
+            finishExecution(started.execution, output: text, isError: result.isError)
         default:
             return
         }
