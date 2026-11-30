@@ -258,9 +258,11 @@ final class ServiceOperations {
         guard !compare || service != nil else {
             throw RuntimeError.bridge("Source comparison requires an exact service from ox.repository.conflicts.")
         }
+        let service = service.map(Self.conflictServiceID)
         var fields = service.map { ["service": JSONValue.string($0)] } ?? [:]
         fields["compare"] = .bool(compare)
         return try await tracked(Actions.repositoryConflicts, .object(fields), purpose: purpose) {
+            await self.serviceManager.refreshServices(locale: AppLocale.shared.serviceLocale(for: AppRegion.shared.region))
             let conflicts = self.serviceManager.repositoryConflicts.filter { service == nil || $0.serviceID == service }
             var result: [String: JSONValue] = [
                 "conflicts": .array(conflicts.prefix(100).map { conflict in
@@ -282,7 +284,12 @@ final class ServiceOperations {
         }
     }
 
+    private static func conflictServiceID(_ service: String) -> String {
+        (try? Repository.ServiceID(service))?.runtimeID ?? service
+    }
+
     func resolveRepositoryConflict(service: String, repository: String, purpose: String) async throws -> JSONValue? {
+        let service = Self.conflictServiceID(service)
         let args: JSONValue = .object(["service": .string(service), "repository": .string(repository)])
         return try await tracked(Actions.repositoryResolve, args, purpose: purpose) {
             let changed = try await self.serviceManager.resolveConflict(

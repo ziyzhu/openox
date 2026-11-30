@@ -556,22 +556,26 @@ final class ServiceManager {
 
     @discardableResult
     func resolveConflict(serviceID: String, repositoryID: String, locale: String?) async throws -> Bool {
+        let changed: Bool
         do {
-            guard try await repository.setResolution(serviceID: serviceID, repositoryID: repositoryID) else {
-                Log.service.info("ServiceManager.repository resolve service=\(serviceID) repository=\(repositoryID) unchanged=true")
-                return false
-            }
-            await refreshServices(locale: locale)
-            guard case .ready = repositoryState,
-                  repositoryConflicts.first(where: { $0.serviceID == serviceID })?.selectedRepositoryID == repositoryID else {
-                throw Repository.Failure(message: "The service source could not be activated. Inspect ox.repository.conflicts before retrying.")
-            }
-            return true
+            changed = try await repository.setResolution(serviceID: serviceID, repositoryID: repositoryID)
         } catch {
-            repositoryState = .failed(error.localizedDescription)
-            Log.service.error("ServiceManager.repository resolve service=\(serviceID) repository=\(repositoryID) failed=\(error.localizedDescription)")
+            Log.service.error("ServiceManager.repository resolve rejected service=\(serviceID) repository=\(repositoryID) error=\(error.localizedDescription)")
             throw error
         }
+        guard changed else {
+            Log.service.info("ServiceManager.repository resolve service=\(serviceID) repository=\(repositoryID) unchanged=true")
+            return false
+        }
+        await refreshServices(locale: locale)
+        guard case .ready = repositoryState,
+              repositoryConflicts.first(where: { $0.serviceID == serviceID })?.selectedRepositoryID == repositoryID else {
+            let failure = Repository.Failure(message: "The service source could not be activated. Inspect ox.repository.conflicts before retrying.")
+            repositoryState = .failed(failure.localizedDescription)
+            Log.service.error("ServiceManager.repository resolve service=\(serviceID) repository=\(repositoryID) failed=\(failure.localizedDescription)")
+            throw failure
+        }
+        return true
     }
 
     func installRepository(from origin: URL, locale: String?) async {
