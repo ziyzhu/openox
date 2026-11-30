@@ -308,6 +308,7 @@ private struct InlineCanvasExpandedView: View {
     var body: some View {
         NavigationStack {
             WebContentView(page: session.page, mode: .canvas)
+                .padding(.horizontal, Theme.Spacing.lg)
                 .background(Theme.Colors.conversationSurface)
                 .safeAreaInset(edge: .bottom) { CanvasInteractionView(canvas: canvas) }
                 .navigationTitle(file.userFacingName)

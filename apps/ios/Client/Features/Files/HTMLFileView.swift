@@ -215,6 +215,7 @@ private struct HTMLFileWebView: View {
 
     var body: some View {
         WebContentView(page: page, mode: .canvas)
+            .padding(.horizontal, Theme.Spacing.lg)
             .opacity(isReady ? 1 : 0)
             .allowsHitTesting(isReady)
             .accessibilityHidden(!isReady)
@@ -295,7 +296,7 @@ enum HTMLFilePage {
                 const image = document.createElement("img");
                 image.src = result.image;
                 image.alt = this.getAttribute("aria-label") || "Map";
-                image.style.cssText = "display:block;width:100%;height:auto;border-radius:16px";
+                image.style.cssText = "display:block;width:100%;height:auto;border-radius:18px";
                 link.appendChild(image);
                 this.replaceChildren(link);
               } catch (_) {
@@ -306,6 +307,27 @@ enum HTMLFilePage {
           if (!customElements.get("ox-map")) customElements.define("ox-map", OxMap);
         })();
         """#
+
+    static let baseStyleScript = """
+        (() => {
+          const sheet = new CSSStyleSheet();
+          sheet.replaceSync(`
+            :where(html) { color-scheme: light dark; background: \(cssColor(Theme.Colors.conversationSurface)); color: \(cssColor(Theme.Colors.onSurface)); font: -apple-system-body; line-height: 1.3; -webkit-text-size-adjust: 100%; }
+            :where(body) { margin: 0; }
+            :where(h1) { font: -apple-system-title3; }
+            :where(h2) { font: -apple-system-headline; }
+            :where(h3) { font: -apple-system-body; }
+            :where(h1, h2, h3) { margin: 0 0 8px; font-weight: 600; line-height: 1.3; }
+            :where(p, ul, ol) { margin: 0 0 12px; }
+            :where(button, input, select, textarea) { font: inherit; }
+          `);
+          document.adoptedStyleSheets = [sheet, ...document.adoptedStyleSheets];
+        })();
+        """
+
+    private static func cssColor(_ color: DynamicColor) -> String {
+        String(format: "light-dark(#%06X, #%06X)", color.light, color.dark)
+    }
 
     static func make(scope: ProfileScope?, canvas: HTMLView, documentURL: URL) -> WebPage {
         let mapHandler = FileMapHandler()
@@ -322,6 +344,12 @@ enum HTMLFilePage {
             Log.ui.error("Canvas.sdk unavailable error=\(error.localizedDescription)")
         }
         contentController.addScriptMessageHandler(mapHandler, contentWorld: .page, name: Self.mapHandler)
+        contentController.addUserScript(WKUserScript(
+            source: baseStyleScript,
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: true,
+            in: .page
+        ))
         contentController.addUserScript(WKUserScript(
             source: hostScript,
             injectionTime: .atDocumentStart,

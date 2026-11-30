@@ -147,7 +147,7 @@ extension Scenario {
     }
 
     private static let revenueDocument = #"""
-        <style>body{margin:0;padding:24px;font:400 17px/1.45 -apple-system,system-ui,sans-serif;background:#f5f5f5;color:#000000}h1{font:600 22px/1.25 ui-rounded,-apple-system,system-ui,sans-serif}.bars{display:flex;align-items:end;gap:14px;height:280px}.bar{flex:1;min-width:0;background:#f28a2e;border-radius:12px 12px 4px 4px;height:calc(var(--value)*10px);transition:.3s}.bar span{display:block;text-align:center;transform:translateY(-24px);font-family:ui-rounded,-apple-system,system-ui,sans-serif;font-weight:600}button{margin-top:28px;width:100%;min-height:48px;border:0;border-radius:14px;background:#2c2c2e;color:white;font:600 17px/1.45 ui-rounded,-apple-system,system-ui,sans-serif}</style><h1>Quarterly Revenue</h1><div class="bars"><div class="bar" style="--value:10"><span>Q1</span></div><div class="bar" style="--value:15"><span>Q2</span></div><div class="bar" style="--value:12"><span>Q3</span></div><div class="bar" id="q4" data-value="20" style="--value:20"><span>Q4</span></div></div><button id="toggle">Try a projection</button><script>toggle.onclick=()=>{const value=q4.dataset.value==='20'?'24':'20';q4.dataset.value=value;q4.style.setProperty('--value',value);toggle.textContent=value==='24'?'Use actuals':'Try a projection'}</script>
+        <meta name="viewport" content="width=device-width, initial-scale=1"><style>#revenue{padding:8px 0}#revenue .note{color:light-dark(#5b6470,#a3acb8)}#revenue .stage{padding:16px;background:light-dark(#eef3f8,#16202b);border-radius:18px}#revenue .bars{display:flex;align-items:end;gap:12px;height:200px}#revenue .bar{flex:1;min-width:0;background:light-dark(#9fb6cc,#3f5872);border-radius:12px 12px 4px 4px;height:calc(var(--value)*8px)}#revenue .bar.emphasis{background:light-dark(#2f6fb0,#6aa6e6)}#revenue .labels{display:flex;gap:12px;margin-top:8px}#revenue .labels span{flex:1;text-align:center;font-weight:600}#revenue button{margin-top:12px;min-height:44px;padding:8px 16px;border:0;border-radius:999px;background:light-dark(#dfe8f1,#24323f);color:inherit;font-weight:600}</style><div id="revenue"><h1>Quarterly Revenue</h1><p class="note">Revenue in millions of dollars, with Q4 highlighted.</p><div class="stage"><div class="bars" role="img" aria-label="Q1 10, Q2 15, Q3 12, Q4 20"><div class="bar" style="--value:10"></div><div class="bar" style="--value:15"></div><div class="bar" style="--value:12"></div><div class="bar emphasis" id="q4" data-value="20" style="--value:20"></div></div><div class="labels"><span>Q1</span><span>Q2</span><span>Q3</span><span>Q4</span></div></div><button id="toggle" aria-pressed="false">Try a projection</button></div><script>const toggle=document.querySelector('#revenue #toggle');const q4=document.querySelector('#revenue #q4');toggle.onclick=()=>{const value=q4.dataset.value==='20'?'24':'20';q4.dataset.value=value;q4.style.setProperty('--value',value);toggle.setAttribute('aria-pressed',String(value==='24'));toggle.textContent=value==='24'?'Use actuals':'Try a projection'}</script>
     """#
 
     static let htmlChart = Scenario(name: "html-chart") { context in
@@ -158,7 +158,7 @@ extension Scenario {
                 execute(htmlFile("revenue", revenueDocument)),
             ]
         }
-        return [.say("[Open Quarterly Revenue](sandbox:/mnt/data/mock-revenue.html)"), .stop(.stop)]
+        return [.say("![Quarterly Revenue](artifacts/mock-revenue.html)"), .stop(.stop)]
     }
 
     private static func htmlFile(_ id: String, _ document: String) -> String {

@@ -15,51 +15,15 @@ Read before creating or substantially revising HTML. Build the requested experie
 
 Design the bounded inline conversation card first, with useful content and the primary control visible at phone width; expansion is optional. Support 320 px through iPad without horizontal page scrolling, clipped labels, fixed outer widths, or fixed viewport heights. Wrap or stack controls. Do not rely on expansion, hover, or desktop width.
 
-Make the result feel like part of the conversation, not a separate dashboard. Match the conversation background edge to edge, with one readable column and one layer of equal padding (normally 16 px). Keep the heading, explanation, and controls on that background. Give only the plot, illustration, or other content that needs a boundary a subtle rounded surface; don't nest it in another filled card. Avoid pure-black panels, gradients, shadows, decorative borders, and imitations of Ox navigation or composer controls.
+Make the result feel like part of the conversation, not a separate dashboard. Ox renders the page on the conversation background, already inset to the reply's text edge, so use one readable column with no side padding of your own; side padding belongs inside surfaces. Keep the heading, explanation, and controls on the page background. Give only the plot, illustration, or other content that needs a boundary its own rounded surface; don't nest it in another filled card or imitate Ox navigation or composer controls.
 
-Use this baseline with your own root ID and only the rules the result needs. The palette matches Ox's conversation and control colors in both appearances.
+Ox also supplies the conversation's text color and text styles: body text, `h1`–`h3`, and native controls already match the reply and follow the reader's text size. Build on these defaults rather than restating them. Size any other text with system font keywords such as `-apple-system-footnote` or with `em`, not pixels. Colors are your choice; keep them legible in both light and dark appearances, and update canvas drawing colors when `prefers-color-scheme` changes.
 
-```css
-body { margin: 0; }
-#result {
-  color-scheme: light dark;
-  --conversation: light-dark(#fff, #0a0a0a);
-  --surface: light-dark(#f8f8f8, #1c1c1e);
-  --surface-sunken: light-dark(#f2f2f7, #2c2c2e);
-  --on-surface: light-dark(#000, #ececec);
-  --on-surface-muted: light-dark(#666, #9a9a9a);
-  --primary: light-dark(#ffa500, #f5a030);
-  box-sizing: border-box;
-  padding: 16px;
-  background: var(--conversation);
-  color: var(--on-surface);
-  font: 400 1.0625rem/1.4 -apple-system, system-ui, sans-serif;
-}
-#result h1 {
-  margin: 0 0 8px;
-  font: 600 1.375rem/1.2 ui-rounded, -apple-system, system-ui, sans-serif;
-}
-#result p { margin: 0 0 12px; }
-#result .muted { color: var(--on-surface-muted); }
-#result .stage { background: var(--surface); border-radius: 18px; }
-#result .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 12px; }
-#result button {
-  min-width: 44px;
-  min-height: 44px;
-  padding: 8px 16px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--surface-sunken);
-  color: var(--on-surface);
-  font: 600 0.9375rem/1.2 ui-rounded, -apple-system, system-ui, sans-serif;
-}
-```
-
-Keep routine playback, reset, and view controls neutral. Use gold for at most one action or data series that genuinely deserves emphasis, with a contrasting foreground. For toggles, pair a visible selected state with `aria-pressed`; keep keyboard focus distinct. Reuse the same palette in SVG and canvas, updating canvas drawing colors when `prefers-color-scheme` changes. Use the 4/8/12/16/24/32 px spacing scale, 12 px input radii, and 44 px minimum touch targets.
+For toggles, pair a visible selected state with `aria-pressed`; keep keyboard focus distinct. Use the 4/8/12/16/24/32 px spacing scale, 12 px input radii, and 44 px minimum touch targets.
 
 ## Write the file
 
-Write one self-contained UTF-8 fragment below 200 KB to a short lowercase `<name>.html` path in the conversation working directory with `ox.fs.write`. Begin with `<meta name="viewport" content="width=device-width, initial-scale=1">` and `<meta name="color-scheme" content="light dark">`. Include markup, style, and script inline; omit doctype/html/head/body wrappers. Writing does not display it: embed `![Short title](<name>.html)` on its own reply line.
+Write one self-contained UTF-8 fragment below 200 KB to a short lowercase `<name>.html` path in the conversation working directory with `ox.fs.write`. Begin with `<meta name="viewport" content="width=device-width, initial-scale=1">`. Include markup, style, and script inline; omit doctype/html/head/body wrappers. Writing does not display it: embed `![Short title](<name>.html)` on its own reply line.
 
 Use one unique root ID and scope CSS/DOM queries to it. Put scripts after markup, check queried elements, initialize once, and update accessible state with primary interactions. Do not depend on ambient globals or browser storage. Read existing files completely before revision and keep the same path unless an independent copy is requested.
 
@@ -91,4 +55,4 @@ Reference sibling media paths directly in `src`, never host filesystem paths. Fo
 
 Use semantic headings/lists/tables, labeled native controls, native tab order, retained focus, and labels/shapes in addition to color. Name SVG accessibly and provide text alternatives for relationships. Announce changing results with restrained `aria-live`. Avoid animation unless it explains a state change; honor reduced motion.
 
-Read the file back to check path, size, content policy, responsive layout, labels, IDs, and default state. Test baseline/reset, adjustable extremes, invalid/missing inputs, and both sides of thresholds. At phone width in both appearances, check that the result flows into the transcript without a contrasting outer card and that its main controls are easy to find. Check units, calculations, and agreement between prose, labels, and graphics; show unavailable results instead of NaN, infinity, or stale data. Exercise primary workflow, navigation, draft preservation, pending/failure states, duplicate prevention, and closing/reopening without assuming persistence. Report what was actually exercised; source inspection alone is not rendered UI or live-service verification.
+Read the file back to check path, size, content policy, responsive layout, labels, IDs, and default state. Test baseline/reset, adjustable extremes, invalid/missing inputs, and both sides of thresholds. At phone width in both appearances, check that the result flows into the transcript without an outer card and that its main controls are easy to find. Check units, calculations, and agreement between prose, labels, and graphics; show unavailable results instead of NaN, infinity, or stale data. Exercise primary workflow, navigation, draft preservation, pending/failure states, duplicate prevention, and closing/reopening without assuming persistence. Report what was actually exercised; source inspection alone is not rendered UI or live-service verification.
