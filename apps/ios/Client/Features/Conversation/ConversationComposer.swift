@@ -661,7 +661,7 @@ struct ConversationComposer: View, Equatable {
             onCancelEdit()
         } label: {
             HStack(spacing: 8) {
-                Image(systemName: "pencil")
+                Image(systemName: "doc")
                 Text("Editing message", comment: "Composer status shown while a previously sent message is being edited.")
                 Image(systemName: "xmark")
                     .padding(.leading, 2)

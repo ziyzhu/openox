@@ -577,6 +577,7 @@ final class Conversation: Identifiable {
             if self.hasTranscript != hasTranscript { self.hasTranscript = hasTranscript }
             let lastUserMessageAt = document.lastUserMessageAt
             if self.lastUserMessageAt != lastUserMessageAt { self.lastUserMessageAt = lastUserMessageAt }
+            advanceBackgroundLease()
         }
     }
     private(set) var transcriptRevision: UInt64 = 0
@@ -1184,6 +1185,7 @@ final class Conversation: Identifiable {
     }
 
     private func applyAssistantEvent(_ event: AssistantEvent) {
+        advanceBackgroundLease()
         switch event {
         case .textDelta(let index, let delta, _):
             guard !delta.isEmpty else { return }
@@ -1778,6 +1780,11 @@ final class Conversation: Identifiable {
         execution.backgroundLease.join(runID: runID, conversationID: id, title: { [weak self] in self?.title ?? "" }) { [weak self] in
             self?.expireBackgroundExecution(runID: runID)
         }
+    }
+
+    private func advanceBackgroundLease() {
+        guard let runID = activeRun?.id else { return }
+        execution.backgroundLease.advance(runID: runID)
     }
 
     private func pauseBackgroundLease() {

@@ -9,6 +9,24 @@ final class IOSConversationBackgroundLease: ConversationBackgroundLease {
         let conversationID: UUID
         let title: @MainActor () -> String
         let onExpiration: @MainActor () -> Void
+        var steps = 0
+        var steppedAt: ContinuousClock.Instant?
+
+        static let budget: Int64 = 1_000_000
+        static let halfwaySteps: Int64 = 30
+        static let stepInterval = Duration.seconds(1)
+
+        var completed: Int64 {
+            let steps = Int64(steps)
+            return Self.budget * steps / (steps + Self.halfwaySteps)
+        }
+
+        mutating func step(at now: ContinuousClock.Instant) -> Bool {
+            if let steppedAt, steppedAt.duration(to: now) < Self.stepInterval { return false }
+            steps += 1
+            steppedAt = now
+            return true
+        }
     }
 
     private struct Crew {
@@ -17,8 +35,17 @@ final class IOSConversationBackgroundLease: ConversationBackgroundLease {
         var joined: Set<RunID>
         let submittedAt: Date
 
-        var completed: Int64 { Int64(joined.count - members.count - awaiting.count) }
-        var total: Int64 { Int64(joined.count) }
+        var completed: Int64 {
+            let finished = Int64(joined.count - members.count - awaiting.count) * Member.budget
+            return finished + (members.values.map(\.completed) + awaiting.values.map(\.completed)).reduce(0, +)
+        }
+        var total: Int64 { Int64(joined.count) * Member.budget }
+        var percent: Int64 { total == 0 ? 0 : completed * 100 / total }
+
+        var title: String {
+            guard members.isEmpty, !awaiting.isEmpty else { return IOSConversationBackgroundLease.title }
+            return L10n.string("Waiting for you", comment: "Background progress title while Ox pauses conversations until the person answers.")
+        }
 
         var subtitle: String {
             let shown = members.isEmpty ? awaiting : members
@@ -61,26 +88,32 @@ final class IOSConversationBackgroundLease: ConversationBackgroundLease {
         case .idle:
             submit(Crew(members: [runID: member], joined: [runID], submittedAt: Date()), runID: runID, conversationID: conversationID)
         case .submitted(var crew):
-            crew.members[runID] = member
+            crew.members[runID] = crew.members[runID] ?? member
             crew.joined.insert(runID)
             state = .submitted(crew)
             Log.session.info("ConversationBackground.join conversation=\(conversationID) run=\(runID.rawValue) members=\(crew.members.count) state=submitted")
         case .running(let task, var crew):
-            crew.awaiting[runID] = nil
-            crew.members[runID] = member
+            crew.members[runID] = crew.members[runID] ?? crew.awaiting.removeValue(forKey: runID) ?? member
             crew.joined.insert(runID)
             state = .running(task, crew)
             present(task, crew)
-            Log.session.info("ConversationBackground.join conversation=\(conversationID) run=\(runID.rawValue) members=\(crew.members.count) state=running")
+            Log.session.info("ConversationBackground.join conversation=\(conversationID) run=\(runID.rawValue) members=\(crew.members.count) percent=\(crew.percent) state=running")
         case .paused(let task, var crew, let release):
             release.cancel()
-            crew.awaiting[runID] = nil
-            crew.members[runID] = member
+            crew.members[runID] = crew.awaiting.removeValue(forKey: runID) ?? member
             crew.joined.insert(runID)
             state = .running(task, crew)
             present(task, crew)
-            Log.session.info("ConversationBackground.resume conversation=\(conversationID) run=\(runID.rawValue) members=\(crew.members.count) task=\(identifier)")
+            Log.session.info("ConversationBackground.resume conversation=\(conversationID) run=\(runID.rawValue) members=\(crew.members.count) percent=\(crew.percent) task=\(identifier)")
         }
+    }
+
+    func advance(runID: RunID) {
+        guard case .running(let task, var crew) = state,
+              crew.members[runID]?.step(at: .now) == true else { return }
+        state = .running(task, crew)
+        present(task, crew)
+        Log.session.debug("ConversationBackground.advance run=\(runID.rawValue) steps=\(crew.members[runID]?.steps ?? 0) percent=\(crew.percent)")
     }
 
     func pause(runID: RunID) {
@@ -160,7 +193,7 @@ final class IOSConversationBackgroundLease: ConversationBackgroundLease {
         task.progress.completedUnitCount = crew.total
         task.setTaskCompleted(success: true)
         state = .idle
-        Log.session.info("ConversationBackground.finish task=\(identifier) conversations=\(crew.joined.count) elapsedMs=\(Self.elapsedMs(since: crew.submittedAt))")
+        Log.session.info("ConversationBackground.finish task=\(identifier) conversations=\(crew.joined.count) percentBefore=\(crew.percent) elapsedMs=\(Self.elapsedMs(since: crew.submittedAt))")
     }
 
     private func register() {
@@ -212,14 +245,14 @@ final class IOSConversationBackgroundLease: ConversationBackgroundLease {
         }
         guard case .running(let task, let crew) = state else { return }
         state = .idle
-        Log.session.warning("ConversationBackground.expire task=\(identifier) members=\(crew.members.count) conversations=\(crew.joined.count) elapsedMs=\(Self.elapsedMs(since: crew.submittedAt))")
+        Log.session.warning("ConversationBackground.expire task=\(identifier) members=\(crew.members.count) conversations=\(crew.joined.count) percent=\(crew.percent) elapsedMs=\(Self.elapsedMs(since: crew.submittedAt))")
         task.updateTitle(L10n.string("Open Ox to continue", comment: "Background progress title after iOS ends background time."), subtitle: crew.subtitle)
         for member in crew.members.values { member.onExpiration() }
         task.setTaskCompleted(success: false)
     }
 
     private func present(_ task: BGContinuedProcessingTask, _ crew: Crew) {
-        task.updateTitle(Self.title, subtitle: crew.subtitle)
+        task.updateTitle(crew.title, subtitle: crew.subtitle)
         task.progress.totalUnitCount = crew.total
         task.progress.completedUnitCount = crew.completed
     }

@@ -14540,6 +14540,17 @@
         }
       }
     },
+    "Waiting for you" : {
+      "comment" : "Background progress title while Ox pauses conversations until the person answers.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "等你回复"
+          }
+        }
+      }
+    },
     "Walk through it one honest step at a time." : {
       "extractionState" : "manual",
       "localizations" : {

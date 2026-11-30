@@ -253,9 +253,9 @@ struct ServiceChip: View {
 
     private var label: some View {
         HStack(spacing: 6) {
-            if let service {
-                ServiceAvatar(service: service, size: 20, shape: .roundedRect(4))
-            }
+            Image(systemName: "puzzlepiece.extension")
+                .foregroundStyle(Theme.Colors.onSurfaceMuted)
+                .frame(width: 16, height: 20)
             Text(title)
                 .font(Theme.Fonts.labelMd)
                 .foregroundStyle(Theme.Colors.onSurface)

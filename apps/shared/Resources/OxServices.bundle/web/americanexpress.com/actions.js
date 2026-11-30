@@ -195,6 +195,8 @@ window.ox.install(({ action }) => {
         throw Error('Amex overview account tiles unavailable; no balances verified');
     };
     action('listCardBalances',{async invoke(){return {items:await overviewCards(),nextCursor:null};}});
+action('getCardPaymentStatus',{async invoke(){const cards=await overviewCards();const items=cards.map(card=>{const tiles=[...document.querySelectorAll('[role="button"]')].filter(e=>e.textContent.includes(card.mask)&&e.textContent.includes('Total Balance'));if(tiles.length!==1)throw Error('Amex payment-status tile is missing or ambiguous');const container=tiles[0].closest('.radius-container-sm.border.height-full');if(!container)throw Error('Amex card payment-status container unavailable');const text=container.textContent.replace(/\s+/g,' ').trim();if(!/Payment not required at this time/i.test(text))throw Error('Amex tile does not expose a verified no-payment-required state; further due-date review is needed');return {...card,paymentRequired:false,paymentStatus:'Payment not required at this time'};});return {items,nextCursor:null,observedAt:new Date().toISOString()};}});
+
 
     action('listRecentTransactions',{async invoke(args){
         const stamp=()=>[...document.querySelectorAll('[data-testid="activity-feed-transaction-row"]')].map(r=>r.textContent).join('|');

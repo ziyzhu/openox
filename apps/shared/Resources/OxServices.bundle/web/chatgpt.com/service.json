@@ -4,6 +4,8 @@
   "description": "Chat with ChatGPT, search saved conversations, open and continue chats, inspect models, access account information, and use OpenAI Dots when the account rollout permits. Rich image and file metadata is preserved when the website exposes it.",
   "baseUrl": "https://chatgpt.com/",
   "actions": [
+    {"id":"getSubscriptionStatus","label":"Get subscription status","description":"Read the renewal or expiration date shown in ChatGPT billing settings.","baseUrl":"https://chatgpt.com/settings/billing","inputSchema":{"type":"object","additionalProperties":false},"outputSchema":{"type":"object","properties":{"status":{"type":"string","enum":["renews","expires","changes"]},"date":{"type":"string"},"plan":{"type":["string","null"]},"nextPlan":{"type":"string"}},"required":["status","date","plan"],"additionalProperties":false},"requireAuth":true,"requireApproval":false},
+    {"id":"preparePlusPlanReview","label":"Open ChatGPT Plus plan review","description":"Open the plan picker and verify the Plus price without switching plans or submitting payment.","baseUrl":"https://chatgpt.com/settings/billing","inputSchema":{"type":"object","additionalProperties":false},"outputSchema":{"type":"object","properties":{"plan":{"type":"string"},"monthlyPrice":{"type":"string"}},"required":["plan","monthlyPrice"],"additionalProperties":false},"requireAuth":true,"requireApproval":false,"blocking":true},
     {
       "id": "login",
       "label": "Log in",

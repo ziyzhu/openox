@@ -1241,6 +1241,74 @@
           "readabilityVerified"
         ]
       }
+    },
+    {
+      "id": "getCardPaymentStatus",
+      "label": "Read card payment-required status",
+      "description": "Read current card balances and the explicitly displayed Payment not required at this time notice. Throws on other states rather than inferring no payment is due.",
+      "baseUrl": "https://global.americanexpress.com/overview",
+      "requireAuth": true,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "mask": {
+                  "type": "string"
+                },
+                "balance": {
+                  "type": "number"
+                },
+                "currency": {
+                  "type": "string"
+                },
+                "paymentRequired": {
+                  "type": "boolean",
+                  "enum": [
+                    false
+                  ]
+                },
+                "paymentStatus": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "mask",
+                "balance",
+                "currency",
+                "paymentRequired",
+                "paymentStatus"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "nextCursor": {
+            "type": "null"
+          },
+          "observedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor",
+          "observedAt"
+        ],
+        "additionalProperties": false
+      }
     }
   ],
   "locales": {

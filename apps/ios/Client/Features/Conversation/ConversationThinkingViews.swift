@@ -79,7 +79,7 @@ struct ThinkingRow: View {
     private func startedConversationChip(id: UUID, title: String) -> some View {
         Button { openConversation?(id) } label: {
             HStack(spacing: 6) {
-                Image(systemName: "arrow.triangle.branch")
+                Image(systemName: "bubble")
                     .foregroundStyle(Theme.Colors.onSurfaceMuted)
                     .frame(width: 16, height: 20)
                     .accessibilityHidden(true)
@@ -537,13 +537,15 @@ private struct SourceChip: View {
                     .foregroundStyle(Theme.Colors.onSurfaceMuted)
                     .frame(width: 16, height: 20)
             case .conversation:
-                Image(systemName: "bubble.left")
+                Image(systemName: "bubble")
                     .foregroundStyle(Theme.Colors.onSurfaceMuted)
                     .frame(width: 16, height: 20)
             case .domain(let domain):
                 DomainFavicon(domain: domain, size: 16)
-            case .service(let service):
-                ServiceAvatar(service: service, size: 20, shape: .roundedRect(4))
+            case .service:
+                Image(systemName: "puzzlepiece.extension")
+                    .foregroundStyle(Theme.Colors.onSurfaceMuted)
+                    .frame(width: 16, height: 20)
             }
             Text(label)
                 .font(Theme.Fonts.caption)

@@ -355,18 +355,24 @@ action('listSessions', { async invoke() {
             const vanity = profileVanity(publicId);
             const json = await apiGet(`/voyager/api/identity/dash/profiles?q=memberIdentity&memberIdentity=${encodeURIComponent(vanity)}&decorationId=${PROFILE_DECO}`, NORMALIZED);
             const included = json?.included || [];
-            const profile = included.find((x) => String(x?.$type || "").endsWith("profile.Profile"));
+            const profiles = included.filter((x) => String(x?.$type || "").endsWith("profile.Profile"));
+            const targetUrn = (json?.data?.["*elements"] || [])[0];
+            const profile = profiles.find((x) => targetUrn && x?.entityUrn === targetUrn)
+                || profiles.find((x) => String(x?.publicIdentifier || "").toLowerCase() === String(vanity).toLowerCase())
+                || (profiles.length === 1 ? profiles[0] : null);
             if (!profile)
                 throw new Error(`LinkedIn member @${vanity} not found`);
             const geoUrn = profile.geoLocation?.geoUrn;
             const geo = geoUrn && included.find((x) => x?.entityUrn === geoUrn);
+            const profileKey = String(profile.entityUrn || "").split(":").pop();
+            const ownedBy = (x) => !profileKey || String(x?.entityUrn || "").includes(profileKey);
             const location = profile.locationName || geo?.defaultLocalizedName || "";
             const positions = included
-                .filter((x) => String(x?.$type || "").endsWith("profile.Position"))
+                .filter((x) => String(x?.$type || "").endsWith("profile.Position") && ownedBy(x))
                 .map(positionRow)
                 .sort((a, b) => (b.startYear || 0) - (a.startYear || 0));
             const educations = included
-                .filter((x) => String(x?.$type || "").endsWith("profile.Education"))
+                .filter((x) => String(x?.$type || "").endsWith("profile.Education") && ownedBy(x))
                 .map(educationRow)
                 .sort((a, b) => (b.startYear || 0) - (a.startYear || 0));
             return {

@@ -332,14 +332,15 @@ return null;
             const branch = ref || "HEAD";
             const suffix = cursor ? `?after=${encodeURIComponent(cursor)}` : "";
             const payload = await fetchPayload(`/${owner}/${name}/commits/${branch}${suffix}`);
-            const items = (payload.commitGroups ?? []).flatMap((g) => (g.commits ?? []).map((c) => ({
+            const route = payload.commitsRefRoute ?? payload;
+            const items = (route.commitGroups ?? []).flatMap((g) => (g.commits ?? []).map((c) => ({
                 oid: c.oid,
                 message: c.shortMessage,
                 author: c.authors?.[0]?.login ?? c.authors?.[0]?.displayName ?? "",
                 authoredDate: c.authoredDate,
                 url: `${ORIGIN}${c.url}`,
             })));
-            const pagination = payload.filters?.pagination;
+            const pagination = route.filters?.pagination;
             return { items, nextCursor: pagination?.hasNextPage ? pagination.endCursor ?? null : null };
         },
     });
@@ -357,6 +358,52 @@ return null;
             return { items, nextCursor: null };
         },
     });
+    action("commitFileEdits", {
+        async invoke({ owner, repo, branch, path, message, edits }) {
+            const parts = [owner, repo, "edit", ...branch.split("/"), ...path.split("/")];
+            if (decodeURIComponent(location.pathname) !== "/" + parts.join("/"))
+                throw new Error("Open the exact GitHub file editor before committing.");
+            const wait = async (get, description) => {
+                const deadline = Date.now() + 4500;
+                while (Date.now() < deadline) {
+                    const result = get();
+                    if (result) return result;
+                    await new Promise(resolve => setTimeout(resolve, 75));
+                }
+                throw new Error(description);
+            };
+            const button = (root, name) => [...root.querySelectorAll("button")].find(el => el.textContent.trim() === name && !el.disabled && usable(el));
+            const view = await wait(() => document.querySelector(".cm-content")?.cmTile?.view, "GitHub source editor did not load.");
+            const source = view.state.doc.toString();
+            if (!edits.length || edits.length > 25) throw new Error("Supply between 1 and 25 replacements.");
+            const changes = edits.map(({ oldText, newText }) => {
+                const from = source.indexOf(oldText);
+                if (from < 0 || source.indexOf(oldText, from + 1) >= 0)
+                    throw new Error("A replacement no longer matches exactly once. Read the current file before editing.");
+                return { from, to: from + oldText.length, insert: newText };
+            }).sort((a, b) => a.from - b.from);
+            if (changes.some((item, index) => index > 0 && item.from < changes[index - 1].to))
+                throw new Error("Text replacements overlap.");
+            if (changes.every(item => item.insert === source.slice(item.from, item.to)))
+                throw new Error("No changes to commit.");
+            if (button(document, "Commit changes..."))
+                throw new Error("The GitHub editor already contains unsaved changes.");
+            view.dispatch({ changes });
+            (await wait(() => button(document, "Commit changes..."), "GitHub did not detect the edits.")).click();
+            const dialog = await wait(() => document.querySelector('[role="dialog"] #commit-message-input')?.closest('[role="dialog"]'), "GitHub did not open its commit dialog.");
+            const direct = dialog.querySelector('input[type="radio"][value="direct"]');
+            if (!direct || direct.disabled) throw new Error("Direct commits are unavailable for this branch.");
+            if (!direct.checked) direct.click();
+            if (!direct.checked) throw new Error("GitHub did not select the target branch.");
+            const input = dialog.querySelector("#commit-message-input");
+            typeInto(input, message);
+            if (input.value !== message) throw new Error("GitHub did not accept the commit message.");
+            const submit = await wait(() => button(dialog, "Commit changes"), "GitHub did not enable commit submission.");
+            const url = new URL("/" + [owner, repo, "blob", ...branch.split("/"), ...path.split("/")].map(encodeURIComponent).join("/"), location.origin).href;
+            submit.click();
+            return { status: "submitted", url };
+        },
+    });
     action("getFileContent", {
         async invoke({ repo, path, ref }) {
             const { owner, repo: name } = splitNwo(repo);
@@ -368,8 +415,15 @@ return null;
                 throw new Error(`File not found or inaccessible (HTTP ${status}): ${clean}`);
             const doc = new DOMParser().parseFromString(text, "text/html");
             const embedded = doc.querySelector('script[data-target="react-app.embeddedData"]')?.textContent;
-            if (!embedded)
-                throw new Error(`GitHub did not return file data: ${clean}`);
+            if (!embedded) {
+                const cells = Array.from(doc.querySelectorAll('[data-testid="code-cell"]'));
+                const footer = doc.querySelector('[data-testid="blob-size"]')?.textContent || "";
+                const lineCount = footer.match(/([\d,]+)\s+lines?\b/i)?.[1];
+                if (!lineCount || !cells.length || Number(lineCount.replace(/,/g, "")) !== cells.length || !cells.every((cell, index) => cell.id === `LC${index + 1}`))
+                    throw new Error(`GitHub did not return complete file data: ${clean}`);
+                const lines = cells.map(cell => cell.textContent === "\n" ? "" : cell.textContent);
+                return { repo: `${owner}/${name}`, path: clean, ref: branch, content: `${lines.join("\n")}\n` };
+            }
             const payload = JSON.parse(embedded)?.payload;
             const blob = payload?.codeViewBlobLayoutRoute?.blob;
             const rawLines = payload?.["codeViewBlobLayoutRoute.StyledBlob"]?.rawLines;

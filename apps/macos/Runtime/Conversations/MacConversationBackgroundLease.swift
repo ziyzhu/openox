@@ -10,6 +10,8 @@ final class MacConversationBackgroundLease: ConversationBackgroundLease {
         Log.session.info("ConversationBackground.join conversation=\(conversationID) run=\(runID.rawValue) mode=process")
     }
 
+    func advance(runID: RunID) {}
+
     func pause(runID: RunID) {
         Log.session.info("ConversationBackground.pause run=\(runID.rawValue) mode=process")
     }

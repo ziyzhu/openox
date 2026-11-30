@@ -1,5 +1,10 @@
 window.ox.install(({action})=>{
+ const usable=e=>{if(!e||e.disabled||e.readOnly||e.type==='hidden'||e.closest('[hidden],[aria-hidden="true"],[inert]'))return false;const s=getComputedStyle(e);return s.display!=='none'&&s.visibility!=='hidden';};
+ const chooser=()=>location.hostname==='login.coinbase.com'&&[...document.querySelectorAll('button')].some(b=>usable(b)&&b.textContent.includes('Sign in to another account'));
+ const signInReady=()=>location.hostname==='login.coinbase.com'&&(chooser()||[...document.querySelectorAll('input[type="email"],input[type="password"],input[autocomplete="one-time-code"]')].some(usable));
  action('listSessions',{async invoke(){
+ if(signInReady())return [];
+ if(location.hostname!=='www.coinbase.com')throw Error('Coinbase authentication is not yet verified on the selected document');
  const r=await fetch('https://www.coinbase.com/api/v2/user',{credentials:'include'});
  if(r.status===401)return [];
  if(!r.ok)throw new Error('Coinbase account discovery HTTP '+r.status);
@@ -7,11 +12,11 @@ window.ox.install(({action})=>{
  if(!u||typeof u.id!=='string'||!u.id||typeof u.email!=='string'||!u.email)throw new Error('Coinbase account identity response is unrecognized');
  return [{id:u.id,label:u.email,url:'https://www.coinbase.com/'}];
  }});
- action('login',{async invoke(){
+ action('login',{async invoke(input,context){
  const end=Date.now()+20000;
  while(Date.now()<end){
- const input=document.querySelector('input[type="email"]');
- if(input&&!input.disabled&&getComputedStyle(input).display!=='none'&&document.body.innerText.includes('Sign in to Coinbase'))return null;
+ if(chooser()&&input?.account?.serviceID==='web:coinbase.com'){const account=await context.secret(input.account);const username=String(account.username||'').trim().toLowerCase();if(!username)throw Error('Saved Coinbase account has no username');const matches=[...document.querySelectorAll('button')].filter(b=>usable(b)&&b.innerText.split(/\s+/).some(part=>part.toLowerCase()===username));if(matches.length!==1)throw Error('Selected saved Coinbase account is not uniquely present in the chooser; no account was selected');matches[0].click();return null;}
+ if(signInReady())return null;
  await new Promise(r=>setTimeout(r,200));
  }
  throw new Error('Coinbase sign-in controls did not become usable');
