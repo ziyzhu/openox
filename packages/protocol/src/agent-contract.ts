@@ -55,6 +55,7 @@ export const AgentSchemas = {
   AgentOpenRequest: object("AgentOpenRequest", {
     id: conversationId(), context: R("AgentContext"), tools: A(R("AgentTool")),
     since: optional(I({ minimum: 0, description: "Replay buffered conversations.event notifications with seq greater than this before live events." })),
+    runningToolCalls: optional(A(S(), { description: "tools.call request ids this client is still running for the conversation; the agent fails its other outstanding calls as lost." })),
   }),
   AgentOpenResult: object("AgentOpenResult", {
     messages: A(json(), { description: "pi-ai messages as returned by pi's get_messages." }),

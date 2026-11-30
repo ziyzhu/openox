@@ -241,7 +241,9 @@ extension Conversation {
     private func openRemote(_ binding: RemoteAgentBinding, client: RemoteAgentClient, context: JSONValue, tools: JSONValue) async throws -> (String, Int?) {
         if let conversationID = binding.conversationID {
             guard !client.isOpen(conversationID) else { return (conversationID, nil) }
-            let opened = try await client.call("conversations.open", .object(["id": .string(conversationID), "context": context, "tools": tools]))
+            let opened = try await client.call("conversations.open", .object([
+                "id": .string(conversationID), "context": context, "tools": tools, "runningToolCalls": client.runningToolCalls(conversationID),
+            ]))
             client.markOpen(conversationID)
             return (conversationID, opened.objectValue?["seq"]?.intValue)
         }
@@ -453,7 +455,10 @@ extension Conversation {
         while session.phase == .running {
             attempt += 1
             do {
-                var request: [String: JSONValue] = ["id": .string(conversationID), "context": session.context, "tools": session.tools]
+                var request: [String: JSONValue] = [
+                    "id": .string(conversationID), "context": session.context, "tools": session.tools,
+                    "runningToolCalls": session.client.runningToolCalls(conversationID),
+                ]
                 if let since { request["since"] = .int(since) }
                 let opened = try await session.client.call("conversations.open", .object(request), timeout: .seconds(15))
                 session.client.markOpen(conversationID)

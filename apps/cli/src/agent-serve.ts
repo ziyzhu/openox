@@ -71,7 +71,7 @@ type PiState = {
 };
 type Handler = (params: never, socket: AgentSocket) => Promise<unknown>;
 type NewParams = { cwd?: string | null; model?: AgentModelRef | null; thinkingLevel?: string | null; context: AgentContext; tools: AgentTool[] };
-type OpenParams = { id: string; context: AgentContext; tools: AgentTool[]; since?: number };
+type OpenParams = { id: string; context: AgentContext; tools: AgentTool[]; since?: number; runningToolCalls?: string[] };
 type SendParams = {
   id: string;
   text: string;
@@ -392,6 +392,7 @@ export class AgentServer {
       });
       for (const text of replay.texts) this.sendText(socket, text);
       this.subscribe(opened, socket);
+      if (params.runningToolCalls) this.bridge.reconcile(opened.id, socket, params.runningToolCalls);
       for (const prompt of opened.prompts.values()) this.sendText(socket, JSON.stringify({ jsonrpc: "2.0", method: "conversations.prompt", params: prompt }));
       if (params.since !== undefined) agentLog("conversation.replay", { connection: socket.data.id, conversation: opened.id, events: replay.texts.length, replay: replay.replay });
     });
@@ -533,6 +534,7 @@ export class AgentServer {
       if (conversation.subscribers.size || conversation.process !== process || process.run !== "idle") return;
       agentLog("pi.idle_close", { conversation: conversation.id, pid: process.pi.pid, seq: conversation.events.seq });
       conversation.events.clear();
+      this.bridge.forget(conversation.id);
       void process.pi.shutdown();
     }, this.options.idleCloseMs ?? IDLE_CLOSE_MS);
   }

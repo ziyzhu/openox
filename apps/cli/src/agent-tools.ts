@@ -6,7 +6,7 @@ import { agentLog } from "./agent-log.ts";
 import type { AgentSocket } from "./agent-serve.ts";
 
 export type BridgeTarget = { id: string; context: AgentContext; tools: AgentTool[]; host: () => AgentSocket | undefined };
-type Outcome = "ok" | "error" | "unavailable" | "cancelled";
+type Outcome = "ok" | "error" | "unavailable" | "cancelled" | "lost";
 type ToolCall = {
   socket: AgentSocket;
   conversationId: string;
@@ -22,10 +22,15 @@ const KEEPALIVE_MS = 15000;
 const DETACHED_GRACE_MS = 600000;
 const encoder = new TextEncoder();
 const unavailable: AgentToolCallResult = { content: [{ type: "text", text: OX_UNAVAILABLE }], isError: true };
+const lost: AgentToolCallResult = {
+  content: [{ type: "text", text: "Ox lost this tool call while reconnecting. Check whether it took effect before retrying." }],
+  isError: true,
+};
 
 export class ToolBridge {
   private server?: ReturnType<typeof Bun.serve>;
   private readonly calls = new Map<string, ToolCall>();
+  private readonly reports = new Map<string, { socket: AgentSocket; at: number; running: Set<string> }>();
   private readonly resolve: (token: string) => BridgeTarget | undefined;
 
   constructor(resolve: (token: string) => BridgeTarget | undefined) {
@@ -73,12 +78,29 @@ export class ToolBridge {
     }
   }
 
+  reconcile(conversationId: string, socket: AgentSocket, running: string[]): void {
+    this.reports.set(conversationId, { socket, at: performance.now(), running: new Set(running) });
+    for (const [id, call] of this.calls) if (call.detached) this.dropIfLost(id, call);
+  }
+
+  forget(conversationId: string): void {
+    this.reports.delete(conversationId);
+  }
+
   socketClosed(socket: AgentSocket): void {
     for (const [id, call] of this.calls) {
-      if (call.socket !== socket || call.detached) continue;
+      if (call.socket !== socket || call.detached || this.dropIfLost(id, call)) continue;
       call.detached = setTimeout(() => this.finish(id, unavailable, "unavailable"), DETACHED_GRACE_MS);
       agentLog("tool.detached", { connection: socket.data.id, conversation: call.conversationId, name: call.name, graceMs: DETACHED_GRACE_MS });
     }
+  }
+
+  private dropIfLost(id: string, call: ToolCall): boolean {
+    const report = this.reports.get(call.conversationId);
+    if (!report || report.socket === call.socket || report.at < call.started || report.running.has(id)) return false;
+    agentLog("tool.lost", { connection: call.socket.data.id, conversation: call.conversationId, name: call.name });
+    this.finish(id, lost, "lost");
+    return true;
   }
 
   private async handle(request: Request, address: string | undefined): Promise<Response> {

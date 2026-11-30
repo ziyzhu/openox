@@ -42,7 +42,7 @@ final class RemoteAgentClient {
     private var pending: [Int: (method: String, continuation: CheckedContinuation<JSONValue, Error>)] = [:]
     private var listeners: [String: [UUID: @Sendable (RemoteAgentInbound) -> Void]] = [:]
     private var toolHandlers: [String: ToolHandler] = [:]
-    private var toolTasks: [String: [UUID: Task<JSONValue, Never>]] = [:]
+    private var toolTasks: [String: [String: Task<JSONValue, Never>]] = [:]
     private var opened: Set<String> = []
     private var applied: [String: RemoteAgentSelection] = [:]
     private var pendingStops: Set<String> = []
@@ -111,6 +111,10 @@ final class RemoteAgentClient {
     }
 
     func isOpen(_ conversationID: String) -> Bool { opened.contains(conversationID) }
+
+    func runningToolCalls(_ conversationID: String) -> JSONValue {
+        .array((toolTasks[conversationID]?.keys).map { $0.map(JSONValue.string) } ?? [])
+    }
 
     func appliedSelection(_ conversationID: String) -> RemoteAgentSelection? { applied[conversationID] }
 
@@ -216,7 +220,8 @@ final class RemoteAgentClient {
             let response: JSONValue
             if method == "tools.call", let conversationID = params.objectValue?["id"]?.stringValue,
                let handler = self?.toolHandlers[conversationID] {
-                let result = await self?.runTool(handler, params: params, conversationID: conversationID) ?? .null
+                let callID = id.stringValue ?? UUID().uuidString
+                let result = await self?.runTool(handler, params: params, conversationID: conversationID, callID: callID) ?? .null
                 response = .object(["jsonrpc": .string("2.0"), "id": id, "result": result])
             } else {
                 Log.agent.warning("RemoteAgent.request rejected method=\(method)")
@@ -231,11 +236,10 @@ final class RemoteAgentClient {
         }
     }
 
-    private func runTool(_ handler: @escaping ToolHandler, params: JSONValue, conversationID: String) async -> JSONValue {
-        let token = UUID()
+    private func runTool(_ handler: @escaping ToolHandler, params: JSONValue, conversationID: String, callID: String) async -> JSONValue {
         let task = Task { await handler(params) }
-        toolTasks[conversationID, default: [:]][token] = task
-        defer { toolTasks[conversationID]?[token] = nil }
+        toolTasks[conversationID, default: [:]][callID] = task
+        defer { toolTasks[conversationID]?[callID] = nil }
         return await task.value
     }
 
