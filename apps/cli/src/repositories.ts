@@ -7,7 +7,7 @@ import { verifyRepository } from "./repository-verify.ts";
 import { validateServiceManifest } from "@openox/protocol/manifest";
 
 import { validateRepositoryPackage, type RepositoryPackage } from "@openox/protocol/repository";
-import { readSkills } from "@openox/services/skills";
+import { readSkills } from "@openox/protocol/skill-files";
 
 type RepositoryCheckout = {
   root: string;

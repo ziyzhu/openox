@@ -70,4 +70,4 @@ For seeded QA, use [device templates](references/device-templates.md). [ChatGPT 
 
 ## Contributing
 
-For source changes, run `bun run lint`, `bun run build`, and `bun run test`, and build each affected native target. The [build guide](../build/SKILL.md) covers native builds and project generation; regenerate the tracked iOS project when `apps/ios/project.yml` changes. Follow the [release guide](../release/SKILL.md#app-store-releases) only for App Store work. Keep credentials and diagnostics outside Git, and report what you actually verified and any remaining blockers.
+For source changes, run `bun run lint`, `bun run build`, and `bun run test`, and build each affected native target. The [build guide](../build/SKILL.md) covers native builds and project generation; regenerate the tracked iOS project when `apps/ios/project.yml` or `apps/shared/version.yml` changes. Follow the [release guide](../release/SKILL.md#app-store-releases) only for App Store work. Keep credentials and diagnostics outside Git, and report what you actually verified and any remaining blockers.

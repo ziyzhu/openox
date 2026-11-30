@@ -26,14 +26,13 @@ Update the selected package’s `package.json` on `main`. Package metadata and p
 | Package | Directory | Release tag |
 | --- | --- | --- |
 | `@openox/cli` | `apps/cli` | `ox-cli-v<version>` |
-| `@openox/protocol` | `packages/protocol` | `protocol-v<version>` |
 | `@openox/services` | `packages/services` | `services-v<version>` |
 
-Run `bun run ci` and the relevant package-owned `package-check.ts`. Run `bun run build:services` before checking the services package; its checks install local protocol and services tarballs together, so verification needs no prior publication. CLI releases also require the four-platform standalone checks in `.github/workflows/cli.yml`. Keep release artifacts outside Git.
+Run `bun run ci` and the relevant package-owned `package-check.ts`. Run `bun run build:services` before checking the services package. `@openox/protocol` is private and bundled into the CLI; the services package ships repository data only. CLI releases also require the four-platform standalone checks in `.github/workflows/cli.yml`. Keep release artifacts outside Git.
 
 ## Publish packages
 
-Publication requires explicit authorization; do not create or push release tags without permission. Publish the protocol version required by services first. The authorized `.github/workflows/npm-release.yml` workflow validates package tags, main ancestry, and artifacts before invoking `scripts/npm-publish.ts` with an explicit package and verified tarball. CLI tags require all four standalone platforms to pass; the workflow publishes archives, `SHA256SUMS`, and `install.sh` to a CLI GitHub Release after npm publication.
+Publication requires explicit authorization; do not create or push release tags without permission. The authorized `.github/workflows/npm-release.yml` workflow validates package tags, main ancestry, and artifacts before invoking `scripts/npm-publish.ts` with an explicit package and verified tarball. CLI tags require all four standalone platforms to pass; the workflow publishes archives, `SHA256SUMS`, and `install.sh` to a CLI GitHub Release after npm publication.
 
 First npm releases require authorized interactive publication of the verified tarball with two-factor authentication. Later releases use Trusted Publishing through the `npm-publish` environment. The publisher checks package name, version, archive name, and integrity; an identical published version is a no-op and different contents fail closed. `--dry-run` still queries npm and exercises publication validation; it is not an offline test.
 

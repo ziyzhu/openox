@@ -53,7 +53,6 @@
     },
     "packages/protocol": {
       "name": "@openox/protocol",
-      "version": "0.1.0",
       "dependencies": {
         "typebox": "1.4.7",
       },
@@ -61,8 +60,8 @@
     "packages/services": {
       "name": "@openox/services",
       "version": "0.1.0",
-      "dependencies": {
-        "@openox/protocol": "0.1.0",
+      "devDependencies": {
+        "@openox/protocol": "workspace:*",
       },
     },
   },

@@ -1,10 +1,9 @@
 {
   "name": "@openox/protocol",
-  "version": "0.1.0",
+  "private": true,
   "description": "Shared OpenOx Client-Profile and Profile-Repository contracts, schemas, and validation",
   "license": "Apache-2.0",
   "type": "module",
-  "files": ["src", "schema.json", "methods.json", "fixtures.json", "repository.schema.json", "LICENSE"],
   "exports": {
     ".": "./src/index.ts",
     "./schema.json": "./schema.json",
@@ -18,16 +17,15 @@
     "./action": "./src/action.ts",
     "./model-actions": "./src/model-actions.ts",
     "./skills": "./src/skills.ts",
+    "./skill-files": "./src/skill-files.ts",
     "./agent": "./src/agent-contract.ts",
     "./push": "./src/push.ts"
   },
-  "scripts": { "package:check": "bun package-check.ts" },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/ziyzhu/openox.git",
     "directory": "packages/protocol"
   },
-  "publishConfig": { "access": "public" },
   "dependencies": {
     "typebox": "1.4.7"
   }

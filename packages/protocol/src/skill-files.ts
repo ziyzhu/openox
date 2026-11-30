@@ -4,7 +4,7 @@ import { join } from "node:path";
 import {
   isReservedRepositorySkillName, SKILL_NAME_RE, MAXIMUM_SKILL_BYTES, MAXIMUM_SKILL_FILES,
   parseSkill, isSkillResourcePath, type Skill, type SkillResult,
-} from "@openox/protocol/skills";
+} from "./skills.ts";
 
 export function readSkill(directory: string, name: string): Skill {
   const files: Record<string, string> = {};

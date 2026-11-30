@@ -1,4 +1,6 @@
 name: Ox
+include:
+  - ../shared/version.yml
 options:
   minimumXcodeGenVersion: 2.46.0
   xcodeVersion: "26.2"
@@ -95,7 +97,6 @@ targets:
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         CODE_SIGN_ENTITLEMENTS: $(OX_APP_ENTITLEMENTS)
         CODE_SIGN_STYLE: Automatic
-        CURRENT_PROJECT_VERSION: "1"
         DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: "NO"
         DEVELOPMENT_TEAM: $(OX_DEVELOPMENT_TEAM)
         ENABLE_PREVIEWS: "YES"
@@ -108,7 +109,6 @@ targets:
           - $(inherited)
           - "@executable_path/Frameworks"
         LM_SKIP_METADATA_EXTRACTION: "YES"
-        MARKETING_VERSION: 1.2.0
         PRODUCT_BUNDLE_IDENTIFIER: $(OX_BUNDLE_IDENTIFIER)
         PRODUCT_NAME: Ox
         STRING_CATALOG_GENERATE_SYMBOLS: "YES"
@@ -180,7 +180,6 @@ targets:
         APPLICATION_EXTENSION_API_ONLY: "YES"
         CODE_SIGN_ENTITLEMENTS: ShareExtension.entitlements
         CODE_SIGN_STYLE: Automatic
-        CURRENT_PROJECT_VERSION: "1"
         DEVELOPMENT_TEAM: $(OX_DEVELOPMENT_TEAM)
         GENERATE_INFOPLIST_FILE: "NO"
         INFOPLIST_FILE: ShareExtension-Info.plist
@@ -189,7 +188,6 @@ targets:
           - $(inherited)
           - "@executable_path/../../Frameworks"
         LM_SKIP_METADATA_EXTRACTION: "YES"
-        MARKETING_VERSION: 1.2.0
         PRODUCT_BUNDLE_IDENTIFIER: $(OX_BUNDLE_IDENTIFIER).ShareExtension
         PRODUCT_NAME: ShareExtension
         SKIP_INSTALL: "YES"
@@ -215,7 +213,6 @@ targets:
         APPLICATION_EXTENSION_API_ONLY: "YES"
         CODE_SIGN_ENTITLEMENTS: NotificationService.entitlements
         CODE_SIGN_STYLE: Automatic
-        CURRENT_PROJECT_VERSION: "1"
         DEVELOPMENT_TEAM: $(OX_DEVELOPMENT_TEAM)
         GENERATE_INFOPLIST_FILE: "NO"
         INFOPLIST_FILE: NotificationService-Info.plist
@@ -224,7 +221,6 @@ targets:
           - $(inherited)
           - "@executable_path/../../Frameworks"
         LM_SKIP_METADATA_EXTRACTION: "YES"
-        MARKETING_VERSION: 1.2.0
         PRODUCT_BUNDLE_IDENTIFIER: $(OX_BUNDLE_IDENTIFIER).NotificationService
         PRODUCT_NAME: NotificationService
         SKIP_INSTALL: "YES"

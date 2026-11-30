@@ -16,7 +16,7 @@ const { values } = parseArgs({
 
 if (values.help) {
   console.log(`Usage: bun .agents/skills/release/scripts/ios-inspect.ts [options]
-  --version <version>  Intended marketing version; defaults to project.yml
+  --version <version>  Intended marketing version; defaults to apps/shared/version.yml
   --build-id <id>      Exact App Store Connect build to inspect; never auto-selected
   --since <git-ref>    Verified source revision of the last released iOS version
   --profile <name>     Existing asc profile; does not change authentication settings
@@ -90,7 +90,7 @@ try {
   if (branch !== "main") blockers.push("Run from main.");
   if (status) blockers.push("Working tree is not clean; official build/staging requires a clean reviewed revision.");
 
-  const project = await Bun.file(`${ROOT}/apps/ios/project.yml`).text();
+  const project = await Bun.file(`${ROOT}/apps/shared/version.yml`).text();
   const generated = await Bun.file(`${ROOT}/apps/ios/Ox.xcodeproj/project.pbxproj`).text();
   const sourceVersions = [...project.matchAll(/MARKETING_VERSION:\s*["']?([\d.]+)/g)].map(match => match[1]!);
   const generatedVersions = [...generated.matchAll(/MARKETING_VERSION = ([\d.]+);/g)].map(match => match[1]!);
@@ -99,7 +99,7 @@ try {
   report.version = { intended: version, sourceVersions, generatedVersions };
   if (!sourceVersions.length || !generatedVersions.length
     || [...sourceVersions, ...generatedVersions].some(value => value !== version)) {
-    blockers.push("All project.yml and generated project MARKETING_VERSION settings must match the intended version.");
+    blockers.push("apps/shared/version.yml and generated project MARKETING_VERSION settings must match the intended version.");
   }
 
   if (values.since) {

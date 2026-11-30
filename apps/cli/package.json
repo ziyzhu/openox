@@ -47,7 +47,7 @@
     "typebox": "1.4.7"
   },
   "devDependencies": {
-    "@openox/protocol": "0.1.0",
+    "@openox/protocol": "workspace:*",
     "@openox/services": "0.1.0"
   }
 }

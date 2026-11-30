@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, writeFile, cp, readdir, readFile, rm } from "node:fs/pr
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { isReservedRepositorySkillName } from "@openox/protocol/skills";
-import { readSkills } from "./skills.ts";
+import { readSkills } from "@openox/protocol/skill-files";
 import {
   buildService,
   BUILTIN_REPOSITORY_ROOT,

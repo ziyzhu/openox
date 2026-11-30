@@ -8,12 +8,10 @@
   "files": [
     "dist",
     "repository.js",
-    "src/skills.ts",
     "LICENSE"
   ],
   "exports": {
     ".": "./repository.js",
-    "./skills": "./src/skills.ts",
     "./repository.json": "./dist/repository/repository.json",
     "./web/*": "./dist/repository/web/*",
     "./ios/*": "./dist/repository/ios/*",
@@ -42,7 +40,7 @@
   "publishConfig": {
     "access": "public"
   },
-  "dependencies": {
-    "@openox/protocol": "0.1.0"
+  "devDependencies": {
+    "@openox/protocol": "workspace:*"
   }
 }
