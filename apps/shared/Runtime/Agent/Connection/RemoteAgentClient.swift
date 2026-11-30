@@ -140,9 +140,8 @@ final class RemoteAgentClient {
                     return
                 }
                 client.unansweredPing = task
-                Task { @MainActor [weak client] in
-                    let error = await withCheckedContinuation { continuation in task.sendPing { continuation.resume(returning: $0) } }
-                    client?.pong(task, error: error)
+                task.sendPing { [weak client] error in
+                    Task { @MainActor [client] in client?.pong(task, error: error) }
                 }
             }
         }
