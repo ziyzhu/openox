@@ -288,12 +288,10 @@ final class RemoteAgentDirectory {
         guard probes[endpoint] == nil, agent(for: endpoint) != nil else { return }
         Log.agent.info("RemoteAgentDirectory.probe start endpoint=\(endpoint.absoluteString)")
         probes[endpoint] = Task { [weak self] in
-            var delay: Duration = .seconds(2)
             while !Task.isCancelled {
-                try? await Task.sleep(for: delay)
+                try? await Task.sleep(for: RemoteAgentClient.retryInterval)
                 guard !Task.isCancelled, let self else { return }
                 await refresh(endpoint, probing: true)
-                delay = min(delay * 2, .seconds(60))
             }
         }
     }

@@ -31,10 +31,13 @@ nonisolated enum RemoteAgentInbound: Sendable {
 @MainActor
 final class RemoteAgentClient {
     typealias ToolHandler = @MainActor (JSONValue) async -> JSONValue
+    static let retryInterval: Duration = .seconds(2)
+    static let heartbeatInterval: Duration = .seconds(10)
 
     let endpoint: URL
     private let session = URLSession(configuration: .ephemeral)
     private var socket: URLSessionWebSocketTask?
+    private var unansweredPing: URLSessionWebSocketTask?
     private var nextRequestID = 0
     private var pending: [Int: (method: String, continuation: CheckedContinuation<JSONValue, Error>)] = [:]
     private var listeners: [String: [UUID: @Sendable (RemoteAgentInbound) -> Void]] = [:]
@@ -123,7 +126,31 @@ final class RemoteAgentClient {
         task.resume()
         Log.agent.info("RemoteAgent.connect endpoint=\(endpoint.absoluteString)")
         receive(on: task)
+        keepAlive(task)
         return task
+    }
+
+    private func keepAlive(_ task: URLSessionWebSocketTask) {
+        Task { @MainActor [weak self] in
+            while true {
+                try? await Task.sleep(for: Self.heartbeatInterval)
+                guard let client = self, client.socket === task else { return }
+                guard client.unansweredPing !== task else {
+                    client.disconnect(task, reason: "The agent stopped answering")
+                    return
+                }
+                client.unansweredPing = task
+                Task { @MainActor [weak client] in
+                    let error = await withCheckedContinuation { continuation in task.sendPing { continuation.resume(returning: $0) } }
+                    client?.pong(task, error: error)
+                }
+            }
+        }
+    }
+
+    private func pong(_ task: URLSessionWebSocketTask, error: Error?) {
+        guard unansweredPing === task else { return }
+        if let error { disconnect(task, reason: error.localizedDescription) } else { unansweredPing = nil }
     }
 
     private func receive(on task: URLSessionWebSocketTask) {
@@ -220,6 +247,8 @@ final class RemoteAgentClient {
     private func disconnect(_ task: URLSessionWebSocketTask, reason: String) {
         guard socket === task else { return }
         socket = nil
+        unansweredPing = nil
+        task.cancel(with: .goingAway, reason: nil)
         opened.removeAll()
         applied.removeAll()
         Log.agent.warning("RemoteAgent.disconnect endpoint=\(endpoint.absoluteString) reason=\(LogPrivacy.text(reason, limit: 200))")

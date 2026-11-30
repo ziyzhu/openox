@@ -89,8 +89,8 @@ extension Conversation {
         return order[requested...].first(where: levels.contains) ?? order[..<requested].last(where: levels.contains)
     }
 
-    func submitRemote(_ input: ConversationInput, configuration: AgentConfiguration, binding: RemoteAgentBinding) async throws -> ConversationRunResult {
-        await recordRemoteTurns(.request)
+    func submitRemote(_ input: ConversationInput, configuration: AgentConfiguration, binding: RemoteAgentBinding, resending: Bool) async throws -> ConversationRunResult {
+        if !resending { await recordRemoteTurns(.request) }
         await receiveAgentEvent(.runStarted(turnID: nil))
         return await runRemote(binding, configuration: configuration, turnState: input.turnState, start: .send(input))
     }
@@ -399,7 +399,6 @@ extension Conversation {
 
     private func attachRemote(_ session: RemoteSession, since: Int?) async -> RemoteAttach {
         guard let conversationID = session.conversationID else { return .ended(ConversationRunResult(outcome: .aborted)) }
-        var delay: Duration = .seconds(1)
         var attempt = 0
         while session.phase == .running {
             attempt += 1
@@ -428,8 +427,7 @@ extension Conversation {
                 return .resumed(seq: since)
             } catch {
                 Log.session.info("Conversation.remote attach retry id=\(id) attempt=\(attempt) error=\(LogPrivacy.text(error.localizedDescription, limit: 200))")
-                await session.pause(for: delay)
-                delay = min(delay * 2, .seconds(15))
+                await session.pause(for: RemoteAgentClient.retryInterval)
             }
         }
         setRemoteLink(nil)
@@ -491,8 +489,10 @@ extension Conversation {
         let kind = llmFailureKind(statusCode: status, message: raw)
         let agent = remoteAgentName ?? String(localized: "The agent")
         let provider = remoteAgent?.model?.provider ?? String(localized: "its provider")
-        Log.session.error("Conversation.remote model failed id=\(id) kind=\(kind.rawValue) status=\(status ?? 0) error=\(LogPrivacy.text(raw, limit: 300))")
+        let usageLimited = isProviderUsageLimit(raw)
+        Log.session.error("Conversation.remote model failed id=\(id) kind=\(kind.rawValue) usageLimit=\(usageLimited) status=\(status ?? 0) error=\(LogPrivacy.text(raw, limit: 300))")
         let message = switch kind {
+        case _ where usageLimited: String(localized: "\(assistant.model) on \(agent) has reached its usage limit. Try again after the limit resets, or switch this conversation to another model.")
         case .authentication: String(localized: "\(agent) couldn't sign in to \(provider): \(detail). Log in again on that computer with ox agent login, then retry.")
         case .rateLimited, .network: raw
         case .contextOverflow: String(localized: "This conversation is too long for \(assistant.model) on \(agent): \(detail)")

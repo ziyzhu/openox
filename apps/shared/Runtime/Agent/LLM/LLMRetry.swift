@@ -26,23 +26,27 @@ nonisolated func isRetryableLLMFailure(_ error: Error) -> Bool {
     )
 }
 
-private nonisolated func isRetryableLLMFailure(message: String, kind: LLMFailureKind?) -> Bool {
+nonisolated func isProviderUsageLimit(_ message: String) -> Bool {
     let value = message.lowercased()
     let permanentLimits = [
         "insufficient_quota",
         "subscription_sharing_usage_limit_exceeded",
-        "chatgpt plan usage limit reached",
+        "usage limit",
         "out of budget",
         "quota exceeded",
         "quota is exhausted",
         "exceeded your current quota",
         "billing",
-        "monthly usage limit",
         "available balance",
         "gousagelimiterror",
         "freeusagelimiterror",
     ]
-    if permanentLimits.contains(where: value.contains) { return false }
+    return permanentLimits.contains(where: value.contains)
+}
+
+private nonisolated func isRetryableLLMFailure(message: String, kind: LLMFailureKind?) -> Bool {
+    if isProviderUsageLimit(message) { return false }
+    let value = message.lowercased()
 
     switch kind {
     case .network, .rateLimited:

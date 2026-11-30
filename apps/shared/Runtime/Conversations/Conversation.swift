@@ -1398,6 +1398,12 @@ final class Conversation: Identifiable {
         guard !isBusy, case .failed = turnEnding,
               case let .agent(turn, target) = document.turns.last else { return nil }
         let stoppedAtLength = turn.generations.last?.assistantMessage.map { $0.stopReason == .length && $0.content.toolCalls.isEmpty } ?? false
+        let producedOutput = !turn.steps.isEmpty || turn.generations.contains { !($0.assistantMessage?.content.isEmpty ?? true) }
+        if remoteAgent != nil, !producedOutput, case let .user(request, _)? = document.turns.last(where: { if case .user = $0 { true } else { false } }) {
+            Log.session.info("Conversation.retryFailed resend id=\(id) turn=\(target.rawValue)")
+            return enqueue(request.intent, attachments: request.attachments, skillInvocation: request.skillInvocation,
+                           kind: .retry(resume: target), submissionID: SubmissionID())
+        }
         if remoteAgent != nil || stoppedAtLength {
             Log.session.info("Conversation.retryFailed continue id=\(id) remote=\(remoteAgent != nil)")
             return enqueue(L10n.string("Continue", comment: "Message sent when the user resumes a stopped conversation reply."))
