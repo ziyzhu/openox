@@ -5,8 +5,6 @@ import Darwin
 import Synchronization
 @preconcurrency import JavaScriptCore
 
-/// Separate trusted context, never reachable through model-authored snippet execution.
-/// Apple: JSContext / JSVirtualMachine; native callbacks must not retain their owning context.
 nonisolated final class DurableRuntime: @unchecked Sendable {
     typealias NativeHandler = @Sendable (String, JSONValue, @escaping @Sendable (JSONValue) -> Void) async throws -> JSONValue
     private let nativeHandler: NativeHandler?
@@ -183,7 +181,6 @@ nonisolated final class DurableRuntime: @unchecked Sendable {
 
     func readFile(descriptor: JSONValue) async throws -> Data { try await readFile(descriptor) }
 
-    /// Only after Harness.close() has joined all invocations and closed its connection.
     func dispose() async {
         await withCheckedContinuation { continuation in
             Self.thread.perform { [self] in

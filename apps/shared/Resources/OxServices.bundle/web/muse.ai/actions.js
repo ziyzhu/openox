@@ -1,6 +1,3 @@
-// WebKit suspends animation frames on hidden service pages. Muse waits on
-// these frames before mounting its chat. Race only hidden-page frames with
-// a timer, preserving cancellation and exactly-once callback delivery.
 (() => {
  if(typeof window.requestAnimationFrame!=='function'||typeof window.cancelAnimationFrame!=='function')return;
  const request=window.requestAnimationFrame.bind(window);

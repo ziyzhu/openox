@@ -73,7 +73,6 @@ const result = object({
   })),
 });
 
-/** One website interaction contract for provider and ordinary service callers. */
 export const CONVERSATION_ACTION_SCHEMA = {
   inputSchema: { oneOf: [
     object({

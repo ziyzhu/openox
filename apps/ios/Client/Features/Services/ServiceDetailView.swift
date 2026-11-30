@@ -244,8 +244,6 @@ struct ServiceDetailView: View {
         return String(localized: "Last synced \(date.formatted(date: .abbreviated, time: .shortened))")
     }
 
-    // MARK: - Actions
-
     @ViewBuilder
     private var actionsSection: some View {
         VStack(alignment: .leading, spacing: SettingsLayout.headerSpacing) {
@@ -274,8 +272,6 @@ struct ServiceDetailView: View {
             }
         }
     }
-
-    // MARK: - Manage
 
     private var actionPolicySource: String {
         ActionPolicyConfiguration.sourceID(forServiceNamespace: service.definition.actionNamespace)

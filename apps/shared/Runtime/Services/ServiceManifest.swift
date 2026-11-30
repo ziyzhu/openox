@@ -456,9 +456,6 @@ nonisolated enum Manifest {
         }
     }
 
-    // Overlay the locale's strings (name/description/action label+description) onto
-    // the base manifest and drop the `locales` blob. The published manifest ships
-    // every overlay so the device localizes offline; the locale comes from AppLocale.
     static func localized(_ manifest: JSONValue, locale: String?) -> JSONValue {
         guard var obj = manifest.objectValue else { return manifest }
         let overlay = locale.flatMap { obj["locales"]?.objectValue?[$0]?.objectValue }

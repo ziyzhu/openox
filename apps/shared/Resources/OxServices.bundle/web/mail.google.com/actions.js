@@ -309,8 +309,6 @@ window.ox.install(({ action }) => {
             const size = cleanText(sizeValue);
             if (!name || name.length > 512)
                 return;
-            // Ignore anonymous inline images and tracking pixels. Named inline images
-            // remain useful attachments and are retained.
             if (/^(?:image|photo|attachment)$/i.test(name) && !/\.[A-Za-z0-9]{2,8}$/.test(name))
                 return;
             attachments.set(`${name}\n${size}`, { name, size });
@@ -339,9 +337,6 @@ window.ox.install(({ action }) => {
                 || container?.querySelector(".SaH2Ve, .aV4, [data-size]")?.textContent);
             add(filename, size);
         }
-        // Printable Gmail often renders attachments as plain text at the end of a
-        // message instead of attachment cards. Recover conservative filename + size
-        // pairs without mistaking prose or signature images for attachments.
         const text = String(scope.innerText || scope.textContent || "").replace(/\r\n?/g, "\n");
         const lines = text.split("\n").map(value => value.trim()).filter(Boolean);
         const filenamePattern = /(?:^|\s)([^\n]{1,512}?\.[A-Za-z0-9]{2,8})(?=\s|$)/g;

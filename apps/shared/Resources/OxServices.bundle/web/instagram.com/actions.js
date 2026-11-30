@@ -196,19 +196,8 @@ const retryFetch = async (input, init, options) => {
 };
 
 window.ox.install(({ action }) => {
-    // Instagram's web client app id — the same constant shipped in Polaris'
-    // bundle and required on every /api/v1 call. It identifies the web app, not
-    // the user (user auth = sessionid cookie + csrftoken CSRF header), and has
-    // been stable for years, so it's safe to bake in.
-    //
-    // Everything here hits the REST /api/v1 surface rather than /api/graphql:
-    // the GraphQL POST endpoints gate on the page's comet session params
-    // (fb_dtsg/jazoest/__spin_*/__hs) which can't be replayed without scraping
-    // the whole bootstrap blob, whereas /api/v1 only needs the app id + cookies.
     const IG_APP_ID = "936619743392459";
     const ASBD_ID = "359341";
-    // csrftoken is a JS-readable cookie on instagram.com (not httpOnly) and is
-    // echoed back as the x-csrftoken header on every authed request.
     const requireCsrf = () => {
         const t = cookie("csrftoken");
         if (!t)
@@ -244,8 +233,6 @@ window.ox.install(({ action }) => {
     };
     const apiGet = (path) => apiCall(path, { headers: headers() });
     const apiPost = (path, body) => apiCall(path, { method: "POST", headers: headers(true), body: new URLSearchParams(body).toString() });
-    // Resolve an Instagram shortcode (the /p/<code>/ token) to its numeric media
-    // pk via base64 bignum decode — /api/v1/media/<pk>/ needs the pk.
     const SHORTCODE_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
     const shortcodeToPk = (code) => {
         let n = 0n;
@@ -285,7 +272,6 @@ window.ox.install(({ action }) => {
         profileCache[u] = user;
         return user;
     };
-    // The posts/reels feeds key off the numeric user pk, not the handle.
     const resolveUserId = async (username) => {
         const id = (await fetchProfile(username)).id;
         if (!id)
@@ -330,9 +316,6 @@ window.ox.install(({ action }) => {
         is_verified: Boolean(u?.is_verified),
         profile_pic_url: u?.profile_pic_url || "",
     });
-    // Explore's grid nests media unpredictably (one_by_two_item.clips.items[],
-    // fill_items[], layout_content.medias[]). Rather than track every layout,
-    // walk the tree and collect anything that looks like a media node.
     const collectMedia = (root) => {
         const out = [];
         const seen = new Set();

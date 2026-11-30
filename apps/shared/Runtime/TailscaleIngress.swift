@@ -2,8 +2,6 @@ import Darwin
 import Foundation
 import Network
 
-/// Finds the device's locally configured Tailscale VPN, not the identity of a peer.
-/// Authentication and grants are enforced by that VPN; source IPs are never credentials.
 nonisolated struct TailscaleIngress: Equatable, Sendable {
     let interface: NWInterface
     let addresses: [String]
@@ -20,7 +18,6 @@ nonisolated struct TailscaleIngress: Equatable, Sendable {
             let addresses = local[interface.name] ?? []
             let ipv4 = addresses.filter(isTailscaleIPv4)
             let ipv6 = addresses.filter(isTailscaleIPv6)
-            // Require both Tailscale address families on one VPN, and fail closed on ambiguity.
             guard ipv4.count == 1, ipv6.count == 1 else { return nil }
             return Self(interface: interface, addresses: ipv4 + ipv6)
         }

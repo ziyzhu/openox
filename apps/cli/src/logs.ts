@@ -82,8 +82,6 @@ async function followLogs(
         const result = await profile.request("logs.list", options.timeoutMs, logParams(options));
         if (stopping) break;
         const allRows = Array.isArray(result.logs) ? result.logs as LogRow[] : [];
-        // Sequence numbers are snapshot-relative in a compacting file. Match
-        // record content instead, counting identical records to preserve repeats.
         const current = new Map<string, number>();
         const unseen = allRows.filter(row => {
           const key = JSON.stringify([row.time, row.level, row.category, row.thread, row.location, row.message]);

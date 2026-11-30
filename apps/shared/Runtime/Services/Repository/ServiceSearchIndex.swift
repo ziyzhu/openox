@@ -33,7 +33,6 @@ nonisolated private struct Embedder {
         }
     }
 
-    // nil = no standalone semantic fallback: sentence-embedding cosines are too compressed to threshold (gibberish outscores real queries).
     var semanticFallbackFloor: Double? {
         switch backend {
         case .contextual: return 0.40
@@ -331,8 +330,6 @@ actor ServiceSearchIndex {
         for i in 0..<min(a.count, b.count) { s += a[i] * b[i] }
         return s
     }
-
-    // MARK: - Search
 
     func search(_ raw: String) async -> [ServiceHit] {
         let q = raw.trimmingCharacters(in: .whitespacesAndNewlines)

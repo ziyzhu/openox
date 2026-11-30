@@ -5,7 +5,6 @@ private struct LocalDomainArtworkKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    /// Optional in-memory artwork for previews and other network-independent presentations.
     var localDomainArtwork: [String: Data] {
         get { self[LocalDomainArtworkKey.self] }
         set { self[LocalDomainArtworkKey.self] = newValue }

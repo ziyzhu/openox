@@ -6,7 +6,6 @@ import { STORAGE_MEMORY_SCALES, STORAGE_READ_BENCHMARKS, STORAGE_WRITE_BENCHMARK
 import type { StorageBenchmarkOptions, StorageBenchmarkResult, StorageBenchmarkRow } from "./storage-benchmark-types";
 const scales = [TIMING_SCALE, ...STORAGE_MEMORY_SCALES];
 
-/** Runner only: workload definitions, seeds and expected values come from pinned Pi Durable. */
 export async function runStorageBenchmark(database: SqliteDatabase, now: () => number, options: StorageBenchmarkOptions): Promise<StorageBenchmarkResult> {
   if (options.mode === "catalog") return { mode: "catalog" as const, scales,
     reads: STORAGE_READ_BENCHMARKS.map(item => item.name), writes: STORAGE_WRITE_BENCHMARKS.map(item => item.name) };

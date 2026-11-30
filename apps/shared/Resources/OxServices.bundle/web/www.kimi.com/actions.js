@@ -1,4 +1,3 @@
-// Kimi's request client owns authentication and transport. No credentials are read or copied.
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const text = value => String(value ?? '').replace(/\s+/g, ' ').trim();
 const visible = el => !!el && !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length);
@@ -17,8 +16,6 @@ const service = async typeName => {
     return entry && [...entry.serviceMap.entries()].find(([d]) => d.typeName === typeName)?.[1];
   }, 'Kimi request client');
 };
-// The page-owned client performs a fresh server request and returns the decoded response.
-// This avoids racing a global fetch interceptor while preserving the website's own transport.
 const identity = async () => {
   const client = await service('kimi.gateway.account.v1.UserService');
   try {
@@ -88,7 +85,7 @@ const send = async message => {
     const b = document.querySelector('.send-button-container');
     return visible(b) && !b.classList.contains('disabled') && b.getAttribute('aria-disabled') !== 'true' ? b : null;
   }, 'Send control', 2500);
-  button.click(); // Exactly once. Never retry a submission.
+  button.click();
   let confirmed = false;
   const deadline = Date.now() + 14000;
   let response = '';

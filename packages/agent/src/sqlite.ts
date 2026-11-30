@@ -18,7 +18,6 @@ function decodeRow(row: unknown): object | undefined {
   ]));
 }
 
-/** One facade/connection per immutable native scope. All disk work is native and asynchronous. */
 export function nativeDatabase(request: SqlRequest): SqliteDatabase {
   let tail: Promise<unknown> = Promise.resolve();
   let closed = false;
@@ -56,7 +55,6 @@ export function nativeDatabase(request: SqlRequest): SqliteDatabase {
         if (!active) return Promise.reject(new Error("Transaction handle expired"));
         const operation = body();
         pending.push(operation);
-        // Observe even a detached rejection; drain all admitted statements before settlement.
         void operation.catch(() => {});
         return operation;
       }

@@ -14,10 +14,6 @@ nonisolated public struct SubscriptionAuthorizationPresenter {
     }
 }
 
-// A provider-neutral seam for clients authenticated by an existing consumer
-// subscription (OAuth) rather than a pasted API key. The generic LLM layer
-// stays ignorant of any specific provider; concrete accounts encapsulate the
-// flow and token lifecycle.
 nonisolated public protocol SubscriptionAccount: Sendable {
     var providerName: String { get }
     var isSignedIn: Bool { get }

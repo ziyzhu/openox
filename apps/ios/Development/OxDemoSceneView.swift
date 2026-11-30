@@ -2,7 +2,6 @@
 import SwiftUI
 import UIKit
 
-/// Uses production components only. Playback configuration lives outside the rendered UI.
 struct OxDemoSceneView: View {
     @State private var playback: OxDemoPlayback
     @State private var editDraft = AttributedString()

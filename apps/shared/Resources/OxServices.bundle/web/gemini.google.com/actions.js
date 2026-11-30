@@ -76,8 +76,6 @@ function modelStreamParser(state, emit) {
       }
       if (!finished && data?.[14] === true && candidate?.[8]?.[0] === 2) {
         if (state.cancelPending) {
-          // Gemini can finish a partial answer with a normal-looking terminal
-          // candidate after Stop. Do not publish it as a completed answer.
           state.stopTerminal = true;
           return;
         }
@@ -100,12 +98,7 @@ function modelStreamParser(state, emit) {
           throw Error('Unexpected Gemini stream prefix');
         }
       } else {
-        // Gemini's length counts the JSON line plus its surrounding line
-        // delimiters. XHR responseText is already decoded, so use complete
-        // newline-delimited rows, never slice a partial UTF-16 character.
         if (!line.startsWith('[')) throw Error('Invalid Gemini stream frame');
-        // Prefix accounting varies with escaped and non-ASCII payloads.
-        // Require a bounded plausible size, but trust the complete JSON line.
         if (expected < line.length || expected > line.length * 4 + 16)
           throw Error('Invalid Gemini stream frame length');
         sawFrame = true;
@@ -243,8 +236,6 @@ function createModelSite(emit) {
       if (!stop || stop.disabled) return 'unsupported';
       state.cancelPending = true;
       try { stop.click(); } catch (error) { state.cancelPending = false; throw error; }
-      // The site may take seconds to finish its stream. Never hold the Host's
-      // short cancellation budget while waiting for that remote confirmation.
       return 'requested';
     },
   };

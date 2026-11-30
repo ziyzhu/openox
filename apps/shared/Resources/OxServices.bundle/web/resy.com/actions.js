@@ -36,7 +36,6 @@ window.ox.install(({ action }) => {
       const limit = Math.max(1, Math.min(Number(args.limit ?? 10), 20));
       const targetPath = `/cities/${city}/search`;
 
-      // Wait for AngularJS injector or initial DOM readiness
       for (let i = 0; i < 30; i += 1) {
         if (window.angular?.element(document.body)?.injector?.() || document.querySelector(".SearchResult, .NoResults")) break;
         await wait(200);

@@ -7,7 +7,6 @@ const I = Type.Integer;
 const A = Type.Array;
 const R = (name: string) => Type.Ref(name);
 const optional = (schema: TSchema) => Type.Optional(schema);
-// Swift decodeIfPresent accepts both omission and explicit null.
 const nullable = (schema: TSchema) => optional(Type.Union([schema, Type.Null()]));
 const object = <P extends Record<string, TSchema>>(name: string, properties: P, options = {}) =>
   Type.Object(properties, { $id: name, additionalProperties: true, ...options });
@@ -16,10 +15,8 @@ const json = () => swift(Type.Unknown(), "JSONValue");
 const data = () => swift(S({ contentEncoding: "base64" }), "Data");
 const opaque = (name: string, description: string) => object(name, {}, { description });
 
-// Domain payloads remain owned by their existing codecs, not a new persisted format.
 export const Schemas = {
   EmptyRequest: object("EmptyRequest", {}, { additionalProperties: false }),
-  // Experimental DEBUG Simulator commands. Native controllers own bounded domain validation.
   DurableCommandParameters: object("DurableCommandParameters", { caseID: S(), action: S() }),
   DurableCommandResult: opaque("DurableCommandResult", "Experimental cache-only Pi Durable command result."),
   UpdateProfileRequest: object("UpdateProfileRequest", {

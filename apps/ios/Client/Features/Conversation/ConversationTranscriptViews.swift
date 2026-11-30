@@ -429,7 +429,6 @@ struct UserBubble: View {
                 Text(text)
                     .font(Theme.Fonts.bodyMd)
                     .foregroundStyle(Theme.Colors.onSurface)
-                    // Body font metrics add vertical whitespace around glyphs, so 12 pt reads like 14 pt horizontally.
                     .padding(.horizontal, Self.textInset.width)
                     .padding(.vertical, Self.textInset.height)
                     .background(Theme.Colors.bubble, in: Self.shape)

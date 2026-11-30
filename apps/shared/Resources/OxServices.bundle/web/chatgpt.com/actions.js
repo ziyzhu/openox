@@ -15,9 +15,6 @@
     const r = await fetch('/api/auth/session', {credentials:'include', cache:'no-store'});
     if (r.redirected) throw new Error('Unexpected redirect checking ChatGPT session');
     let j; try { j = await r.json(); } catch { throw new Error('Invalid ChatGPT session response'); }
-    // Observed signed in: HTTP 200 with a user object and nonempty string id.
-    // Observed without a session: HTTP 200 with only WARNING_BANNER and no user.
-    // Unknown shapes fail closed instead of guessing.
     if (r.status !== 200 || !j || typeof j !== 'object' || Array.isArray(j))
       throw new Error('Unclassified ChatGPT session response: HTTP ' + r.status);
     if (j.user && typeof j.user === 'object' && typeof j.user.id === 'string' && j.user.id) return j.user;
@@ -55,7 +52,7 @@
       const b = one('button[aria-label="Send message"],button[aria-label="Send prompt"],button[data-testid="send-button"],button[type="submit"][aria-label="Send"]');
       return b && !b.disabled ? b : null;
     }, 'Send button unavailable; message remains as a draft', 5000);
-    button.click(); // Never automatically retry a submission.
+    button.click();
     const end = Date.now() + 18000;
     let last = '', stable = 0;
     while (Date.now() < end) {
@@ -81,8 +78,6 @@
   const modelRows = menu => [...menu.querySelectorAll('[role="menuitemradio"]')].filter(visible).map(e => ({element:e,name:clean(e.innerText),selected:e.getAttribute('aria-checked')==='true',available:e.getAttribute('aria-disabled')!=='true' && !e.disabled}));
   const closeMenu = menu => menu.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',bubbles:true}));
 
-  // Observe only the page-owned Dot profile listing. ChatGPT adds its own request
-  // authentication; credentials and headers are neither copied nor retained.
   let dotListObservation = null;
   let dotObserverInstalled = false;
   function installDotObserver() {
@@ -167,8 +162,6 @@
   }
 
   let searchSession = null;
-  // Observe only search responses while this service owns a search session.
-  // Request credentials and headers are neither copied nor retained.
   let searchObserverInstalled = false;
   function installSearchObserver() {
     if (searchObserverInstalled) return;

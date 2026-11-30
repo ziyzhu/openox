@@ -1,8 +1,6 @@
 import Foundation
 
 extension ProfileProtocol {
-    /// The public contract is platform-independent; experimental cache execution
-    /// remains unavailable outside explicitly opted-in DEBUG Simulator campaigns.
     @MainActor
     static func handleDurableExperiment(_ method: Method, params: JSONValue, conversations: ConversationManager, reply: ProfileRPC.Reply) throws {
         #if DEBUG && targetEnvironment(simulator)

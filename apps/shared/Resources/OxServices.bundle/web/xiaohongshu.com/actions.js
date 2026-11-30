@@ -229,15 +229,11 @@ window.ox.install(({ action }) => {
         }
         throw new Error("waitFor timeout");
     };
-    // xhs mounts under #app. If a future build relocates the root we'll see the
-    // action fail loudly instead of paying for a full-DOM probe on every read.
     const getStore = (id) => {
         const pinia = document.querySelector("#app")
             ?.__vue_app__?.config?.globalProperties?.$pinia;
         return pinia?._s?.get(id) ?? null;
     };
-    // SPA-internal navigation. The throwaway `_=` defeats Vue Router's
-    // same-URL no-op detection so the route handler always re-fires.
     const spaNavigate = (dest) => {
         const url = dest.startsWith("http") ? dest : ORIGIN + dest;
         const sep = url.includes("?") ? "&" : "?";
@@ -295,8 +291,6 @@ window.ox.install(({ action }) => {
             id,
             title: card.displayTitle || card.title || "",
             type: card.type || "",
-            // Both `nickname` and `nickName` are real Pinia field variants on xhs
-            // (per opencli's feed.js); not a snake-case alternate.
             author: card.user?.nickname || card.user?.nickName || "",
             authorUrl: uid ? `${ORIGIN}/user/profile/${uid}` : "",
             likes: numText(card.interactInfo?.likedCount),
@@ -336,9 +330,6 @@ window.ox.install(({ action }) => {
             }
         },
     });
-    // Scroll a container (or window) to its bottom and wait for new rows via a
-    // MutationObserver. Stops at the target, or after two consecutive plateaus,
-    // or after maxRounds.
     const scrollUntil = async ({ container, countRows, target, maxRounds = 12, }) => {
         const scroller = container ?? document.scrollingElement ?? document.documentElement;
         let last = countRows();
@@ -405,11 +396,6 @@ window.ox.install(({ action }) => {
             return ORIGIN + href;
         return "";
     };
-    // A rendered note card (search results, a profile's note grid). xhs renders
-    // ~4 anchors per card: the bare `/explore/<id>` one has no query string; the
-    // cover/title anchors carry `xsec_token`. Pick whichever anchor has the token,
-    // since downstream getNote requires it. On a profile the cover anchor is
-    // `/user/profile/<uid>/<noteid>?xsec_token=` — noteIdOf handles that shape too.
     const noteIdHrefRe = /\/(?:explore|search_result|discovery\/item)\/[a-f0-9]{24}|\/user\/profile\/[^/?#]+\/[a-f0-9]{24}/i;
     const noteCardFromSection = (el) => {
         const candidates = el.querySelectorAll('a.cover.mask, a.title, a[href*="/search_result/"], a[href*="/explore/"], a[href*="/user/profile/"]');
@@ -607,11 +593,6 @@ window.ox.install(({ action }) => {
         return m ? m[1] : "";
     };
     const onProfile = (uid) => new RegExp(`/user/profile/${uid}(?:[/?#]|$)`).test(location.pathname);
-    // Navigate to a profile and wait for *its* data to land. The user store keeps
-    // the previously-viewed profile's basicInfo/notes until the next fetch
-    // resolves, and nothing in the payload carries the uid — so when we actually
-    // navigate we null those fields first and gate on basicInfo repopulating,
-    // otherwise a back-to-back call reads the prior profile.
     const goToProfile = async (uid) => {
         if (!onProfile(uid)) {
             const u = getStore("user");
@@ -631,8 +612,6 @@ window.ox.install(({ action }) => {
             }, { timeoutMs: 8000 });
         }
         catch (e) {
-            // Fail fast with a useful message instead of letting the caller's later
-            // waits compound toward the 30s debug-WS timeout.
             if (/waitFor timeout/.test(String(e?.message))) {
                 throw new Error(`profile did not load: ${pageContext()}`);
             }
@@ -646,17 +625,7 @@ window.ox.install(({ action }) => {
                 if (!uid)
                     throw new Error(`unrecognised profile url or id: ${url}`);
                 await goToProfile(uid);
-                // The profile grid is virtualized (the DOM holds ~1 card), so read the
-                // store. Its entries share the home-feed shape, so buildFeedItem applies.
-                // The first page lands shortly after basicInfo and more pages lazy-load
-                // on scroll, so poll the store (scrolling to nudge it) until we hit the
-                // target or it plateaus — scrollUntil keys off DOM growth a virtualized
-                // grid never produces.
-                // user.notes is row-grouped (an array of rows, each holding the note
-                // entries in that masonry row), so flatten to the home-feed entry shape.
                 const notesOf = () => (getStore("user")?.notes || []).flat();
-                // First page lands a beat after basicInfo; wait for it before
-                // plateau-detecting (a genuinely empty profile just times out to []).
                 try {
                     await waitFor(() => notesOf().length > 0, { timeoutMs: 6000 });
                 }
@@ -725,9 +694,6 @@ window.ox.install(({ action }) => {
             }
         },
     });
-    // Trending/suggested queries ride the search store's queryTrendingInfo, which
-    // the explore search box populates. No dedicated navigation if it's already
-    // loaded; otherwise nudge /explore and wait for it.
     action("listTrending", {
         async invoke({ limit = 10 } = {}) {
             try {
@@ -762,11 +728,6 @@ window.ox.install(({ action }) => {
             }
         },
     });
-    // xhs's note APIs are gated by an xsec_token. Without it the SPA falls
-    // through to /404 (error_code=300031) before any signed POST fires, so the
-    // only useful failure mode is to reject the input up front. Pass the full
-    // URL from listFeed/listSearchResults/listComments output — those carry the
-    // token in the query string.
     const goToNote = (rawUrl) => {
         if (!rawUrl)
             throw new Error("note url is required");
@@ -795,8 +756,6 @@ window.ox.install(({ action }) => {
         }
         throw new Error(`note page did not render: ${pageContext()}`);
     };
-    // Title/body/counts come from the DOM — opencli's note.js proves this is
-    // the stable signal for note details.
     action("getNote", {
         async invoke({ url } = {}) {
             try {
@@ -827,8 +786,6 @@ window.ox.install(({ action }) => {
             }
         },
     });
-    // Media is the one place the store beats DOM: imageList preserves carousel
-    // order, and video.media.stream exposes per-codec master URLs the DOM lacks.
     action("getNoteMedia", {
         async invoke({ url } = {}) {
             try {
@@ -876,7 +833,6 @@ window.ox.install(({ action }) => {
             }
         },
     });
-    // Parses xhs like-count text: "1,234", "1.2w" (10k), "2.5万", "123+".
     const parseLikeText = (raw) => {
         const s = String(raw ?? "").replace(/\s+/g, "");
         if (!s)
@@ -902,8 +858,6 @@ window.ox.install(({ action }) => {
                     throw new Error("listComments requires a note url");
                 goToNote(String(url));
                 await waitForNoteDom();
-                // Comments lazy-load into an inner overflow container; window-level
-                // scrolling does nothing on a note page.
                 const scroller = document.querySelector(".note-scroller") ||
                     document.querySelector(".container");
                 const countParents = () => document.querySelectorAll(".parent-comment").length;

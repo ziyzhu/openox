@@ -1,4 +1,3 @@
-/** DEBUG storage diagnostics: published Pi conformance and benchmark workloads only. */
 import "./host-api";
 import { native } from "./bridge";
 import { nativeDatabase } from "../../sqlite";

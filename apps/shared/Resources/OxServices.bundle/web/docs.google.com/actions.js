@@ -1,6 +1,4 @@
 (() => {
-// Google Forms declares its own global ox function after document-start installation.
-// Retain that function and restore only missing Ox runtime properties on it.
 const docsOxRuntime = window.ox;
 function restoreDocsOxRuntime(){
  const current=window.ox;

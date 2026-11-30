@@ -88,17 +88,7 @@ const extractArticleBody = (articleResults) => {
     };
 };
 window.ox.install(({ action }) => {
-    // X's public app-level bearer for the official web client — the same
-    // constant shipped in x.com's own main.<hash>.js, required on every
-    // /i/api/graphql call even for cookie-authed sessions. It identifies the
-    // app, not the user (user auth = auth_token cookie + ct0 CSRF header), and
-    // has been stable since ~2019, so unlike the queryIds below it is safe to
-    // bake in rather than scrape from the live bundle.
     const BEARER = "AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs%3D1Zv7ttfk8LF81IUq16cHjhLTvJu4FA33AGWWjCpTnA";
-    // Every queryId is read live from the current x.com bundle (see
-    // `scrapeOperationFromBundle`) — they rotate on each Twitter deploy, so a
-    // baked snapshot would silently go stale. These feature sets are the only
-    // baked fallback, used when a scraped op module omits its `featureSwitches`.
     const FALLBACK_TWEET_FEATURES = {
         rweb_video_screen_enabled: true,
         rweb_cashtags_enabled: true,
@@ -141,11 +131,6 @@ window.ox.install(({ action }) => {
     const opCache = {};
     const quotedKeys = (raw) => raw ? Array.from(raw.matchAll(/"([^"]+)"/g)).map((m) => m[1]) : [];
     const keysToFlags = (keys) => Object.fromEntries(keys.map((k) => [k, true]));
-    // Every op is emitted into the bundle as a webpack module of the shape
-    // {queryId:"..",operationName:"..",operationType:"..",metadata:{
-    // featureSwitches:[..],fieldToggles:[..]}}. One pass harvests them all, so a
-    // single fetch of main.<hash>.js (which carries ~150 ops) resolves nearly
-    // everything in one shot and the rest come from their named lazy chunks.
     const OP_MODULE_RE = /queryId:"([A-Za-z0-9_-]+)",operationName:"([A-Za-z0-9_]+)",operationType:"\w+",metadata:\{featureSwitches:\[([^\]]*)\],fieldToggles:\[([^\]]*)\]\}/g;
     const harvestOps = (text) => {
         let m;
@@ -164,10 +149,6 @@ window.ox.install(({ action }) => {
         }
         return count;
     };
-    // The service worker precaches every split chunk, so /sw.js is the
-    // authoritative manifest of the current build — it lists chunks the page
-    // hasn't lazily loaded (Bookmarks/Notifications) which document.scripts and
-    // resource timing miss. Fetched once per service lifetime.
     let manifestUrls = null;
     const fetchManifestUrls = async () => {
         if (manifestUrls)
@@ -181,11 +162,6 @@ window.ox.install(({ action }) => {
         }
         return manifestUrls;
     };
-    // main.<hash>.js carries ~150 ops; the rest live in lazily-split chunks.
-    // Rank so the entry bundle is scanned first, then chunks whose filename
-    // hints at the operation, then the timeline loaders/shared chunks where
-    // queries like Bookmarks hide (clustered in *card*/*timeline* loaders), then
-    // everything else — so even the worst-case op is found in a few batches.
     const rankFor = (url, opHint) => {
         const file = (url.split("/").pop() || "").toLowerCase();
         if (/^main\.[0-9a-f]+\.js$/.test(file))
@@ -793,7 +769,6 @@ window.ox.install(({ action }) => {
                 for (const ins of instructions) {
                     for (const ent of ins?.entries ?? []) {
                         const entryId = ent?.entryId ?? "";
-                        // Top-of-page story cells are not trends; skip them and promos.
                         if (!entryId.startsWith("trend-"))
                             continue;
                         const ic = ent?.content?.itemContent;

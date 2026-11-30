@@ -64,10 +64,6 @@ extension View {
     }
 }
 
-// SwiftUI's `.textSelection(.enabled)` only copies a whole Text at once on iOS
-// (no loupe, no partial range) and is unreliable inside a ScrollView on iOS 18.
-// A non-editable UITextView gives real cursor/range selection and owns its own
-// selection gestures, so the conversation ScrollView and sidebar drag don't steal them.
 struct SelectableText: UIViewRepresentable {
     let attributed: NSAttributedString
     private let streaming: Streaming?

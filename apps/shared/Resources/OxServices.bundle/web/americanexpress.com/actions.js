@@ -95,8 +95,6 @@ window.ox.install(({ action }) => {
         confirmationNumber: text(item?.confirmationNumber, item?.confirmation_number, item?.recordLocator),
     });
 
-    // Booking results are a separate application. Use its observed public route,
-    // not reconstructed OAuth payloads or the legacy prebooking redirect.
     const testNode = (root, id) => root.querySelector('[data-testid="' + id + '"]');
     const nodeText = (root, id) => (testNode(root,id)?.innerText || '').trim();
     const money = root => {
@@ -332,8 +330,6 @@ const loginStep = async () => waitForStep({challenge:()=>document.querySelector(
                 throw Error('Account identity and activity controls not ready; authentication not determined.');
             }
 
-            // The newer booking origin cannot use the legacy functions/apigw
-            // discovery calls (CORS). Confirm its own live session instead.
             if (location.hostname === 'www.travel.americanexpress.com') {
                 const response = await fetch('/en-us/book/api/auth/session', {credentials:'include',cache:'no-store'});
                 if (!response.ok) throw Error('Booking session HTTP '+response.status);

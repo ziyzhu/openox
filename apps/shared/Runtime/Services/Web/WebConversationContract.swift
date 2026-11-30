@@ -1,6 +1,5 @@
 import Foundation
 
-/// Shared website submission protocol. This does not change the service manifest format.
 nonisolated enum WebConversationContract {
     static let actionID = "conversation"
 

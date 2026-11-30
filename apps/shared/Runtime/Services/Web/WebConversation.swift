@@ -1,7 +1,6 @@
 import Foundation
 import CryptoKit
 
-/// One owner, one source, one page. Handles are process-local, never recovery checkpoints.
 @MainActor
 final class WebConversation {
     enum Owner: Equatable {
@@ -82,7 +81,6 @@ final class WebConversation {
 
     static func open(service: Service, owner: Owner, actionID: String, session: JSONValue?, pageURL: String?, approve: (@MainActor (String, Any?) async -> Bool)?) async throws -> WebConversation {
         service.manager.pruneWebConversations()
-        // Reserve before any await, so scope/source cleanup also invalidates pending opens.
         let id = UUID()
         service.manager.openingWebConversations[id] = Opening(owner: owner, service: service)
         defer { service.manager.openingWebConversations.removeValue(forKey: id) }
@@ -209,7 +207,6 @@ final class WebConversation {
             Log.service.info("WebConversation.submit session=\(id) submission=\(handle) certainty=\(output["submission"]?.stringValue ?? "uncertain") continuation=\(canContinue) turns=\(messages.count) files=\(attachments.count)")
             return .object(output)
         } catch {
-            // A throw can follow a remote side effect. Invalidate, never retry on this page.
             close(reason: "submissionFailedOrUncertain")
             throw error
         }

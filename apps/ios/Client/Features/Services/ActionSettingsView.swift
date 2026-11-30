@@ -186,7 +186,6 @@ private enum BuiltInActionGroup: String, CaseIterable, Identifiable {
         case Actions.outputRead: return .files
         default: break
         }
-        // Group by user-facing feature, not by permission policy or storage source.
         return switch action.split(separator: ".").dropFirst().first {
         case "conversation", "user": .conversations
         case "provider", "secret": .models

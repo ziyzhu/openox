@@ -1,4 +1,3 @@
-/** JSON diagnostics ABI only; importing it must not pull Pi/provider SDKs into CLI tooling. */
 export interface StorageBenchmarkOptions {
   mode: "catalog" | "read" | "write";
   scale?: string;

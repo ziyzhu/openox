@@ -1,10 +1,6 @@
 import CryptoKit
 import Foundation
 
-// Cache backends route requests by a caller-supplied affinity key (OpenAI's
-// prompt_cache_key / session-id, OpenRouter's x-session-id); the key must be
-// identical across requests sharing a prompt prefix or every request lands on
-// a cold machine and never reads the cache.
 nonisolated func promptCacheKey(model: ProviderModel, systemPrompt: String?, tools: [any AgentTool]) -> String {
     let payload = JSONValue.object([
         "model": .string(model.id),

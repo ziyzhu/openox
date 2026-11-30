@@ -50,7 +50,6 @@ window.ox.install(({ action }) => {
             throw new Error(`${path}: non-JSON response (HTTP ${status}) — sign in to GitHub may have expired`);
         }
     };
-    // GitHub's React data router returns clean JSON only when these headers are present.
     const VERIFIED_HEADERS = {
         "Accept": "application/json",
         "github-verified-fetch": "true",

@@ -1,4 +1,3 @@
-/** Explicit iOS entry: initialize JSC host APIs before opening native adapters. */
 import "./host-api";
 import { IOSAgentAdapter } from "./agent";
 import { oxError } from "./ox-error";

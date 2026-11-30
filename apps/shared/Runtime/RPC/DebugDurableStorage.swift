@@ -21,7 +21,6 @@ extension ProfileProtocol {
     }
 }
 
-/// Published upstream storage workloads only. Never opens a Harness or a real Profile.
 @MainActor
 private enum DurableStorageController {
     static var running = false
@@ -32,13 +31,13 @@ private enum DurableStorageController {
         let directory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appending(path: "PiDurableDiagnostics/\(request.action)/\(request.caseID.uuidString)")
         guard !FileManager.default.fileExists(atPath: directory.path) else { throw RuntimeError.bridge("Storage diagnostic requires a fresh fixture") }
-        running = true // Reserve before any await; never overlap storage workloads.
+        running = true
         defer { running = false }
         let runtime = DurableRuntime(databaseURL: directory.appending(path: "session.sqlite"), storageDiagnostics: true)
         do {
             let json = String(decoding: try JSONEncoder().encode(request), as: UTF8.self)
             let result = try await runtime.command(json, entry: request.action)
-            await runtime.dispose() // The upstream runner has already closed SQLite.
+            await runtime.dispose()
             try removeFixture(directory)
             Log.agent.info("PiDurable upstream storage completed action=\(request.action) case=\(request.caseID)")
             return try JSONDecoder().decode(JSONValue.self, from: Data(result.utf8))

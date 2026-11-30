@@ -172,7 +172,6 @@ nonisolated enum OxDemoLaunch {
     static var time: TimeInterval { Double(ProcessInfo.processInfo.environment["OX_DEMO_TIME"] ?? "") ?? 0 }
 }
 
-/// In-memory presentation fixtures. Never prepares a runtime, checks service access, or calls a model.
 @MainActor
 @Observable
 final class OxDemoPlayback {
@@ -357,7 +356,6 @@ final class OxDemoPlayback {
             return
         }
         if scene == .offline {
-            // Present existing messages immediately; no simulated radio switch or offline generation.
             sent = true
             reply = scene.reply
             try await Task.sleep(for: .seconds(5))

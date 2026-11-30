@@ -39,8 +39,6 @@ window.ox.install(({ action }) => {
             normalized = `${namespace}/${normalized}`;
         return normalized;
     };
-    // "/documentation/foundation/unitconverter.json" from any of:
-    // full URL, "/documentation/foo", "documentation/foo", or a bare "foundation/foo".
     const dataUrl = (path) => {
         return `${DATA}/${normalizePath(path, "documentation")}.json`;
     };
@@ -175,8 +173,6 @@ window.ox.install(({ action }) => {
             participants: stats.get("participants") ?? null,
         };
     };
-    // DocC content is a tree of block nodes, each holding inline runs. `refs` is the
-    // page's references map, used to resolve reference identifiers to their titles.
     const inlineText = (nodes, refs) => (nodes ?? [])
         .map((n) => {
         switch (n?.type) {

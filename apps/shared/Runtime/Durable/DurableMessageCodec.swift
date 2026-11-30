@@ -1,7 +1,6 @@
 import Foundation
 import CryptoKit
 
-/// Provider-neutral boundary. Ox-only signatures/references stay in strict JSON; no credentials or host paths enter Pi.
 nonisolated enum DurableMessageCodec {
     static func blocks(_ blocks: [ContentBlock], profileID: UUID? = nil) -> [JSONValue] {
         blocks.map { block in
@@ -216,8 +215,6 @@ nonisolated enum DurableMessageCodec {
                 let decoder = JSONDecoder(); decoder.userInfo[.profileScope] = fileScope ?? scope
                 decoder.userInfo[.fileDirectoryListing] = files
                 var result = try decoder.decode(ToolResultMessage.self, from: data)
-                // Historical native details retain ancillary fields, not a competing
-                // attachment authority. Use the already-validated qualified content.
                 result.content = content
                 return .toolResult(result)
             }
@@ -245,7 +242,7 @@ nonisolated enum DurableMessageCodec {
                 if let fileScope, fileScope.profileID == identity { owner = fileScope }
                 else if scope.profileID == identity { owner = scope }
                 else { throw RuntimeError.bridge("Attachment reference belongs to another Profile") }
-            } else { owner = scope } // Existing UUID-bound cache/legacy codec compatibility.
+            } else { owner = scope }
             if let references = files?.files {
                 return .attachment(references[name] ?? FileItem(fileName: name, directory: owner.root.appendingPathComponent("artifacts"), availability: .unavailable))
             }

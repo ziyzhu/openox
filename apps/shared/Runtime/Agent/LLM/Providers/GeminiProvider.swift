@@ -458,8 +458,6 @@ public struct GeminiProvider: ProviderClient {
         ]
     }
 
-    // MARK: - Explicit context caching
-
     private static let cacheStore = GeminiCacheStore()
     private static let cacheTTLSeconds: TimeInterval = 3600
 

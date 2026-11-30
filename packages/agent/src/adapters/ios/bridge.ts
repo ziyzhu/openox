@@ -36,7 +36,7 @@ export function streamEvent(id: number, json: string) {
 
 export function deliver(id: number, json: string, error: string | null) {
   const callbacks = pending.get(id);
-  if (!callbacks) return; // Native cancellation completion or an expired generation.
+  if (!callbacks) return;
   pending.delete(id);
   callbacks.cleanup();
   if (error !== null) {

@@ -1,7 +1,6 @@
 import Foundation
 import SQLite3
 
-/// Connection owned by one trusted runtime. Called exclusively on its native queue, never the UI/JS queue.
 nonisolated final class DurableDatabase {
     private let url: URL
     private var connection: OpaquePointer?
@@ -15,8 +14,6 @@ nonisolated final class DurableDatabase {
     func perform(_ op: String, sql: String, params: [Any]) throws -> Any {
         if op == "close" {
             if let connection {
-                // Close follows the facade's settled transaction queue. Failed-open disposal
-                // may still own an uncommitted initialization transaction; never publish it.
                 if sqlite3_get_autocommit(connection) == 0 { try check(sqlite3_exec(connection, "ROLLBACK", nil, nil, nil)) }
                 try check(sqlite3_wal_checkpoint_v2(connection, nil, SQLITE_CHECKPOINT_TRUNCATE, nil, nil))
                 try check(sqlite3_close(connection))

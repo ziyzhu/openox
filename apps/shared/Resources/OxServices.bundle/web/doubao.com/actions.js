@@ -141,15 +141,10 @@ function createModelParser(prompt, onProgress) {
         if (part !== undefined && typeof part !== 'string') throw Error('Invalid Doubao text block');
 
       } else if (type === 10008) {
-        // Doubao's code block stores its original fenced code verbatim.
-        // The actual tool stdout is a separate website artifact, not an Ox Action result.
         const code = block.content?.code_block;
         if (!code || typeof code.code !== 'string' || (code.text !== undefined && typeof code.text !== 'string')) throw Error('Invalid Doubao code block');
         part = (code.text || '') + code.code;
         if (part) {
-          // Initial notification may contain the whole code; subsequent patches
-          // may carry either cumulative code or only a new suffix. Never guess
-          // whether a repeated prefix is a replacement or a legitimate suffix.
           if (!value.text) value.text = part;
           else if (part.startsWith(value.text)) value.text = part;
           else if (!value.text.endsWith(part)) value.text += part;
@@ -235,8 +230,6 @@ function createModelParser(prompt, onProgress) {
     }
     if (userConfirmed && messageId) {
       const next = text();
-      // If a later block is introduced, the separator changes the previous suffix;
-      // publish only after its structure is known. A replacement is never emitted.
       if (!next.startsWith(published)) throw Error('Doubao revised published answer');
       if (next.length > published.length) {
         if (next.length > 500000) throw Error('Doubao answer exceeded the size limit');
@@ -250,9 +243,7 @@ function createModelParser(prompt, onProgress) {
     size += chunk.length;
     if (size > 4000000) throw Error('Doubao response exceeded the size limit');
     pending += chunk;
-    // Normalize CRLF after concatenation, so split CR/LF pairs are safe.
     pending = pending.replace(/\r\n/g, '\n');
-    // A trailing CR remains pending until the next chunk supplies LF.
     let at;
     while ((at = pending.indexOf('\n\n')) >= 0) {
       const raw = pending.slice(0, at);
@@ -336,8 +327,6 @@ function createModelSite(emit) {
   }
   async function complete(result, state) {
     if (state.canceled) return;
-    // SSE_ACK plus exact user echo and terminal stream markers are authoritative.
-    // The SPA route can update later; never block a finished stream on it.
     if (state.canceled) return;
     state.phase = 'completed';
     emit({id: state.id, type: 'snapshot', ...result});
@@ -387,8 +376,6 @@ function createModelSite(emit) {
       state.canceled = true;
       if (state.phase === 'preparing') return 'requested';
       const stopRoute = location.pathname;
-      // Native local break delegates to Doubao's active chat request/store.
-      // Do not wait for its asynchronous network path before returning to Ox.
       const stop = document.querySelector('[data-testid="chat_input_local_break_button"]');
       if (stop && visible(stop) && !stop.classList.contains('!hidden')) {
         setTimeout(() => { if (active === state && location.pathname === stopRoute) try { stop.click(); } catch (error) { console.log('Doubao stop control unavailable', String(error)); } }, 0);

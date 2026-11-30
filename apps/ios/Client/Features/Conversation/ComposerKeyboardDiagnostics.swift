@@ -24,7 +24,6 @@ struct ConversationWebInputFocus: UIViewRepresentable {
                 NotificationCenter.default.addObserver(self, selector: #selector(keyboardChanged), name: name, object: nil)
             }
             NotificationCenter.default.addObserver(self, selector: #selector(keyboardHidden), name: UIResponder.keyboardDidHideNotification, object: nil)
-            // Focus can move from a web field to a native field without a keyboard frame change.
             for name in [UITextField.textDidBeginEditingNotification, UITextView.textDidBeginEditingNotification] {
                 NotificationCenter.default.addObserver(self, selector: #selector(nativeInputBegan), name: name, object: nil)
             }

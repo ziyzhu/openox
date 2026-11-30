@@ -21,7 +21,6 @@ export const ProfileFile = defineDocFamily<{ text: string; blob: string; saved: 
   kind: "ox.file", version: 1, scope: "session", family: true, initial: () => ({ text: "", blob: "", saved: false }),
   checkpointWhen: (_, __, info) => info.deltasSinceBase >= 31,
 });
-/** Immutable publication metadata remains addressable after logical removal. */
 export const LegacyProfileFile = defineDocFamily<{ path: string; size: number; sha256: string; binary: boolean; saved: boolean }, null>({
   kind: "ox.artifact", version: 1, scope: "session", family: true,
   initial: () => ({ path: "", size: 0, sha256: "", binary: false, saved: false }),
@@ -41,9 +40,6 @@ function owned(path: string) {
   if (path.startsWith("artifacts/") && path.split("/").length !== 2) throw new FileError("invalid", "Legacy files have flat names", path);
 }
 
-/** One mutation owner. Native publications precede Pi references; historical files are retained.
- * SQL blobs remain only for explicitly selected legacy cache/integration fixtures.
- */
 export class ProfileFiles {
   private tail: Promise<unknown> = Promise.resolve();
   get immutableFiles() { return this.filePayloads !== undefined; }
@@ -168,7 +164,6 @@ export class ProfileFiles {
       if (this.filePayloads && path.startsWith("artifacts/")) await this.filePayloads.flush(legacyFilePath(path));
     });
   }
-  /** Historical attachment access does not depend on membership in the visible file index. */
   readReference(path: string): Promise<string | Uint8Array> {
     return this.store ? this.store.read(path, true) : this.serialize(() => this.readStoredFile(legacyFilePath(path)));
   }
@@ -208,7 +203,6 @@ export class ProfileFiles {
     const record = await this.db.get<{ size: number }>("SELECT size FROM ox_blobs WHERE id = ?", file.blob);
     if (record?.size !== metadata.size) throw new Error("Invalid binary file size/reference");
     const content = new Uint8Array(metadata.size);
-    // Bounded bridge chunks: do not turn a 32 MB blob into one enormous JSON number array.
     let offset = 0;
     for (let ordinal = 0; offset < content.length; ordinal++) {
       const row = await this.db.get<{ bytes: Uint8Array }>("SELECT bytes FROM ox_blob_chunks WHERE id = ? AND ordinal = ?", file.blob, ordinal);

@@ -20,11 +20,6 @@ window.ox.install(({ action }) => {
             return "https:" + s;
         return s.replace(/^http:\/\//, "https://");
     };
-    // Taobao signs every mtop request with a `sign` (md5 over the _m_h5_tk token)
-    // *and* a `bx-ua` anti-bot token minted by Alibaba's obfuscated baxia JS, which
-    // we can't reproduce. The page's own mtop SDK (`window.lib.mtop`) generates
-    // both, so we delegate to it rather than forging the request. Detail APIs are
-    // gated behind the anti-crawl handshake, hence `antiCreepRequest`.
     const mtop = async (api, v, data, method = "request") => {
         const sdk = window.lib?.mtop;
         if (!sdk?.[method])

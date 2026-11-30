@@ -43,7 +43,6 @@ async function createDriveTextFile(args,context){
  throw Error('Uncertain upload outcome after one drop; inspect listChildren and upload UI without retrying');
 }
 
-// Folder snapshot transport: observed Drive initial HTML data, not a private API guess.
 const DRIVE_ID=/^[A-Za-z0-9_-]+$/;
 function driveFolderURL(id,email){if(id!=='root'&&!DRIVE_ID.test(id))throw Error('Invalid folder ID');const u=new URL(id==='root'?'/drive/my-drive':'/drive/folders/'+encodeURIComponent(id),location.origin);u.searchParams.set('authuser',email);return u;}
 function decodeDriveString(s){return s.replace(/\\(x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|[\\'"/bfnrt])/g,(_,c)=>c[0]==='x'||c[0]==='u'?String.fromCharCode(parseInt(c.slice(1),16)):({b:'\b',f:'\f',n:'\n',r:'\r',t:'\t'}[c]??c));}

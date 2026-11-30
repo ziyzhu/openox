@@ -119,9 +119,6 @@ nonisolated enum SSE {
         }
     }
 
-    // Iterates "data:" lines, parses each JSON payload, and hands it to body.
-    // Handles the "[DONE]" sentinel and skips malformed chunks with a warning.
-    // body returns false to stop early. Returns the number of lines consumed.
     static func forEachDataChunk(
         _ bytes: URLSession.AsyncBytes,
         label: String,
@@ -149,8 +146,6 @@ nonisolated enum SSE {
     }
 }
 
-// Accumulates streamed deltas into an AssistantMessage and emits the
-// matching AssistantEvents, so clients only translate provider JSON.
 nonisolated struct StreamAssembler {
     private(set) var message: AssistantMessage
     private let continuation: AsyncThrowingStream<AssistantEvent, Error>.Continuation
@@ -189,10 +184,6 @@ nonisolated struct StreamAssembler {
         continuation.yield(.textDelta(index: textIndex!, delta: delta, partial: message))
     }
 
-    // Some models (e.g. qwen via OpenRouter) stream reasoning after content has
-    // already begun. Emitting those deltas live would interleave a thinking block
-    // into the middle of streamed text downstream, so late reasoning is buffered
-    // silently and merged into the leading thinking block at finish.
     private var lateThinking = ""
     private var hasNonThinkingContent: Bool {
         message.content.contains { if case .thinking = $0 { return false } else { return true } }
@@ -270,7 +261,6 @@ nonisolated struct StreamAssembler {
         return index
     }
 
-    // The call arrives complete in a single chunk (Gemini style).
     mutating func completeToolCall(_ call: ToolCall) {
         markFirstToken()
         endThinking()
@@ -280,8 +270,6 @@ nonisolated struct StreamAssembler {
         continuation.yield(.toolCallEnd(index: idx, toolCall: call, partial: message))
     }
 
-    // The call accretes across chunks (OpenAI style): open a slot, update it
-    // as fragments arrive, then close it once the stream ends.
     mutating func openToolCall() -> Int {
         let idx = message.content.count
         message.content.append(.toolCall(ToolCall(id: "", name: "", arguments: .object([:]))))
@@ -390,9 +378,6 @@ nonisolated struct StreamAssembler {
         continuation.finish()
     }
 
-    // Some models (e.g. qwen via OpenRouter) stream reasoning after content,
-    // so thinking blocks can land out of order. Merge them into one block at
-    // the front, where a turn's reasoning belongs.
     private mutating func hoistThinking(label: String) {
         let thinkingPositions = message.content.indices.filter {
             if case .thinking = message.content[$0] { return true } else { return false }
@@ -443,8 +428,6 @@ nonisolated struct StreamAssembler {
     }
 }
 
-// Splits a UserMessage into provider-neutral parts: all text (with text-file
-// attachments inlined as fenced code blocks) plus loaded binary attachments.
 nonisolated struct UserMessageParts {
     let text: String
     let media: [(attachment: FileItem, data: Data)]

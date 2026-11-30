@@ -52,8 +52,6 @@ final class Service: NSObject, Identifiable {
         }
     }
 
-    // MARK: - State
-
     struct Resolved {
         let actions: String
     }
@@ -444,8 +442,6 @@ final class Service: NSObject, Identifiable {
         return .web(WebService())
     }
 
-    // MARK: - State mutators
-
     func setAuth(_ next: Auth) {
         guard auth != next else { return }
         let previous = auth
@@ -455,8 +451,6 @@ final class Service: NSObject, Identifiable {
         if !next.isLoggingIn { releaseAuthenticationWaiters() }
         for page in servicePages { advancePage(page) }
     }
-
-    // MARK: - Tier 1: manifest
 
     @discardableResult
     func loadManifest(reason: CapabilityReason = .inspect) async -> JSONValue? {
@@ -654,8 +648,6 @@ final class Service: NSObject, Identifiable {
         setAuth(.unknown)
         manager.serviceCapabilitiesDidChange(self)
     }
-
-    // MARK: - Browser
 
     typealias NavigationCommand = BrowserSession.NavigationCommand
 

@@ -1,7 +1,6 @@
 import { join } from "node:path";
 import ts from "typescript";
 import { ROOT, run, runCheck } from "../../../lib.ts";
-import baseline from "./source-comment-baseline.json";
 
 const testChecks = new Set([
   ".agents/skills/build/checks/cli/arguments.test.ts",
@@ -118,17 +117,11 @@ export async function check(): Promise<string> {
     count++;
     const source = await file.text();
     const { comments, tests } = path.endsWith(".swift") ? swiftFindings(source) : scriptFindings(path, source);
-    const existing = [...((baseline as Record<string, string[]>)[path] ?? [])];
     const report = (offset: number, problem: string) => {
       const line = source.slice(0, offset).split(/\r\n|\r|\n/).length;
       failures.push(`${path}:${line}: ${problem}`);
     };
-    for (const [start, end] of comments) {
-      const comment = source.slice(start, end).replaceAll("\r\n", "\n");
-      const index = existing.indexOf(comment);
-      if (index < 0) report(start, "Code comments are not allowed");
-      else existing.splice(index, 1);
-    }
+    for (const [start] of comments) report(start, "Code comments are not allowed");
     if (!testChecks.has(path)) {
       const directory = path.replace(/^\.agents\/skills\/test\//, "");
       if (testDirectory.test(directory) || testFile.test(path) || swiftTestFile.test(path)) {

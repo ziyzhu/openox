@@ -33,19 +33,12 @@ const retryFetch = async (input, init, options) => {
 };
 
 window.ox.install(({ action }) => {
-    // LinkedIn's CSRF token is the JSESSIONID cookie value with its surrounding
-    // quotes stripped (e.g. cookie `"ajax:123"` -> header `ajax:123`). The cookie
-    // is JS-readable; li_at (the real session credential) is httpOnly and never
-    // touched here — the WebView forwards it automatically via credentials.
     const requireCsrf = () => {
         const t = cookie("JSESSIONID");
         if (!t)
             throw new Error("Not signed in to LinkedIn (no JSESSIONID cookie). Sign in first.");
         return t.replace(/"/g, "");
     };
-    // The two Voyager surfaces disagree only on the Accept type: the classic
-    // /voyager/api/* endpoints answer in normalized+json, the messaging GraphQL
-    // gateway answers in plain graphql json.
     const headers = (accept) => ({
         accept,
         "csrf-token": requireCsrf(),
@@ -68,16 +61,11 @@ window.ox.install(({ action }) => {
             throw new Error(`${path.split("?")[0]}: HTTP ${r.status}`);
         return json;
     };
-    // Voyager variable strings keep their structural (key:value,...) syntax
-    // literal while percent-encoding each URN value; the whole queryId+variables
-    // pair is assembled by hand so URLSearchParams can't re-encode the parens.
     const gqlUrl = (gateway, queryId, variables) => `/voyager/api/${gateway}/graphql?queryId=${queryId}&variables=${variables}`;
     const enc = (urn) => encodeURIComponent(urn);
     const QUERY = {
         conversations: "messengerConversations.0d5e6781bbee71c3e51c8843c6519f48",
     };
-    // The conversation URN is urn:li:msg_conversation:(<mailbox>,<threadId>); the
-    // classic REST events endpoint keys off just the <threadId> tail.
     const threadIdOf = (convUrn) => {
         const m = convUrn.match(/,([^,)]+)\)$/);
         if (!m)
@@ -99,9 +87,6 @@ window.ox.install(({ action }) => {
         const m = s.match(/[^:]+$/);
         return m ? m[0] : "";
     };
-    // A profile picture is a VectorImage: rootUrl + the path segment of whichever
-    // rendered artifact is closest to the requested width. /me exposes it as a
-    // bare VectorImage; the dash profile wraps it in displayImageReference.
     const vectorUrl = (img, width) => {
         const v = img?.displayImageReference?.vectorImage || img;
         const arts = v?.artifacts;
@@ -136,9 +121,6 @@ window.ox.install(({ action }) => {
         startYear: year(e?.dateRange?.start),
         endYear: year(e?.dateRange?.end),
     });
-    // Both conversation participants and message senders are MessagingParticipant
-    // objects: a member, an organization, or an agent, each carrying its own name
-    // shape under participantType.
     const participantName = (p) => {
         const pt = p?.participantType || {};
         if (pt.member) {
@@ -150,10 +132,6 @@ window.ox.install(({ action }) => {
             return pt.agent.title?.text || "";
         return "";
     };
-    // A message's `sender` is a thin participant (only hostIdentityUrn) in the
-    // inbox preview but a fully-named one in the thread view. Build a
-    // hostIdentityUrn -> name map from whatever named participants are at hand so
-    // the thin senders resolve too.
     const nameMapOf = (participants) => {
         const map = {};
         for (const p of participants || []) {
@@ -189,9 +167,6 @@ window.ox.install(({ action }) => {
             url: c?.conversationUrl || "",
         };
     };
-    // A thread's events come back normalized: data["*elements"] are Event URNs
-    // resolved out of `included`, and each Event's `*from` points to a
-    // MessagingMember (miniProfile) or MessagingCompany (alternateName) there too.
     const includedByUrn = (included) => {
         const map = {};
         for (const x of included || [])
@@ -223,8 +198,6 @@ window.ox.install(({ action }) => {
         };
     };
     const attr = (a) => a?.text || "";
-    // A search hit's kind is encoded in its tracking URN (urn:li:company:..,
-    // urn:li:member:.., urn:li:group:.., urn:li:fsd_jobPosting:..).
     const searchType = (urn = "") => {
         if (/company/.test(urn))
             return "company";
@@ -261,8 +234,6 @@ window.ox.install(({ action }) => {
             url: jobId ? `https://www.linkedin.com/jobs/view/${jobId}/` : "",
         };
     };
-    // Engagement lives two pointers away: UpdateV2.*socialDetail -> SocialDetail
-    // .*totalSocialActivityCounts -> SocialActivityCounts.
     const postRow = (u, byUrn) => {
         const urn = u?.updateMetadata?.urn || u?.entityUrn || "";
         const sd = byUrn[u?.["*socialDetail"] || ""] || u?.socialDetail;
@@ -452,8 +423,6 @@ action('listSessions', { async invoke() {
             };
         },
     });
-    // Voyager query strings (q=..,query=(..)) keep their structural punctuation
-    // literal, so they're spliced into the URL raw rather than via URLSearchParams.
     const SEARCH_DECO = "com.linkedin.voyager.dash.deco.search.SearchClusterCollection-185";
     const JOBS_DECO = "com.linkedin.voyager.dash.deco.jobs.search.JobSearchCardsCollection-207";
     action("search", {

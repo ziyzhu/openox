@@ -143,7 +143,6 @@ function createModelSite(send) {
       throw error;
     }
   };
-  // Some fresh Claude pages use XHR rather than fetch for completion.
   if (nativeXHR) {
     const open = nativeXHR.prototype.open, sendXHR = nativeXHR.prototype.send;
     nativeXHR.prototype.open = function(method, url, ...rest) {
@@ -191,7 +190,6 @@ function createModelSite(send) {
       let input; for (let i = 0; i < 150 && !input; i++) { input = editor(); if (!input) await pause(100); }
       if (!input) throw Error('Claude editor did not load');
       if (input.innerText.trim()) throw Error('Claude has an existing draft; refusing to overwrite it');
-      // JSON escapes multiline system instructions; compare parsed messages, not source substrings.
       if (systemText) {
         const serialized = JSON.parse(prompt).conversation;
         if (!Array.isArray(serialized) || serialized.filter(message => message.role === 'system').map(message => message.text).join('\n\n') !== systemText)
@@ -246,7 +244,7 @@ function createModelSite(send) {
       if (!button) throw Error('Claude submit form unavailable');
       if (state.canceled) throw Error('Claude submission canceled');
       state.phase = 'submitted';
-      button.click(); // One submission only. An uncertain outcome is never retried.
+      button.click();
     } catch (error) { send({id: state.id, type: 'failed', message: String(error.message || error)}); }
   };
   return {
@@ -282,7 +280,6 @@ function createModelSite(send) {
 }
 
 async function modelCatalog() {
-  // The website-default is always available; other picker entries are deliberately not advertised.
   return [{id: 'website-default', name: 'Default', input: ['text', 'image', 'pdf'], contextTokens: null, outputTokens: null, streaming: true, cancellation: true, options: []}];
 }
 
@@ -337,7 +334,7 @@ function registerModelActions(action) {
     modelGenerations.set(id, state);
     console.log('model start', id, selected.id, files.length);
     try {
-      const organization = await modelActiveOrg(); // One bootstrap request per generation, never per read.
+      const organization = await modelActiveOrg();
       modelSite.start(id, prompt, selected.id === 'website-default' ? '' : selected.id, args.messages.filter(message => message.role === 'system').map(message => message.text).join('\n\n'));
       modelSite.setOrganization(id, organization);
     } catch (error) { modelEvent({id, type: 'failed', message: String(error.message || error)}); }

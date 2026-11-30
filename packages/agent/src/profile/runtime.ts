@@ -27,7 +27,6 @@ export interface ProfileRuntimeOptions {
   filePayloads?: FilePayloadStore;
   fileStorage?: { kind: "physical" | "prepare"; backend: ProfileFileBackend; publicFiles?: boolean };
   mounts?: readonly FileMount[];
-  /** Only for the explicitly retained, purgeable SQLite-blob fixtures. */
   createBlobID?(): Promise<string>;
   decodeConversation?(sources: Record<string, FileRecord>, files: ProfileFileRecord[]): Promise<{ entries: EntryDraft[]; expectedContext: Message[]; payloads: FileRecord[] }>;
   beforeProgress?(reference: ConversationReference): Promise<void>;
@@ -178,7 +177,6 @@ export class ProfileRuntime {
     return conversation;
   }
 
-  /** Numeric IDs remain the low-level Pi/UUID-adapter compatibility path, not application references. */
   private scopedID(reference: ConversationId | ConversationReference) {
     return this.conversations.id(typeof reference === "number" ? { profileID: this.options.profileID, conversationID: reference } : reference);
   }
@@ -290,7 +288,6 @@ export class ProfileRuntime {
     await this.options.beforeProgress?.(this.conversations.reference(id));
     await conversation.abort(context);
   }
-  /** Diagnostic `messages` retains its active-context compatibility contract, not full scrollback. */
   async inspect(reference?: ConversationId | ConversationReference) {
     const id = reference === undefined ? undefined : this.scopedID(reference);
     this.ready();

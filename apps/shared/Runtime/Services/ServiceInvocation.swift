@@ -226,6 +226,4 @@ extension Service {
         }
     }
 
-    // MARK: - Auth
-
 }
