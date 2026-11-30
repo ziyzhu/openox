@@ -134,7 +134,9 @@ struct ConversationSidebar: View {
             ? summaries
             : summaries.filter { $0.displayTitle.localizedStandardContains(query) }
         let sorted = matching.sorted { $0.activityDate > $1.activityDate }
-        let ordered = sorted.filter(\.isFavorite) + sorted.filter { !$0.isFavorite }
+        let unread = sorted.filter { activities[$0.id] == .idle(.unread) }
+        let read = sorted.filter { activities[$0.id] != .idle(.unread) }
+        let ordered = unread + read.filter(\.isFavorite) + read.filter { !$0.isFavorite }
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 if contentState == .ready, ordered.isEmpty, !canLoadMore {
