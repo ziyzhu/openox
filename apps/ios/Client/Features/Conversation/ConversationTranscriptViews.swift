@@ -124,7 +124,7 @@ struct TurnEndingCard: View {
                 )
             } ?? onRetry.map {
                 Action(
-                    title: Text("Retry", comment: "Button that tries a failed action again."),
+                    title: Text("Try Again", comment: "Button that tries a failed action again."),
                     accessibilityIdentifier: "conversation.failed.retry",
                     perform: $0
                 )

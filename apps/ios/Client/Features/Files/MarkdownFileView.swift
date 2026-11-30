@@ -89,9 +89,17 @@ struct MarkdownFileView: View {
             }
         }
         .interactiveDismissDisabled(mode == .editing)
+        .navigationBarBackButtonHidden(mode == .editing)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.Colors.conversationSurface)
         .toolbar {
+            if mode == .editing {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel", action: cancelEditing)
+                        .disabled(isSaving)
+                        .accessibilityIdentifier(A11yID.ConversationControls.MarkdownFile.cancel)
+                }
+            }
             if mode == .viewing {
                 ToolbarItem(placement: .topBarTrailing) {
                     FileShareToolbarButton(file: file, scope: scope)
@@ -140,6 +148,13 @@ struct MarkdownFileView: View {
         draft = document.source
         mode = .editing
         Log.ui.info("MarkdownFileView.edit filename=\(file.fileName)")
+    }
+
+    private func cancelEditing() {
+        guard case .ready(let document) = phase else { return }
+        draft = document.source
+        mode = .viewing
+        Log.ui.info("MarkdownFileView.cancelEdit filename=\(file.fileName)")
     }
 
     private func save() {

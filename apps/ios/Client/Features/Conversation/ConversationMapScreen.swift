@@ -370,7 +370,7 @@ private struct ConversationMapRouteSheet: View {
             directionsButton
         case nil:
             HStack(spacing: Theme.Spacing.sm) {
-                ProgressView()
+                CellularAutomatonLoader.small
                 Text("Finding route…")
             }
             .font(Theme.Fonts.bodySm)

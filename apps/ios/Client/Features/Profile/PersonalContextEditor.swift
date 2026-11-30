@@ -41,24 +41,19 @@ struct PersonalContextEditor: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Button { save() } label: {
-                        Label("Save", systemImage: "square.and.arrow.down")
-                    }
+                Button { copy() } label: {
+                    Label(
+                        copyFeedback.didCopy ? "Copied" : "Copy",
+                        systemImage: copyFeedback.didCopy ? "checkmark" : "doc.on.doc"
+                    )
+                }
+                .disabled(draft.isEmpty)
+                .accessibilityIdentifier(copyIdentifier)
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Save", action: save)
                     .disabled(!dirty)
                     .accessibilityIdentifier(saveIdentifier)
-
-                    Button { copy() } label: {
-                        Label(
-                            copyFeedback.didCopy ? "Copied" : "Copy",
-                            systemImage: copyFeedback.didCopy ? "checkmark" : "doc.on.doc"
-                        )
-                    }
-                    .disabled(draft.isEmpty)
-                    .accessibilityIdentifier(copyIdentifier)
-                } label: {
-                    Image(systemName: "ellipsis")
-                }
             }
         }
         .onAppear { draft = read() }

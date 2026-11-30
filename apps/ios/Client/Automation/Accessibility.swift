@@ -201,6 +201,9 @@ nonisolated enum A11yID {
         static let modelAPIProviders = "conversation.modelAPIProviders"
         static let modelCustomProviders = "conversation.modelCustomProviders"
         static let modelClose = "conversation.modelClose"
+        static let agentClose = "conversation.agentClose"
+        static let canvasClose = "conversation.canvas.close"
+        static let sourceClose = "conversation.source.close"
         static let temporaryToggle = "conversation.temporaryToggle"
         static let temporaryEmpty = "conversation.temporaryEmpty"
         static let persistedEmpty = "conversation.persistedEmpty"
@@ -219,6 +222,7 @@ nonisolated enum A11yID {
         enum MarkdownFile {
             static let dismiss = "conversation.markdownFile.dismiss"
             static let edit = "conversation.markdownFile.edit"
+            static let cancel = "conversation.markdownFile.cancel"
             static let editor = "conversation.markdownFile.editor"
             static let save = "conversation.markdownFile.save"
         }

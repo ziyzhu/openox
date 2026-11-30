@@ -128,7 +128,7 @@ struct WhatsNewListView: View {
         ScrollView {
             switch content {
             case .loading:
-                ProgressView()
+                CellularAutomatonLoader()
                     .frame(maxWidth: .infinity)
                     .settingsPagePadding()
                     .accessibilityIdentifier(A11yID.WhatsNew.loading)

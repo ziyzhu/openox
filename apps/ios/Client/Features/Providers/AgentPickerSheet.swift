@@ -252,7 +252,7 @@ struct RemoteAgentModelPicker<Header: View>: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
-                SheetDismissToolbarButton(accessibilityIdentifier: A11yID.ConversationControls.modelClose, action: onClose)
+                SheetDismissToolbarButton(accessibilityIdentifier: A11yID.ConversationControls.agentClose, action: onClose)
             }
         }
     }

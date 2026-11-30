@@ -75,10 +75,9 @@ struct AgentSettingsView: View {
         .refreshable { await directory.refreshAll() }
         .task(id: directory.agents.map(\.id)) { await directory.refreshAll() }
         .sheet(isPresented: $addingAgent) { RemoteAgentCreationSheet() }
-        .confirmationDialog(
+        .alert(
             "Remove this agent?",
             isPresented: Binding(get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } }),
-            titleVisibility: .visible,
             presenting: pendingRemoval
         ) { agent in
             Button("Remove", role: .destructive) {

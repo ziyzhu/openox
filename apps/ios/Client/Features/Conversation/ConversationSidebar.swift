@@ -138,7 +138,7 @@ struct ConversationSidebar: View {
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 if contentState == .ready, ordered.isEmpty, !canLoadMore {
-                    Text(LocalizedStringKey(query.isEmpty ? "Empty" : "No conversations found"))
+                    Text(LocalizedStringKey(query.isEmpty ? "No conversations yet" : "No conversations found"))
                         .font(Theme.Fonts.bodyMd)
                         .foregroundStyle(Theme.Colors.onSurfaceMuted)
                         .padding(.horizontal, edgeInset)

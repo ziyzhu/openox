@@ -635,7 +635,7 @@ private struct SourceChipButton: View {
                 }
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
-                        SheetDismissToolbarButton(accessibilityIdentifier: "conversation.source.close") {
+                        SheetDismissToolbarButton(accessibilityIdentifier: A11yID.ConversationControls.sourceClose) {
                             self.destination = nil
                         }
                     }
@@ -664,7 +664,7 @@ private struct SourceFileView: View {
         Group {
             switch content {
             case .loading:
-                ProgressView()
+                CellularAutomatonLoader()
             case .file(let file):
                 if file.usesDedicatedPreview {
                     FileNavigationPage(file: file)

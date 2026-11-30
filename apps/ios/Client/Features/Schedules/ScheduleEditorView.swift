@@ -109,11 +109,11 @@ struct ScheduleEditorView: View {
         .navigationTitle(target.schedule.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
+            ToolbarItem(placement: .cancellationAction) {
                 Button("Cancel") { dismiss() }
                     .accessibilityIdentifier("schedule.editor.cancel")
             }
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItem(placement: .confirmationAction) {
                 Button("Save") { save() }
                     .disabled(saving)
                     .accessibilityIdentifier(A11yID.Settings.scheduleSave)

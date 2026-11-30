@@ -68,7 +68,7 @@ struct ImageWidgetView: View {
                         .font(Theme.Icons.lg)
                     Text("Couldn't load image")
                         .font(Theme.Fonts.bodySm)
-                    Text("Retry")
+                    Text("Try Again")
                         .font(Theme.Fonts.bodySm)
                 }
                 .foregroundStyle(Theme.Colors.onSurfaceMuted)

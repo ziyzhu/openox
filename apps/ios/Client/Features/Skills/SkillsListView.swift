@@ -490,7 +490,7 @@ private struct SkillServicePicker: View {
             .navigationTitle("Services")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .topBarLeading) {
                     SheetDismissToolbarButton(accessibilityIdentifier: A11yID.Settings.skillServicesClose) { dismiss() }
                 }
             }

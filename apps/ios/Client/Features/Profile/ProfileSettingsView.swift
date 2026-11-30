@@ -104,7 +104,7 @@ struct ProfileSettingsView: View {
         }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button(isSelected ? "✓" : String(localized: "Use")) {
+                Button(isSelected ? String(localized: "In Use") : String(localized: "Use")) {
                     guard !isSelected, let profile else { return }
                     Log.ui.info("ProfileSettings.select id=\(profile.id) name=\(profile.name)")
                     Task {
@@ -116,9 +116,7 @@ struct ProfileSettingsView: View {
                         }
                     }
                 }
-                .font(Theme.Fonts.labelMd)
-                .foregroundStyle(Theme.Colors.primary)
-                .disabled(storage.isBusy)
+                .disabled(storage.isBusy || isSelected)
                 .accessibilityLabel(Text(
                     isSelected
                         ? String(localized: "Current Profile")
@@ -434,7 +432,7 @@ private struct ProfileContentDestination: View {
                 } description: {
                     Text(verbatim: message)
                 } actions: {
-                    Button("Retry") { Task { await load() } }
+                    Button("Try Again") { Task { await load() } }
                 }
             case nil:
                 ContentLoadingView(label: "Loading…")

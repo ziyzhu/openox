@@ -190,7 +190,7 @@ struct PermissionRequestCard: View {
                 .navigationTitle("Arguments")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) {
+                    ToolbarItem(placement: .topBarLeading) {
                         SheetDismissToolbarButton(accessibilityIdentifier: A11yID.ConversationControls.permissionArgumentsClose) { showingArguments = false }
                     }
                 }

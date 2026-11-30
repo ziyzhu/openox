@@ -30,7 +30,7 @@ struct ConversationFilesSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .accessibilityIdentifier(A11yID.ConversationControls.FileItem.list)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
+                ToolbarItem(placement: .topBarLeading) {
                     SheetDismissToolbarButton(accessibilityIdentifier: A11yID.ConversationControls.FileItem.close) { dismiss() }
                 }
             }

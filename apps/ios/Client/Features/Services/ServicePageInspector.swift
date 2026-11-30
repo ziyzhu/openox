@@ -62,7 +62,7 @@ struct ServicePageInspector: View {
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden()
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItem(placement: .topBarLeading) {
                 SheetDismissToolbarButton(accessibilityIdentifier: A11yID.ServiceInspector.close) { dismiss() }
             }
         }

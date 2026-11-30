@@ -493,8 +493,7 @@ struct RepositoryDetailView: View {
                         Task { await manager.updateRepository(repositoryID, locale: locale) }
                     } label: {
                         if manager.repositoryState == .syncing {
-                            ProgressView()
-                                .controlSize(.small)
+                            CellularAutomatonLoader.small
                         } else {
                             Text("Sync")
                         }
@@ -505,7 +504,7 @@ struct RepositoryDetailView: View {
                 }
             }
         }
-        .alert("Disconnect Repository?", isPresented: $confirmingRemoval) {
+        .alert("Disconnect this repository?", isPresented: $confirmingRemoval) {
             Button("Disconnect", role: .destructive) {
                 Task {
                     await manager.removeRepository(repositoryID, locale: locale)
@@ -586,7 +585,7 @@ struct RepositoryDetailView: View {
                         .foregroundStyle(Theme.Colors.onSurface)
                     Spacer(minLength: 0)
                     if preparingLocalExport {
-                        ProgressView().controlSize(.small)
+                        CellularAutomatonLoader.small
                     }
                 }
                 .settingsRowPadding()

@@ -397,7 +397,7 @@ struct SheetCloseButton: ToolbarContent {
     let action: () -> Void
 
     var body: some ToolbarContent {
-        ToolbarItem(placement: .topBarTrailing) {
+        ToolbarItem(placement: .topBarLeading) {
             SheetDismissToolbarButton(accessibilityIdentifier: A11yID.Settings.close, action: action)
         }
     }

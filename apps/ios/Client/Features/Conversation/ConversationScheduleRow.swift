@@ -142,8 +142,9 @@ private struct ConversationScheduleDetails: View {
             NavigationStack { ScheduleEditorView(target: target) }
                 .presentationBackground(Theme.Colors.background)
         }
-        .confirmationDialog("Delete this schedule?", isPresented: $confirmsDelete, titleVisibility: .visible) {
-            Button("Delete Schedule", role: .destructive) {
+        .alert("Delete this schedule?", isPresented: $confirmsDelete) {
+            Button("Cancel", role: .cancel) {}
+            Button("Delete", role: .destructive) {
                 update {
                     try await OxClient.shared.deleteSchedule(scheduleID)
                     dismiss()

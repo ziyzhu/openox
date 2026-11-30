@@ -12,7 +12,7 @@ colors:
   bubble: "#F3F3F3"
   background: "#F2F2F7"
   on-surface: "#000000"
-  on-surface-muted: "#8E8E93"
+  on-surface-muted: "#666666"
   on-primary: "#FFFFFF"
   error: "#B8422E"
 typography:
@@ -161,19 +161,16 @@ Ox follows the system **Light** or **Dark** appearance.
 | `bubble` | `#F3F3F3` | `#1C1C1E` |
 | `background` | `#F2F2F7` | `#0A0A0A` |
 | `on-surface` | `#000000` | `#ECECEC` |
-| `on-surface-muted` | `#8E8E93` | `#9A9A9A` |
+| `on-surface-muted` | `#666666` | `#9A9A9A` |
 | `on-primary` | `#FFFFFF` | `#FFFFFF` |
 | `error` | `#B8422E` | `#E25A45` |
-| `composer-send` | `#FF9500` | `#FF9500` |
-| `conversation-secondary` | `#666666` | `#9A9A9A` |
 | `conversation-code-surface` | `#F8F8F8` | `#0A0A0A` |
 | `conversation-code-border` | `#E6E6E6` | `#0A0A0A` |
 | `conversation-inline-code` | `#909090` | `#9A9A9A` |
-| `conversation-control` | `#000000` | `#F5A030` |
 
 Use `surface` for content and settings rows, `background` for grouped pages, and `conversation-surface` for the conversation canvas. `surface-sunken` supports small recessed accents; `bubble` is a separate message token. Chips on grouped pages use `chip-on-background`, which uses a neutral grey fill. Composer chips use glass instead of an opaque token fill.
 
-Harvest gold marks primary actions, active states, and confirmation. Keep its emphasis selective. Body text uses `on-surface`; metadata and supporting text use `on-surface-muted` or the darker Light-mode `conversation-secondary`, which also appears in settings values. Composer send and stop controls use the distinct `composer-send` orange in both appearances. Resolve colors through the current appearance rather than assuming that content is always white or text is always black.
+Harvest gold marks primary actions, active states, and confirmation. Keep its emphasis selective. Body text uses `on-surface`; metadata, supporting text, and settings values use `on-surface-muted`. The app accent color matches `primary`, so untinted system controls share the same orange. Resolve colors through the current appearance rather than assuming that content is always white or text is always black.
 
 ## Typography
 
@@ -204,7 +201,7 @@ Ox centers the active conversation and uses a sidebar for conversation history, 
 - **The composer lives at the bottom.** It is narrower and centered while empty and unfocused, then expands when active. Its resting width is 84% of the container; horizontal outer padding is 8pt at rest and 12pt when active. Attached services, the Files menu, and editing status sit in a strip above it. Follow-up suggestions and the import-memory shortcut appear inside the composer glass above the text field.
 - **Requests belong to the conversation.** Permission, choice, secret-entry, and service-control surfaces appear as transcript blocks. Active login and verification use live-page cards with inline web content when available and controls to expand or cancel. Resolved service controls remain as compact inactive history; authentication and verification do not use a separate transient dock above the composer.
 
-Settings pages use 20pt horizontal and 16pt vertical padding, with 32pt between sections and 8pt between a section header and its content.
+Sheets place Close at the leading edge and editors use Cancel / Save in the cancellation and confirmation positions. Question alert titles use sentence case, retry actions say Try Again, and destructive confirmations use alerts. Settings pages use 20pt horizontal and 16pt vertical padding, with 32pt between sections and 8pt between a section header and its content.
 
 ## Elevation & Depth
 
@@ -235,15 +232,15 @@ These descriptions capture native behavior. Interactive HTML files can reuse the
 - **Settings surface:** Opaque `surface` fill, body row typography, capsules for standalone rows and fields, and `rounded.xl` groups for multi-row content. Row padding is 20pt horizontal and 14pt vertical. Section headers, supporting copy, and dividers use the same 20pt horizontal inset.
 - **Card / Shoveler:** The generic HTML card uses `surface`, `rounded.lg`, and 16px padding. Native Shoveler cards use `background`, `rounded.md`, and 12pt text-content padding. They scroll horizontally with 12pt spacing and widths from 160–280pt; a card can open one referenced file.
 - **Input:** Use the containing native component's shape and material: settings fields use settings surfaces and conversation entry uses the glass composer. The generic HTML input uses `surface`, a 12px radius, and 12px padding. Keep keyboard focus visible and preserve native editing behavior.
-- **Composer:** Regular glass with a 24pt continuous radius, attachment control, text entry, and send, stop, or attachment-loading states. Send and stop buttons use `composer-send` fill with `on-primary` icons. The strip above it exposes attached services, the Files menu, and editing status. Applicable follow-up suggestions and the import-memory shortcut sit inside the glass above the text field; draft attachment chips also sit inside the composer.
+- **Composer:** Regular glass with a 24pt continuous radius, attachment control, text entry, and send, stop, or attachment-loading states. Send and stop buttons use `primary` fill with `on-primary` icons. The strip above it exposes attached services, the Files menu, and editing status. Applicable follow-up suggestions and the import-memory shortcut sit inside the glass above the text field; draft attachment chips also sit inside the composer.
 - **Service chip:** A 32pt capsule with service identity and optional authentication status. Composer chips use interactive glass; the shared chip defaults to `surface-sunken` elsewhere. Logged-in or authorized services show a muted filled check; signed-out, unknown, or unavailable states show a hollow circle. Checking and logging in show a cellular-automaton loader. No icon appears when login is not required. A tap opens service details. The current chip has no long-press menu; variants without auth status can expose a trailing remove button.
 - **Request card:** Permission and agent-choice cards use an 18pt outline and 16pt padding without a glass background. Permission cards identify the source and action, show purpose or disclosure when supplied, and can open an arguments sheet. Choice cards offer options and, when allowed, a custom-answer field. Resolved cards preserve the answer; only pending requests remain interactive. See [RequestCard.swift](apps/ios/Client/Features/Conversation/RequestCard.swift).
 - **Secret entry:** An outlined request card with a display name, editable secret fields, inline errors, and Cancel / Save actions. Saving disables editing and shows progress. Secret values stay out of the model context.
 - **Service control:** Active login and human verification use live-page cards, showing the service page inline when available with expand and cancel controls. Payment, inactive history, and canvas service controls use the compact 18pt rounded glass surface with 12pt padding, service identity, and a short instruction. Only pending interactions are actionable. Compact controls can show verification or payment completion checkmarks; login hides its action on success. See [ServiceControlView.swift](apps/ios/Client/Features/Services/ServiceControlView.swift).
 - **Live-page card:** An outlined 18pt `surface` container with an identity header, divider, and square web-content area. Loading, unavailable, and invitation placeholders use a 220pt content height. Header actions use 44pt circular interactive glass controls. Browser previews share this surface and can expand into the native page inspector. See [LivePageCard.swift](apps/ios/Client/Features/Services/LivePageCard.swift).
-- **Interactive HTML file:** The latest transcript occurrence of each HTML file URL runs inline, so multiple distinct files can have live previews. Earlier occurrences and other files use rows that open dedicated screens. Inline canvases size to their content up to 720pt and clip to an 18pt radius, with a dotted-underlined filename below; they do not use the live-page card's identity header, divider, outline, or square content area. Loading and failure placeholders are 220pt tall. Expanding the inline canvas moves the same live page into a full-screen navigation presentation with Done and Share controls, then restores it on dismissal. HTML canvases opened from Files use a navigation title and Share action, not close-only chrome. Canvas approvals and service interactions appear beneath the content when needed. The HTML file owns its internal visual language, but should default to one phone-width column, native body type, generous targets, and warm accents. See [InlineCanvasCard.swift](apps/ios/Client/Features/Conversation/InlineCanvasCard.swift).
+- **Interactive HTML file:** The latest transcript occurrence of each HTML file URL runs inline, so multiple distinct files can have live previews. Earlier occurrences and other files use rows that open dedicated screens. Inline canvases size to their content up to 720pt and clip to an 18pt radius, with a dotted-underlined filename below; they do not use the live-page card's identity header, divider, outline, or square content area. Loading and failure placeholders are 220pt tall. Expanding the inline canvas moves the same live page into a full-screen navigation presentation with Close and Share controls, then restores it on dismissal. HTML canvases opened from Files use a navigation title and Share action, not close-only chrome. Canvas approvals and service interactions appear beneath the content when needed. The HTML file owns its internal visual language, but should default to one phone-width column, native body type, generous targets, and warm accents. See [InlineCanvasCard.swift](apps/ios/Client/Features/Conversation/InlineCanvasCard.swift).
 - **Video:** An inline 4:3 player with a 12pt radius and outline. A thumbnail and play control precede native playback controls; unavailable content shows an inline failure state. Playback stops when the view disappears.
-- **Activity / thinking:** A compact cellular-automaton loader represents “Plowing…”; live reasoning or action labels shimmer. Recorded traces open a medium or large sheet, and completed activity can expose source chips. The shared loader uses a static pattern under Reduce Motion; live-page placeholders use the native progress indicator.
+- **Activity / thinking:** A compact cellular-automaton loader represents “Plowing…”; live reasoning or action labels shimmer. Recorded traces open a medium or large sheet, and completed activity can expose source chips. The shared loader uses a static pattern under Reduce Motion and also marks page, row, and button loading; live-page placeholders use the native progress indicator.
 - **Toast:** Regular glass, `on-surface` label text, and 14pt horizontal / 10pt vertical padding. Info uses a capsule and primary-colored check icon; errors use a 24pt rounded rectangle and error-colored warning icon. Info dismisses automatically after 1.8 seconds by default; errors stay until dismissed. Toasts can include an Open Settings action.
 
 Pressed treatments vary by component: onboarding uses `primary-pressed`, shared chip buttons reduce fill opacity to 0.7, and `OxPressedSurfaceButtonStyle` reduces the whole label's opacity to 0.7. Interactive glass supplies native touch feedback. Preserve target geometry during presses; composer expansion and loading or completion transitions follow the component's explicit state.
@@ -261,7 +258,7 @@ Respect Reduce Motion and Reduce Transparency. The compact sidebar substitutes c
 - **Do** use theme tokens: neutral surfaces and text with bright orange accents in Light and Dark, and a distinct conversation canvas.
 - **Do** give primary emphasis a clear purpose. Avoid making adjacent controls compete for attention.
 - **Do** prefer larger type and fewer items. The agent has license to drop content the user didn't ask for.
-- **Do** use `on-surface` for text and the component's `on-surface-muted` or `conversation-secondary` token for supporting text; use `on-surface-muted` for disabled states.
+- **Do** use `on-surface` for text and `on-surface-muted` for supporting text; use `on-surface-muted` for disabled states.
 - **Do** use tonal fills for content and glass for the native controls and overlays described here.
 - **Don't** add decorative borders or shadows to every surface. Preserve purposeful transcript outlines, dividers, and the hold-to-talk treatments.
 - **Do** choose shapes by component role and keep matching components consistent.

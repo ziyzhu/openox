@@ -314,7 +314,7 @@ private struct InlineCanvasExpandedView: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
-                        SheetDismissToolbarButton(accessibilityIdentifier: A11yID.ServiceInspector.close, action: dismiss)
+                        SheetDismissToolbarButton(accessibilityIdentifier: A11yID.ConversationControls.canvasClose, action: dismiss)
                     }
                     ToolbarItem(placement: .topBarTrailing) {
                         FileShareButton(file: file, scope: session.source.scope) {

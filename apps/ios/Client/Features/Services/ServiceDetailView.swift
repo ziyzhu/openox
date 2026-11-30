@@ -56,7 +56,7 @@ struct ServiceDetailView: View {
 
     var body: some View {
         content
-            .alert("Delete Local service?", isPresented: $confirmDeleteLocalService) {
+            .alert("Delete this Local service?", isPresented: $confirmDeleteLocalService) {
                 Button("Delete", role: .destructive) {
                     Task { await deleteLocalService() }
                 }
@@ -124,7 +124,7 @@ struct ServiceDetailView: View {
         } message: {
             Text("Removes cookies, cache, and stored data for \(service.title). You may need to log in again.")
         }
-        .alert("Remove MCP server?", isPresented: $confirmRemoveMCP) {
+        .alert("Remove this MCP server?", isPresented: $confirmRemoveMCP) {
             Button("Remove", role: .destructive) {
                 Task {
                     do {

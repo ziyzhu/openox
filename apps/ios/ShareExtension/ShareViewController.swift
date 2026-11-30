@@ -193,11 +193,11 @@ private enum ShareTheme {
     static let body = Font.body
     static let caption = Font.caption
     static let label = Font.system(.subheadline, design: .rounded).weight(.semibold)
-    static let background = color(light: 0xF5F5F5, dark: 0x0A0A0A)
+    static let background = color(light: 0xF2F2F7, dark: 0x0A0A0A)
     static let onSurface = color(light: 0x000000, dark: 0xECECEC)
-    static let onSurfaceMuted = color(light: 0x8E8E93, dark: 0x9A9A9A)
+    static let onSurfaceMuted = color(light: 0x666666, dark: 0x9A9A9A)
     static let primary = color(light: 0xFFA500, dark: 0xF5A030)
-    static let onPrimary = Color(uiColor: UIColor(hex: 0x000000))
+    static let onPrimary = Color(uiColor: UIColor(hex: 0xFFFFFF))
     static let error = color(light: 0xB8422E, dark: 0xE25A45)
 
     private static func color(light: UInt32, dark: UInt32) -> Color {
