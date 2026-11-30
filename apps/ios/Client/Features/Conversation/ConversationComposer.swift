@@ -691,6 +691,7 @@ struct ConversationComposer: View, Equatable {
                 }
                     .font(Theme.Fonts.bodyMd)
                     .foregroundStyle(Color(uiColor: .placeholderText))
+                    .lineLimit(1)
                     .padding(.leading, textLineFragmentPadding)
                     .transition(.identity)
                     .allowsHitTesting(false)
