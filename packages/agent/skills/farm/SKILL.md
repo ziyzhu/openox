@@ -1,6 +1,6 @@
 ---
 name: farm
-description: "Use to connect an Ox repository from a Git URL or Ox Farm, find repositories on Ox Farm, update a connected repository to its reviewed commit, publish Local services and skills to a Git repository, list a repository on Ox Farm, or contribute a change to someone else's repository. Building or repairing a service or skill itself uses Evolve."
+description: "Use to connect an Ox repository from a Git URL or Ox Farm, find repositories on Ox Farm, update a connected repository to its reviewed commit, publish Local services and skills to a Git repository, list a repository on Ox Farm, or contribute a change to an existing repository. Building or repairing a service or skill itself uses Evolve."
 ---
 
 # Farm
@@ -61,11 +61,12 @@ Submitting a new commit for a registered repository uses the same action. If the
 ## Contribute
 
 1. Read the repository with `getRepository` and confirm the change the user wants.
-2. Fork it with the host service's `forkRepository`, or reuse the user's existing fork.
-3. Make the change in Local through `skills/evolve/SKILL.md`, verify it, then send it to a branch of the fork as in Publish.
-4. Open the request with `createPullRequest`, describing what changed and how it was verified. Report its URL.
+2. Check ownership: compare the repository owner with the host service's signed-in account. When it is the user's own repository, skip forking and send the change to a new branch of that repository.
+3. Otherwise, reuse the user's existing fork when there is one. Before creating a new fork with the host service's `forkRepository`, ask the user's permission with `ox.user.choose`; when they decline, stop and offer to give them the change to submit themselves.
+4. Make the change in Local through `skills/evolve/SKILL.md`, verify it, then send it to the branch as in Publish.
+5. Open the request with `createPullRequest`, describing what changed and how it was verified. Report its URL.
 
-The owner decides whether to merge and submits the new commit to the farm; do not register someone else's repository.
+For the user's own repository, they decide whether to merge and may then submit the new commit as in List. For someone else's repository, the owner decides whether to merge and submits the new commit to the farm; do not register it.
 
 ## Finish
 
