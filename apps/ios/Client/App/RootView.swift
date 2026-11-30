@@ -381,6 +381,9 @@ struct RootView: View {
                 }
             }
             .environment(\.locale, AppLocale.shared.locale)
+            .environment(\.loadFavicon) { url in
+                await FaviconCache.shared.data(for: url.absoluteString) { await ServiceImageLoader.data(url: url) }
+            }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in
                 if startup == .deferred { bootstrap() }
             }

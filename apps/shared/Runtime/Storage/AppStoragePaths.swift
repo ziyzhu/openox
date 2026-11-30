@@ -44,6 +44,7 @@ nonisolated enum AppStoragePaths {
     static var providersConfiguration: URL { profileState("providers.json") }
     static let discoveredModels = caches.appendingPathComponent("DiscoveredModels.json", isDirectory: false)
     static let providerModelCatalog = caches.appendingPathComponent("ProviderModelCatalog.json", isDirectory: false)
+    static let favicons = caches.appendingPathComponent("Favicons", isDirectory: true)
 
     static func externalProfiles(in support: URL) -> URL {
         support.appendingPathComponent("Configuration/external-profiles.json", isDirectory: false)

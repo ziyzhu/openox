@@ -54,12 +54,9 @@ final class ServiceManager {
     private var resolvedServices = ResolvedServices()
     var services: [Service] { resolvedServices.services }
     private var byDomain: [String: Service] { resolvedServices.byDomain }
-    private(set) var monoRepositoryRevision: UInt64 = 0 {
-        didSet { invalidateFavicons() }
-    }
+    private(set) var monoRepositoryRevision: UInt64 = 0
     var faviconRevision: UInt64 { monoRepositoryRevision }
     private let index = ServiceSearchIndex()
-    @ObservationIgnored private var faviconData: [String: Data] = [:]
     @ObservationIgnored private let repository: Repository
     var fileRepository: Repository { repository }
     @ObservationIgnored private var monoRepository: Repository.MonoRepository?
@@ -411,40 +408,25 @@ final class ServiceManager {
     func faviconImage(for domain: String, preferredTheme: String? = nil) async -> Data? {
         guard let service = byDomain[domain] else { return nil }
         let revision = faviconRevision
-        let cacheKey = service.isMCPService ? "\(domain):\(preferredTheme ?? "any")" : domain
-        if let data = faviconData[cacheKey] { return data }
         let data: Data?
         if let url = service.definition.faviconURL {
-            data = await ServiceImageLoader.data(url: url)
+            data = await FaviconCache.shared.data(for: url.absoluteString) { await ServiceImageLoader.data(url: url) }
         } else if service.isMCPService {
             guard let endpoint = service.definition.baseURL else {
                 Log.service.error("RemoteMCP.icon missing endpoint id=\(domain)")
                 return nil
             }
-            data = await ServiceImageLoader.data(
-                icons: service.definition.remoteMCPIcons,
-                endpoint: endpoint,
-                preferredTheme: preferredTheme
-            )
+            let icons = service.definition.remoteMCPIcons
+            let key = ([endpoint.absoluteString, preferredTheme ?? "any"] + icons.map(\.src)).joined(separator: "\n")
+            data = await FaviconCache.shared.data(for: key) {
+                await ServiceImageLoader.data(icons: icons, endpoint: endpoint, preferredTheme: preferredTheme)
+            }
         } else {
             Log.service.info("Service.icon missing id=\(domain)")
             return nil
         }
         guard faviconRevision == revision, !Task.isCancelled else { return nil }
-        if let data {
-            faviconData[cacheKey] = data
-            if service.isMCPService && service.definition.faviconURL == nil {
-                Log.service.info("RemoteMCP.icon loaded id=\(domain) bytes=\(data.count) theme=\(preferredTheme ?? "any")")
-            } else {
-                Log.service.info("Service.icon loaded id=\(domain) bytes=\(data.count)")
-            }
-        }
         return data
-    }
-
-    private func invalidateFavicons() {
-        faviconData.removeAll()
-        Log.service.info("Service.icon invalidated revision=\(self.faviconRevision)")
     }
 
     @discardableResult
