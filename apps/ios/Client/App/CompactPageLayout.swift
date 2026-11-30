@@ -55,6 +55,17 @@ extension View {
     }
 }
 
+private struct PageDragSettleKey: TransactionKey {
+    static let defaultValue: Animation? = nil
+}
+
+private extension Transaction {
+    var pageDragSettle: Animation? {
+        get { self[PageDragSettleKey.self] }
+        set { self[PageDragSettleKey.self] = newValue }
+    }
+}
+
 enum CompactPage: String {
     case sidebar
     case workspace
@@ -72,6 +83,11 @@ struct CompactPageLayout<Sidebar: View, Workspace: View>: View {
         }
     }
 
+    private enum WorkspaceStage {
+        case onstage
+        case parked
+    }
+
     @Binding var page: CompactPage
     let size: CGSize
     let safeAreaInsets: EdgeInsets
@@ -83,48 +99,131 @@ struct CompactPageLayout<Sidebar: View, Workspace: View>: View {
     let workspace: Workspace
 
     @State private var dragPhase = DragPhase.idle
+    @State private var workspaceStage = WorkspaceStage.onstage
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     private let minimumDistance: CGFloat = 8
     private let horizontalIntentRatio: CGFloat = 1.2
-    private let edgeShadowRadius: CGFloat = 8
-    private let edgeShadowExtent: CGFloat = 24
-    private let maximumSettleVelocity: CGFloat = 20
+    private let maximumBlurRadius: CGFloat = 28
+    private let hiddenWorkspaceDimming = 0.85
+    private let restingWorkspaceOpacity = 0.02
+    private let sidebarEntranceDelay = 0.05
+    private let sidebarReveal: ClosedRange<CGFloat> = 0.05...0.2
+    private let sidebarExit = Animation.linear(duration: 0.13)
+    private let sidebarExitFade = Animation.linear(duration: 0.05).delay(0.08)
 
     private var travel: CGFloat {
         let settled = page == .sidebar ? size.width : 0
         return min(size.width, max(0, settled + dragPhase.translation))
     }
 
-    private var workspaceOffset: CGFloat {
-        guard size.width > 0 else { return travel }
-        return travel + edgeShadowExtent * travel / size.width
+    private var progress: CGFloat {
+        guard size.width > 0 else { return 0 }
+        return travel / size.width
+    }
+
+    private var blurAllowed: Bool {
+        !reduceMotion && !reduceTransparency
+    }
+
+    private var blurRadius: CGFloat {
+        blurAllowed ? maximumBlurRadius * progress : 0
+    }
+
+    private var workspaceOpacity: Double {
+        if reduceMotion { return max(restingWorkspaceOpacity, 1 - Double(progress)) }
+        return progress < 1 ? 1 - Double(progress) * hiddenWorkspaceDimming : restingWorkspaceOpacity
+    }
+
+    private var workspaceShift: CGFloat {
+        reduceMotion ? 0 : travel / 2
+    }
+
+    private var sidebarShift: CGFloat {
+        reduceMotion ? 0 : (travel - size.width) / 2
+    }
+
+    private var workspaceParking: CGAffineTransform {
+        switch workspaceStage {
+        case .onstage: .identity
+        case .parked: CGAffineTransform(translationX: size.width, y: 0)
+        }
+    }
+
+    private var sidebarOpacity: Double {
+        if reduceMotion { return Double(progress) }
+        let reveal = (progress - sidebarReveal.lowerBound) / (sidebarReveal.upperBound - sidebarReveal.lowerBound)
+        return Double(min(1, max(0, reveal)))
+    }
+
+    private var sidebarMotion: Animation {
+        page == .sidebar ? Theme.Animation.page.delay(sidebarEntranceDelay) : sidebarExit
+    }
+
+    private var sidebarVisibility: Animation {
+        page == .sidebar ? .linear(duration: 1.0 / 60).delay(sidebarEntranceDelay) : sidebarExitFade
+    }
+
+    private func retime(_ transaction: inout Transaction, with animation: Animation) {
+        guard !reduceMotion, transaction.animation != nil else { return }
+        transaction.animation = animation
+    }
+
+    private var closesByTap: Bool {
+        page == .workspace && !interaction.dragActive
+    }
+
+    private func snapBlurWhenTapped(_ transaction: inout Transaction) {
+        guard closesByTap else { return }
+        transaction.animation = nil
+    }
+
+    private func retimeSidebarMotion(_ transaction: inout Transaction) {
+        retime(&transaction, with: transaction.pageDragSettle ?? sidebarMotion)
     }
 
     var body: some View {
         ZStack(alignment: .leading) {
-            sidebar
-                .frame(width: size.width)
-                .allowsHitTesting(page == .sidebar && !interaction.actionsSuppressed)
-                .accessibilityHidden(page != .sidebar)
-
             workspace
                 .environment(\.sidebarInteraction, interaction)
                 .safeAreaPadding(safeAreaInsets)
-                .background {
-                    Rectangle()
-                        .fill(Theme.Colors.conversationSurface)
-                        .shadow(color: .black.opacity(0.12), radius: edgeShadowRadius, x: -2)
-                        .ignoresSafeArea()
-                }
                 .ignoresSafeArea(.container)
                 .geometryGroup()
-                .visualEffect { [workspaceOffset] view, _ in view.offset(x: workspaceOffset) }
+                .transaction(snapBlurWhenTapped) { $0.blur(radius: blurRadius) }
+                .visualEffect { [shift = workspaceShift] view, _ in view.offset(x: shift) }
+                .transformEffect(workspaceParking)
+                .opacity(workspaceOpacity)
                 .allowsHitTesting(page == .workspace && !interaction.actionsSuppressed)
                 .accessibilityHidden(page != .workspace)
+
+            sidebar
+                .frame(width: size.width)
+                .transaction({ $0.animation = nil }) {
+                    $0.background(Theme.Colors.conversationSurface.opacity(closesByTap ? 1 : 0), ignoresSafeAreaEdges: .all)
+                }
+                .visualEffect { [shift = sidebarShift] view, _ in view.offset(x: shift) }
+                .transaction(value: page) { retimeSidebarMotion(&$0) }
+                .opacity(sidebarOpacity)
+                .transaction(value: page) { retime(&$0, with: sidebarVisibility) }
+                .allowsHitTesting(page == .sidebar && !interaction.actionsSuppressed)
+                .accessibilityHidden(page != .sidebar)
         }
         .background(Theme.Colors.conversationSurface, ignoresSafeAreaEdges: .all)
         .contentShape(Rectangle())
         .simultaneousGesture(pageDrag, isEnabled: gestureEnabled)
+        .transaction(value: page) { transaction in
+            transaction.addAnimationCompletion(criteria: .logicallyComplete) { parkWorkspaceWhenResting() }
+        }
+        .onChange(of: page) { _, page in
+            if page == .workspace { workspaceStage = .onstage }
+        }
+    }
+
+    private func parkWorkspaceWhenResting() {
+        guard page == .sidebar, dragPhase == .idle, workspaceStage == .onstage else { return }
+        workspaceStage = .parked
+        Log.ui.info("RootView.workspaceStage stage=parked")
     }
 
     private var pageDrag: some Gesture {
@@ -153,6 +252,7 @@ struct CompactPageLayout<Sidebar: View, Workspace: View>: View {
                     if page == .workspace { onOpeningDrag() }
                     interaction.dragActive = true
                     interaction.actionsSuppressed = true
+                    workspaceStage = .onstage
                     dragPhase = .active(
                         origin: page,
                         translation: translation(value.translation.width, from: page)
@@ -199,16 +299,18 @@ struct CompactPageLayout<Sidebar: View, Workspace: View>: View {
         let opensSidebar = page == .workspace && target == .sidebar
         let destination = target == .sidebar ? size.width : 0
         let distance = destination - travel
-        let initialVelocity = abs(distance) > 1 ? min(maximumSettleVelocity, max(0, velocity / distance)) : 0
-        Log.ui.info("RootView.sidebarDrag phase=settle target=\(target.rawValue) initialVelocity=\(Int(initialVelocity.rounded()))")
-        var transaction = Transaction(animation: .interpolatingSpring(
-            duration: Theme.Animation.pageDuration,
-            bounce: Theme.Animation.pageBounce,
+        let initialVelocity = abs(distance) > 1 ? min(10, max(-10, velocity / distance)) : 0
+        let animation = reduceMotion ? Theme.Animation.press : Animation.interpolatingSpring(
+            duration: 0.32,
+            bounce: 0,
             initialVelocity: initialVelocity
-        ))
+        )
+        var transaction = Transaction(animation: animation)
+        transaction.pageDragSettle = animation
         transaction.addAnimationCompletion(criteria: .logicallyComplete) {
             interaction.dragActive = false
             if opensSidebar, page == .sidebar, dragPhase == .idle { onOpened() }
+            parkWorkspaceWhenResting()
         }
         withTransaction(transaction) {
             page = target
