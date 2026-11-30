@@ -13,15 +13,17 @@ final class IOSConversationBackgroundLease: ConversationBackgroundLease {
 
     private struct Crew {
         var members: [RunID: Member]
+        var awaiting: [RunID: Member] = [:]
         var joined: Set<RunID>
         let submittedAt: Date
 
-        var completed: Int64 { Int64(joined.count - members.count) }
+        var completed: Int64 { Int64(joined.count - members.count - awaiting.count) }
         var total: Int64 { Int64(joined.count) }
 
         var subtitle: String {
-            if members.count == 1, let member = members.values.first { return member.title() }
-            let count = members.count
+            let shown = members.isEmpty ? awaiting : members
+            if shown.count == 1, let member = shown.values.first { return member.title() }
+            let count = shown.count
             return L10n.string("\(count) conversations", comment: "Background progress subtitle while several conversations keep running.")
         }
     }
@@ -64,6 +66,7 @@ final class IOSConversationBackgroundLease: ConversationBackgroundLease {
             state = .submitted(crew)
             Log.session.info("ConversationBackground.join conversation=\(conversationID) run=\(runID.rawValue) members=\(crew.members.count) state=submitted")
         case .running(let task, var crew):
+            crew.awaiting[runID] = nil
             crew.members[runID] = member
             crew.joined.insert(runID)
             state = .running(task, crew)
@@ -71,6 +74,7 @@ final class IOSConversationBackgroundLease: ConversationBackgroundLease {
             Log.session.info("ConversationBackground.join conversation=\(conversationID) run=\(runID.rawValue) members=\(crew.members.count) state=running")
         case .paused(let task, var crew, let release):
             release.cancel()
+            crew.awaiting[runID] = nil
             crew.members[runID] = member
             crew.joined.insert(runID)
             state = .running(task, crew)
@@ -86,18 +90,14 @@ final class IOSConversationBackgroundLease: ConversationBackgroundLease {
             return
         }
         guard let member = crew.members.removeValue(forKey: runID) else { return }
+        crew.awaiting[runID] = member
         Log.session.info("ConversationBackground.pause conversation=\(member.conversationID) run=\(runID.rawValue) members=\(crew.members.count)")
         guard crew.members.isEmpty else {
             state = .running(task, crew)
             present(task, crew)
             return
         }
-        let release = Task { @MainActor [weak self, pauseGrace] in
-            guard (try? await Task.sleep(for: pauseGrace)) != nil, !Task.isCancelled else { return }
-            self?.release()
-        }
-        state = .paused(task, crew, release: release)
-        present(task, crew)
+        hold(task, crew)
     }
 
     func leave(runID: RunID) {
@@ -115,20 +115,39 @@ final class IOSConversationBackgroundLease: ConversationBackgroundLease {
             state = .idle
             Log.session.info("ConversationBackground.cancel task=\(identifier)")
         case .running(let task, var crew):
-            guard let member = crew.members.removeValue(forKey: runID) else { return }
-            Log.session.info("ConversationBackground.leave conversation=\(member.conversationID) run=\(runID.rawValue) members=\(crew.members.count) state=running")
+            guard let member = crew.members.removeValue(forKey: runID) ?? crew.awaiting.removeValue(forKey: runID) else { return }
+            Log.session.info("ConversationBackground.leave conversation=\(member.conversationID) run=\(runID.rawValue) members=\(crew.members.count) awaiting=\(crew.awaiting.count) state=running")
             guard crew.members.isEmpty else {
                 state = .running(task, crew)
                 present(task, crew)
                 return
             }
+            guard crew.awaiting.isEmpty else {
+                hold(task, crew)
+                return
+            }
             finish(task, crew)
-        case .paused(let task, let crew, let release):
-            guard crew.joined.contains(runID) else { return }
-            Log.session.info("ConversationBackground.leave run=\(runID.rawValue) members=0 state=paused")
+        case .paused(let task, var crew, let release):
+            guard let member = crew.awaiting.removeValue(forKey: runID) else { return }
+            Log.session.info("ConversationBackground.leave conversation=\(member.conversationID) run=\(runID.rawValue) awaiting=\(crew.awaiting.count) state=paused")
+            guard crew.awaiting.isEmpty else {
+                state = .paused(task, crew, release: release)
+                present(task, crew)
+                return
+            }
             release.cancel()
             finish(task, crew)
         }
+    }
+
+    private func hold(_ task: BGContinuedProcessingTask, _ crew: Crew) {
+        let release = Task { @MainActor [weak self, pauseGrace] in
+            guard (try? await Task.sleep(for: pauseGrace)) != nil, !Task.isCancelled else { return }
+            self?.release()
+        }
+        state = .paused(task, crew, release: release)
+        present(task, crew)
+        Log.session.info("ConversationBackground.hold task=\(identifier) awaiting=\(crew.awaiting.count) graceMs=\(pauseGrace.components.seconds * 1_000)")
     }
 
     private func release() {
@@ -187,7 +206,7 @@ final class IOSConversationBackgroundLease: ConversationBackgroundLease {
     private func expire() {
         if case .paused(let task, let crew, let release) = state {
             release.cancel()
-            Log.session.info("ConversationBackground.expire task=\(identifier) members=0 state=paused")
+            Log.session.info("ConversationBackground.expire task=\(identifier) members=0 awaiting=\(crew.awaiting.count) state=paused")
             finish(task, crew)
             return
         }

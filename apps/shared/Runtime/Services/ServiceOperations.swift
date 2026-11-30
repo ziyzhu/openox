@@ -262,8 +262,7 @@ final class ServiceOperations {
         var fields = service.map { ["service": JSONValue.string($0)] } ?? [:]
         fields["compare"] = .bool(compare)
         return try await tracked(Actions.repositoryConflicts, .object(fields), purpose: purpose) {
-            await self.serviceManager.refreshServices(locale: AppLocale.shared.serviceLocale(for: AppRegion.shared.region))
-            let conflicts = self.serviceManager.repositoryConflicts.filter { service == nil || $0.serviceID == service }
+            let conflicts = try await self.serviceManager.currentRepositoryConflicts().filter { service == nil || $0.serviceID == service }
             var result: [String: JSONValue] = [
                 "conflicts": .array(conflicts.prefix(100).map { conflict in
                     .object([

@@ -730,6 +730,10 @@ final class ServiceManager {
         return kind
     }
 
+    func currentRepositoryConflicts() async throws -> [Repository.Conflict] {
+        try await repository.monoRepository().conflicts
+    }
+
     func compareServiceSources(_ service: String) async throws -> JSONValue {
         try await repository.compareSources(service: service)
     }
