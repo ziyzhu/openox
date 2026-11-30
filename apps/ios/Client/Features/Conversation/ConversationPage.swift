@@ -335,7 +335,7 @@ struct ConversationPage: View {
                 }
             }
             .onChange(of: conversation.notice, initial: true) { previous, notice in
-                if case .error(let message) = notice {
+                if case .outsideTurn(let message) = notice {
                     toast = Toast(message: message, role: .error)
                 } else if previous.errorMessage != nil, toast?.role == .error {
                     toast = nil

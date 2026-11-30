@@ -351,13 +351,13 @@ extension Conversation {
 
     enum Notice: Equatable {
         case none
-        case error(String)
+        case outsideTurn(String)
         case turnFailed(String)
 
         var errorMessage: String? {
             switch self {
             case .none: nil
-            case .error(let message), .turnFailed(let message): message
+            case .outsideTurn(let message), .turnFailed(let message): message
             }
         }
     }

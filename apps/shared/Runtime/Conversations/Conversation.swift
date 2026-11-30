@@ -132,7 +132,7 @@ final class Conversation: Identifiable {
             Log.session.info("Conversation.modelChange applied id=\(id) provider=\(selection.providerID) model=\(selection.modelID)")
         } catch {
             modelSelectionChange = .failed(selection, error.localizedDescription)
-            notice = .error(error.localizedDescription)
+            notice = .outsideTurn(error.localizedDescription)
             Log.session.error("Conversation.modelChange failed id=\(id) error=\(error.localizedDescription)")
         }
     }
@@ -1638,13 +1638,13 @@ final class Conversation: Identifiable {
             defer { finishWorker(runID) }
             do {
                 let result = try await work()
-                if let error = result.errorMessage, error != "aborted" { notice = .error(error) }
+                if let error = result.errorMessage, error != "aborted" { notice = .turnFailed(Self.userFacingError(error, kind: result.failureKind)) }
                 document.apply(.sealAllTurns)
                 markActivity(Date())
                 onPersistableChange?()
             } catch {
                 submissionPresentation = .completed
-                notice = .error(error.localizedDescription)
+                notice = .outsideTurn(error.localizedDescription)
                 Log.session.error("Conversation.recovery failed conversation=\(id) \(label) error=\(error.localizedDescription)")
             }
         }
@@ -1829,7 +1829,7 @@ final class Conversation: Identifiable {
             submissionPresentation = cancelled ? .cancelled : .completed
             let message = cancelled ? "aborted" : error.localizedDescription
             Log.session.error("Conversation Profile documents unavailable id=\(id) error=\(message)")
-            if !cancelled { notice = .error(message) }
+            if !cancelled { notice = .outsideTurn(message) }
             submission.latency.finish(outcome: cancelled ? "cancelled" : "rejected", client: client.id, model: model.id)
             submissions.resolve(submission, error: message, failureKind: nil, cancelled: cancelled)
             return
@@ -1881,7 +1881,7 @@ final class Conversation: Identifiable {
             submissionPresentation = cancelled ? .cancelled : .completed
             let message = cancelled ? "aborted" : error.localizedDescription
             Log.session.error("Conversation.runOne rejected id=\(id) error=\(message)")
-            if !cancelled { notice = .error(message) }
+            if !cancelled { notice = .outsideTurn(message) }
             submission.latency.finish(outcome: cancelled ? "cancelled" : "rejected", client: client.id, model: model.id)
             submissions.resolve(submission, error: message, failureKind: nil, cancelled: cancelled)
             return
