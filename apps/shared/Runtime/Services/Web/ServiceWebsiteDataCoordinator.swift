@@ -124,11 +124,8 @@ final class ServiceWebsiteDataCoordinator {
         do {
             await store.removeData(ofTypes: Self.transferableDataTypes, modifiedSince: .distantPast)
             await clearCookies(in: store)
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
-                store.restoreData(snapshot.localStorage) { error in
-                    if let error { continuation.resume(throwing: error) }
-                    else { continuation.resume() }
-                }
+            try await withOnceThrowingContinuation { (resume: @escaping @Sendable (sending Result<Void, any Error>) -> Void) in
+                store.restoreData(snapshot.localStorage) { error in resume(error.map { .failure($0) } ?? .success(())) }
             }
             await setCookies(cookies, in: store)
             Log.service.info("ServiceManager.websiteData restored profile=\(StorageRoot.shared.activeId?.uuidString ?? "none") bytes=\(data.count) cookies=\(cookies.count)")
@@ -226,8 +223,8 @@ final class ServiceWebsiteDataCoordinator {
     }
 
     private func allCookies(in store: WKWebsiteDataStore) async -> [HTTPCookie] {
-        await withCheckedContinuation { continuation in
-            store.httpCookieStore.getAllCookies { continuation.resume(returning: $0) }
+        await withOnceContinuation { resume in
+            store.httpCookieStore.getAllCookies { resume($0) }
         }
     }
 
@@ -247,8 +244,8 @@ final class ServiceWebsiteDataCoordinator {
         await withTaskGroup(of: Void.self) { group in
             for cookie in cookies {
                 group.addTask { @MainActor in
-                    await withCheckedContinuation { continuation in
-                        store.httpCookieStore.delete(cookie) { continuation.resume() }
+                    await withOnceContinuation { resume in
+                        store.httpCookieStore.delete(cookie) { resume(()) }
                     }
                 }
             }
@@ -258,18 +255,18 @@ final class ServiceWebsiteDataCoordinator {
     private func setCookies(_ cookies: [HTTPCookie], in store: WKWebsiteDataStore) async {
         let cookieStore = store.httpCookieStore
         for cookie in cookies {
-            await withCheckedContinuation { continuation in
-                cookieStore.setCookie(cookie) { continuation.resume() }
+            await withOnceContinuation { resume in
+                cookieStore.setCookie(cookie) { resume(()) }
             }
         }
     }
 
     private func fetchWebsiteData(from store: WKWebsiteDataStore) async throws -> Data {
-        try await withCheckedThrowingContinuation { continuation in
+        try await withOnceThrowingContinuation { resume in
             store.fetchData(of: Self.transferableDataTypes) { data, error in
-                if let error { continuation.resume(throwing: error) }
-                else if let data { continuation.resume(returning: data) }
-                else { continuation.resume(throwing: CocoaError(.fileReadUnknown)) }
+                if let error { resume(.failure(error)) }
+                else if let data { resume(.success(data)) }
+                else { resume(.failure(CocoaError(.fileReadUnknown))) }
             }
         }
     }

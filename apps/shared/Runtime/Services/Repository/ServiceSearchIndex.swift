@@ -55,8 +55,8 @@ nonisolated private struct Embedder {
 
     private static func contextual(_ language: NLLanguage) async -> NLContextualEmbedding? {
         guard let model = NLContextualEmbedding(language: language) else { return nil }
-        let assets = await withCheckedContinuation { (c: CheckedContinuation<NLContextualEmbedding.AssetsResult, Never>) in
-            model.requestAssets { result, _ in c.resume(returning: result) }
+        let assets: NLContextualEmbedding.AssetsResult = await withOnceContinuation { resume in
+            model.requestAssets { result, _ in resume(result) }
         }
         guard assets == .available, (try? model.load()) != nil else {
             Log.service.info("ServiceSearchIndex.embedder contextual assets=\(assets.rawValue) lang=\(language.rawValue)")

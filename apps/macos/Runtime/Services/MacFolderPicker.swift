@@ -21,10 +21,10 @@ enum FolderPicker {
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
         NSApplication.shared.activate()
-        return try await withCheckedThrowingContinuation { continuation in
+        return try await withOnceThrowingContinuation { resume in
             panel.begin { response in
-                if response == .OK, let url = panel.url { continuation.resume(returning: url) }
-                else { continuation.resume(throwing: CancellationError()) }
+                if response == .OK, let url = panel.url { resume(.success(url)) }
+                else { resume(.failure(CancellationError())) }
             }
         }
     }

@@ -58,14 +58,13 @@ final class APIServiceLogin: NSObject, ASWebAuthenticationPresentationContextPro
 
     private func authorize(url: URL, redirectURI: String) async throws -> URL {
         try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { continuation in
+            try await withOnceThrowingContinuation { resume in
                 let session = ASWebAuthenticationSession(url: url, callbackURLScheme: URL(string: redirectURI)?.scheme) { url, _ in
-                    if let url { continuation.resume(returning: url) }
-                    else { continuation.resume(throwing: APIServiceError.authorizationFailed) }
+                    resume(url.map { .success($0) } ?? .failure(APIServiceError.authorizationFailed))
                 }
                 session.presentationContextProvider = self
                 self.session = session
-                if !session.start() { continuation.resume(throwing: APIServiceError.authorizationFailed) }
+                if !session.start() { resume(.failure(APIServiceError.authorizationFailed)) }
             }
         } onCancel: {
             Task { @MainActor [weak self] in self?.session?.cancel() }

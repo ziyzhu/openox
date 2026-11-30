@@ -400,11 +400,11 @@ final class OxDemoPlayback {
     }
 
     private func animate(reduceMotion: Bool, updates: () -> Void) async {
-        await withCheckedContinuation { continuation in
+        await withOnceContinuation { resume in
             withAnimation(reduceMotion ? nil : .spring(duration: 0.32, bounce: 0), completionCriteria: .logicallyComplete) {
                 updates()
             } completion: {
-                continuation.resume()
+                resume(())
             }
         }
     }

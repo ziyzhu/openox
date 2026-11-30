@@ -48,9 +48,9 @@ enum MacCredentialPrompt {
         let owner = MacInteractionWindow(title: title, size: NSSize(width: 440, height: 180), view: Text(message).padding(24)) { alert.window.sheetParent?.endSheet(alert.window, returnCode: .abort) }
         defer { owner.dismiss() }
         let response = await withTaskCancellationHandler {
-            await withCheckedContinuation { continuation in
-                if Task.isCancelled { continuation.resume(returning: NSApplication.ModalResponse.abort) }
-                else { alert.beginSheetModal(for: owner.window) { continuation.resume(returning: $0) } }
+            await withOnceContinuation { resume in
+                if Task.isCancelled { resume(NSApplication.ModalResponse.abort) }
+                else { alert.beginSheetModal(for: owner.window) { resume($0) } }
             }
         } onCancel: {
             Task { @MainActor in alert.window.sheetParent?.endSheet(alert.window, returnCode: .abort) }
@@ -88,9 +88,9 @@ enum MacCredentialPrompt {
         }
         while true {
             let response = await withTaskCancellationHandler {
-                await withCheckedContinuation { continuation in
-                    if Task.isCancelled { continuation.resume(returning: NSApplication.ModalResponse.abort) }
-                    else { alert.beginSheetModal(for: owner.window) { continuation.resume(returning: $0) } }
+                await withOnceContinuation { resume in
+                    if Task.isCancelled { resume(NSApplication.ModalResponse.abort) }
+                    else { alert.beginSheetModal(for: owner.window) { resume($0) } }
                 }
             } onCancel: {
                 Task { @MainActor in alert.window.sheetParent?.endSheet(alert.window, returnCode: .abort) }
