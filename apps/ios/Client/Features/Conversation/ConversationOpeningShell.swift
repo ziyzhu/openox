@@ -31,8 +31,9 @@ struct ConversationOpeningShell: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .animation(reduceMotion ? nil : Theme.Animation.quick, value: showsLoader && loaderDelayElapsed)
-            .task {
-                try? await Task.sleep(for: .milliseconds(250))
+            .task(id: showsLoader) {
+                loaderDelayElapsed = false
+                guard showsLoader, (try? await Task.sleep(for: .milliseconds(250))) != nil else { return }
                 loaderDelayElapsed = true
             }
             .safeAreaBar(edge: .top, spacing: 0) { header }

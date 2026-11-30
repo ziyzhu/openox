@@ -6,7 +6,15 @@ import Security
 
 private enum ConversationTransition: Equatable {
     case idle
+    case revealing(UUID)
     case opening(UUID)
+
+    var shellID: UUID? {
+        switch self {
+        case .idle: nil
+        case .revealing(let id), .opening(let id): id
+        }
+    }
 }
 
 private struct CurrentConversationActivityObserver: View {
@@ -770,14 +778,23 @@ struct RootView: View {
     }
 
     private var openingShellMeta: ConversationMeta? {
-        guard case .opening(let id) = conversationTransition, conversations.currentId != id else { return nil }
+        guard let id = conversationTransition.shellID, conversations.currentId != id else { return nil }
         return conversations.summary(id)
     }
 
     private func openConversationFromSidebar(_ id: UUID) {
-        openConversation(id)
-        guard !isSplitLayout, showSidebar else { return }
-        setSidebar(false)
+        guard !isSplitLayout, showSidebar, conversations.currentId != id else {
+            openConversation(id)
+            guard !isSplitLayout, showSidebar else { return }
+            setSidebar(false)
+            return
+        }
+        conversationTransition = .revealing(id)
+        Log.ui.info("ConversationUX.lifecycle conversation=\(id) phase=shellRevealing")
+        setSidebar(false) {
+            guard conversationTransition == .revealing(id) else { return }
+            openConversation(id)
+        }
     }
 
     private func finishConversationOpening(_ visibleId: UUID) {
@@ -792,7 +809,7 @@ struct RootView: View {
     }
 
     private func isAwaitingPresentation(of visibleId: UUID) -> Bool {
-        guard conversationTransition != .idle else { return false }
+        guard case .opening = conversationTransition else { return false }
         return conversations.openingId == nil && conversations.currentId == visibleId
     }
 
@@ -802,10 +819,11 @@ struct RootView: View {
             conversationHistoryRequestID = UUID()
             return
         }
+        let revealed = conversationTransition == .revealing(id)
         conversations.open(id)
         let inMemory = conversations.currentId == id
-        conversationTransition = inMemory ? .idle : .opening(id)
-        Log.ui.info("ConversationUX.lifecycle conversation=\(id) phase=shellOpening source=\(inMemory ? "memory" : "storage")")
+        conversationTransition = inMemory && !revealed ? .idle : .opening(id)
+        Log.ui.info("ConversationUX.lifecycle conversation=\(id) phase=shellOpening source=\(inMemory ? "memory" : "storage") revealed=\(revealed)")
     }
 
     private func showServices(for conversationID: UUID) {
