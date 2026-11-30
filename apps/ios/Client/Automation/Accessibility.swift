@@ -144,6 +144,7 @@ nonisolated enum A11yID {
         static let serverStatus = "settings.serverStatus"
         static let repositoryAdd = "settings.repositoryAdd"
         static let repositoryURL = "settings.repositoryURL"
+        static let repositoryToken = "settings.repositoryToken"
         static let repositoryInstall = "settings.repositoryInstall"
         static let repositoryStatus = "settings.repositoryStatus"
         static func repository(_ id: String) -> String { "settings.repository.\(id)" }

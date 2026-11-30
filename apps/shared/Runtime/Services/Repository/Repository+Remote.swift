@@ -1,5 +1,6 @@
 import Foundation
 import SwiftGitX
+import libgit2
 
 extension Repository {
     func setEnabled(repositoryID: String, enabled: Bool) throws {
@@ -47,13 +48,13 @@ extension Repository {
         return true
     }
 
-    func install(from origin: URL, commit: String? = nil) async throws {
+    func install(from origin: URL, commit: String? = nil, token: String? = nil) async throws {
         try Self.validateOrigin(origin)
         if let commit, !Self.isCommitHash(commit) {
             throw Failure(message: "Use the full 40-character commit hash")
         }
         if let existing = configuration.repositories.first(where: { $0.origin == origin }) {
-            try await reinstall(existing, commit: commit)
+            try await reinstall(existing, commit: commit, token: token)
             return
         }
         let id = UUID().uuidString.lowercased()
@@ -61,10 +62,15 @@ extension Repository {
         try FileManager.default.createDirectory(at: repositoryStaging, withIntermediateDirectories: true)
         let staging = repositoryStaging.appendingPathComponent("installing-\(id)", isDirectory: true)
         let destinationRoot = repositoriesRoot
+        var savedToken = false
         do {
-            Log.service.info("Repository.install origin=\(Self.redacted(origin)) id=\(id) commit=\(commit ?? "head")")
-            let package = try await downloadSnapshot(from: origin, commit: commit, to: staging, provenance: .remote)
+            Log.service.info("Repository.install origin=\(Self.redacted(origin)) id=\(id) commit=\(commit ?? "head") auth=\(token == nil ? "none" : "token")")
+            let package = try await downloadSnapshot(from: origin, commit: commit, to: staging, provenance: .remote, token: token)
             guard repositoriesRoot == destinationRoot else { throw CancellationError() }
+            if let token {
+                try Secret.saveRepositoryToken(token, repositoryID: id, origin: origin)
+                savedToken = true
+            }
             let directoryName = try Self.availableDirectoryName(for: package.name, at: repositoriesRoot, excluding: configuration.repositories.compactMap(\.directoryName))
             let destination = repositoriesRoot.appendingPathComponent(directoryName, isDirectory: true)
             try publishSnapshot(at: destination, staging: staging, repositoryID: id, provenance: .remote, replacingExisting: false)
@@ -72,16 +78,20 @@ extension Repository {
             try saveConfiguration()
         } catch {
             try? FileManager.default.removeItem(at: staging)
+            if savedToken { try? Secret.removeRepositoryToken(repositoryID: id) }
             throw Failure(message: Self.errorMessage(error))
         }
     }
 
-    private func reinstall(_ stored: InstalledRepository, commit: String?) async throws {
+    private func reinstall(_ stored: InstalledRepository, commit: String?, token: String?) async throws {
         try FileManager.default.createDirectory(at: repositoryStaging, withIntermediateDirectories: true)
         let staging = repositoryStaging.appendingPathComponent("updating-\(stored.id)", isDirectory: true)
+        let provided = token
+        let token = provided ?? Secret.repositoryToken(repositoryID: stored.id, origin: stored.origin)
         do {
-            Log.service.info("Repository.reinstall origin=\(Self.redacted(stored.origin)) id=\(stored.id) from=\(stored.commit ?? "head") to=\(commit ?? "head")")
-            try await replaceSnapshot(from: stored.origin, commit: commit, at: repositoryDirectory(stored.id), staging: staging, repositoryID: stored.id, provenance: .remote)
+            Log.service.info("Repository.reinstall origin=\(Self.redacted(stored.origin)) id=\(stored.id) from=\(stored.commit ?? "head") to=\(commit ?? "head") auth=\(token == nil ? "none" : "token")")
+            try await replaceSnapshot(from: stored.origin, commit: commit, at: repositoryDirectory(stored.id), staging: staging, repositoryID: stored.id, provenance: .remote, token: token)
+            if let provided { try Secret.saveRepositoryToken(provided, repositoryID: stored.id, origin: stored.origin) }
             guard let index = configuration.repositories.firstIndex(where: { $0.id == stored.id }) else {
                 throw Failure(message: "Repository not found")
             }
@@ -111,9 +121,10 @@ extension Repository {
         let destination = repositoryDirectory(repositoryID)
         try FileManager.default.createDirectory(at: repositoryStaging, withIntermediateDirectories: true)
         let staging = repositoryStaging.appendingPathComponent("updating-\(repositoryID)", isDirectory: true)
+        let token = Secret.repositoryToken(repositoryID: repositoryID, origin: stored.origin)
         do {
-            Log.service.info("Repository.update origin=\(Self.redacted(stored.origin)) id=\(repositoryID) commit=\(stored.commit ?? "head")")
-            try await replaceSnapshot(from: stored.origin, commit: stored.commit, at: destination, staging: staging, repositoryID: repositoryID, provenance: .remote)
+            Log.service.info("Repository.update origin=\(Self.redacted(stored.origin)) id=\(repositoryID) commit=\(stored.commit ?? "head") auth=\(token == nil ? "none" : "token")")
+            try await replaceSnapshot(from: stored.origin, commit: stored.commit, at: destination, staging: staging, repositoryID: repositoryID, provenance: .remote, token: token)
         } catch {
             try? FileManager.default.removeItem(at: staging)
             throw Failure(message: Self.errorMessage(error))
@@ -132,6 +143,11 @@ extension Repository {
         configuration.repositories.remove(at: index)
         configuration.resolutions = configuration.resolutions.filter { $0.value != repositoryID }
         try saveConfiguration()
+        do {
+            try Secret.removeRepositoryToken(repositoryID: repositoryID)
+        } catch {
+            Log.service.warning("Repository.remove token cleanup failed id=\(repositoryID) error=\(error.localizedDescription)")
+        }
         Log.service.info("Repository.remove id=\(repositoryID)")
     }
 
@@ -180,9 +196,15 @@ extension Repository {
         }
     }
 
-    private func downloadSnapshot(from origin: URL, commit: String?, to staging: URL, provenance: Descriptor.Provenance) async throws -> Package {
+    private func downloadSnapshot(from origin: URL, commit: String?, to staging: URL, provenance: Descriptor.Provenance, token: String? = nil) async throws -> Package {
         try? FileManager.default.removeItem(at: staging)
-        let repository = try await SwiftGitX.Repository.clone(from: origin, to: staging)
+        let repository: SwiftGitX.Repository
+        if let token {
+            try RepositoryCloneCredential(origin: origin, token: token).clone(to: staging)
+            repository = try SwiftGitX.Repository.open(at: staging)
+        } else {
+            repository = try await SwiftGitX.Repository.clone(from: origin, to: staging)
+        }
         if let commit {
             guard let pinned: Commit = try? repository.show(id: OID(hex: commit)) else {
                 throw Failure(message: "Commit \(commit.prefix(8)) was not found in this repository")
@@ -196,10 +218,10 @@ extension Repository {
         return package
     }
 
-    private func replaceSnapshot(from origin: URL, commit: String?, at destination: URL, staging: URL, repositoryID: String, provenance: Descriptor.Provenance) async throws {
+    private func replaceSnapshot(from origin: URL, commit: String?, at destination: URL, staging: URL, repositoryID: String, provenance: Descriptor.Provenance, token: String? = nil) async throws {
         let destinationRoot = repositoriesRoot
         do {
-            _ = try await downloadSnapshot(from: origin, commit: commit, to: staging, provenance: provenance)
+            _ = try await downloadSnapshot(from: origin, commit: commit, to: staging, provenance: provenance, token: token)
             guard repositoriesRoot == destinationRoot else { throw CancellationError() }
             try publishSnapshot(at: destination, staging: staging, repositoryID: repositoryID, provenance: provenance)
         } catch {
@@ -283,7 +305,7 @@ extension Repository {
     private static func validateOrigin(_ url: URL) throws {
         guard url.scheme == "https", url.host != nil,
               url.user == nil, url.password == nil, url.fragment == nil else {
-            throw Failure(message: "Repository URL must use public HTTPS without embedded credentials")
+            throw Failure(message: "Repository URL must use HTTPS without embedded credentials")
         }
     }
 
@@ -294,5 +316,54 @@ extension Repository {
         components.user = nil
         components.password = nil
         return components.url?.absoluteString ?? "repository"
+    }
+}
+
+nonisolated private final class RepositoryCloneCredential {
+    private let origin: URL
+    private let token: String
+    private var offered = false
+
+    init(origin: URL, token: String) {
+        self.origin = origin
+        self.token = token
+    }
+
+    func clone(to destination: URL) throws {
+        try SwiftGitXRuntime.initialize()
+        defer { _ = try? SwiftGitXRuntime.shutdown() }
+        var options = git_clone_options()
+        git_clone_options_init(&options, UInt32(GIT_CLONE_OPTIONS_VERSION))
+        options.checkout_opts.checkout_strategy = GIT_CHECKOUT_SAFE.rawValue
+        options.fetch_opts.callbacks.credentials = Self.acquire
+        options.fetch_opts.callbacks.payload = Unmanaged.passUnretained(self).toOpaque()
+        var repository: OpaquePointer?
+        let status = withExtendedLifetime(self) {
+            git_clone(&repository, origin.absoluteString, destination.path, &options)
+        }
+        git_repository_free(repository)
+        guard status == 0 else {
+            let message = git_error_last().flatMap { $0.pointee.message.map { String(cString: $0) } } ?? "Clone failed"
+            if status == GIT_EAUTH.rawValue {
+                throw Repository.Failure(message: "Access to this repository was denied. Check that the token can read its contents.")
+            }
+            throw Repository.Failure(message: "\(message) operation=clone code=\(status)")
+        }
+    }
+
+    private func credential(_ out: UnsafeMutablePointer<UnsafeMutablePointer<git_credential>?>, url: String, allowedTypes: UInt32) -> Int32 {
+        guard allowedTypes & GIT_CREDENTIAL_USERPASS_PLAINTEXT.rawValue != 0,
+              URL(string: url)?.host() == origin.host(), !offered else {
+            Log.service.warning("Repository.credential declined offered=\(offered) allowed=\(allowedTypes)")
+            return GIT_EAUTH.rawValue
+        }
+        offered = true
+        return git_credential_userpass_plaintext_new(out, "x-access-token", token)
+    }
+
+    private static let acquire: git_credential_acquire_cb = { out, url, _, allowedTypes, payload in
+        guard let out, let url, let payload else { return GIT_EAUTH.rawValue }
+        return Unmanaged<RepositoryCloneCredential>.fromOpaque(payload).takeUnretainedValue()
+            .credential(out, url: String(cString: url), allowedTypes: allowedTypes)
     }
 }

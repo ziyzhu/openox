@@ -1,6 +1,6 @@
 ---
 name: farm
-description: "Use to find and connect Ox repositories from Ox Farm, update a connected repository to its reviewed commit, publish Local services and skills to a Git repository, list a repository on Ox Farm, or contribute a change to someone else's repository. Building or repairing a service or skill itself uses Evolve."
+description: "Use to connect an Ox repository from a Git URL or Ox Farm, find repositories on Ox Farm, update a connected repository to its reviewed commit, publish Local services and skills to a Git repository, list a repository on Ox Farm, or contribute a change to someone else's repository. Building or repairing a service or skill itself uses Evolve."
 ---
 
 # Farm
@@ -32,6 +32,12 @@ When website sign-in is needed for the host or the farm, read `skills/authentica
 4. Confirm the returned service and skill counts, then continue with the user's original task if there was one.
 
 To update a connected repository, read it again with `getRepository` and connect again with the new commit; that replaces the existing connection in place. Syncing keeps a pinned repository on its commit.
+
+## Connect a URL
+
+When the user gives a Git repository URL, connect it directly with `ox.repository.connect`. It does not need to be listed on Ox Farm; tell the user that an unlisted repository has not been reviewed. Do not conclude a repository is missing from a web page, because a private repository looks missing without access.
+
+A private repository fails to connect until it has an access token. Ask for one with `ox.user.input`: one sensitive field named `token` with serviceID `git:<origin host>`, and a link to where the host creates a token that can only read this repository's contents. Then connect again with the returned reference as `token`. Never ask for the token in conversation. A connected private repository keeps its token, so connecting it again or syncing needs nothing more.
 
 ## Publish
 

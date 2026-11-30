@@ -560,9 +560,9 @@ final class ServiceManager {
         return true
     }
 
-    func installRepository(from origin: URL, locale: String?) async {
+    func installRepository(from origin: URL, token: String?, locale: String?) async {
         _ = await mutateRepositories(locale: locale) {
-            try await self.repository.install(from: origin)
+            try await self.repository.install(from: origin, token: token)
         }
     }
 
@@ -593,9 +593,9 @@ final class ServiceManager {
         await refreshServices(locale: locale)
     }
 
-    func connectRepository(from origin: URL, commit: String?, locale: String?) async throws -> Repository.Descriptor {
+    func connectRepository(from origin: URL, commit: String?, token: String?, locale: String?) async throws -> Repository.Descriptor {
         try await performRepositoryMutation(locale: locale, failureContext: "connect failed=") {
-            try await self.repository.install(from: origin, commit: commit)
+            try await self.repository.install(from: origin, commit: commit, token: token)
         } verify: { _ in
             guard case .ready = self.repositoryState,
                   let installed = self.repositories.first(where: { $0.origin == origin }) else {
@@ -819,6 +819,7 @@ final class ServiceManager {
         do {
             return try await performRepositoryMutation(locale: locale, failureContext: "mutation failed=", operation: operation) { $0 }
         } catch {
+            repositoryState = .failed(error.localizedDescription)
             return []
         }
     }
@@ -832,6 +833,12 @@ final class ServiceManager {
         repositoryState = .syncing
         do {
             try await operation()
+        } catch {
+            Log.service.error("ServiceManager.repository \(failureContext)\(error.localizedDescription) reloading")
+            await refreshServices(locale: locale)
+            throw error
+        }
+        do {
             let reloadedDomains = await refreshServices(locale: locale)
             return try verify(reloadedDomains)
         } catch {

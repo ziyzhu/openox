@@ -113,6 +113,12 @@ nonisolated enum OxRepositories {
                             "properties": .object([
                                 "origin": .object(["type": .string("string"), "minLength": .int(1), "maxLength": .int(2048)]),
                                 "commit": .object(["type": .string("string"), "pattern": .string("^[0-9a-f]{40}$")]),
+                                "token": .object([
+                                    "type": .string("object"),
+                                    "properties": .object(["$secret": .object(["type": .string("string"), "minLength": .int(1)])]),
+                                    "required": .array([.string("$secret")]),
+                                    "additionalProperties": .bool(false),
+                                ]),
                             ]),
                             "required": .array([.string("origin")]),
                             "additionalProperties": .bool(false),
@@ -237,9 +243,10 @@ nonisolated enum OxRepositories {
             }
             ctx.setObject(resolveBlock as AnyObject, forKeyedSubscript: "__nativeRepositoryResolve" as NSString)
 
-            let connectRepositoryBlock: @convention(block) (String, JSValue, JSValue) -> JSValue = { origin, commitValue, purposeValue in
+            let connectRepositoryBlock: @convention(block) (String, JSValue, JSValue, JSValue) -> JSValue = { origin, commitValue, tokenValue, purposeValue in
                 let commit = commitValue.isString ? commitValue.toString() : nil
-                return env.call(suspendingTimeout: true) { try await $0.connectRepository(origin: origin, commit: commit, purpose: purposeValue.toString()!) }
+                let token = tokenValue.isString ? tokenValue.toString() : nil
+                return env.call(suspendingTimeout: true) { try await $0.connectRepository(origin: origin, commit: commit, token: token, purpose: purposeValue.toString()!) }
             }
             ctx.setObject(connectRepositoryBlock as AnyObject, forKeyedSubscript: "__nativeRepositoryConnect" as NSString)
 
@@ -274,7 +281,7 @@ nonisolated enum OxRepositories {
           list: value => { const options = __oxOptions(value, 'ox.repository.list'); return __nativeRepositoryList(String(options.purpose)); },
             conflicts: (value) => { const options = __oxOptions(value, 'ox.repository.conflicts'); return __nativeRepositoryConflicts(options.service ?? null, options.compare ?? false, String(options.purpose)); },
             resolve: (value) => { const options = __oxOptions(value, 'ox.repository.resolve'); return __nativeRepositoryResolve(String(options.service), String(options.repository), String(options.purpose)); },
-            connect: (value) => { const options = __oxOptions(value, 'ox.repository.connect'); return __nativeRepositoryConnect(String(options.origin), options.commit ?? null, String(options.purpose)); },
+            connect: (value) => { const options = __oxOptions(value, 'ox.repository.connect'); return __nativeRepositoryConnect(String(options.origin), options.commit ?? null, options.token === undefined ? null : String(options.token.$secret), String(options.purpose)); },
             sync: (value) => { const options = __oxOptions(value, 'ox.repository.sync'); return __nativeRepositorySync(String(options.repository), String(options.purpose)); },
             enable: (value) => { const options = __oxOptions(value, 'ox.repository.enable'); return __nativeRepositoryEnable(String(options.repository), options.enabled, String(options.purpose)); },
             export: (value) => { const options = __oxOptions(value, 'ox.repository.export'); return __nativeRepositoryExport(String(options.name), options.services ?? [], options.skills ?? [], String(options.purpose)); },

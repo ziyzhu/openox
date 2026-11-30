@@ -304,7 +304,7 @@ final class ServiceOperations {
         }
     }
 
-    func connectRepository(origin: String, commit: String?, purpose: String) async throws -> JSONValue? {
+    func connectRepository(origin: String, commit: String?, token tokenKey: String?, purpose: String) async throws -> JSONValue? {
         let origin = origin.trimmingCharacters(in: .whitespacesAndNewlines)
         let commit = commit?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let mounted = origin.hasPrefix("mounts/") || origin.hasPrefix("files/")
@@ -316,12 +316,13 @@ final class ServiceOperations {
         if !mounted {
             guard let url = URL(string: origin), url.scheme == "https", url.host != nil,
                   url.user == nil, url.password == nil, url.fragment == nil else {
-                throw RuntimeError.bridge("ox.repository.connect: use a public HTTPS Git URL without credentials or a fragment, or mounts/<grant-id>[/subfolder]")
+                throw RuntimeError.bridge("ox.repository.connect: use an HTTPS Git URL without credentials or a fragment, or mounts/<grant-id>[/subfolder]")
             }
         }
+        let token = try tokenKey.map { try repositoryToken($0, origin: origin, mounted: mounted) }
         return try await tracked(
             Actions.repositoryConnect,
-            .object(["origin": .string(origin), "commit": commit.map(JSONValue.string) ?? .null]),
+            .object(["origin": .string(origin), "commit": commit.map(JSONValue.string) ?? .null, "token": .bool(token != nil)]),
             purpose: purpose
         ) {
             let locale = AppLocale.shared.serviceLocale(for: AppRegion.shared.region)
@@ -330,7 +331,7 @@ final class ServiceOperations {
                 repository = try await self.serviceManager.connectMountedRepository(path: origin, locale: locale)
             } else {
                 guard let url = URL(string: origin) else { throw RuntimeError.bridge("Invalid repository origin") }
-                repository = try await self.serviceManager.connectRepository(from: url, commit: commit, locale: locale)
+                repository = try await self.serviceManager.connectRepository(from: url, commit: commit, token: token, locale: locale)
             }
             return .object([
                 "id": .string(repository.id),
@@ -342,6 +343,14 @@ final class ServiceOperations {
                 "connected": .bool(true),
             ])
         }
+    }
+
+    private func repositoryToken(_ key: String, origin: String, mounted: Bool) throws -> String {
+        guard !mounted, let host = URL(string: origin)?.host(), key.hasPrefix(SecretInputs.prefix),
+              let input = SecretInputs.entry(key), input.scope == native.id, input.serviceID == "git:\(host)" else {
+            throw RuntimeError.bridge("ox.repository.connect: token must be the reference that ox.user.input returned in this conversation for a sensitive field with serviceID git:<origin host>")
+        }
+        return input.value
     }
 
     func disconnectRepository(repository: String, purpose: String) async throws -> JSONValue? {

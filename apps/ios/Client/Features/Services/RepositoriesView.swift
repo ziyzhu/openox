@@ -265,6 +265,7 @@ private struct AddRepositoryView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(ServiceManager.self) private var manager
     @State private var draft = ""
+    @State private var token = ""
     @State private var installing = false
     @FocusState private var focused: Bool
 
@@ -284,7 +285,7 @@ private struct AddRepositoryView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: SettingsLayout.sectionSpacing) {
                     SettingsSection(
-                        footer: "The repository must be public, use HTTPS, and contain repository.json at its root."
+                        footer: "The repository must use HTTPS and contain repository.json at its root."
                     ) {
                         TextField("https://github.com/example/services.git", text: $draft)
                             .textInputAutocapitalization(.never)
@@ -296,6 +297,20 @@ private struct AddRepositoryView: View {
                             .submitLabel(.go)
                             .onSubmit { if origin != nil { install() } }
                             .accessibilityIdentifier(A11yID.Settings.repositoryURL)
+                    }
+
+                    SettingsSection(
+                        footer: "Only for private repositories. Use a token that can read the repository contents, such as a GitHub fine-grained token with read-only Contents access. It is saved in Secrets and never sent to the model."
+                    ) {
+                        SecureField("Access token (optional)", text: $token)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .textContentType(.password)
+                            .font(Theme.Fonts.bodyMd)
+                            .foregroundStyle(Theme.Colors.onSurface)
+                            .submitLabel(.go)
+                            .onSubmit { if origin != nil { install() } }
+                            .accessibilityIdentifier(A11yID.Settings.repositoryToken)
                     }
 
                     if case .failed(let message) = manager.repositoryState {
@@ -328,7 +343,8 @@ private struct AddRepositoryView: View {
         focused = false
         installing = true
         Task {
-            await manager.installRepository(from: origin, locale: locale)
+            let token = token.trimmingCharacters(in: .whitespacesAndNewlines)
+            await manager.installRepository(from: origin, token: token.isEmpty ? nil : token, locale: locale)
             installing = false
             if case .ready = manager.repositoryState { dismiss() }
         }

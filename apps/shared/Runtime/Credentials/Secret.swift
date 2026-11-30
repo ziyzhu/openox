@@ -6,7 +6,7 @@ import Synchronization
 nonisolated enum SecretConsumerKind: String, Codable, Sendable {
     case provider
     case apiService
-    case repositoryPublication
+    case repository = "repositoryPublication"
 }
 
 nonisolated enum SecretEntryOrigin: Codable, Sendable {
@@ -16,7 +16,7 @@ nonisolated enum SecretEntryOrigin: Codable, Sendable {
 
 nonisolated enum SecretUsePolicy: String, Codable, Sendable {
     case reusable
-    case publicationOnly
+    case repositoryOnly = "publicationOnly"
 }
 
 nonisolated enum SecretType: String, Codable, Sendable, CaseIterable, Identifiable {
@@ -344,7 +344,7 @@ nonisolated enum Secret {
                   try Credentials.secretChecked(for: "secret:\(binding.secretKey)") != nil else {
                 throw RuntimeError.bridge("Secret entry is unavailable")
             }
-            guard entry.usePolicy == .reusable || binding.consumerKind == .repositoryPublication else {
+            guard entry.usePolicy == .reusable || binding.consumerKind == .repository else {
                 throw RuntimeError.bridge("Secret entry cannot be assigned to this consumer")
             }
             let previous = current.bindings.first {
@@ -482,11 +482,11 @@ nonisolated enum Secret {
     }
 
     static func publicationToken() -> String? {
-        guard let binding = try? binding(kind: .repositoryPublication, id: publicationID),
+        guard let binding = try? binding(kind: .repository, id: publicationID),
               binding.secretKey == publicationKey,
               binding.destination == publicationDestination,
               binding.configurationFingerprint == publicationID,
-              let entry = try? entry(key: publicationKey), entry.usePolicy == .publicationOnly,
+              let entry = try? entry(key: publicationKey), entry.usePolicy == .repositoryOnly,
               let value = try? value(key: publicationKey),
               let data = value.data(using: .utf8),
               let fields = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
@@ -497,10 +497,41 @@ nonisolated enum Secret {
         let data = try JSONSerialization.data(withJSONObject: ["token": token], options: [.sortedKeys])
         try set(key: publicationKey, displayName: displayName,
                 value: String(decoding: data, as: UTF8.self),
-                origin: .generatedFor(.repositoryPublication, publicationID), usePolicy: .publicationOnly)
-        try bind(SecretBinding(consumerKind: .repositoryPublication, consumerID: publicationID,
+                origin: .generatedFor(.repository, publicationID), usePolicy: .repositoryOnly)
+        try bind(SecretBinding(consumerKind: .repository, consumerID: publicationID,
                               secretKey: publicationKey, destination: publicationDestination,
                               configurationFingerprint: publicationID, requiredFields: ["token"]))
+    }
+
+    static func repositoryToken(repositoryID: String, origin: URL) -> String? {
+        guard let binding = try? binding(kind: .repository, id: repositorySourceID(repositoryID)),
+              binding.destination == repositoryDestination(origin),
+              binding.configurationFingerprint == origin.absoluteString,
+              let entry = try? entry(key: binding.secretKey), entry.usePolicy == .repositoryOnly,
+              let fields = try? fields(key: binding.secretKey) else { return nil }
+        return fields["token"]
+    }
+
+    static func saveRepositoryToken(_ token: String, repositoryID: String, origin: URL) throws {
+        let key = "ox.repository.\(repositoryID)"
+        let name = String("\(origin.host() ?? "")\(origin.path())".prefix(80))
+        try setTyped(key: key, displayName: name, type: .token, serviceID: nil, values: ["token": token],
+                     origin: .generatedFor(.repository, repositorySourceID(repositoryID)), usePolicy: .repositoryOnly)
+        try bind(SecretBinding(consumerKind: .repository, consumerID: repositorySourceID(repositoryID),
+                              secretKey: key, destination: repositoryDestination(origin),
+                              configurationFingerprint: origin.absoluteString, requiredFields: ["token"]))
+    }
+
+    static func removeRepositoryToken(repositoryID: String) throws {
+        try unbind(.repository, id: repositorySourceID(repositoryID))
+    }
+
+    private static func repositorySourceID(_ repositoryID: String) -> String {
+        "source:\(repositoryID)"
+    }
+
+    private static func repositoryDestination(_ origin: URL) -> String {
+        "https://\(origin.host() ?? "")"
     }
 
     static func validateKey(_ key: String) throws {

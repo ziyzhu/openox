@@ -122,6 +122,16 @@
         }
       }
     },
+    "Access token (optional)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "访问令牌（可选）"
+          }
+        }
+      }
+    },
     "Add Remote Agent" : {
       "localizations" : {
         "zh-Hans" : {
@@ -338,6 +348,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "给对话发消息"
+          }
+        }
+      }
+    },
+    "Only for private repositories. Use a token that can read the repository contents, such as a GitHub fine-grained token with read-only Contents access. It is saved in Secrets and never sent to the model." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅用于私有仓库。请使用可读取仓库内容的令牌，例如具有 Contents 只读权限的 GitHub 细粒度令牌。令牌保存在密钥中，绝不会发送给模型。"
           }
         }
       }
@@ -13142,12 +13162,12 @@
         }
       }
     },
-    "The repository must be public, use HTTPS, and contain repository.json at its root." : {
+    "The repository must use HTTPS and contain repository.json at its root." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "仓库必须公开、使用 HTTPS，并在根目录包含 repository.json。"
+            "value" : "仓库必须使用 HTTPS，并在根目录包含 repository.json。"
           }
         }
       }

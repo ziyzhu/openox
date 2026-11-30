@@ -703,6 +703,9 @@ actor Repository {
 
     static func errorMessage(_ error: Error) -> String {
         guard let git = error as? SwiftGitXError else { return error.localizedDescription }
+        if git.code == .auth {
+            return "This repository requires an access token that can read its contents."
+        }
         return "\(git.message) operation=\(git.operation?.rawValue ?? "unknown") code=\(git.code.rawValue) category=\(git.category.rawValue)"
     }
 
