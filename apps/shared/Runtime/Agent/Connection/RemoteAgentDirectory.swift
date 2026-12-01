@@ -1,4 +1,5 @@
 import Foundation
+import Network
 import Observation
 
 nonisolated struct RemoteAgent: Codable, Equatable, Hashable, Identifiable, Sendable {
@@ -86,6 +87,7 @@ nonisolated enum RemoteAgentStatus: Equatable, Sendable {
 final class RemoteAgentDirectory {
     static let shared = RemoteAgentDirectory()
     nonisolated static let defaultPort = 9878
+    static let probeCeiling: Duration = .seconds(30)
 
     private(set) var configuration: RemoteAgentConfiguration
     private(set) var statuses: [URL: RemoteAgentStatus] = [:]
@@ -94,6 +96,8 @@ final class RemoteAgentDirectory {
     private(set) var defaultThinkingLevels: [URL: String] = [:]
     @ObservationIgnored private var clients: [URL: RemoteAgentClient] = [:]
     @ObservationIgnored private var probes: [URL: Task<Void, Never>] = [:]
+    @ObservationIgnored private let pathMonitor = NWPathMonitor()
+    @ObservationIgnored private var network: String?
     @ObservationIgnored var pushDevice: JSONValue? {
         didSet {
             guard pushDevice != oldValue else { return }
@@ -103,6 +107,31 @@ final class RemoteAgentDirectory {
 
     init(configuration: RemoteAgentConfiguration = .load()) {
         self.configuration = configuration
+        pathMonitor.pathUpdateHandler = { [weak self] path in
+            let network = ([path.status == .satisfied ? "online" : "offline"] + path.availableInterfaces.map(\.name)).joined(separator: ",")
+            let satisfied = path.status == .satisfied
+            Task { @MainActor [weak self] in self?.networkChanged(network, satisfied: satisfied) }
+        }
+        pathMonitor.start(queue: DispatchQueue(label: "dev.openox.remote-agents.path"))
+    }
+
+    func reconnect(reason: String) {
+        Log.agent.info("RemoteAgentDirectory.reconnect reason=\(reason) clients=\(clients.count) probes=\(probes.count)")
+        for client in clients.values { client.check(reason: reason) }
+        for probe in probes.values { probe.cancel() }
+        probes.removeAll()
+        Task { await refreshOffline() }
+    }
+
+    private func networkChanged(_ next: String, satisfied: Bool) {
+        defer { network = next }
+        guard let network, network != next else { return }
+        Log.agent.info("RemoteAgentDirectory.network from=\(network) to=\(next)")
+        if satisfied {
+            reconnect(reason: "network")
+        } else {
+            for client in clients.values { client.drop(reason: "This device is offline") }
+        }
     }
 
     var agents: [RemoteAgent] { configuration.agents }
@@ -204,7 +233,7 @@ final class RemoteAgentDirectory {
         await refresh { $0 == nil || $0 == .checking }
     }
 
-    func refreshOffline() async {
+    private func refreshOffline() async {
         await refresh { if case .offline = $0 { true } else { false } }
     }
 
@@ -288,10 +317,12 @@ final class RemoteAgentDirectory {
         guard probes[endpoint] == nil, agent(for: endpoint) != nil else { return }
         Log.agent.info("RemoteAgentDirectory.probe start endpoint=\(endpoint.absoluteString)")
         probes[endpoint] = Task { [weak self] in
+            var delay = RemoteAgentClient.retryInterval
             while !Task.isCancelled {
-                try? await Task.sleep(for: RemoteAgentClient.retryInterval)
+                try? await Task.sleep(for: delay)
                 guard !Task.isCancelled, let self else { return }
                 await refresh(endpoint, probing: true)
+                delay = min(delay * 2, Self.probeCeiling)
             }
         }
     }

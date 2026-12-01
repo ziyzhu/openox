@@ -32,12 +32,28 @@ nonisolated enum RemoteAgentInbound: Sendable {
 final class RemoteAgentClient {
     typealias ToolHandler = @MainActor (JSONValue) async -> JSONValue
     static let retryInterval: Duration = .seconds(2)
-    static let heartbeatInterval: Duration = .seconds(10)
+    static let connectTimeout: Duration = .seconds(10)
+    static let quietInterval: Duration = .seconds(5)
+    static let answerTimeout: Duration = .seconds(10)
+    static let checkTimeout: Duration = .seconds(4)
+
+    private enum Link {
+        case idle
+        case connecting(URLSessionWebSocketTask, deadline: ContinuousClock.Instant)
+        case open(URLSessionWebSocketTask, heardAt: ContinuousClock.Instant, answerBy: ContinuousClock.Instant?)
+
+        var task: URLSessionWebSocketTask? {
+            switch self {
+            case .idle: nil
+            case .connecting(let task, _), .open(let task, _, _): task
+            }
+        }
+    }
 
     let endpoint: URL
-    private let session = URLSession(configuration: .ephemeral)
-    private var socket: URLSessionWebSocketTask?
-    private var unansweredPing: URLSessionWebSocketTask?
+    private let session: URLSession
+    private var link = Link.idle
+    private var watchdog: Task<Void, Never>?
     private var nextRequestID = 0
     private var pending: [Int: (method: String, continuation: CheckedContinuation<JSONValue, Error>)] = [:]
     private var listeners: [String: [UUID: @Sendable (RemoteAgentInbound) -> Void]] = [:]
@@ -51,6 +67,26 @@ final class RemoteAgentClient {
 
     init(endpoint: URL) {
         self.endpoint = endpoint
+        let events = RemoteAgentSocketEvents()
+        session = URLSession(configuration: .ephemeral, delegate: events, delegateQueue: nil)
+        events.opened = { [weak self] task in Task { @MainActor [weak self] in self?.opened(task) } }
+    }
+
+    deinit {
+        session.invalidateAndCancel()
+    }
+
+    func check(reason: String) {
+        guard case .open(let task, let heardAt, let answerBy) = link else { return }
+        let deadline = ContinuousClock.now + Self.checkTimeout
+        link = .open(task, heardAt: heardAt, answerBy: min(answerBy ?? deadline, deadline))
+        Log.agent.info("RemoteAgent.check endpoint=\(endpoint.absoluteString) reason=\(reason)")
+        ping(task)
+    }
+
+    func drop(reason: String) {
+        guard let task = link.task else { return }
+        disconnect(task, reason: reason)
     }
 
     func call(_ method: String, _ params: JSONValue = .object([:]), timeout: Duration = .seconds(120)) async throws -> JSONValue {
@@ -123,50 +159,71 @@ final class RemoteAgentClient {
     func markOpen(_ conversationID: String) { opened.insert(conversationID) }
 
     private func connectedSocket() -> URLSessionWebSocketTask {
-        if let socket { return socket }
+        if let task = link.task { return task }
         let task = session.webSocketTask(with: endpoint)
         task.maximumMessageSize = 64 * 1024 * 1024
-        socket = task
+        link = .connecting(task, deadline: .now + Self.connectTimeout)
         task.resume()
         Log.agent.info("RemoteAgent.connect endpoint=\(endpoint.absoluteString)")
         receive(on: task)
-        keepAlive(task)
+        watch()
         return task
     }
 
-    private func keepAlive(_ task: URLSessionWebSocketTask) {
-        Task { @MainActor [weak self] in
-            while true {
-                try? await Task.sleep(for: Self.heartbeatInterval)
-                guard let client = self, client.socket === task else { return }
-                guard client.unansweredPing !== task else {
-                    client.disconnect(task, reason: "The agent stopped answering")
+    private func opened(_ task: URLSessionWebSocketTask) {
+        guard case .connecting(let current, _) = link, current === task else { return }
+        link = .open(task, heardAt: .now, answerBy: nil)
+        Log.agent.info("RemoteAgent.open endpoint=\(endpoint.absoluteString)")
+        onConnect?()
+        for conversationID in pendingStops { Task { await deliverStop(conversationID) } }
+    }
+
+    private func heard(_ task: URLSessionWebSocketTask) {
+        if case .connecting(let current, _) = link, current === task { opened(task) }
+        guard case .open(let current, _, _) = link, current === task else { return }
+        link = .open(task, heardAt: .now, answerBy: nil)
+    }
+
+    private func watch() {
+        guard watchdog == nil else { return }
+        watchdog = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                guard let self else { return }
+                let now = ContinuousClock.now
+                switch link {
+                case .idle:
+                    watchdog = nil
                     return
-                }
-                client.unansweredPing = task
-                task.sendPing { [weak client] error in
-                    Task { @MainActor [client] in client?.pong(task, error: error) }
+                case .connecting(let task, let deadline) where now >= deadline:
+                    disconnect(task, reason: "The agent didn't answer the connection")
+                case .open(let task, _, let answerBy?) where now >= answerBy:
+                    disconnect(task, reason: "The agent stopped answering")
+                case .open(let task, let heardAt, nil) where now - heardAt >= Self.quietInterval:
+                    link = .open(task, heardAt: heardAt, answerBy: now + Self.answerTimeout)
+                    ping(task)
+                default:
+                    continue
                 }
             }
         }
     }
 
-    private func pong(_ task: URLSessionWebSocketTask, error: Error?) {
-        guard unansweredPing === task else { return }
-        if let error { disconnect(task, reason: error.localizedDescription) } else { unansweredPing = nil }
+    private func ping(_ task: URLSessionWebSocketTask) {
+        task.sendPing { [weak self] error in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if let error { disconnect(task, reason: error.localizedDescription) } else { heard(task) }
+            }
+        }
     }
 
     private func receive(on task: URLSessionWebSocketTask) {
         Task { @MainActor [weak self] in
-            var connected = false
             while true {
                 do {
                     let message = try await task.receive()
-                    if !connected {
-                        connected = true
-                        self?.onConnect?()
-                        for conversationID in self?.pendingStops ?? [] { Task { await self?.deliverStop(conversationID) } }
-                    }
+                    self?.heard(task)
                     let data: Data = switch message {
                     case .data(let value): value
                     case .string(let value): Data(value.utf8)
@@ -248,9 +305,8 @@ final class RemoteAgentClient {
     }
 
     private func disconnect(_ task: URLSessionWebSocketTask, reason: String) {
-        guard socket === task else { return }
-        socket = nil
-        unansweredPing = nil
+        guard link.task === task else { return }
+        link = .idle
         task.cancel(with: .goingAway, reason: nil)
         opened.removeAll()
         applied.removeAll()
@@ -260,5 +316,13 @@ final class RemoteAgentClient {
         for entry in failed.values { entry.continuation.resume(throwing: RemoteAgentError.disconnected(reason)) }
         onDisconnect?(reason)
         for listener in listeners.values.flatMap(\.values) { listener(.disconnected(reason)) }
+    }
+}
+
+private final class RemoteAgentSocketEvents: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
+    var opened: (@Sendable (URLSessionWebSocketTask) -> Void)?
+
+    func urlSession(_ session: URLSession, webSocketTask: URLSessionWebSocketTask, didOpenWithProtocol protocol: String?) {
+        opened?(webSocketTask)
     }
 }

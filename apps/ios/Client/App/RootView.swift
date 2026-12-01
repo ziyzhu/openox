@@ -369,7 +369,7 @@ struct RootView: View {
                 case .active:
                     if startup == .deferred { bootstrap() }
                     conversations.current?.setTranscriptVisible(true)
-                    Task { await RemoteAgentDirectory.shared.refreshOffline() }
+                    RemoteAgentDirectory.shared.reconnect(reason: "foreground")
                     Task {
                         await storage.revalidateActive()
                         monitorActiveProfile()
