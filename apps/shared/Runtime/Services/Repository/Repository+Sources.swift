@@ -68,7 +68,7 @@ extension Repository {
     }
 
     private func readSource(_ source: ActiveSource, path: [String]) throws -> Data {
-        let url = try sourceURL(source, path: path, legacyFallback: true)
+        let url = try sourceURL(source, path: path)
         guard try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
             throw Failure(message: "Not a service file.")
         }
@@ -93,17 +93,13 @@ extension Repository {
         return ActiveSource(kind: kind, root: localRoot.appendingPathComponent(service.id.path), repositoryID: Self.localID, provenance: .local)
     }
 
-    func sourceURL(_ source: ActiveSource, path: [String], legacyFallback: Bool = false) throws -> URL {
+    func sourceURL(_ source: ActiveSource, path: [String]) throws -> URL {
         guard path.allSatisfy({
             !$0.isEmpty && $0 != "." && $0 != ".." && ![".ox", ".files"].contains($0.lowercased()) && !$0.lowercased().hasPrefix(".stage-") && !$0.lowercased().hasPrefix(".ox-stage-") && !$0.contains("/") && !$0.contains("\\")
         }) else {
             throw Failure(message: "Invalid service path")
         }
-        var url = path.reduce(source.root) { $0.appendingPathComponent($1) }.standardizedFileURL
-        if legacyFallback, path == ["service.json"], !FileManager.default.fileExists(atPath: url.path) {
-            let legacy = source.root.appendingPathComponent("manifest.json").standardizedFileURL
-            if FileManager.default.fileExists(atPath: legacy.path) { url = legacy }
-        }
+        let url = path.reduce(source.root) { $0.appendingPathComponent($1) }.standardizedFileURL
         guard url.path == source.root.standardizedFileURL.path
                 || url.path.hasPrefix(source.root.standardizedFileURL.path + "/") else {
             throw Failure(message: "Service path escapes its repository")

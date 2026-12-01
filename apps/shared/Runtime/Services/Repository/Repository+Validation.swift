@@ -57,7 +57,11 @@ extension Repository {
         guard resolvedServiceRoot.path.hasPrefix(resolvedRoot.path + "/") else {
             throw Failure(message: "Service path escapes the repository")
         }
-        let manifestURL = serviceManifestURL(at: serviceRoot)
+        let manifestURL = serviceRoot.appendingPathComponent("service.json")
+        if !FileManager.default.fileExists(atPath: manifestURL.path),
+           FileManager.default.fileExists(atPath: serviceRoot.appendingPathComponent("manifest.json").path) {
+            throw Failure(message: "Service \(service.id.rawValue) uses the unsupported manifest.json. Rename it to service.json.")
+        }
         try validateRegularFile(manifestURL, maximumSize: 512_000)
         let object = try JSONSerialization.jsonObject(with: Data(contentsOf: manifestURL)) as? [String: Any]
         let manifestID = service.id.kind == .mcp ? object?["id"] as? String : object?["domain"] as? String
@@ -116,11 +120,5 @@ extension Repository {
         let current = root.appendingPathComponent("repository.json")
         if FileManager.default.fileExists(atPath: current.path) { return current }
         return root.appendingPathComponent("ox.json")
-    }
-
-    static func serviceManifestURL(at root: URL) -> URL {
-        let current = root.appendingPathComponent("service.json")
-        if FileManager.default.fileExists(atPath: current.path) { return current }
-        return root.appendingPathComponent("manifest.json")
     }
 }

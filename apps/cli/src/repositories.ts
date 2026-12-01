@@ -1,4 +1,4 @@
-import { cp, lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { cp, lstat, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
@@ -146,9 +146,10 @@ export async function readRepository(root: string): Promise<RepositoryPackage> {
     identities.add(identity);
     const path = join(root, servicePath(service));
     await validateServiceTree(path);
-    const manifestPath = existsSync(join(path, "service.json"))
-      ? join(path, "service.json")
-      : join(path, "manifest.json");
+    const manifestPath = join(path, "service.json");
+    if (!existsSync(manifestPath) && existsSync(join(path, "manifest.json"))) {
+      throw new Error(`${service} uses the unsupported manifest.json; rename it to service.json`);
+    }
     await regularFile(manifestPath, 512_000);
     if (!service.startsWith("web:") && !service.startsWith("api:")) continue;
     const actionsPath = join(path, "actions.js");
@@ -182,10 +183,6 @@ export async function createSnapshot(sourceRoot: string): Promise<Snapshot> {
       const path = servicePath(service);
       const destination = join(root, path);
       await cp(join(sourceRoot, path), destination, { recursive: true, errorOnExist: true });
-      const legacyManifest = join(destination, "manifest.json");
-      if (!existsSync(join(destination, "service.json")) && existsSync(legacyManifest)) {
-        await rename(legacyManifest, join(destination, "service.json"));
-      }
     }
     for (const name of repository.skills) {
       await cp(join(sourceRoot, "skills", name), join(root, "skills", name), { recursive: true, errorOnExist: true });

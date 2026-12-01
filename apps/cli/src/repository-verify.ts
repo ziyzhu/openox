@@ -135,14 +135,9 @@ async function readJSON(path: string, label: string, result: Verification): Prom
   }
 }
 
-function serviceManifestPath(directory: string): string {
-  const current = join(directory, "service.json");
-  return existsSync(current) ? current : join(directory, "manifest.json");
-}
-
 async function checkWebService(servicesDirectory: string, domain: string, result: Verification, kind: "web" | "api" = "web"): Promise<void> {
   const directory = join(servicesDirectory, domain);
-  const manifestPath = serviceManifestPath(directory);
+  const manifestPath = join(directory, "service.json");
   const actionsPath = join(directory, "actions.js");
   const label = `${kind}/${domain}`;
   if (kind === "web" && !HOST_PATTERN.test(domain)) {
@@ -179,7 +174,7 @@ async function checkCatalogService(
   result: Verification,
 ): Promise<void> {
   const label = `${kind}/${id}`;
-  const manifest = await readJSON(serviceManifestPath(join(servicesDirectory, id)), `${label}: service.json`, result);
+  const manifest = await readJSON(join(servicesDirectory, id, "service.json"), `${label}: service.json`, result);
   if (manifest === undefined) return;
   if (kind === "ios") {
     const validated = validateIOSManifest(id, manifest);

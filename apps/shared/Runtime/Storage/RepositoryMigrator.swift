@@ -269,29 +269,6 @@ nonisolated enum RepositoryMigrator {
         try policies.save()
     }
 
-    static func migrateLegacyLocalServiceManifests(at root: URL) throws {
-        let manager = FileManager.default
-        let webRoot = root.appendingPathComponent("web", isDirectory: true)
-        guard manager.fileExists(atPath: webRoot.path) else { return }
-        var count = 0
-        for directory in try manager.contentsOfDirectory(
-            at: webRoot,
-            includingPropertiesForKeys: [.isDirectoryKey],
-            options: [.skipsHiddenFiles]
-        ) {
-            guard (try? directory.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { continue }
-            let legacyURL = directory.appendingPathComponent("manifest.json", isDirectory: false)
-            let currentURL = directory.appendingPathComponent("service.json", isDirectory: false)
-            guard manager.fileExists(atPath: legacyURL.path),
-                  !manager.fileExists(atPath: currentURL.path) else { continue }
-            try manager.moveItem(at: legacyURL, to: currentURL)
-            count += 1
-        }
-        if count > 0 {
-            Log.service.info("StorageMigrator.localServiceManifests migrated=\(count)")
-        }
-    }
-
     static func migrateLegacyLocalServiceActions(at root: URL) throws {
         let webRoot = root.appendingPathComponent("web", isDirectory: true)
         guard FileManager.default.fileExists(atPath: webRoot.path) else { return }
@@ -303,9 +280,7 @@ nonisolated enum RepositoryMigrator {
         ) {
             guard (try? directory.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { continue }
             let actionsURL = directory.appendingPathComponent("actions.js", isDirectory: false)
-            let currentManifestURL = directory.appendingPathComponent("service.json", isDirectory: false)
-            let legacyManifestURL = directory.appendingPathComponent("manifest.json", isDirectory: false)
-            let manifestURL = FileManager.default.fileExists(atPath: currentManifestURL.path) ? currentManifestURL : legacyManifestURL
+            let manifestURL = directory.appendingPathComponent("service.json", isDirectory: false)
             guard let source = try? String(contentsOf: actionsURL, encoding: .utf8),
                   source.range(of: #"window\s*\.\s*ox\s*\.\s*install\s*\("#, options: .regularExpression) == nil,
                   source.contains("callServiceAction"),

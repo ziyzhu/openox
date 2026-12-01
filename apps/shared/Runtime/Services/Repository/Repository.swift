@@ -474,7 +474,7 @@ actor Repository {
             activeSources[service.id.runtimeID] = source
             let data: Data
             do {
-                let manifestURL = try sourceURL(source, path: ["service.json"], legacyFallback: true)
+                let manifestURL = try sourceURL(source, path: ["service.json"])
                 try Self.validateRegularFile(manifestURL, maximumSize: 512_000)
                 data = try Data(contentsOf: manifestURL)
             } catch {
@@ -540,7 +540,6 @@ actor Repository {
             try Self.writePackage(.empty(named: "Local"), at: localRoot)
             Log.service.info("Repository.local materialized")
         }
-        try RepositoryMigrator.migrateLegacyLocalServiceManifests(at: localRoot)
         try RepositoryMigrator.migrateLegacyLocalServiceActions(at: localRoot)
         try RepositoryMigrator.migrateLocalRepositoryVersion(at: localRoot)
         _ = try RepositoryMigrator.prepareRepository(at: localRoot)
