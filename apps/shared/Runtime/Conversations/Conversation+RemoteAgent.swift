@@ -699,7 +699,7 @@ extension Conversation {
     private func uploadRemote(size: Int, name: String, client: RemoteAgentClient, conversationID: String,
                               next: (Int) throws -> Data) async -> String? {
         let startedAt = ContinuousClock.now
-        let chunkBytes = 4 * 1024 * 1024
+        let chunkBytes = 256 * 1024
         var offset = 0
         do {
             repeat {

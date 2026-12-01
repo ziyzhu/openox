@@ -54,10 +54,18 @@ final class RemoteAgentClient {
         }
     }
 
+    private enum Suspicion {
+        case none
+        case raised(ContinuousClock.Instant)
+        case mistaken
+    }
+
     let endpoint: URL
     private let session: URLSession
     private var link = Link.idle
     private var failures = 0
+    private var suspicion = Suspicion.none
+    private var roundTrip: Duration?
     private var watchdog: Task<Void, Never>?
     private var nextRequestID = 0
     private var pending: [Int: Request] = [:]
@@ -90,7 +98,11 @@ final class RemoteAgentClient {
 
     private var isUrgent: Bool { !waiters.isEmpty || listeners.values.contains { !$0.isEmpty } }
 
-    private var pace: Pace { isUrgent ? Self.turnPace : Self.idlePace }
+    private var basePace: Pace { isUrgent ? Self.turnPace : Self.idlePace }
+
+    private var isLenient: Bool { if case .mistaken = suspicion { true } else { false } }
+
+    private var pace: Pace { isLenient ? (basePace.quiet, Self.serverIdleTimeout, basePace.retryCeiling) : basePace }
 
     private var retryDelay: Duration {
         guard failures > 0 else { return .zero }
@@ -111,7 +123,7 @@ final class RemoteAgentClient {
         case .open(let task, let heardAt, _) where now - heardAt >= Self.serverIdleTimeout:
             disconnect(task, reason: "The connection went quiet")
         case .open(let task, let heardAt, let answerBy):
-            let deadline = now + Self.checkTimeout
+            let deadline = now + (isLenient ? pace.answer : Self.checkTimeout)
             link = .open(task, heardAt: heardAt, answerBy: min(answerBy ?? deadline, deadline))
             ping(task)
         }
@@ -245,7 +257,8 @@ final class RemoteAgentClient {
     private func opened(_ task: URLSessionWebSocketTask) {
         guard case .connecting(let current, _) = link, current === task else { return }
         link = .open(task, heardAt: .now, answerBy: nil)
-        Log.agent.info("RemoteAgent.open endpoint=\(endpoint.absoluteString)")
+        if case .raised(let at) = suspicion { suspicion = ContinuousClock.now - at < Self.checkTimeout ? .mistaken : .none }
+        Log.agent.info("RemoteAgent.open endpoint=\(endpoint.absoluteString) lenient=\(isLenient)")
         let waiting = waiters
         waiters.removeAll()
         for resume in waiting.values { resume(()) }
@@ -273,6 +286,7 @@ final class RemoteAgentClient {
                 case .connecting(let task, let startedAt) where now - startedAt >= Self.connectTimeout:
                     disconnect(task, reason: "The agent didn't answer the connection")
                 case .open(let task, _, let answerBy?) where now >= answerBy:
+                    suspicion = .raised(now)
                     disconnect(task, reason: "The agent stopped answering")
                 case .open(let task, let heardAt, nil) where now - heardAt >= pace.quiet:
                     link = .open(task, heardAt: heardAt, answerBy: now + pace.answer)
@@ -285,10 +299,21 @@ final class RemoteAgentClient {
     }
 
     private func ping(_ task: URLSessionWebSocketTask) {
+        let sentAt = ContinuousClock.now
         task.sendPing { [weak self] error in
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                if let error { disconnect(task, reason: error.localizedDescription) } else { heard(task) }
+                if let error {
+                    disconnect(task, reason: error.localizedDescription)
+                } else {
+                    let elapsed = ContinuousClock.now - sentAt
+                    roundTrip = elapsed
+                    if isLenient, elapsed < basePace.answer {
+                        suspicion = .none
+                        Log.agent.info("RemoteAgent.strict endpoint=\(endpoint.absoluteString) rttMs=\(TurnLatencyTrace.milliseconds(elapsed))")
+                    }
+                    heard(task)
+                }
             }
         }
     }
@@ -397,7 +422,9 @@ final class RemoteAgentClient {
         task.cancel(with: .goingAway, reason: nil)
         opened.removeAll()
         applied.removeAll()
-        Log.agent.warning("RemoteAgent.disconnect endpoint=\(endpoint.absoluteString) reason=\(LogPrivacy.text(reason, limit: 200))")
+        let quiet: Duration? = if case .open(_, let heardAt, _) = link { ContinuousClock.now - heardAt } else { nil }
+        Log.agent.warning("RemoteAgent.disconnect endpoint=\(endpoint.absoluteString) reason=\(LogPrivacy.text(reason, limit: 200)) opened=\(quiet != nil) quietMs=\(quiet.map(TurnLatencyTrace.milliseconds) ?? -1) rttMs=\(roundTrip.map(TurnLatencyTrace.milliseconds) ?? -1) urgent=\(isUrgent) lenient=\(isLenient)")
+        roundTrip = nil
         link = .idle
         scheduleRetry()
         failures += 1

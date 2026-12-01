@@ -106,7 +106,8 @@ final class RemoteAgentDirectory {
     init(configuration: RemoteAgentConfiguration = .load()) {
         self.configuration = configuration
         pathMonitor.pathUpdateHandler = { [weak self] path in
-            let network = ([path.status == .satisfied ? "online" : "offline"] + path.availableInterfaces.map(\.name)).joined(separator: ",")
+            let network = ([path.status == .satisfied ? "online" : "offline"] + path.availableInterfaces.map(\.name)
+                + (path.isExpensive ? ["expensive"] : []) + (path.isConstrained ? ["constrained"] : [])).joined(separator: ",")
             let satisfied = path.status == .satisfied
             Task { @MainActor [weak self] in self?.networkChanged(network, satisfied: satisfied) }
         }

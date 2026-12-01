@@ -8,7 +8,7 @@ import {
   AGENT_PROTOCOL_VERSION,
   AgentMethods,
   AGENT_FILE_BYTES,
-  AGENT_FILE_CHUNK_BYTES,
+  AGENT_FILE_READ_CHUNK_BYTES,
   AgentSchemas,
   type AgentContext,
   type AgentFileReadRequest,
@@ -474,7 +474,7 @@ export class AgentServer {
     if (!info?.isFile()) throw new RPCError(-32602, "files.read path is not a file");
     if (info.size > AGENT_FILE_BYTES) throw new RPCError(-32602, "files.read file is too large");
     if (params.offset > info.size) throw new RPCError(-32602, "files.read offset is past the end of the file");
-    const chunk = Buffer.alloc(Math.min(AGENT_FILE_CHUNK_BYTES, info.size - params.offset));
+    const chunk = Buffer.alloc(Math.min(AGENT_FILE_READ_CHUNK_BYTES, info.size - params.offset));
     const handle = await open(path, "r");
     try {
       await handle.read(chunk, 0, chunk.length, params.offset);
