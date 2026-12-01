@@ -43,7 +43,7 @@ export function outputTruncation(input: OutputTruncation) {
   if (typeof input?.head !== "string" || typeof input.tail !== "string" || !counts.every(value => Number.isSafeInteger(value) && value! >= 0)
     || (typeof input.path === "string") === (typeof input.saveError === "string")) throw new Error("Invalid output truncation state");
   const file = input.path !== null
-    ? `[Full output: ${input.path} (read with ox.fs.read offset/limit or search with ox.fs.grep). This file preserves emitted output, not content omitted by an upstream tool. Retrieved output is not evidence that all passages were read. File expires when this conversation is unloaded or newer output needs space.]`
+    ? `[Full output: ${input.path} (read with offset/limit or search with ox.fs.grep). This file preserves emitted output, not content omitted by an upstream tool. Retrieved output is not evidence that all passages were read. File expires when this conversation is unloaded or newer output needs space.]`
     : `[Could not save the full output: ${input.saveError}]`;
   return `Warning: truncated output (original token count: ${input.originalTokens})\nTotal output lines: ${input.totalLines}\n\n${input.head}…${input.truncatedTokens} tokens truncated…${input.tail}\n\n${file}`;
 }

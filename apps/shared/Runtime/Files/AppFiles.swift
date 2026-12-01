@@ -53,10 +53,10 @@ extension Conversation {
                 throw OxFunctionError(code: "permission_denied", message: "This app file is read-only.", recovery: "Inspect its current contents; use trusted Settings controls for protected preferences. Do not bypass file permissions.")
             }
             guard let content = arguments.objectValue?["content"]?.stringValue else {
-                throw OxFunctionError(code: "invalid_argument", message: "App configuration requires UTF-8 JSON content.", recovery: "Use ox.fs.read, then ox.fs.edit with valid JSON. Binary configuration writes are unsupported.")
+                throw OxFunctionError(code: "invalid_argument", message: "App configuration requires UTF-8 JSON content.", recovery: "Use the read tool, then the edit tool with valid JSON. Binary configuration writes are unsupported.")
             }
             let expected = arguments.objectValue?["expected"]?.stringValue ?? appFileRevisions[path]
-            guard let expected else { throw RuntimeError.bridge("Read the app file before replacing it; prefer ox.fs.edit") }
+            guard let expected else { throw RuntimeError.bridge("Read the app file before replacing it; prefer the edit tool") }
             try await writeAppFile(path: path, content: content, expected: expected)
             appFileRevisions[path] = nil
             value = .null

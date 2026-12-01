@@ -131,19 +131,29 @@ extension Scenario {
     }
 
     static let fileWorkflow = Scenario(name: "files") { ctx in
-        if ctx.turn == 0 {
-            return [execute("""
-            await ox.fs.write({ path: "artifacts/agent-note.md", content: '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="40"><text x="8" y="26">Hello</text></svg>', purpose: "Create agent note" });
-            await ox.fs.edit({ path: "artifacts/agent-note.md", edits: [{ oldText: "Hello", newText: "Hello, Ox!" }], purpose: "Edit agent note" });
-            await ox.fs.move({ from: "artifacts/agent-note.md", to: "artifacts/agent-image.svg", purpose: "Rename agent note" });
-            console.log(await ox.fs.read({ path: "artifacts/agent-image.svg", purpose: "Read agent image" }));
-            """)]
-        }
-        guard ctx.toolResults.last?.isError == false,
-              let text = ctx.resultText("execute"), text.contains("Hello, Ox!") else {
+        if ctx.turn > 0, ctx.toolResults.last?.isError != false {
             return [.say("The file workflow failed."), .stop(.stop)]
         }
-        return [.say("The finished file contains **Hello, Ox!** in agent-image.svg."), .stop(.stop)]
+        switch ctx.turn {
+        case 0:
+            return [execute("""
+            await ox.fs.write({ path: "artifacts/agent-note.md", content: '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="40"><text x="8" y="26">Hello</text></svg>', purpose: "Create agent note" });
+            """)]
+        case 1:
+            return [.tool(name: "edit", args: .object([
+                "path": .string("artifacts/agent-note.md"), "purpose": .string("Edit agent note"),
+                "edits": .array([.object(["oldText": .string("Hello"), "newText": .string("Hello, Ox!")])]),
+            ]))]
+        case 2:
+            return [execute(#"await ox.fs.move({ from: "artifacts/agent-note.md", to: "artifacts/agent-image.svg", purpose: "Rename agent note" });"#)]
+        case 3:
+            return [.tool(name: "read", args: .object(["path": .string("artifacts/agent-image.svg"), "purpose": .string("Read agent image")]))]
+        default:
+            guard let text = ctx.resultText("read"), text.contains("Hello, Ox!") else {
+                return [.say("The file workflow failed."), .stop(.stop)]
+            }
+            return [.say("The finished file contains **Hello, Ox!** in agent-image.svg."), .stop(.stop)]
+        }
     }
 
     private static let revenueDocument = #"""

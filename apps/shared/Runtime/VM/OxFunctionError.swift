@@ -77,7 +77,7 @@ nonisolated struct OxFunctionError: LocalizedError, Sendable {
         if let error = error as? VirtualFileSystem.Error {
             let guidance: (String, String) = switch error {
             case .invalidPath: ("invalid_path", "Use ox.fs.ls to discover valid paths; do not use empty path segments or parent traversal.")
-            case .notDirectory: ("not_directory", "Use ox.fs.ls to locate a directory, or ox.fs.read to read a file.")
+            case .notDirectory: ("not_directory", "Use ox.fs.ls to locate a directory, or the read tool to read a file.")
             case .notFile: ("not_file", "Use ox.fs.ls to inspect this path and select a readable file.")
             case .unsupportedMutation: ("not_supported", "Inspect the path with ox.fs.ls and the operation's help. Use a writable destination; do not bypass source permissions.")
             case .notEmpty: ("invalid_argument", "Use ox.fs.ls to inspect the directory; pass recursive: true only when its contents should be removed.")
@@ -100,7 +100,7 @@ nonisolated struct OxFunctionError: LocalizedError, Sendable {
             let guidance: (String, String) = switch error {
             case .missing: ("not_found", "Use ox.fs.ls on the file's parent folder to discover an existing path.")
             case .filenameExists: ("already_exists", "Use ox.fs.ls on the destination folder and choose a distinct filename.")
-            case .textNotFound, .textAmbiguous: ("edit_mismatch", "Read the file again with ox.fs.read and rebuild a unique replacement from its current text.")
+            case .textNotFound, .textAmbiguous: ("edit_mismatch", "Read the file again with the read tool and rebuild a unique replacement from its current text.")
             case .textTooLarge, .pdfTooLarge, .fileTooLarge: ("resource_limit", "Choose a smaller file within the reported size limit.")
             default: ("operation_failed", "Inspect the file and operation's help. Verify its availability, format, and any possible effects before retrying; do not repeat an unchanged request.")
             }

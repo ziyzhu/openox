@@ -8,8 +8,6 @@ const fetchOutput = webContracts["ox.web.fetch"].outputSchema;
 const { additionalProperties: feedValue, ...feedFields } = fetchOutput.properties.feed;
 
 const commonContracts = {
-  "ox.fs.read": fsContracts["ox.fs.read"],
-  "ox.fs.edit": fsContracts["ox.fs.edit"],
   "ox.fs.write": fsContracts["ox.fs.write"],
   "ox.web.search": webContracts["ox.web.search"],
   "ox.web.fetch": {
@@ -58,7 +56,7 @@ export function executeGuidance(input: ExecuteGuidanceInput) {
   if (typeof input?.catalog !== "string" || ![input.timeoutSeconds, input.maxOutputTokens].every(value => Number.isSafeInteger(value) && value > 0)
     || ![input.maxFetches ?? 8, input.maxTransientAttachments ?? 4].every(value => Number.isSafeInteger(value) && value >= 0)) throw new Error("Invalid execution guidance facts");
   return [
-    "Run JavaScript as an async function body. Top-level await and return work. Emit text with console.log or return. Use await image(block) to send a Base64 image block from ox.fs.read or an image data URL to the model, not the conversation UI; it does not save a file or fetch remote URLs. Images share the transient attachment limits. Do not print Base64. Use only exposed capabilities; no shell, Node, or direct filesystem access.",
+    "Run JavaScript as an async function body. Top-level await and return work. Emit text with console.log or return. Use await image(block) to send a Base64 image block or an image data URL to the model, not the conversation UI; it does not save a file or fetch remote URLs. Images share the transient attachment limits. Do not print Base64. Use only exposed capabilities; no shell, Node, or direct filesystem access.",
     input.catalog,
     "The catalog contains summaries, not full contracts. Use the declarations below immediately; executions are JavaScript, not TypeScript. Find functions by task with await searchTools(query, { limit?, namespace? }); it returns up to eight ranked { name, description } summaries by default and does not invoke or attach anything. Before calling an unfamiliar match, print its full contract with its synchronous .help() (for example, ox.fs.grep.help()). Batch needed contracts with independent work in the same execution. Reuse contracts already supplied here or by ox.service.inspect. Operational calls require a short purpose; help and ox.provider.schema() do not. Use ox.fs for files.",
     "Common built-in functions:\n```ts\n" + commonDeclarations + "\n```",
@@ -68,6 +66,6 @@ export function executeGuidance(input: ExecuteGuidanceInput) {
     `Batch independent reads with Promise.allSettled and chain predictable dependent steps, stopping on failure. Filter large results before printing; return to the model only when evidence requires a decision. Separate execute calls in one response run concurrently, so serialize writes and approval-dependent calls within one execution or across responses. Await needed calls; pending calls are cancelled at script exit. Effects are not rolled back on failure. Preserve error code, message, and recovery with console.error(error) or return; verify uncertain effects before retrying writes.`,
     `Each execution is self-contained; never store continuation state on globalThis. Return concise progress or persist it through an authorized file. Use bounded loops. The active execution limit is ${input.timeoutSeconds} seconds. ${input.canCancelLoops ? "The runtime supports interrupting JavaScript loops." : "Cancellation does not forcibly stop an infinite JavaScript loop."}`,
     `Service actions and user handoffs do not consume active execution time. Each execution may fetch at most ${countWord(input.maxFetches ?? 8)} public resources and add at most ${countWord(input.maxTransientAttachments ?? 4)} transient attachments; presented files do not count toward that attachment limit.`,
-    `Combined console and return output is limited to about ${input.maxOutputTokens} tokens; longer output keeps its start and end and omits the middle. Results start with Script completed or Script failed and the wall time, then the return value, console lines in a <console_output> block, and any Script error. A clipped preview is incomplete. Full output is saved in a read-only conversation-local /tmp file until the conversation unloads or newer output needs space; inspect it with ox.fs.read or ox.fs.grep. File pagination is a separate limit.`,
+    `Combined console and return output is limited to about ${input.maxOutputTokens} tokens; longer output keeps its start and end and omits the middle. Results start with Script completed or Script failed and the wall time, then the return value, console lines in a <console_output> block, and any Script error. A clipped preview is incomplete. Full output is saved in a read-only conversation-local /tmp file until the conversation unloads or newer output needs space; read it with offset/limit or search it with ox.fs.grep. File pagination is a separate limit.`,
   ].join("\n\n");
 }

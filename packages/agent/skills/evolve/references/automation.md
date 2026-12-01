@@ -18,7 +18,7 @@ window.ox.install(({ action }) => {
 });
 ```
 
-Reads return the full source. Use targeted `ox.fs.edit` for service or helper changes. Full writes preserve a leading `createEmbeddedAutomation` declaration in the supplied source. To embed the current implementation from `references/helpers.js`, supply the service code starting at the installer. Do not import or fetch that file at runtime. Validate the installer with `ox.service.validate` and invoke affected actions to verify behavior after changes.
+Reads return the full source. Use targeted `edit` calls for service or helper changes. Full writes preserve a leading `createEmbeddedAutomation` declaration in the supplied source. To embed the current implementation from `references/helpers.js`, supply the service code starting at the installer. Do not import or fetch that file at runtime. Validate the installer with `ox.service.validate` and invoke affected actions to verify behavior after changes.
 
 | Construction | Contract |
 | --- | --- |

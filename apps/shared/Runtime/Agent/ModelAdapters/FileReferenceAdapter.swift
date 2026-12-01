@@ -99,13 +99,13 @@ nonisolated struct FileReferenceAdapter: ModelAdapter {
         let guidance: String
         switch kind {
         case .pdf:
-            guidance = "PDF input is unavailable for this model. Use ox.fs.read with the file reference/path to extract text, or ox.web.fetch for the source URL. Text extraction may omit diagrams or return no text for scanned pages."
+            guidance = "PDF input is unavailable for this model. Use the read tool with the file reference/path to extract text, or ox.web.fetch for the source URL. Text extraction may omit diagrams or return no text for scanned pages."
         case .image:
             guidance = "Image input is unavailable for this model. Use ox.vision.analyze with the file reference/path for on-device OCR and classification, or switch to a model with image input when original pixels are needed."
         case .text:
-            guidance = "The text attachment is not valid UTF-8. Use ox.fs.read with the file reference/path or ox.web.fetch for the source URL; if decoding fails, request a UTF-8 export."
+            guidance = "The text attachment is not valid UTF-8. Use the read tool with the file reference/path or ox.web.fetch for the source URL; if decoding fails, request a UTF-8 export."
         case .file:
-            guidance = "Native input support for this binary format is unavailable or unverified for this model and transport. ox.fs.read cannot decode this binary format. Use an attached service only if it supports extracting this format; otherwise explain the limitation and request a text, image, or PDF export, or a compatible model/provider."
+            guidance = "Native input support for this binary format is unavailable or unverified for this model and transport. The read tool cannot decode this binary format. Use an attached service only if it supports extracting this format; otherwise explain the limitation and request a text, image, or PDF export, or a compatible model/provider."
         }
         return "Attachment omitted from this model request. Its contents are not included. \(source) \(guidance) Do not repeat ox.fs.attach for the same unsupported file. Use only available tools; if extraction is unavailable, explain the limitation instead of claiming to have read the file."
     }

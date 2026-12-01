@@ -6,7 +6,7 @@ const fileRecovery: Record<FileError["code"], string> = {
   aborted: "Stop. Do not repeat the operation unless the user asks; inspect any possible effects before retrying a write.",
   not_found: "Use ox.fs.ls on the parent directory to discover an existing path before trying again.",
   permission_denied: "Do not bypass source permissions. Use a writable destination, or ask the user to grant access through the normal interface.",
-  not_directory: "Use ox.fs.ls to locate a directory, or ox.fs.read to read a file.",
+  not_directory: "Use ox.fs.ls to locate a directory, or the read tool to read a file.",
   is_directory: "Use ox.fs.ls to inspect the directory and select a readable file.",
   invalid: "Inspect the operation's help and correct the reported input. For edits, read the file again and build unique, non-overlapping replacements.",
   not_supported: "Inspect the operation's help and path with ox.fs.ls. Choose a supported operation or writable destination; do not bypass source permissions.",

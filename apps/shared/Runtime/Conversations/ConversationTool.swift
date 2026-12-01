@@ -7,40 +7,43 @@ nonisolated final class ConversationTool: AgentTool, @unchecked Sendable {
     }
 
     weak var conversation: Conversation?
-    init(conversation: Conversation) { self.conversation = conversation }
+    let schema: ToolSchema
+    init(conversation: Conversation, schema: ToolSchema = ConversationTool.schema) {
+        self.conversation = conversation
+        self.schema = schema
+    }
 
-    var name: String { Self.schema.name }
+    var name: String { schema.name }
     var executionMode: AgentToolExecutionMode { .parallel }
-    var description: String { Self.schema.description }
-    var parameters: JSONValue { Self.schema.parameters }
+    var description: String { schema.description }
+    var parameters: JSONValue { schema.parameters }
 
-    static let schema = ToolSchema(
-        name: "execute",
-        description: executeDescription(),
-        parameters: .object([
-            "type": .string("object"),
-            "properties": .object([
-                "purpose": .object([
-                    "type": .string("string"),
-                    "description": .string("Short (<10 words) description of this execution."),
-                    "minLength": .int(1),
-                    "maxLength": .int(80),
-                ]),
-                "source": .object([
-                    "type": .string("string"),
-                    "description": .string("JavaScript snippet body. Use `await`; emit text with `console.log` or `return`, and images with `await image(block)`."),
-                    "minLength": .int(1),
-                    "maxLength": .int(100_000),
-                ])
+    static let schema = ToolSchema(name: "execute", description: executeDescription(excluding: []), parameters: executeParameters)
+    static let localSchema = ToolSchema(name: "execute", description: executeDescription(excluding: FileTool.functionNames), parameters: executeParameters)
+
+    private static let executeParameters: JSONValue = .object([
+        "type": .string("object"),
+        "properties": .object([
+            "purpose": .object([
+                "type": .string("string"),
+                "description": .string("Short (<10 words) description of this execution."),
+                "minLength": .int(1),
+                "maxLength": .int(80),
             ]),
-            "required": .array([.string("purpose"), .string("source")]),
-            "additionalProperties": .bool(false),
-        ])
-    )
+            "source": .object([
+                "type": .string("string"),
+                "description": .string("JavaScript snippet body. Use `await`; emit text with `console.log` or `return`, and images with `await image(block)`."),
+                "minLength": .int(1),
+                "maxLength": .int(100_000),
+            ])
+        ]),
+        "required": .array([.string("purpose"), .string("source")]),
+        "additionalProperties": .bool(false),
+    ])
 
-    private static func executeDescription() -> String {
+    private static func executeDescription(excluding: Set<String>) -> String {
         ModelGuidance.execute(
-            catalog: OxFunctionCatalog.descriptions(),
+            catalog: OxFunctionCatalog.descriptions(excluding: excluding),
             timeoutSeconds: Int(VirtualMachine.defaultTimeout),
             maxOutputTokens: JavaScriptOutputLimits.maxOutputTokens,
             maxFetches: WebExecutionLimits.maxFetches,

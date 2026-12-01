@@ -499,7 +499,7 @@ extension Conversation {
                 return try await self.writeFileSystem(location, content: content, expected: expected)
             }
             if let expected, try await self.fileSystemUTF8Text(location) != expected {
-                throw OxFunctionError(code: "file_changed", message: "File changed after reading: \(path)", recovery: "Read the file again with ox.fs.read, then rebuild the edit from the current content.")
+                throw OxFunctionError(code: "file_changed", message: "File changed after reading: \(path)", recovery: "Read the file again with the read tool, then rebuild the edit from the current content.")
             }
             try Task.checkCancellation()
             return try await self.writeFileSystem(location, content: content)
@@ -896,7 +896,7 @@ extension Conversation {
                 defer { try? file.close() }
                 let current = try file.read(upToCount: FileLimits.textBytes + 1) ?? Data()
                 guard String(data: current, encoding: .utf8) == expected else {
-                    throw OxFunctionError(code: "file_changed", message: "File changed after reading: \(location.path)", recovery: "Read the file again with ox.fs.read, then rebuild the edit from the current content.")
+                    throw OxFunctionError(code: "file_changed", message: "File changed after reading: \(location.path)", recovery: "Read the file again with the read tool, then rebuild the edit from the current content.")
                 }
             }
             try Task.checkCancellation()

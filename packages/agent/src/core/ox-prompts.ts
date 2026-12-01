@@ -16,7 +16,7 @@ export const oxScaffold: PromptScaffold = {
 Read a skill's SKILL.md when the task matches its description. Follow its procedures within system policy and user authorization. Resolve relative paths against the skill directory and load only what is needed. Use declared dependencies through normal discovery and permissions.`,
 };
 
-const isolatedFiles = "This conversation uses a purgeable temporary Session, not a saved Profile. Use ox.fs through execute as the only filesystem API. Temporary-conversation restrictions, Files grants, source ownership, and native permissions remain authoritative. Shell execution is unavailable. Do not claim a file mutation succeeded without its result.";
+const isolatedFiles = "This conversation uses a purgeable temporary Session, not a saved Profile. Use the read and edit tools, and ox.fs through execute, as the only filesystem APIs. Temporary-conversation restrictions, Files grants, source ownership, and native permissions remain authoritative. Shell execution is unavailable. Do not claim a file mutation succeeded without its result.";
 
 export function composeOxPrompt(input: SystemPromptInput, isolated = false) {
   if (!input.deviceContext) throw new Error("Ox prompt requires device context");

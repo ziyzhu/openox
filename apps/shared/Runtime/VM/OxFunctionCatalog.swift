@@ -145,9 +145,9 @@ nonisolated enum OxFunctionCatalog {
         }))
     }
 
-    static func descriptions() -> String {
+    static func descriptions(excluding: Set<String>) -> String {
         let namespaces = namespaceDescriptions.map { "ox.\($0.0) — \($0.1)" }
-        let functions = summaries.map { "\($0.name) — \($0.description)" }
+        let functions = summaries.filter { !excluding.contains($0.name) }.map { "\($0.name) — \($0.description)" }
         return (namespaces + [""] + functions).joined(separator: "\n")
     }
 

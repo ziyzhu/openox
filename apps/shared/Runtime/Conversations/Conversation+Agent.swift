@@ -7,7 +7,9 @@ extension Conversation {
             client: client,
             model: model,
             promptState: ConversationPromptState.system(memory: systemPromptMemory, deviceID: Device.qualifiedID, profileID: scope.profileID?.uuidString ?? "temporary:\(scope.generation.uuidString)"),
-            tools: [ConversationTool(conversation: self)],
+            tools: remoteAgent == nil
+                ? [ConversationTool(conversation: self, schema: ConversationTool.localSchema)] + FileTool.Operation.allCases.map { FileTool(conversation: self, operation: $0) }
+                : [ConversationTool(conversation: self)],
             streamOptions: StreamOptions(sessionID: sessionID.uuidString),
             transformContext: { request in
                 return await ModelAdapterPipeline.transform(
