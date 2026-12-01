@@ -6,7 +6,7 @@ final class MacConversationBackgroundLease: ConversationBackgroundLease {
 
     var isHeld: Bool { false }
 
-    func join(runID: RunID, conversationID: UUID, title: @escaping @MainActor () -> String, onExpiration: @escaping @MainActor () -> Void) {
+    func join(runID: RunID, conversationID: UUID, title: @escaping @MainActor () -> String, onExpiration: @escaping @MainActor () -> Bool) {
         Log.session.info("ConversationBackground.join conversation=\(conversationID) run=\(runID.rawValue) mode=process")
     }
 

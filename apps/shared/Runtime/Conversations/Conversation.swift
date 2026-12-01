@@ -1913,7 +1913,7 @@ final class Conversation: Identifiable {
               !hasPendingInteraction,
               let runID = activeRun?.id else { return }
         execution.backgroundLease.join(runID: runID, conversationID: id, title: { [weak self] in self?.title ?? "" }) { [weak self] in
-            self?.expireBackgroundExecution(runID: runID)
+            self?.survivesBackgroundExpiry(runID: runID) ?? true
         }
     }
 
@@ -1927,16 +1927,17 @@ final class Conversation: Identifiable {
         execution.backgroundLease.pause(runID: runID)
     }
 
-    private func expireBackgroundExecution(runID: RunID) {
-        guard activeRun?.id == runID else { return }
+    private func survivesBackgroundExpiry(runID: RunID) -> Bool {
+        guard activeRun?.id == runID else { return true }
         guard case .local = agentRoute else {
             Log.session.info("Conversation.backgroundLeaseExpired id=\(id) run=\(runID.rawValue) agent=remote action=continue")
-            return
+            return true
         }
         Log.session.warning("Conversation.backgroundLeaseExpired id=\(id) run=\(runID.rawValue)")
         backgroundExpiredRun = runID
         stream.flush()
         stopCurrentTurn()
+        return false
     }
 
     private func runOne(_ submission: Submission, runID: RunID) async {

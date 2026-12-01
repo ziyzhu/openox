@@ -17,7 +17,7 @@ final class IOSConversationBackgroundLease: ConversationBackgroundLease {
     private struct Member {
         let conversationID: UUID
         let title: @MainActor () -> String
-        let onExpiration: @MainActor () -> Void
+        let onExpiration: @MainActor () -> Bool
         var steps = 0
         var steppedAt: ContinuousClock.Instant?
 
@@ -88,7 +88,7 @@ final class IOSConversationBackgroundLease: ConversationBackgroundLease {
         L10n.string("Ox is plowing", comment: "Background progress title while Ox keeps conversations running. Playful wording for busy working; adapt rather than translate literally.")
     }
 
-    func join(runID: RunID, conversationID: UUID, title: @escaping @MainActor () -> String, onExpiration: @escaping @MainActor () -> Void) {
+    func join(runID: RunID, conversationID: UUID, title: @escaping @MainActor () -> String, onExpiration: @escaping @MainActor () -> Bool) {
         let member = Member(conversationID: conversationID, title: title, onExpiration: onExpiration)
         if case .unregistered = state { register() }
         switch state {
@@ -262,9 +262,15 @@ final class IOSConversationBackgroundLease: ConversationBackgroundLease {
         }
         guard case .running(let task, let crew) = state else { return }
         state = .idle
-        Log.session.warning("ConversationBackground.expire task=\(identifier) members=\(crew.members.count) runs=\(crew.joined.count) percent=\(crew.percent) elapsedMs=\(Self.elapsedMs(since: crew.submittedAt))")
+        let surviving = crew.members.values.map { $0.onExpiration() }.filter { $0 }.count
+        let interrupted = crew.members.count - surviving
+        Log.session.warning("ConversationBackground.expire task=\(identifier) members=\(crew.members.count) interrupted=\(interrupted) runs=\(crew.joined.count) percent=\(crew.percent) elapsedMs=\(Self.elapsedMs(since: crew.submittedAt))")
+        guard interrupted > 0 else {
+            task.progress.completedUnitCount = crew.total
+            task.setTaskCompleted(success: true)
+            return
+        }
         task.updateTitle(L10n.string("Open Ox to continue", comment: "Background progress title after iOS ends background time."), subtitle: crew.subtitle)
-        for member in crew.members.values { member.onExpiration() }
         task.setTaskCompleted(success: false)
     }
 
