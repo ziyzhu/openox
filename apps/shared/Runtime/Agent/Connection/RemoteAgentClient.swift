@@ -32,6 +32,9 @@ nonisolated enum RemoteAgentInbound: Sendable {
 final class RemoteAgentClient {
     typealias ToolHandler = @MainActor (JSONValue) async -> JSONValue
     private typealias Request = (method: String, continuation: CheckedContinuation<JSONValue, Error>, timer: Task<Void, Never>)
+    private typealias Pace = (quiet: Duration, answer: Duration, retryCeiling: Duration)
+    private static let turnPace: Pace = (.seconds(2), .seconds(3), .seconds(2))
+    private static let idlePace: Pace = (.seconds(5), .seconds(10), .seconds(30))
     static let retryInterval: Duration = .seconds(2)
     static let connectTimeout: Duration = .seconds(10)
     static let checkTimeout: Duration = .seconds(2)
@@ -39,7 +42,7 @@ final class RemoteAgentClient {
 
     private enum Link {
         case idle
-        case connecting(URLSessionWebSocketTask, deadline: ContinuousClock.Instant)
+        case connecting(URLSessionWebSocketTask, startedAt: ContinuousClock.Instant)
         case waiting(Task<Void, Never>)
         case open(URLSessionWebSocketTask, heardAt: ContinuousClock.Instant, answerBy: ContinuousClock.Instant?)
 
@@ -87,9 +90,7 @@ final class RemoteAgentClient {
 
     private var isUrgent: Bool { !waiters.isEmpty || listeners.values.contains { !$0.isEmpty } }
 
-    private var pace: (quiet: Duration, answer: Duration, retryCeiling: Duration) {
-        isUrgent ? (.seconds(2), .seconds(3), .seconds(2)) : (.seconds(5), .seconds(10), .seconds(30))
-    }
+    private var pace: Pace { isUrgent ? Self.turnPace : Self.idlePace }
 
     private var retryDelay: Duration {
         guard failures > 0 else { return .zero }
@@ -104,8 +105,8 @@ final class RemoteAgentClient {
             _ = connectedSocket()
         case .waiting:
             _ = connectedSocket()
-        case .connecting(let task, let deadline):
-            guard now >= deadline - Self.connectTimeout + Self.checkTimeout else { return }
+        case .connecting(let task, let startedAt):
+            guard now - startedAt >= Self.checkTimeout else { return }
             disconnect(task, reason: "The connection attempt was restarted")
         case .open(let task, let heardAt, _) where now - heardAt >= Self.serverIdleTimeout:
             disconnect(task, reason: "The connection went quiet")
@@ -217,7 +218,7 @@ final class RemoteAgentClient {
         if case .waiting(let retry) = link { retry.cancel() }
         let task = session.webSocketTask(with: endpoint)
         task.maximumMessageSize = 64 * 1024 * 1024
-        link = .connecting(task, deadline: .now + Self.connectTimeout)
+        link = .connecting(task, startedAt: .now)
         task.resume()
         Log.agent.info("RemoteAgent.connect endpoint=\(endpoint.absoluteString) failures=\(failures)")
         receive(on: task)
@@ -269,7 +270,7 @@ final class RemoteAgentClient {
                 case .idle:
                     watchdog = nil
                     return
-                case .connecting(let task, let deadline) where now >= deadline:
+                case .connecting(let task, let startedAt) where now - startedAt >= Self.connectTimeout:
                     disconnect(task, reason: "The agent didn't answer the connection")
                 case .open(let task, _, let answerBy?) where now >= answerBy:
                     disconnect(task, reason: "The agent stopped answering")

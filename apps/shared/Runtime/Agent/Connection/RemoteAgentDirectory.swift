@@ -96,7 +96,6 @@ final class RemoteAgentDirectory {
     @ObservationIgnored private var clients: [URL: RemoteAgentClient] = [:]
     @ObservationIgnored private var retries: [URL: Task<Void, Never>] = [:]
     @ObservationIgnored private let pathMonitor = NWPathMonitor()
-    @ObservationIgnored private var network: String?
     @ObservationIgnored var pushDevice: JSONValue? {
         didSet {
             guard pushDevice != oldValue else { return }
@@ -119,9 +118,8 @@ final class RemoteAgentDirectory {
         for client in clients.values { client.kick(reason: reason) }
     }
 
-    private func networkChanged(_ next: String, satisfied: Bool) {
-        Log.agent.info("RemoteAgentDirectory.network from=\(network ?? "unknown") to=\(next)")
-        network = next
+    private func networkChanged(_ network: String, satisfied: Bool) {
+        Log.agent.info("RemoteAgentDirectory.network path=\(network)")
         if satisfied {
             reconnect(reason: "network")
         } else {

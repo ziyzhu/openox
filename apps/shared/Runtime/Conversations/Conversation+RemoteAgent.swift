@@ -168,24 +168,9 @@ extension Conversation {
             }, for: conversationID)
             defer { client.setToolHandler(nil, for: conversationID) }
             let events = RemoteAgentEvents(scope: scope, model: binding.model?.id ?? model.id)
-            guard session.undelivered != nil else {
-                return await consumeRemote(inbound, events: events, session: session, since: since, attach: true)
-            }
-            Log.session.info("Conversation.remote send id=\(id) agent=\(binding.endpoint.absoluteString) conversation=\(conversationID)")
-            return await withTaskGroup(of: ConversationRunResult?.self) { group in
-                group.addTask { @MainActor in await self.deliverRemote(session) }
-                group.addTask { @MainActor in
-                    await self.consumeRemote(inbound, events: events, session: session, since: since, attach: false)
-                }
-                var outcome = ConversationRunResult(outcome: .aborted)
-                for await value in group {
-                    guard let value else { continue }
-                    outcome = value
-                    break
-                }
-                group.cancelAll()
-                return outcome
-            }
+            let attach = session.undelivered == nil
+            if !attach { Log.session.info("Conversation.remote send id=\(id) agent=\(binding.endpoint.absoluteString) conversation=\(conversationID)") }
+            return await consumeRemote(inbound, events: events, session: session, since: since, attach: attach)
         } catch {
             return session.phase == .running ? remoteFailure(error) : ConversationRunResult(outcome: .aborted)
         }
@@ -371,10 +356,9 @@ extension Conversation {
         defer { if let lastSeq, remoteAgent?.conversationID == conversationID { remoteAgent?.lastSeq = lastSeq } }
         if attach {
             setRemoteLink(.connecting)
-            switch await attachRemote(session, since: lastSeq) {
-            case .resumed(let seq): lastSeq = seq
-            case .ended(let result): return result
-            }
+            if let result = await attachRemote(session, lastSeq: &lastSeq) { return result }
+        } else if let result = await deliverRemote(session) {
+            return result
         }
         for await message in inbound {
             if session.phase == .stopping {
@@ -403,10 +387,7 @@ extension Conversation {
                         guard resyncedFrom != last else { continue }
                         resyncedFrom = last
                         Log.session.warning("Conversation.remote gap id=\(id) conversation=\(conversationID) after=\(last) next=\(seq)")
-                        switch await attachRemote(session, since: last) {
-                        case .resumed(let seq): lastSeq = seq
-                        case .ended(let result): return result
-                        }
+                        if let result = await attachRemote(session, lastSeq: &lastSeq) { return result }
                         continue
                     }
                     lastSeq = seq
@@ -449,10 +430,7 @@ extension Conversation {
             case .disconnected:
                 guard !client.isOpen(conversationID) else { continue }
                 setRemoteLink(.reconnecting)
-                switch await attachRemote(session, since: lastSeq) {
-                case .resumed(let seq): lastSeq = seq
-                case .ended(let result): return result
-                }
+                if let result = await attachRemote(session, lastSeq: &lastSeq) { return result }
             }
         }
         return ConversationRunResult(outcome: .aborted)
@@ -498,8 +476,9 @@ extension Conversation {
         }
     }
 
-    private func attachRemote(_ session: RemoteSession, since: Int?) async -> RemoteAttach {
-        guard let conversationID = session.conversationID else { return .ended(ConversationRunResult(outcome: .aborted)) }
+    private func attachRemote(_ session: RemoteSession, lastSeq: inout Int?) async -> ConversationRunResult? {
+        guard let conversationID = session.conversationID else { return ConversationRunResult(outcome: .aborted) }
+        let since = lastSeq
         var attempt = 0
         while session.phase == .running {
             attempt += 1
@@ -526,21 +505,19 @@ extension Conversation {
                     setRemoteLink(nil)
                     if remoteAgent?.conversationID == conversationID { remoteAgent?.lastSeq = seq }
                     guard !running, recoverRemoteReply(fields["messages"]?.arrayValue ?? []) else {
-                        return .ended(ConversationRunResult(outcome: .failed(message: Self.remoteEndedAway, kind: .provider)))
+                        return ConversationRunResult(outcome: .failed(message: Self.remoteEndedAway, kind: .provider))
                     }
-                    return .ended(ConversationRunResult(outcome: .completed))
+                    return ConversationRunResult(outcome: .completed)
                 case .notDelivered where !pending:
                     setRemoteLink(nil)
-                    return .ended(ConversationRunResult(outcome: .failed(message: String(localized: "This message didn't reach the agent. Send it again."), kind: .provider)))
+                    return ConversationRunResult(outcome: .failed(message: String(localized: "This message didn't reach the agent. Send it again."), kind: .provider))
                 case .replay(let through):
                     setRemoteLink(through.map { .catchingUp(through: $0) })
                 case .skipAhead, .notDelivered:
                     setRemoteLink(nil)
                 }
-                if delivered == false || (delivered == nil && verdict == .notDelivered), let result = await deliverRemote(session) {
-                    return .ended(result)
-                }
-                return .resumed(seq: verdict == .skipAhead ? seq : since)
+                if verdict == .skipAhead { lastSeq = seq }
+                return delivered == false || (delivered == nil && verdict == .notDelivered) ? await deliverRemote(session) : nil
             } catch {
                 Log.session.info("Conversation.remote attach retry id=\(id) attempt=\(attempt) error=\(LogPrivacy.text(error.localizedDescription, limit: 200))")
                 await session.awaitRetry()
@@ -548,7 +525,7 @@ extension Conversation {
         }
         setRemoteLink(nil)
         Log.session.info("Conversation.remote attach stopped id=\(id) attempts=\(attempt)")
-        return .ended(ConversationRunResult(outcome: .aborted))
+        return ConversationRunResult(outcome: .aborted)
     }
 
     private func recoverRemoteReply(_ messages: [JSONValue]) -> Bool {
@@ -828,11 +805,6 @@ nonisolated enum RemoteAttachVerdict: Equatable, Sendable {
             self = .replay(through: replay == "complete" && seq > (since ?? seq) ? seq : nil)
         }
     }
-}
-
-nonisolated enum RemoteAttach: Sendable {
-    case resumed(seq: Int?)
-    case ended(ConversationRunResult)
 }
 
 enum RemoteStart {
