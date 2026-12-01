@@ -43,6 +43,7 @@ nonisolated enum OxConversations {
                         "services": .object(["type": .string("array"), "items": string, "maxItems": .int(10)]),
                         "agent": boundedString(maximum: 100, description: "Name of a remote agent from Settings → Agents. Omit to run on this device."),
                         "folder": boundedString(maximum: 4096, description: "Workspace folder on the agent's computer; defaults to its first allowed folder."),
+                        "model": modelSelection,
                     ], required: ["prompt"]),
                     "outputSchema": child,
                 ])),

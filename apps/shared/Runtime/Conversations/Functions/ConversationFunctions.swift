@@ -37,10 +37,21 @@ extension Conversation {
         }
         let title = fields["title"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
         let domains = fields["services"]?.arrayValue?.compactMap(\.stringValue) ?? []
-        let agent = try Self.childAgent(fields)
+        var agent = try Self.childAgent(fields)
+        let modelFields = fields["model"].flatMap { $0 == .null ? nil : $0 }
+        var localModel: ProviderRegistry.SelectedModel?
+        if let modelFields, var binding = agent {
+            let model = try await Self.remoteModel(modelFields.objectValue ?? [:], endpoint: binding.endpoint, action: "ox.conversation.start")
+            binding.model = model.reference
+            binding.thinkingLevel = modelFields.objectValue?["thinkingLevel"]?.stringValue
+            agent = binding
+        } else if let modelFields {
+            localModel = try await resolveAppModelSelection(modelFields, current: nil)
+        }
         var argFields: [String: JSONValue] = ["prompt": .string(prompt), "title": .string(title ?? ""), "services": .array(domains.map(JSONValue.string))]
         if let agent { argFields["agent"] = .string(RemoteAgentDirectory.shared.displayName(for: agent.endpoint)) }
         if let folder = agent?.folder { argFields["folder"] = .string(folder) }
+        if let modelFields { argFields["model"] = modelFields }
         let args: JSONValue = .object(argFields)
         return try await tracked(Actions.conversationStart, args, purpose: purpose) {
             try self.requireProfileMutation(Actions.conversationStart)
@@ -52,7 +63,7 @@ extension Conversation {
                 locale: AppLocale.shared.serviceLocale(for: AppRegion.shared.region)
             )
             try Task.checkCancellation()
-            let child = try await manager.startChild(prompt: prompt, title: title, services: services, agent: agent, requestedBy: self)
+            let child = try await manager.startChild(prompt: prompt, title: title, services: services, agent: agent, model: localModel, requestedBy: self)
             return Self.childValue(child)
         }
     }

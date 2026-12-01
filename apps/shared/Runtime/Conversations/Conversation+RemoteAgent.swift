@@ -904,27 +904,33 @@ extension Conversation {
     }
 
     func setRemoteAppModel(_ options: JSONValue, binding: RemoteAgentBinding) async throws -> JSONValue {
-        let directory = RemoteAgentDirectory.shared
-        if directory.models[binding.endpoint]?.isEmpty ?? true { await directory.refresh(binding.endpoint) }
         let fields = options.objectValue?["selection"]?.objectValue ?? [:]
-        let available = directory.models[binding.endpoint] ?? []
+        let model = try await Self.remoteModel(fields, endpoint: binding.endpoint, action: "ox.conversation.setModel")
+        let thinking = fields["thinkingLevel"]?.stringValue
+        let changed = binding.model != model.reference || thinking.map { $0 != remoteThinkingLevel } == true
+        updateRemoteSelection(model: model, thinking: thinking)
+        return .object([
+            "status": .string(binding.conversationID == nil || !isBusy ? "applied" : "pending"),
+            "selection": .object(["provider": .string(model.reference.provider), "model": .string(model.reference.id)]),
+            "changed": .bool(changed),
+        ])
+    }
+
+    static func remoteModel(_ fields: [String: JSONValue], endpoint: URL, action: String) async throws -> RemoteAgentModel {
+        let directory = RemoteAgentDirectory.shared
+        if directory.models[endpoint]?.isEmpty ?? true { await directory.refresh(endpoint) }
+        let available = directory.models[endpoint] ?? []
         guard let provider = fields["provider"]?.stringValue, let modelID = fields["model"]?.stringValue,
               let model = available.first(where: { $0.reference == AgentModelReference(provider: provider, id: modelID) }) else {
             let examples = available.prefix(20).map { "\($0.reference.provider)/\($0.reference.id)" }.joined(separator: ", ")
             throw OxFunctionError(code: "invalid_argument",
-                message: "ox.conversation.setModel: this conversation runs on the agent \(directory.displayName(for: binding.endpoint)), which has no model \(fields["provider"]?.stringValue ?? "?")/\(fields["model"]?.stringValue ?? "?").",
+                message: "\(action): the agent \(directory.displayName(for: endpoint)) has no model \(fields["provider"]?.stringValue ?? "?")/\(fields["model"]?.stringValue ?? "?").",
                 recovery: available.isEmpty ? "The agent's models are unavailable; check that it is reachable in app/status.json." : "Use a provider and model from the agent, for example: \(examples).")
         }
         if let level = fields["thinkingLevel"]?.stringValue, !model.thinkingLevels.contains(level) {
-            throw OxFunctionError(code: "invalid_argument", message: "ox.conversation.setModel: \(model.name) does not support thinking level \(level).",
+            throw OxFunctionError(code: "invalid_argument", message: "\(action): \(model.name) does not support thinking level \(level).",
                 recovery: "Use one of: \(model.thinkingLevels.joined(separator: ", ")).")
         }
-        let changed = binding.model != model.reference || (fields["thinkingLevel"]?.stringValue).map { $0 != remoteThinkingLevel } == true
-        updateRemoteSelection(model: model, thinking: fields["thinkingLevel"]?.stringValue)
-        return .object([
-            "status": .string(binding.conversationID == nil || !isBusy ? "applied" : "pending"),
-            "selection": .object(["provider": .string(provider), "model": .string(modelID)]),
-            "changed": .bool(changed),
-        ])
+        return model
     }
 }

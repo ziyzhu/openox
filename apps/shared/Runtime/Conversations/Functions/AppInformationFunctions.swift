@@ -98,7 +98,7 @@ extension Conversation {
         }
     }
 
-    private func resolveAppModelSelection(_ value: JSONValue, current: ModelSelection?, pending: ModelSelection? = nil) async throws -> ProviderRegistry.SelectedModel {
+    func resolveAppModelSelection(_ value: JSONValue, current: ModelSelection?, pending: ModelSelection? = nil) async throws -> ProviderRegistry.SelectedModel {
         guard let fields = value.objectValue,
               let provider = fields["provider"]?.stringValue, !provider.isEmpty,
               let model = fields["model"]?.stringValue, !model.isEmpty else {
