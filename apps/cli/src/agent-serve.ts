@@ -75,7 +75,7 @@ type PiState = {
 };
 type Handler = (params: never, socket: AgentSocket) => Promise<unknown>;
 type NewParams = { cwd?: string | null; model?: AgentModelRef | null; thinkingLevel?: string | null; context: AgentContext; tools: AgentTool[] };
-type OpenParams = { id: string; context: AgentContext; tools: AgentTool[]; since?: number; runningToolCalls?: string[]; pendingMessageId?: string };
+type OpenParams = { id: string; context: AgentContext; tools: AgentTool[]; since?: number; runningToolCalls?: string[]; omitMessages?: boolean; pendingMessageId?: string };
 type SendParams = {
   id: string;
   text: string;
@@ -383,7 +383,7 @@ export class AgentServer {
     }
     const opened = conversation;
     clearTimeout(opened.idleTimer);
-    const transcript = params.since === undefined || !opened.events.covers(params.since);
+    const transcript = params.omitMessages !== true && (params.since === undefined || !opened.events.covers(params.since));
     const [{ messages }, state] = await this.ensure(opened)
       .then((pi) => Promise.all([transcript ? pi.command<{ messages: unknown[] }>("get_messages") : { messages: [] }, pi.command<PiState>("get_state")]))
       .catch((error: Error) => {

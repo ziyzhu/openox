@@ -87,6 +87,7 @@ nonisolated enum RemoteAgentStatus: Equatable, Sendable {
 final class RemoteAgentDirectory {
     static let shared = RemoteAgentDirectory()
     nonisolated static let defaultPort = 9878
+    static let descriptionFreshness: Duration = .seconds(600)
 
     private(set) var configuration: RemoteAgentConfiguration
     private(set) var statuses: [URL: RemoteAgentStatus] = [:]
@@ -95,6 +96,7 @@ final class RemoteAgentDirectory {
     private(set) var defaultThinkingLevels: [URL: String] = [:]
     @ObservationIgnored private var clients: [URL: RemoteAgentClient] = [:]
     @ObservationIgnored private var retries: [URL: Task<Void, Never>] = [:]
+    @ObservationIgnored private var described: [URL: (status: RemoteAgentStatus, at: ContinuousClock.Instant)] = [:]
     @ObservationIgnored private let pathMonitor = NWPathMonitor()
     @ObservationIgnored private var network: String?
     @ObservationIgnored var pushDevice: JSONValue? {
@@ -178,8 +180,13 @@ final class RemoteAgentDirectory {
 
     private func markConnected(_ endpoint: URL) {
         guard case .offline = statuses[endpoint] else { return }
-        Log.agent.info("RemoteAgentDirectory.connected endpoint=\(endpoint.absoluteString)")
-        Task { await refresh(endpoint, quietly: true) }
+        let known = described[endpoint].flatMap { ContinuousClock.now - $0.at < Self.descriptionFreshness ? $0.status : nil }
+        Log.agent.info("RemoteAgentDirectory.connected endpoint=\(endpoint.absoluteString) described=\(known == nil ? "stale" : "fresh")")
+        guard let known else {
+            Task { await refresh(endpoint, quietly: true) }
+            return
+        }
+        statuses[endpoint] = known
     }
 
     private func markDisconnected(_ endpoint: URL, reason: String) {
@@ -218,6 +225,7 @@ final class RemoteAgentDirectory {
             unregisterPush(endpoint)
             retries.removeValue(forKey: endpoint)?.cancel()
             statuses[endpoint] = nil
+            described[endpoint] = nil
             models[endpoint] = nil
             clients[endpoint] = nil
         }
@@ -269,6 +277,7 @@ final class RemoteAgentDirectory {
         unregisterPush(endpoint)
         retries.removeValue(forKey: endpoint)?.cancel()
         statuses[endpoint] = nil
+        described[endpoint] = nil
         models[endpoint] = nil
         clients[endpoint] = nil
         Log.agent.info("RemoteAgentDirectory.remove endpoint=\(endpoint.absoluteString) count=\(next.agents.count)")
@@ -298,6 +307,7 @@ final class RemoteAgentDirectory {
             defaultThinkingLevels[endpoint] = listing["thinkingLevel"]?.stringValue
             Log.agent.info("RemoteAgentDirectory.refresh endpoint=\(endpoint.absoluteString) online=true models=\(models[endpoint]?.count ?? 0)")
             await registerPush(endpoint)
+            if let status = statuses[endpoint], status.isOnline { described[endpoint] = (status, .now) }
         } catch {
             statuses[endpoint] = .offline(error.localizedDescription)
             Log.agent.info("RemoteAgentDirectory.refresh endpoint=\(endpoint.absoluteString) online=false error=\(LogPrivacy.text(error.localizedDescription, limit: 200))")

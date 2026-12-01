@@ -246,8 +246,10 @@ extension Conversation {
             guard !client.isOpen(conversationID) else { return conversationID }
             let opened = try await client.call("conversations.open", .object([
                 "id": .string(conversationID), "context": context, "tools": tools, "runningToolCalls": client.runningToolCalls(conversationID),
-            ]))
-            client.markOpen(conversationID, seq: opened.objectValue?["seq"]?.intValue ?? binding.lastSeq ?? 0)
+                "omitMessages": .bool(true),
+            ])).objectValue ?? [:]
+            client.markOpen(conversationID, seq: opened["seq"]?.intValue ?? binding.lastSeq ?? 0)
+            client.markApplied(Self.remoteSelection(opened), for: conversationID)
             return conversationID
         }
         var request: [String: JSONValue] = ["context": context, "tools": tools]
@@ -271,6 +273,14 @@ extension Conversation {
         remoteAgent = next
         Log.session.info("Conversation.remote created id=\(id) conversation=\(conversationID) cwd=\(next.cwd == nil ? "unknown" : "reported")")
         return conversationID
+    }
+
+    private static func remoteSelection(_ opened: [String: JSONValue]) -> RemoteAgentSelection {
+        let model = opened["model"]?.objectValue
+        let reference = model?["provider"]?.stringValue.flatMap { provider in
+            model?["id"]?.stringValue.map { AgentModelReference(provider: provider, id: $0) }
+        }
+        return RemoteAgentSelection(model: reference, thinking: opened["thinkingLevel"]?.stringValue)
     }
 
     private func remoteContext(configuration: AgentConfiguration, turnState: JSONValue?) async throws -> JSONValue {
@@ -495,6 +505,7 @@ extension Conversation {
                 let seq = fields["seq"]?.intValue ?? 0
                 let running = fields["state"]?.stringValue == "running"
                 session.client.markOpen(conversationID, seq: seq)
+                session.client.markApplied(Self.remoteSelection(fields), for: conversationID)
                 let verdict = RemoteAttachVerdict(since: since, seq: seq, replay: replay, running: running)
                 let pending = session.undelivered != nil
                 let delivered = fields["delivered"]?.boolValue

@@ -57,6 +57,7 @@ export const AgentSchemas = {
     id: conversationId(), context: R("AgentContext"), tools: A(R("AgentTool")),
     since: optional(I({ minimum: 0, description: "Replay buffered conversations.event notifications with seq greater than this before live events." })),
     runningToolCalls: optional(A(S(), { description: "tools.call request ids this client is still running for the conversation; the agent fails its other outstanding calls as lost." })),
+    omitMessages: optional(B({ description: "Leave messages empty; for a client that already holds the transcript." })),
     pendingMessageId: optional(S({ minLength: 1, maxLength: 200, description: "messageId of a conversations.send this client has not seen answered; the result reports whether it arrived." })),
   }),
   AgentOpenResult: object("AgentOpenResult", {
