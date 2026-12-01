@@ -1,14 +1,17 @@
 import { randomBytes } from "node:crypto";
-import { mkdir, open, realpath, rename, stat } from "node:fs/promises";
+import { mkdir, open, readFile, realpath, rename, stat } from "node:fs/promises";
 import { homedir, hostname } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { basename, isAbsolute, join, resolve } from "node:path";
 import type { ServerWebSocket } from "bun";
 import { Value } from "typebox/value";
 import {
   AGENT_PROTOCOL_VERSION,
   AgentMethods,
+  AGENT_FILE_BYTES,
+  AGENT_FILE_CHUNK_BYTES,
   AgentSchemas,
   type AgentContext,
+  type AgentFileReadRequest,
   type AgentFileWriteRequest,
   type AgentMethodName,
   type AgentModel,
@@ -24,7 +27,7 @@ import { BRIDGE_ENVIRONMENT, ORIGIN_ENTRY, ORIGIN_ENVIRONMENT, writePiExtension 
 import { approvalArguments, exitMessage, PiProcess, piVersion, type Approval, type PiCommand, type PiExit, type PiRecord } from "./agent-pi.ts";
 import type { PushKind } from "@openox/protocol/push";
 import { PushRegistry } from "./agent-push.ts";
-import { expandHome, SessionIndex, type Origin } from "./agent-sessions.ts";
+import { expandHome, SessionIndex, type Origin, type SessionSummary } from "./agent-sessions.ts";
 import { SteerQueue } from "./agent-steers.ts";
 import { admission, HEALTH_NAME, type Tailnet } from "./agent-tailscale.ts";
 import { ToolBridge } from "./agent-tools.ts";
@@ -113,6 +116,7 @@ export class AgentServer {
   private readonly conversations = new Map<string, Conversation>();
   private readonly tokens = new Map<string, string>();
   private readonly sessions = new SessionIndex();
+  private readonly linkedPaths = new Map<string, { mtimeMs: number; size: number; paths: Set<string> }>();
   private readonly push: PushRegistry;
   private readonly bridge: ToolBridge;
   private readonly bridgeURL: string;
@@ -136,6 +140,7 @@ export class AgentServer {
     "conversations.compact": (params: { id: string }) => this.command(params.id, "compact"),
     "conversations.rename": (params: { id: string; title: string }) => this.rename(params.id, params.title),
     "files.write": (params: AgentFileWriteRequest) => this.writeFile(params),
+    "files.read": (params: AgentFileReadRequest) => this.readFile(params),
     "notifications.register": (params: AgentPushRegistration) => this.push.register(params).then(() => ({})),
     "notifications.unregister": (params: { token: string }) => this.push.unregister(params.token).then(() => ({})),
   };
@@ -432,6 +437,40 @@ export class AgentServer {
     return { disposition: data?.disposition ?? "queued" };
   }
 
+  private async readFile(params: AgentFileReadRequest) {
+    const session = await this.sessions.find(params.id);
+    if (!session) throw new RPCError(UNKNOWN_CONVERSATION, `Conversation ${params.id} has no saved history`);
+    const path = resolve(session.cwd, expandHome(params.path));
+    if (!(await this.linked(session, path))) {
+      agentLog("files.read.rejected", { conversation: params.id, reason: "unlinked" });
+      throw new RPCError(-32602, "files.read only serves files an assistant message in this conversation linked to");
+    }
+    const info = await stat(path).catch(() => undefined);
+    if (!info?.isFile()) throw new RPCError(-32602, "files.read path is not a file");
+    if (info.size > AGENT_FILE_BYTES) throw new RPCError(-32602, "files.read file is too large");
+    if (params.offset > info.size) throw new RPCError(-32602, "files.read offset is past the end of the file");
+    const chunk = Buffer.alloc(Math.min(AGENT_FILE_CHUNK_BYTES, info.size - params.offset));
+    const handle = await open(path, "r");
+    try {
+      await handle.read(chunk, 0, chunk.length, params.offset);
+    } finally {
+      await handle.close();
+    }
+    if (params.offset + chunk.length === info.size) agentLog("files.read", { conversation: params.id, bytes: info.size });
+    return { size: info.size, modifiedMs: Math.floor(info.mtimeMs), data: chunk.toString("base64") };
+  }
+
+  private async linked(session: SessionSummary, path: string): Promise<boolean> {
+    const id = session.id;
+    const info = await stat(session.path).catch(() => undefined);
+    if (!info) return false;
+    const cached = this.linkedPaths.get(id);
+    if (cached && cached.mtimeMs === info.mtimeMs && cached.size === info.size) return cached.paths.has(path);
+    const paths = assistantLinks(await readFile(session.path, "utf8"), session.cwd);
+    this.linkedPaths.set(id, { mtimeMs: info.mtimeMs, size: info.size, paths });
+    return paths.has(path);
+  }
+
   private async writeFile(params: AgentFileWriteRequest) {
     this.known(params.id);
     if (basename(params.id) !== params.id || basename(params.name) !== params.name || params.name.startsWith(".")) {
@@ -683,6 +722,28 @@ export class AgentServer {
     if (conversation.subscribers.size > 0) return;
     this.push.send({ kind, conversation: conversation.id, title: conversation.title ?? "Ox", body });
   }
+}
+
+function assistantLinks(sessionText: string, cwd: string): Set<string> {
+  const paths = new Set<string>();
+  for (const line of sessionText.split("\n")) {
+    if (!line.includes('"assistant"')) continue;
+    let entry: { type?: unknown; message?: unknown };
+    try { entry = JSON.parse(line); } catch { continue; }
+    if (entry.type !== "message") continue;
+    const text = assistantText({ type: "message_end", message: entry.message });
+    for (const match of text?.matchAll(/\]\(<?([^)>\s]+)>?\)/g) ?? []) {
+      const link = decodeLink(match[1]);
+      if (link.includes(":")) continue;
+      const expanded = expandHome(link);
+      paths.add(isAbsolute(expanded) ? resolve(expanded) : resolve(cwd, expanded));
+    }
+  }
+  return paths;
+}
+
+function decodeLink(link: string): string {
+  try { return decodeURIComponent(link); } catch { return link; }
 }
 
 function assistantText(record: PiRecord): string | undefined {

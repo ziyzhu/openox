@@ -86,6 +86,15 @@ export const AgentSchemas = {
   AgentFileWriteResult: object("AgentFileWriteResult", {
     path: optional(S({ description: "Absolute path on the agent's machine, set once the last chunk is written." })),
   }),
+  AgentFileReadRequest: object("AgentFileReadRequest", {
+    id: conversationId(), path: S({ minLength: 1, maxLength: 4096, description: "Path an assistant message in this conversation linked to." }),
+    offset: I({ minimum: 0, description: "Byte offset to read from; 0 starts a new download." }),
+  }),
+  AgentFileReadResult: object("AgentFileReadResult", {
+    size: I({ minimum: 0, maximum: AGENT_FILE_BYTES, description: "Total bytes of the file." }),
+    modifiedMs: I({ minimum: 0, description: "File modification time; changes between chunks restart the download." }),
+    data: S({ maxLength: AGENT_FILE_CHUNK_BASE64, description: "Base64 chunk starting at offset." }),
+  }),
   AgentRespondRequest: object("AgentRespondRequest", {
     id: conversationId(), promptId: S(), value: optional(S()), confirmed: optional(B()), cancelled: optional(B()),
   }),
@@ -140,6 +149,7 @@ export const AgentMethods = {
   "conversations.compact": method("AgentConversationRequest", "AgentEmptyResult"),
   "conversations.rename": method("AgentRenameRequest", "AgentEmptyResult"),
   "files.write": method("AgentFileWriteRequest", "AgentFileWriteResult"),
+  "files.read": method("AgentFileReadRequest", "AgentFileReadResult"),
   "notifications.register": method("AgentPushRegistration", "AgentEmptyResult"),
   "notifications.unregister": method("AgentPushUnregistration", "AgentEmptyResult"),
 } as const;
@@ -172,6 +182,7 @@ export type AgentOpenRequest = Static<typeof AgentSchemas.AgentOpenRequest>;
 export type AgentOpenResult = Static<typeof AgentSchemas.AgentOpenResult>;
 export type AgentSendRequest = Static<typeof AgentSchemas.AgentSendRequest>;
 export type AgentFileWriteRequest = Static<typeof AgentSchemas.AgentFileWriteRequest>;
+export type AgentFileReadRequest = Static<typeof AgentSchemas.AgentFileReadRequest>;
 export type AgentRespondRequest = Static<typeof AgentSchemas.AgentRespondRequest>;
 export type AgentPromptNotification = Static<typeof AgentSchemas.AgentPromptNotification>;
 export type AgentChangedNotification = Static<typeof AgentSchemas.AgentChangedNotification>;

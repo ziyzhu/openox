@@ -612,6 +612,7 @@ final class Conversation: Identifiable {
     private(set) var filesRevision = 0
     var messageFiles: [FileItem] = []
     @ObservationIgnored private var filesRefreshTask: Task<Void, Never>?
+    @ObservationIgnored var remoteDownloads: [String: Task<FileItem?, Never>] = [:]
     @ObservationIgnored private var referencedFilesCache: ReferencedFilesCache?
     var transcript: [Block] { document.projection }
     var turns: [Turn] { document.turns }

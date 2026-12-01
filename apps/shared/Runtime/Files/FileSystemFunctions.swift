@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 extension Conversation {
@@ -287,9 +288,84 @@ extension Conversation {
     }
 
     public func messageFile(path: String) async -> FileItem? {
-        guard let normalized = await messageFilePath(path) else { return nil }
-        if let durable = await durableFile(path: normalized) { return durable.file }
-        return await deviceMessageFile(path: normalized)
+        if let normalized = await messageFilePath(path) {
+            if let durable = await durableFile(path: normalized) { return durable.file }
+            if let device = await deviceMessageFile(path: normalized) { return device }
+        }
+        return await remoteMessageFile(path: path)
+    }
+
+    private func remoteDownloadPath(_ path: String) -> String? {
+        guard remoteAgent?.conversationID != nil, !path.contains(":"), let reference = durableRoute?.reference else { return nil }
+        let digest = SHA256.hash(data: Data(path.utf8)).prefix(4).map { String(format: "%02x", $0) }.joined()
+        let name = FileStore.sanitizedFilename(URL(fileURLWithPath: path).lastPathComponent)
+        return "conversations/\(reference.conversationID)/downloads/\(digest)/\(name)"
+    }
+
+    private func storedMessageFile(_ path: String) async -> FileItem? {
+        if let normalized = await messageFilePath(path), let file = await durableFile(path: normalized)?.file { return file }
+        guard let local = remoteDownloadPath(path) else { return nil }
+        return await durableFile(path: local)?.file
+    }
+
+    private func remoteMessageFile(path: String) async -> FileItem? {
+        guard let local = remoteDownloadPath(path) else { return nil }
+        if let durable = await durableFile(path: local) { return durable.file }
+        if let pending = remoteDownloads[path] { return await pending.value }
+        let task = Task { [weak self] () -> FileItem? in
+            guard let self else { return nil }
+            let file = await downloadRemote(path: path, to: local)
+            remoteDownloads[path] = nil
+            if file != nil { filesChanged() }
+            return file
+        }
+        remoteDownloads[path] = task
+        return await task.value
+    }
+
+    private func downloadRemote(path: String, to local: String) async -> FileItem? {
+        guard let binding = remoteAgent, let remoteID = binding.conversationID, let route = durableRoute else { return nil }
+        let client = RemoteAgentDirectory.shared.client(for: binding.endpoint)
+        let startedAt = ContinuousClock.now
+        let staging = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: staging) }
+        var offset = 0
+        do {
+            guard FileManager.default.createFile(atPath: staging.path, contents: nil) else { throw CocoaError(.fileWriteUnknown) }
+            var modifiedMs: Int?
+            var size = 0
+            repeat {
+                let chunk = try await client.call("files.read", .object([
+                    "id": .string(remoteID), "path": .string(path), "offset": .int(offset),
+                ])).objectValue ?? [:]
+                guard let total = chunk["size"]?.intValue, let modified = chunk["modifiedMs"]?.intValue,
+                      let data = chunk["data"]?.stringValue else { throw RemoteAgentError.invalidResponse("files.read") }
+                guard modifiedMs == nil || modifiedMs == modified, total <= FileLimits.storedBytes else {
+                    throw RuntimeError.bridge("Remote file changed or is too large")
+                }
+                modifiedMs = modified
+                size = total
+                let written = try await Self.appendDownloadChunk(data, to: staging, at: offset)
+                guard written > 0 || total == 0 else { throw RemoteAgentError.invalidResponse("files.read") }
+                offset += written
+            } while offset < size
+            _ = try await route.session.runtime.writeFile(contentsOf: staging, path: local)
+            Log.session.info("Conversation.remote download id=\(id) bytes=\(size) durationMs=\(TurnLatencyTrace.milliseconds(startedAt.duration(to: .now)))")
+            return await durableFile(path: local)?.file
+        } catch {
+            Log.session.error("Conversation.remote download failed id=\(id) offset=\(offset) error=\(LogPrivacy.text(error.localizedDescription, limit: 200))")
+            return nil
+        }
+    }
+
+    @concurrent
+    private nonisolated static func appendDownloadChunk(_ base64: String, to url: URL, at offset: Int) async throws -> Int {
+        guard let data = Data(base64Encoded: base64) else { throw CocoaError(.fileReadCorruptFile) }
+        let handle = try FileHandle(forWritingTo: url)
+        defer { try? handle.close() }
+        try handle.seek(toOffset: UInt64(offset))
+        try handle.write(contentsOf: data)
+        return data.count
     }
 
     private func messageFilePath(_ path: String) async -> String? {
@@ -333,7 +409,7 @@ extension Conversation {
         }
         var files: [FileItem] = []
         for path in paths {
-            guard let normalized = await messageFilePath(path), let file = await durableFile(path: normalized)?.file, file.exists,
+            guard let file = await storedMessageFile(path), file.exists,
                   !files.contains(where: { $0.fileName == file.fileName }) else { continue }
             files.append(file)
         }
