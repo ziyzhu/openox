@@ -1,3 +1,4 @@
+import QuartzCore
 import SwiftUI
 
 @Observable
@@ -100,12 +101,14 @@ struct CompactPageLayout<Sidebar: View, Workspace: View>: View {
 
     @State private var dragPhase = DragPhase.idle
     @State private var workspaceStage = WorkspaceStage.onstage
+    @State private var frameMonitor = SidebarTransitionFrameMonitor()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     private let minimumDistance: CGFloat = 8
     private let horizontalIntentRatio: CGFloat = 1.2
     private let maximumBlurRadius: CGFloat = 28
+    private let coverEdgeFade: CGFloat = 72
     private let hiddenWorkspaceDimming = 0.85
     private let restingWorkspaceOpacity = 0.02
     private let sidebarEntranceDelay = 0.05
@@ -174,6 +177,23 @@ struct CompactPageLayout<Sidebar: View, Workspace: View>: View {
         page == .workspace && !interaction.dragActive
     }
 
+    private var tapCloseCover: some View {
+        let fadeStart = size.width > coverEdgeFade ? 1 - coverEdgeFade / size.width : 0
+        return Rectangle()
+            .fill(Theme.Colors.conversationSurface.opacity(closesByTap ? 1 : 0))
+            .mask {
+                LinearGradient(
+                    stops: [
+                        .init(color: .black, location: 0),
+                        .init(color: .black, location: fadeStart),
+                        .init(color: .clear, location: 1)
+                    ],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+            }
+    }
+
     private func snapBlurWhenTapped(_ transaction: inout Transaction) {
         guard closesByTap else { return }
         transaction.animation = nil
@@ -200,7 +220,7 @@ struct CompactPageLayout<Sidebar: View, Workspace: View>: View {
             sidebar
                 .frame(width: size.width)
                 .transaction({ $0.animation = nil }) {
-                    $0.background(Theme.Colors.conversationSurface.opacity(closesByTap ? 1 : 0), ignoresSafeAreaEdges: .all)
+                    $0.background { tapCloseCover.ignoresSafeArea() }
                 }
                 .visualEffect { [shift = sidebarShift] view, _ in view.offset(x: shift) }
                 .transaction(value: page) { retimeSidebarMotion(&$0) }
@@ -217,6 +237,12 @@ struct CompactPageLayout<Sidebar: View, Workspace: View>: View {
         }
         .onChange(of: page) { _, page in
             if page == .workspace { workspaceStage = .onstage }
+            let kind = interaction.dragActive ? "swipe" : "tap"
+            Log.ui.info("RootView.sidebarTransition phase=start to=\(page.rawValue) kind=\(kind) solidCover=\(closesByTap) blur=\(Int(blurRadius)) progress=\(String(format: "%.2f", progress))")
+            frameMonitor.start(label: "to=\(page.rawValue) kind=\(kind)")
+        }
+        .onChange(of: closesByTap) { _, solidCover in
+            Log.ui.info("RootView.sidebarTransition phase=coverChanged solidCover=\(solidCover) page=\(page.rawValue) dragActive=\(interaction.dragActive) progress=\(String(format: "%.2f", progress))")
         }
     }
 
@@ -320,5 +346,59 @@ struct CompactPageLayout<Sidebar: View, Workspace: View>: View {
             await Task.yield()
             interaction.actionsSuppressed = false
         }
+    }
+}
+
+@MainActor
+private final class SidebarTransitionFrameMonitor {
+    private var link: CADisplayLink?
+    private var label = ""
+    private var startTime: CFTimeInterval = 0
+    private var lastTimestamp: CFTimeInterval = 0
+    private var frames = 0
+    private var dropped = 0
+    private var longestGap: CFTimeInterval = 0
+    private let window: CFTimeInterval = 0.6
+
+    func start(label: String) {
+        link?.invalidate()
+        self.label = label
+        startTime = CACurrentMediaTime()
+        lastTimestamp = 0
+        frames = 0
+        dropped = 0
+        longestGap = 0
+        let link = CADisplayLink(target: SidebarTransitionFrameProxy { [weak self] in self?.tick($0) }, selector: #selector(SidebarTransitionFrameProxy.fire))
+        link.add(to: .main, forMode: .common)
+        self.link = link
+    }
+
+    private func tick(_ link: CADisplayLink) {
+        let expected = link.targetTimestamp - link.timestamp
+        if lastTimestamp > 0 {
+            let gap = link.timestamp - lastTimestamp
+            longestGap = max(longestGap, gap)
+            if expected > 0, gap > expected * 1.5 { dropped += 1 }
+        }
+        lastTimestamp = link.timestamp
+        frames += 1
+        guard link.timestamp - startTime >= window else { return }
+        link.invalidate()
+        self.link = nil
+        let fps = expected > 0 ? Int((1 / expected).rounded()) : 0
+        Log.ui.info("RootView.sidebarTransition phase=frames \(label) frames=\(frames) dropped=\(dropped) longestGapMs=\(Int((longestGap * 1000).rounded())) fps=\(fps)")
+    }
+}
+
+@MainActor
+private final class SidebarTransitionFrameProxy: NSObject {
+    private let handler: @MainActor (CADisplayLink) -> Void
+
+    init(_ handler: @escaping @MainActor (CADisplayLink) -> Void) {
+        self.handler = handler
+    }
+
+    @objc func fire(_ link: CADisplayLink) {
+        handler(link)
     }
 }
