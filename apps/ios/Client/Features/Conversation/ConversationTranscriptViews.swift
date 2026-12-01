@@ -574,16 +574,7 @@ struct QueuedBubble: View {
             .accessibilityElement(children: message.skillInvocation == nil ? .combine : .contain)
             .accessibilityIdentifier(A11yID.ConversationControls.Message.user)
             HStack(spacing: 12) {
-                if message.canEdit {
-                    Button(action: onEdit) {
-                        Image(systemName: "pencil")
-                            .frame(minWidth: 24, minHeight: 24)
-                    }
-                    .buttonStyle(OxPressedSurfaceButtonStyle())
-                    .accessibilityLabel(L10n.string("Edit queued messages", comment: "Action on a message sent while the agent was working; takes back every waiting message and joins them into the composer to edit."))
-                    .accessibilityIdentifier(A11yID.ConversationControls.Message.editQueued)
-                }
-                deliveryTag
+                deliveryControls
             }
             .font(Theme.Fonts.caption)
             .foregroundStyle(Theme.Colors.onSurfaceMuted)
@@ -617,9 +608,15 @@ struct QueuedBubble: View {
     }
 
     @ViewBuilder
-    private var deliveryTag: some View {
+    private var deliveryControls: some View {
         switch message.delivery {
         case .queued:
+            if message.canEdit {
+                editButton {
+                    Image(systemName: "pencil")
+                        .frame(minWidth: 24, minHeight: 24)
+                }
+            }
             Button(action: onCancel) {
                 HStack(spacing: 3) {
                     Image(systemName: "clock")
@@ -631,11 +628,22 @@ struct QueuedBubble: View {
             .accessibilityLabel(L10n.string("Cancel queued message", comment: "Accessibility label for the button that cancels a message queued while the agent is working."))
             .accessibilityIdentifier(A11yID.ConversationControls.Message.cancelQueued)
         case .steering:
-            HStack(spacing: 3) {
-                Image(systemName: "arrow.turn.down.right")
+            if message.canEdit {
+                editButton {
+                    Text("Edit", comment: "Context menu action on a sent message that loads its text back into the composer to edit and regenerate the reply.")
+                        .frame(minHeight: 24)
+                }
+            } else {
                 Text("Sending", comment: "Tag on a conversation message the user sent while the agent was working; the agent reads it after its current step.")
             }
         }
+    }
+
+    private func editButton(@ViewBuilder label: () -> some View) -> some View {
+        Button(action: onEdit, label: label)
+            .buttonStyle(OxPressedSurfaceButtonStyle())
+            .accessibilityLabel(L10n.string("Edit queued messages", comment: "Action on a message sent while the agent was working; takes back every waiting message and joins them into the composer to edit."))
+            .accessibilityIdentifier(A11yID.ConversationControls.Message.editQueued)
     }
 }
 
