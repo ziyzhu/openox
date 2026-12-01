@@ -36,7 +36,7 @@ final class RemoteAgentClient {
     private static let turnPace: Pace = (.seconds(2), .seconds(3), .seconds(2))
     private static let idlePace: Pace = (.seconds(5), .seconds(10), .seconds(30))
     static let retryInterval: Duration = .seconds(2)
-    static let connectTimeout: Duration = .seconds(10)
+    static let connectTimeout: Duration = .seconds(20)
     static let checkTimeout: Duration = .seconds(2)
     static let serverIdleTimeout: Duration = .seconds(30)
 
@@ -117,9 +117,8 @@ final class RemoteAgentClient {
             _ = connectedSocket()
         case .waiting:
             _ = connectedSocket()
-        case .connecting(let task, let startedAt):
-            guard now - startedAt >= Self.checkTimeout else { return }
-            disconnect(task, reason: "The connection attempt was restarted")
+        case .connecting:
+            break
         case .open(let task, let heardAt, _) where now - heardAt >= Self.serverIdleTimeout:
             disconnect(task, reason: "The connection went quiet")
         case .open(let task, let heardAt, let answerBy):
