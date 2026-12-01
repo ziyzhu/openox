@@ -62,6 +62,7 @@ type Conversation = {
   steering: number;
   steers: SteerQueue;
   events: EventLog;
+  deliveries: Map<string, Promise<{ disposition: string }>>;
   reply: string;
   idleTimer?: ReturnType<typeof setTimeout>;
 };
@@ -74,19 +75,21 @@ type PiState = {
 };
 type Handler = (params: never, socket: AgentSocket) => Promise<unknown>;
 type NewParams = { cwd?: string | null; model?: AgentModelRef | null; thinkingLevel?: string | null; context: AgentContext; tools: AgentTool[] };
-type OpenParams = { id: string; context: AgentContext; tools: AgentTool[]; since?: number; runningToolCalls?: string[] };
+type OpenParams = { id: string; context: AgentContext; tools: AgentTool[]; since?: number; runningToolCalls?: string[]; pendingMessageId?: string };
 type SendParams = {
   id: string;
   text: string;
   images?: { data: string; mimeType: string }[];
   delivery?: "prompt" | "steer" | "followUp";
   steerId?: string;
+  messageId?: string;
   context?: AgentContext;
 };
 
 const DIALOG_METHODS = new Set(["select", "confirm", "input", "editor"]);
 const IDLE_CLOSE_MS = 10 * 60 * 1000;
 const SOCKET_IDLE_SECONDS = 30;
+const REMEMBERED_DELIVERIES = 32;
 const STARTUP_TIMEOUT_MS = 120 * 1000;
 const ABORT_TIMEOUT_MS = 5 * 1000;
 const MODELS_CACHE_MS = 60 * 1000;
@@ -264,7 +267,9 @@ export class AgentServer {
   }
 
   private sendText(socket: AgentSocket, text: string): void {
-    if (socket.send(text) === 0) agentLog("connection.dropped_message", { connection: socket.data.id, bytes: text.length });
+    if (socket.send(text) !== 0) return;
+    agentLog("connection.dropped_message", { connection: socket.data.id, bytes: text.length });
+    socket.terminate();
   }
 
   private notify(conversation: Conversation, method: string, params: Record<string, unknown>): void {
@@ -378,8 +383,9 @@ export class AgentServer {
     }
     const opened = conversation;
     clearTimeout(opened.idleTimer);
+    const transcript = params.since === undefined || !opened.events.covers(params.since);
     const [{ messages }, state] = await this.ensure(opened)
-      .then((pi) => Promise.all([pi.command<{ messages: unknown[] }>("get_messages"), pi.command<PiState>("get_state")]))
+      .then((pi) => Promise.all([transcript ? pi.command<{ messages: unknown[] }>("get_messages") : { messages: [] }, pi.command<PiState>("get_state")]))
       .catch((error: Error) => {
         this.scheduleIdleClose(opened);
         throw error;
@@ -394,12 +400,13 @@ export class AgentServer {
         title: opened.title,
         seq: replay.seq,
         replay: params.since === undefined ? undefined : replay.replay,
+        delivered: params.pendingMessageId === undefined ? undefined : opened.deliveries.has(params.pendingMessageId),
       });
       for (const text of replay.texts) this.sendText(socket, text);
       this.subscribe(opened, socket);
       if (params.runningToolCalls) this.bridge.reconcile(opened.id, socket, params.runningToolCalls);
       for (const prompt of opened.prompts.values()) this.sendText(socket, JSON.stringify({ jsonrpc: "2.0", method: "conversations.prompt", params: prompt }));
-      if (params.since !== undefined) agentLog("conversation.replay", { connection: socket.data.id, conversation: opened.id, events: replay.texts.length, replay: replay.replay });
+      if (params.since !== undefined) agentLog("conversation.replay", { connection: socket.data.id, conversation: opened.id, events: replay.texts.length, replay: replay.replay, transcript });
     });
   }
 
@@ -424,8 +431,26 @@ export class AgentServer {
     return {};
   }
 
-  private async send(params: SendParams) {
+  private send(params: SendParams): Promise<{ disposition: string }> {
     const conversation = this.known(params.id);
+    const messageId = params.messageId;
+    if (messageId === undefined) return this.deliver(conversation, params);
+    const delivered = conversation.deliveries.get(messageId);
+    if (delivered) {
+      agentLog("conversation.send_repeated", { conversation: conversation.id });
+      return delivered;
+    }
+    const delivery = this.deliver(conversation, params);
+    conversation.deliveries.set(messageId, delivery);
+    delivery.catch(() => conversation.deliveries.delete(messageId));
+    for (const oldest of conversation.deliveries.keys()) {
+      if (conversation.deliveries.size <= REMEMBERED_DELIVERIES) break;
+      conversation.deliveries.delete(oldest);
+    }
+    return delivery;
+  }
+
+  private async deliver(conversation: Conversation, params: SendParams): Promise<{ disposition: string }> {
     if (params.context) conversation.context = params.context;
     const images = params.images?.map((image) => ({ type: "image", data: image.data, mimeType: image.mimeType }));
     if (params.delivery === "steer") {
@@ -546,7 +571,7 @@ export class AgentServer {
     const conversation: Conversation = {
       id, cwd, origin, context, tools, title, subscribers: new Set(), process: { kind: "stopped" }, prompts: new Map(), activeTools: new Set(), steering: 0,
       steers: new SteerQueue(id),
-      events: new EventLog(this.options.eventLimits ?? DEFAULT_EVENT_LIMITS), reply: "",
+      events: new EventLog(this.options.eventLimits ?? DEFAULT_EVENT_LIMITS), deliveries: new Map(), reply: "",
     };
     this.conversations.set(id, conversation);
     return conversation;

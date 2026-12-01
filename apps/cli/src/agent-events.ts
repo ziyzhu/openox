@@ -34,12 +34,18 @@ export class EventLog {
     return text;
   }
 
+  covers(since: number): boolean {
+    return since <= this.latest && since + 1 >= this.first;
+  }
+
   since(since: number): Replay {
-    const first = this.entries[this.start]?.seq ?? this.latest + 1;
-    const complete = since <= this.latest && since + 1 >= first;
-    const from = this.start + Math.max(0, since + 1 - first);
+    const from = this.start + Math.max(0, since + 1 - this.first);
     const texts = this.entries.slice(from).map((entry) => entry.text);
-    return { seq: this.latest, replay: complete ? "complete" : "gap", texts };
+    return { seq: this.latest, replay: this.covers(since) ? "complete" : "gap", texts };
+  }
+
+  private get first(): number {
+    return this.entries[this.start]?.seq ?? this.latest + 1;
   }
 
   clear(): void {

@@ -31,20 +31,21 @@ nonisolated enum RemoteAgentInbound: Sendable {
 @MainActor
 final class RemoteAgentClient {
     typealias ToolHandler = @MainActor (JSONValue) async -> JSONValue
+    private typealias Request = (method: String, continuation: CheckedContinuation<JSONValue, Error>, timer: Task<Void, Never>)
     static let retryInterval: Duration = .seconds(2)
     static let connectTimeout: Duration = .seconds(10)
-    static let quietInterval: Duration = .seconds(5)
-    static let answerTimeout: Duration = .seconds(10)
-    static let checkTimeout: Duration = .seconds(4)
+    static let checkTimeout: Duration = .seconds(2)
+    static let serverIdleTimeout: Duration = .seconds(30)
 
     private enum Link {
         case idle
         case connecting(URLSessionWebSocketTask, deadline: ContinuousClock.Instant)
+        case waiting(Task<Void, Never>)
         case open(URLSessionWebSocketTask, heardAt: ContinuousClock.Instant, answerBy: ContinuousClock.Instant?)
 
         var task: URLSessionWebSocketTask? {
             switch self {
-            case .idle: nil
+            case .idle, .waiting: nil
             case .connecting(let task, _), .open(let task, _, _): task
             }
         }
@@ -53,15 +54,18 @@ final class RemoteAgentClient {
     let endpoint: URL
     private let session: URLSession
     private var link = Link.idle
+    private var failures = 0
     private var watchdog: Task<Void, Never>?
     private var nextRequestID = 0
-    private var pending: [Int: (method: String, continuation: CheckedContinuation<JSONValue, Error>)] = [:]
+    private var pending: [Int: Request] = [:]
+    private var waiters: [UUID: @Sendable (sending Void) -> Void] = [:]
     private var listeners: [String: [UUID: @Sendable (RemoteAgentInbound) -> Void]] = [:]
     private var toolHandlers: [String: ToolHandler] = [:]
     private var toolTasks: [String: [String: Task<JSONValue, Never>]] = [:]
-    private var opened: Set<String> = []
+    private var opened: [String: Int] = [:]
     private var applied: [String: RemoteAgentSelection] = [:]
     private var pendingStops: Set<String> = []
+    var keepAlive: @MainActor () -> Bool = { false }
     var onConnect: (@MainActor () -> Void)?
     var onDisconnect: (@MainActor (String) -> Void)?
 
@@ -70,23 +74,70 @@ final class RemoteAgentClient {
         let events = RemoteAgentSocketEvents()
         session = URLSession(configuration: .ephemeral, delegate: events, delegateQueue: nil)
         events.opened = { [weak self] task in Task { @MainActor [weak self] in self?.opened(task) } }
+        events.closed = { [weak self] task, code in
+            Task { @MainActor [weak self] in self?.disconnect(task, reason: "The agent closed the connection (code \(code))") }
+        }
     }
 
     deinit {
         session.invalidateAndCancel()
     }
 
-    func check(reason: String) {
-        guard case .open(let task, let heardAt, let answerBy) = link else { return }
-        let deadline = ContinuousClock.now + Self.checkTimeout
-        link = .open(task, heardAt: heardAt, answerBy: min(answerBy ?? deadline, deadline))
-        Log.agent.info("RemoteAgent.check endpoint=\(endpoint.absoluteString) reason=\(reason)")
-        ping(task)
+    var isConnected: Bool { if case .open = link { true } else { false } }
+
+    private var isUrgent: Bool { !waiters.isEmpty || listeners.values.contains { !$0.isEmpty } }
+
+    private var pace: (quiet: Duration, answer: Duration, retryCeiling: Duration) {
+        isUrgent ? (.seconds(2), .seconds(3), .seconds(2)) : (.seconds(5), .seconds(10), .seconds(30))
+    }
+
+    private var retryDelay: Duration {
+        guard failures > 0 else { return .zero }
+        return min(.milliseconds(250) * (1 << min(failures - 1, 7)), pace.retryCeiling) * Double.random(in: 0.8...1.2)
+    }
+
+    func kick(reason: String) {
+        let now = ContinuousClock.now
+        switch link {
+        case .idle:
+            guard keepAlive() else { return }
+            _ = connectedSocket()
+        case .waiting:
+            _ = connectedSocket()
+        case .connecting(let task, let deadline):
+            guard now >= deadline - Self.connectTimeout + Self.checkTimeout else { return }
+            disconnect(task, reason: "The connection attempt was restarted")
+        case .open(let task, let heardAt, _) where now - heardAt >= Self.serverIdleTimeout:
+            disconnect(task, reason: "The connection went quiet")
+        case .open(let task, let heardAt, let answerBy):
+            let deadline = now + Self.checkTimeout
+            link = .open(task, heardAt: heardAt, answerBy: min(answerBy ?? deadline, deadline))
+            ping(task)
+        }
+        Log.agent.info("RemoteAgent.kick endpoint=\(endpoint.absoluteString) reason=\(reason)")
     }
 
     func drop(reason: String) {
         guard let task = link.task else { return }
         disconnect(task, reason: reason)
+    }
+
+    func waitUntilOpen() async {
+        guard !isConnected else { return }
+        let token = UUID()
+        await withTaskCancellationHandler {
+            await withOnceContinuation { resume in
+                let wasUrgent = isUrgent
+                waiters[token] = resume
+                switch link {
+                case .idle: _ = connectedSocket()
+                case .waiting where !wasUrgent: scheduleRetry()
+                case .waiting, .connecting, .open: break
+                }
+            }
+        } onCancel: {
+            Task { @MainActor [weak self] in self?.waiters.removeValue(forKey: token)?(()) }
+        }
     }
 
     func call(_ method: String, _ params: JSONValue = .object([:]), timeout: Duration = .seconds(120)) async throws -> JSONValue {
@@ -98,17 +149,18 @@ final class RemoteAgentClient {
         let startedAt = ContinuousClock.now
         defer { Log.agent.info("RemoteAgent.call endpoint=\(self.endpoint.absoluteString) method=\(method) durationMs=\(TurnLatencyTrace.milliseconds(startedAt.duration(to: .now)))") }
         return try await withCheckedThrowingContinuation { continuation in
-            pending[id] = (method, continuation)
+            let timer = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: timeout)
+                guard !Task.isCancelled, let self, fail(id, RemoteAgentError.timedOut(method)) else { return }
+                kick(reason: "timeout")
+            }
+            pending[id] = (method, continuation, timer)
             Task { @MainActor [weak self] in
                 do { try await task.send(.data(data)) } catch {
                     let reason = error.localizedDescription
                     self?.disconnect(task, reason: reason)
                     self?.fail(id, RemoteAgentError.disconnected(reason))
                 }
-            }
-            Task { @MainActor [weak self] in
-                try? await Task.sleep(for: timeout)
-                self?.fail(id, RemoteAgentError.timedOut(method))
             }
         }
     }
@@ -146,7 +198,9 @@ final class RemoteAgentClient {
         }
     }
 
-    func isOpen(_ conversationID: String) -> Bool { opened.contains(conversationID) }
+    func isOpen(_ conversationID: String) -> Bool { opened[conversationID] != nil }
+
+    func latestSeq(_ conversationID: String) -> Int? { opened[conversationID] }
 
     func runningToolCalls(_ conversationID: String) -> JSONValue {
         .array((toolTasks[conversationID]?.keys).map { $0.map(JSONValue.string) } ?? [])
@@ -156,24 +210,44 @@ final class RemoteAgentClient {
 
     func markApplied(_ selection: RemoteAgentSelection?, for conversationID: String) { applied[conversationID] = selection }
 
-    func markOpen(_ conversationID: String) { opened.insert(conversationID) }
+    func markOpen(_ conversationID: String, seq: Int) { opened[conversationID] = max(opened[conversationID] ?? 0, seq) }
 
     private func connectedSocket() -> URLSessionWebSocketTask {
         if let task = link.task { return task }
+        if case .waiting(let retry) = link { retry.cancel() }
         let task = session.webSocketTask(with: endpoint)
         task.maximumMessageSize = 64 * 1024 * 1024
         link = .connecting(task, deadline: .now + Self.connectTimeout)
         task.resume()
-        Log.agent.info("RemoteAgent.connect endpoint=\(endpoint.absoluteString)")
+        Log.agent.info("RemoteAgent.connect endpoint=\(endpoint.absoluteString) failures=\(failures)")
         receive(on: task)
         watch()
         return task
+    }
+
+    private func scheduleRetry() {
+        if case .waiting(let retry) = link { retry.cancel() }
+        guard isUrgent || keepAlive() else {
+            link = .idle
+            Log.agent.info("RemoteAgent.rest endpoint=\(endpoint.absoluteString)")
+            return
+        }
+        let delay = retryDelay
+        Log.agent.info("RemoteAgent.retry endpoint=\(endpoint.absoluteString) failures=\(failures) delayMs=\(TurnLatencyTrace.milliseconds(delay))")
+        link = .waiting(Task { @MainActor [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled, let self, case .waiting = link else { return }
+            _ = connectedSocket()
+        })
     }
 
     private func opened(_ task: URLSessionWebSocketTask) {
         guard case .connecting(let current, _) = link, current === task else { return }
         link = .open(task, heardAt: .now, answerBy: nil)
         Log.agent.info("RemoteAgent.open endpoint=\(endpoint.absoluteString)")
+        let waiting = waiters
+        waiters.removeAll()
+        for resume in waiting.values { resume(()) }
         onConnect?()
         for conversationID in pendingStops { Task { await deliverStop(conversationID) } }
     }
@@ -199,8 +273,8 @@ final class RemoteAgentClient {
                     disconnect(task, reason: "The agent didn't answer the connection")
                 case .open(let task, _, let answerBy?) where now >= answerBy:
                     disconnect(task, reason: "The agent stopped answering")
-                case .open(let task, let heardAt, nil) where now - heardAt >= Self.quietInterval:
-                    link = .open(task, heardAt: heardAt, answerBy: now + Self.answerTimeout)
+                case .open(let task, let heardAt, nil) where now - heardAt >= pace.quiet:
+                    link = .open(task, heardAt: heardAt, answerBy: now + pace.answer)
                     ping(task)
                 default:
                     continue
@@ -242,12 +316,13 @@ final class RemoteAgentClient {
 
     private func handle(_ value: JSONValue, from task: URLSessionWebSocketTask) {
         guard let fields = value.objectValue else { return }
+        if link.task === task { failures = 0 }
         if let method = fields["method"]?.stringValue {
             let params = fields["params"] ?? .null
             if let id = fields["id"] { answer(id, method: method, params: params, on: task) } else { route(method, params) }
             return
         }
-        guard let id = fields["id"]?.intValue, let entry = pending.removeValue(forKey: id) else { return }
+        guard let id = fields["id"]?.intValue, let entry = settle(id) else { return }
         if let error = fields["error"]?.objectValue {
             entry.continuation.resume(throwing: RemoteAgentError.remote(error["message"]?.stringValue ?? "\(entry.method) failed"))
         } else {
@@ -259,11 +334,14 @@ final class RemoteAgentClient {
         guard let conversationID = params.objectValue?["id"]?.stringValue else { return }
         let inbound: RemoteAgentInbound
         switch method {
-        case "conversations.event": inbound = .event(params.objectValue?["event"] ?? .null, seq: params.objectValue?["seq"]?.intValue)
+        case "conversations.event":
+            let seq = params.objectValue?["seq"]?.intValue
+            if let seq, let latest = opened[conversationID] { opened[conversationID] = max(latest, seq) }
+            inbound = .event(params.objectValue?["event"] ?? .null, seq: seq)
         case "conversations.prompt": inbound = .prompt(params)
         case "conversations.changed":
             if params.objectValue?["state"]?.stringValue == "exited" {
-                opened.remove(conversationID)
+                opened[conversationID] = nil
                 applied[conversationID] = nil
             }
             inbound = .changed(params)
@@ -300,20 +378,34 @@ final class RemoteAgentClient {
         return await task.value
     }
 
-    private func fail(_ id: Int, _ error: Error) {
-        pending.removeValue(forKey: id)?.continuation.resume(throwing: error)
+    private func settle(_ id: Int) -> Request? {
+        guard let entry = pending.removeValue(forKey: id) else { return nil }
+        entry.timer.cancel()
+        return entry
+    }
+
+    @discardableResult
+    private func fail(_ id: Int, _ error: Error) -> Bool {
+        guard let entry = settle(id) else { return false }
+        entry.continuation.resume(throwing: error)
+        return true
     }
 
     private func disconnect(_ task: URLSessionWebSocketTask, reason: String) {
         guard link.task === task else { return }
-        link = .idle
         task.cancel(with: .goingAway, reason: nil)
         opened.removeAll()
         applied.removeAll()
         Log.agent.warning("RemoteAgent.disconnect endpoint=\(endpoint.absoluteString) reason=\(LogPrivacy.text(reason, limit: 200))")
+        link = .idle
+        scheduleRetry()
+        failures += 1
         let failed = pending
         pending.removeAll()
-        for entry in failed.values { entry.continuation.resume(throwing: RemoteAgentError.disconnected(reason)) }
+        for entry in failed.values {
+            entry.timer.cancel()
+            entry.continuation.resume(throwing: RemoteAgentError.disconnected(reason))
+        }
         onDisconnect?(reason)
         for listener in listeners.values.flatMap(\.values) { listener(.disconnected(reason)) }
     }
@@ -321,8 +413,13 @@ final class RemoteAgentClient {
 
 private final class RemoteAgentSocketEvents: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
     var opened: (@Sendable (URLSessionWebSocketTask) -> Void)?
+    var closed: (@Sendable (URLSessionWebSocketTask, Int) -> Void)?
 
     func urlSession(_ session: URLSession, webSocketTask: URLSessionWebSocketTask, didOpenWithProtocol protocol: String?) {
         opened?(webSocketTask)
+    }
+
+    func urlSession(_ session: URLSession, webSocketTask: URLSessionWebSocketTask, didCloseWith closeCode: URLSessionWebSocketTask.CloseCode, reason: Data?) {
+        closed?(webSocketTask, closeCode.rawValue)
     }
 }

@@ -87,7 +87,6 @@ nonisolated enum RemoteAgentStatus: Equatable, Sendable {
 final class RemoteAgentDirectory {
     static let shared = RemoteAgentDirectory()
     nonisolated static let defaultPort = 9878
-    static let probeCeiling: Duration = .seconds(30)
 
     private(set) var configuration: RemoteAgentConfiguration
     private(set) var statuses: [URL: RemoteAgentStatus] = [:]
@@ -95,7 +94,7 @@ final class RemoteAgentDirectory {
     private(set) var defaultModels: [URL: AgentModelReference] = [:]
     private(set) var defaultThinkingLevels: [URL: String] = [:]
     @ObservationIgnored private var clients: [URL: RemoteAgentClient] = [:]
-    @ObservationIgnored private var probes: [URL: Task<Void, Never>] = [:]
+    @ObservationIgnored private var retries: [URL: Task<Void, Never>] = [:]
     @ObservationIgnored private let pathMonitor = NWPathMonitor()
     @ObservationIgnored private var network: String?
     @ObservationIgnored var pushDevice: JSONValue? {
@@ -116,17 +115,13 @@ final class RemoteAgentDirectory {
     }
 
     func reconnect(reason: String) {
-        Log.agent.info("RemoteAgentDirectory.reconnect reason=\(reason) clients=\(clients.count) probes=\(probes.count)")
-        for client in clients.values { client.check(reason: reason) }
-        for probe in probes.values { probe.cancel() }
-        probes.removeAll()
-        Task { await refreshOffline() }
+        Log.agent.info("RemoteAgentDirectory.reconnect reason=\(reason) clients=\(clients.count)")
+        for client in clients.values { client.kick(reason: reason) }
     }
 
     private func networkChanged(_ next: String, satisfied: Bool) {
-        defer { network = next }
-        guard let network, network != next else { return }
-        Log.agent.info("RemoteAgentDirectory.network from=\(network) to=\(next)")
+        Log.agent.info("RemoteAgentDirectory.network from=\(network ?? "unknown") to=\(next)")
+        network = next
         if satisfied {
             reconnect(reason: "network")
         } else {
@@ -172,6 +167,7 @@ final class RemoteAgentDirectory {
     func client(for endpoint: URL) -> RemoteAgentClient {
         if let client = clients[endpoint] { return client }
         let client = RemoteAgentClient(endpoint: endpoint)
+        client.keepAlive = { [weak self] in self?.agent(for: endpoint) != nil }
         client.onConnect = { [weak self] in self?.markConnected(endpoint) }
         client.onDisconnect = { [weak self] reason in self?.markDisconnected(endpoint, reason: reason) }
         clients[endpoint] = client
@@ -181,14 +177,13 @@ final class RemoteAgentDirectory {
     private func markConnected(_ endpoint: URL) {
         guard case .offline = statuses[endpoint] else { return }
         Log.agent.info("RemoteAgentDirectory.connected endpoint=\(endpoint.absoluteString)")
-        Task { await refresh(endpoint) }
+        Task { await refresh(endpoint, quietly: true) }
     }
 
     private func markDisconnected(_ endpoint: URL, reason: String) {
         guard statuses[endpoint]?.isOnline == true else { return }
         statuses[endpoint] = .offline(reason)
-        Log.agent.info("RemoteAgentDirectory.disconnected endpoint=\(endpoint.absoluteString) reconnecting=true")
-        Task { await refresh(endpoint) }
+        Log.agent.info("RemoteAgentDirectory.disconnected endpoint=\(endpoint.absoluteString)")
     }
 
     @discardableResult
@@ -219,7 +214,7 @@ final class RemoteAgentDirectory {
         let kept = Set(next.agents.map(\.endpoint))
         for endpoint in configuration.agents.map(\.endpoint) where !kept.contains(endpoint) {
             unregisterPush(endpoint)
-            probes.removeValue(forKey: endpoint)?.cancel()
+            retries.removeValue(forKey: endpoint)?.cancel()
             statuses[endpoint] = nil
             models[endpoint] = nil
             clients[endpoint] = nil
@@ -231,10 +226,6 @@ final class RemoteAgentDirectory {
 
     func refreshUnknown() async {
         await refresh { $0 == nil || $0 == .checking }
-    }
-
-    private func refreshOffline() async {
-        await refresh { if case .offline = $0 { true } else { false } }
     }
 
     private func refresh(where matches: (RemoteAgentStatus?) -> Bool) async {
@@ -274,7 +265,7 @@ final class RemoteAgentDirectory {
         try next.save()
         configuration = next
         unregisterPush(endpoint)
-        probes.removeValue(forKey: endpoint)?.cancel()
+        retries.removeValue(forKey: endpoint)?.cancel()
         statuses[endpoint] = nil
         models[endpoint] = nil
         clients[endpoint] = nil
@@ -287,8 +278,8 @@ final class RemoteAgentDirectory {
         }
     }
 
-    func refresh(_ endpoint: URL, probing: Bool = false) async {
-        if !probing { statuses[endpoint] = .checking }
+    func refresh(_ endpoint: URL, quietly: Bool = false) async {
+        if !quietly { statuses[endpoint] = .checking }
         let client = client(for: endpoint)
         do {
             let description = try await client.call("agent.describe", timeout: .seconds(5)).objectValue ?? [:]
@@ -304,26 +295,22 @@ final class RemoteAgentDirectory {
             defaultModels[endpoint] = listing["current"].flatMap(Self.reference)
             defaultThinkingLevels[endpoint] = listing["thinkingLevel"]?.stringValue
             Log.agent.info("RemoteAgentDirectory.refresh endpoint=\(endpoint.absoluteString) online=true models=\(models[endpoint]?.count ?? 0)")
-            probes.removeValue(forKey: endpoint)?.cancel()
             await registerPush(endpoint)
         } catch {
             statuses[endpoint] = .offline(error.localizedDescription)
             Log.agent.info("RemoteAgentDirectory.refresh endpoint=\(endpoint.absoluteString) online=false error=\(LogPrivacy.text(error.localizedDescription, limit: 200))")
-            probe(endpoint)
+            if client.isConnected { retry(endpoint) }
         }
     }
 
-    private func probe(_ endpoint: URL) {
-        guard probes[endpoint] == nil, agent(for: endpoint) != nil else { return }
-        Log.agent.info("RemoteAgentDirectory.probe start endpoint=\(endpoint.absoluteString)")
-        probes[endpoint] = Task { [weak self] in
-            var delay = RemoteAgentClient.retryInterval
-            while !Task.isCancelled {
-                try? await Task.sleep(for: delay)
-                guard !Task.isCancelled, let self else { return }
-                await refresh(endpoint, probing: true)
-                delay = min(delay * 2, Self.probeCeiling)
-            }
+    private func retry(_ endpoint: URL) {
+        guard retries[endpoint] == nil, agent(for: endpoint) != nil else { return }
+        Log.agent.info("RemoteAgentDirectory.retry endpoint=\(endpoint.absoluteString)")
+        retries[endpoint] = Task { [weak self] in
+            try? await Task.sleep(for: RemoteAgentClient.retryInterval)
+            guard !Task.isCancelled, let self else { return }
+            retries[endpoint] = nil
+            await refresh(endpoint, quietly: true)
         }
     }
 

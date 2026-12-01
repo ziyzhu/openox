@@ -42,6 +42,7 @@ final class MacProfileRuntime: ProfileRuntime {
             guard let self, !Task.isCancelled else { return }
             await OpenAIResponsesWebSocketPool.shared.setActivity(asleep ? .background : .foreground)
             guard !Task.isCancelled, !asleep else { return }
+            RemoteAgentDirectory.shared.reconnect(reason: "wake")
             conversations.resumeAfterForeground()
         }
     }
