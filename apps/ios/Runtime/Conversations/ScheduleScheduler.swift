@@ -210,17 +210,18 @@ final class ScheduleScheduler {
                 Log.app.error("ScheduleScheduler.record failed id=\(schedule.id) error=\(error.localizedDescription)")
             }
             if case .failed(let message) = runOutcome {
-                await notifyFailure(schedule: schedule, message: message)
+                await notifyFailure(schedule: schedule, message: message, conversationID: conversationID)
             }
         }
     }
 
-    private func notifyFailure(schedule: Schedule, message: String) async {
+    private func notifyFailure(schedule: Schedule, message: String, conversationID: UUID?) async {
         do {
             _ = try await NotificationProvider.shared.deliverIfAuthorized(
                 identifier: "scheduled-skill.\(schedule.id.uuidString)",
                 title: "\(schedule.name) needs attention",
-                body: message
+                body: message,
+                conversationID: conversationID
             )
         } catch {
             Log.app.error("ScheduleScheduler.notify failed id=\(schedule.id) error=\(error.localizedDescription)")

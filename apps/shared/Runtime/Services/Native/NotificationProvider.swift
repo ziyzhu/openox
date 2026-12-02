@@ -51,7 +51,7 @@ final class NotificationProvider {
         return Scheduled(id: id, fireAt: iso)
     }
 
-    func deliverIfAuthorized(identifier: String, title: String, body: String, isCurrent: () -> Bool = { true }) async throws -> Bool {
+    func deliverIfAuthorized(identifier: String, title: String, body: String, conversationID: UUID? = nil, isCurrent: () -> Bool = { true }) async throws -> Bool {
         let status = await center.notificationSettings().authorizationStatus
         guard isCurrent() else { return false }
         guard status.allowsDelivery else { return false }
@@ -59,6 +59,7 @@ final class NotificationProvider {
         content.title = title
         content.body = body
         content.sound = .default
+        if let conversationID { content.userInfo["conversation"] = conversationID.uuidString }
         try await center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: nil))
         guard isCurrent() else {
             dismiss(identifier: identifier)

@@ -18,7 +18,7 @@ struct MacConversationExecution: ConversationExecution {
 struct MacConversationFeedback: ConversationFeedback {
     var isBackground: Bool { false }
 
-    func notifyAttention(identifier: String, title: String, body: String, isCurrent: @escaping @MainActor () -> Bool) async throws -> Bool {
+    func notifyAttention(conversationID: UUID, identifier: String, title: String, body: String, isCurrent: @escaping @MainActor () -> Bool) async throws -> Bool {
         false
     }
 

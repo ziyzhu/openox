@@ -27,9 +27,11 @@ struct IOSConversationFeedback: ConversationFeedback {
 
     var isBackground: Bool { UIApplication.shared.applicationState == .background }
 
-    func notifyAttention(identifier: String, title: String, body: String, isCurrent: @escaping @MainActor () -> Bool) async throws -> Bool {
+    func notifyAttention(conversationID: UUID, identifier: String, title: String, body: String, isCurrent: @escaping @MainActor () -> Bool) async throws -> Bool {
         try await withBackgroundTime("Conversation.notifyAttention") {
-            try await NotificationProvider.shared.deliverIfAuthorized(identifier: identifier, title: title, body: body, isCurrent: isCurrent)
+            try await NotificationProvider.shared.deliverIfAuthorized(
+                identifier: identifier, title: title, body: body, conversationID: conversationID, isCurrent: isCurrent
+            )
         }
     }
 
@@ -60,7 +62,7 @@ struct IOSConversationFeedback: ConversationFeedback {
             await withBackgroundTime("Conversation.notifyCompletion") {
                 do {
                     let delivered = try await NotificationProvider.shared.deliverIfAuthorized(
-                        identifier: "conversation.\(conversationId)", title: title, body: body
+                        identifier: "conversation.\(conversationId)", title: title, body: body, conversationID: id
                     )
                     if delivered {
                         Log.session.info("Conversation.notify posted id=\(conversationId) bodyChars=\(body.count)")

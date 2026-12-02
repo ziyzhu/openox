@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 
 @main
 struct OxApp: App {
@@ -254,7 +255,10 @@ private struct OxApplicationView: View {
 }
 
 final class OxAppDelegate: NSObject, UIApplicationDelegate {
+    private let notifications = NotificationResponder()
+
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        UNUserNotificationCenter.current().delegate = notifications
         PushRegistration.shared.start()
         return true
     }

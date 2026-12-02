@@ -43,7 +43,7 @@ extension ConversationExecution {
 @MainActor
 protocol ConversationFeedback {
     var isBackground: Bool { get }
-    func notifyAttention(identifier: String, title: String, body: String, isCurrent: @escaping @MainActor () -> Bool) async throws -> Bool
+    func notifyAttention(conversationID: UUID, identifier: String, title: String, body: String, isCurrent: @escaping @MainActor () -> Bool) async throws -> Bool
     func dismissAttention(identifier: String)
     func showInApp(conversationID: UUID, title: String, body: String)
     func startedConversation(firstSubmissionID: UUID)

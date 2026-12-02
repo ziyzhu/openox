@@ -394,6 +394,10 @@ final class ConversationManager {
         records[canonicalID(rawID)]?.hydration.conversation
     }
 
+    func localID(forRemoteConversation remoteID: String) -> UUID? {
+        summaries.first { $0.remoteAgent?.conversationID == remoteID }?.id
+    }
+
     func summary(_ rawID: UUID) -> ConversationMeta? {
         guard contains(rawID) else { return nil }
         return records[canonicalID(rawID)]?.hydration.meta

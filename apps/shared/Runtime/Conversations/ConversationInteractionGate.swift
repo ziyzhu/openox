@@ -344,6 +344,7 @@ final class ConversationInteractionGate {
         Task { [self] in
             do {
                 let delivered = try await feedback.notifyAttention(
+                    conversationID: conversation.id,
                     identifier: identifier,
                     title: notificationTitle,
                     body: attention.body,

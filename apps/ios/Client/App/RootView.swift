@@ -285,6 +285,7 @@ struct RootView: View {
     @State private var sharedNoteComposer: (conversation: ObjectIdentifier, composer: ConversationComposerModel)?
     @State private var sidebarInteraction = SidebarInteraction()
     @State private var completionBanner: (id: UUID, conversationID: UUID, title: String, body: String)?
+    @State private var notificationRoute = NotificationRoute.shared
     @Environment(\.scenePhase) private var scenePhase
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -501,6 +502,28 @@ struct RootView: View {
             .onChange(of: AppRegion.shared.region) { _, _ in
                 reloadServiceLocale()
             }
+            .onChange(of: notificationRoute.pending, initial: true) { _, _ in openNotificationTarget() }
+            .onChange(of: startup) { _, _ in openNotificationTarget() }
+    }
+
+    /// Opens the conversation behind a tapped notification once the Profile and its summaries are loaded.
+    private func openNotificationTarget() {
+        guard let target = notificationRoute.pending, startup == .ready else { return }
+        notificationRoute.pending = nil
+        let id: UUID?
+        switch target {
+        case .conversation(let local): id = local
+        case .remote(let remote): id = conversations.localID(forRemoteConversation: remote)
+        }
+        guard let id else {
+            Log.ui.warning("Notification.route missing target=\(String(describing: target))")
+            return
+        }
+        presentation = nil
+        completionBanner = nil
+        dismissKeyboard(via: "notification")
+        openConversationFromSidebar(id)
+        Log.ui.info("Notification.route opened id=\(id)")
     }
 
     private func handleImportedSkill(_ skill: Skill) {
