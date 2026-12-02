@@ -67,6 +67,21 @@ private extension Transaction {
     }
 }
 
+private struct ProgressBlur: ViewModifier, Animatable {
+    var progress: CGFloat
+    let saturation: CGFloat
+    let maximumRadius: CGFloat
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        content.blur(radius: maximumRadius * min(1, max(0, progress / saturation)))
+    }
+}
+
 enum CompactPage: String {
     case sidebar
     case workspace
@@ -108,11 +123,13 @@ struct CompactPageLayout<Sidebar: View, Workspace: View>: View {
     private let minimumDistance: CGFloat = 8
     private let horizontalIntentRatio: CGFloat = 1.2
     private let maximumBlurRadius: CGFloat = 28
-    private let coverEdgeFade: CGFloat = 72
+    private let blurSaturation: CGFloat = 0.2
+    private let workspaceTravelRatio: CGFloat = 0.53
+    private let sidebarTravelRatio: CGFloat = 0.7
     private let hiddenWorkspaceDimming = 0.85
     private let restingWorkspaceOpacity = 0.02
     private let sidebarEntranceDelay = 0.05
-    private let sidebarReveal: ClosedRange<CGFloat> = 0.05...0.2
+    private let sidebarReveal: ClosedRange<CGFloat> = 0.2...0.3
     private let sidebarExit = Animation.linear(duration: 0.13)
     private let sidebarExitFade = Animation.linear(duration: 0.05).delay(0.08)
 
@@ -130,8 +147,8 @@ struct CompactPageLayout<Sidebar: View, Workspace: View>: View {
         !reduceMotion && !reduceTransparency
     }
 
-    private var blurRadius: CGFloat {
-        blurAllowed ? maximumBlurRadius * progress : 0
+    private var workspaceBlur: ProgressBlur {
+        ProgressBlur(progress: progress, saturation: blurSaturation, maximumRadius: blurAllowed ? maximumBlurRadius : 0)
     }
 
     private var workspaceOpacity: Double {
@@ -140,11 +157,11 @@ struct CompactPageLayout<Sidebar: View, Workspace: View>: View {
     }
 
     private var workspaceShift: CGFloat {
-        reduceMotion ? 0 : travel / 2
+        reduceMotion ? 0 : travel * workspaceTravelRatio
     }
 
     private var sidebarShift: CGFloat {
-        reduceMotion ? 0 : (travel - size.width) / 2
+        reduceMotion ? 0 : (travel - size.width) * sidebarTravelRatio
     }
 
     private var workspaceParking: CGAffineTransform {
@@ -173,32 +190,6 @@ struct CompactPageLayout<Sidebar: View, Workspace: View>: View {
         transaction.animation = animation
     }
 
-    private var closesByTap: Bool {
-        page == .workspace && !interaction.dragActive
-    }
-
-    private var tapCloseCover: some View {
-        let fadeStart = size.width > coverEdgeFade ? 1 - coverEdgeFade / size.width : 0
-        return Rectangle()
-            .fill(Theme.Colors.conversationSurface.opacity(closesByTap ? 1 : 0))
-            .mask {
-                LinearGradient(
-                    stops: [
-                        .init(color: .black, location: 0),
-                        .init(color: .black, location: fadeStart),
-                        .init(color: .clear, location: 1)
-                    ],
-                    startPoint: .leading,
-                    endPoint: .trailing
-                )
-            }
-    }
-
-    private func snapBlurWhenTapped(_ transaction: inout Transaction) {
-        guard closesByTap else { return }
-        transaction.animation = nil
-    }
-
     private func retimeSidebarMotion(_ transaction: inout Transaction) {
         retime(&transaction, with: transaction.pageDragSettle ?? sidebarMotion)
     }
@@ -210,7 +201,7 @@ struct CompactPageLayout<Sidebar: View, Workspace: View>: View {
                 .safeAreaPadding(safeAreaInsets)
                 .ignoresSafeArea(.container)
                 .geometryGroup()
-                .transaction(snapBlurWhenTapped) { $0.blur(radius: blurRadius) }
+                .modifier(workspaceBlur)
                 .visualEffect { [shift = workspaceShift] view, _ in view.offset(x: shift) }
                 .transformEffect(workspaceParking)
                 .opacity(workspaceOpacity)
@@ -219,9 +210,6 @@ struct CompactPageLayout<Sidebar: View, Workspace: View>: View {
 
             sidebar
                 .frame(width: size.width)
-                .transaction({ $0.animation = nil }) {
-                    $0.background { tapCloseCover.ignoresSafeArea() }
-                }
                 .visualEffect { [shift = sidebarShift] view, _ in view.offset(x: shift) }
                 .transaction(value: page) { retimeSidebarMotion(&$0) }
                 .opacity(sidebarOpacity)
@@ -238,11 +226,8 @@ struct CompactPageLayout<Sidebar: View, Workspace: View>: View {
         .onChange(of: page) { _, page in
             if page == .workspace { workspaceStage = .onstage }
             let kind = interaction.dragActive ? "swipe" : "tap"
-            Log.ui.info("RootView.sidebarTransition phase=start to=\(page.rawValue) kind=\(kind) solidCover=\(closesByTap) blur=\(Int(blurRadius)) progress=\(String(format: "%.2f", progress))")
+            Log.ui.info("RootView.sidebarTransition phase=start to=\(page.rawValue) kind=\(kind) progress=\(String(format: "%.2f", progress))")
             frameMonitor.start(label: "to=\(page.rawValue) kind=\(kind)")
-        }
-        .onChange(of: closesByTap) { _, solidCover in
-            Log.ui.info("RootView.sidebarTransition phase=coverChanged solidCover=\(solidCover) page=\(page.rawValue) dragActive=\(interaction.dragActive) progress=\(String(format: "%.2f", progress))")
         }
     }
 
