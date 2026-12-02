@@ -8,6 +8,7 @@ import { SERVICE_COMMANDS } from "./services.ts";
 import { SUBS as conversationCommands } from "./conversation.ts";
 import { SUBS as vmCommands } from "./vm.ts";
 import { AGENT_COMMANDS } from "./agent.ts";
+import { update, updateNotice } from "./update.ts";
 import packageMetadata from "../package.json";
 
 const groups: Record<string, CommandGroup> = {
@@ -22,6 +23,10 @@ const groups: Record<string, CommandGroup> = {
   conversation: group("conversation", "Drive and inspect the Profile's conversations (--conversation <conversation-id>).", conversationCommands),
   vm: group("vm", "Use a conversation-bound VM in the Profile (--conversation <conversation-id>).", vmCommands),
   agent: group("agent", "Serve pi on this machine to Ox, or inspect an agent endpoint.", AGENT_COMMANDS),
+  update: { desc: "Install the latest Ox CLI release", fn: args => update(args, packageMetadata.version) },
 };
 
-await runCli("ox", packageMetadata.version, "Use Ox Profiles, repositories, files, services, conversations, and VMs", groups, process.argv.slice(2));
+const args = process.argv.slice(2);
+const notice = await updateNotice(packageMetadata.version, args);
+await runCli("ox", packageMetadata.version, "Use Ox Profiles, repositories, files, services, conversations, and VMs", groups, args);
+await notice();

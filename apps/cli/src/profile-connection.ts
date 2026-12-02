@@ -105,7 +105,7 @@ export class ProfileConnection {
       return;
     }
     if (!isObject(message) || message.jsonrpc !== "2.0") {
-      this.disconnect("Ox returned an invalid JSON-RPC response; update Ox and the CLI together");
+      this.disconnect("Ox returned an invalid JSON-RPC response; update Ox on the device and run `ox update`");
       return;
     }
     if (!("id" in message) && typeof message.method === "string") return;

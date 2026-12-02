@@ -24,8 +24,10 @@ Before you start, sign in to Tailscale on the computer and on your phone with th
 1. Install the Ox CLI on the computer.
 
    ```sh
-   npm install -g @openox/cli
+   curl -fsSL https://raw.githubusercontent.com/ziyzhu/openox/main/apps/cli/install.sh | sh
    ```
+
+   The CLI tells you when a newer release is available; run `ox update` to install it.
 
    To build it from source instead, follow the Ox CLI section of the setup guide.
 

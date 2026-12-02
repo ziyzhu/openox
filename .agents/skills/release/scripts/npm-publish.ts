@@ -3,7 +3,6 @@ import { parseArgs } from "node:util";
 import { ROOT, run } from "../../../lib.ts";
 
 const packages: Record<string, { name: string; directory: string }> = {
-  cli: { name: "@openox/cli", directory: "apps/cli" },
   services: { name: "@openox/services", directory: "packages/services" },
 };
 
@@ -20,7 +19,7 @@ const { values } = parseArgs({
 const directory = values.directory;
 const selected = directory && Object.hasOwn(packages, directory) ? packages[directory] : undefined;
 const tarball = values.tarball ? resolve(values.tarball) : null;
-if (!selected) throw new Error("Pass --directory <cli|services>");
+if (!selected) throw new Error("Pass --directory services");
 if (!tarball || !await Bun.file(tarball).exists()) throw new Error("Pass --tarball <package.tgz>");
 
 const expectedName = selected.name;

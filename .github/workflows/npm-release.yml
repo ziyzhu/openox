@@ -3,7 +3,6 @@ name: Publish npm Package
 on:
   push:
     tags:
-      - "ox-cli-v*"
       - "services-v*"
 
 permissions: {}
@@ -13,15 +12,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  standalone:
-    if: startsWith(github.ref_name, 'ox-cli-v')
-    uses: ./.github/workflows/cli.yml
-    permissions:
-      contents: read
-
   publish:
-    needs: standalone
-    if: ${{ !cancelled() && (needs.standalone.result == 'success' || needs.standalone.result == 'skipped') }}
     runs-on: ubuntu-latest
     environment: npm-publish
     permissions:
@@ -57,16 +48,10 @@ jobs:
       - name: Resolve release
         id: release
         run: |
-          case "$GITHUB_REF_NAME" in
-            ox-cli-v*) package_directory="apps/cli"; package_key="cli"; tag_prefix="ox-cli-v" ;;
-            services-v*) package_directory="packages/services"; package_key="services"; tag_prefix="services-v" ;;
-            *) exit 1 ;;
-          esac
+          package_directory="packages/services"
+          package_key="services"
           version="$(node -p "require('./$package_directory/package.json').version")"
-          test "$GITHUB_REF_NAME" = "$tag_prefix$version"
-          if [ "$package_key" = cli ]; then
-            [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          fi
+          test "$GITHUB_REF_NAME" = "services-v$version"
           git fetch origin main:refs/remotes/origin/main
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main
           echo "package_directory=$package_directory" >> "$GITHUB_OUTPUT"
@@ -90,44 +75,3 @@ jobs:
           bun .agents/skills/release/scripts/npm-publish.ts \
             --directory "${{ steps.release.outputs.package_key }}" \
             --tarball "${{ steps.artifact.outputs.tarball }}"
-
-  release-cli:
-    needs: [publish, standalone]
-    if: startsWith(github.ref_name, 'ox-cli-v')
-    runs-on: ubuntu-latest
-    permissions:
-      actions: read
-      contents: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          pattern: ox-cli-*
-          merge-multiple: true
-          path: ${{ runner.temp }}/ox-cli-release
-      - name: Verify release payload
-        run: |
-          cd "$RUNNER_TEMP/ox-cli-release"
-          platforms="$(python3 -c 'import json, os; print(" ".join(p["platform"] for p in json.load(open(os.environ["GITHUB_WORKSPACE"] + "/.github/ci.json"))["cli"]))')"
-          for platform in $platforms; do
-            test -f "ox-cli-$platform.tar.gz"
-            test -f "SHA256SUMS-$platform"
-          done
-          cat SHA256SUMS-* > SHA256SUMS
-          cp "$GITHUB_WORKSPACE/apps/cli/install.sh" install.sh
-          sha256sum install.sh >> SHA256SUMS
-          sha256sum -c SHA256SUMS
-      - name: Publish standalone release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          gh release create "$GITHUB_REF_NAME" \
-            --verify-tag --latest=false \
-            --title "Ox CLI ${GITHUB_REF_NAME#ox-cli-v}" \
-            --notes "Standalone Ox CLI for macOS and Linux. Install or update with: curl -fsSL https://raw.githubusercontent.com/ziyzhu/openox/main/apps/cli/install.sh | sh" \
-            "$RUNNER_TEMP/ox-cli-release/"*.tar.gz \
-            "$RUNNER_TEMP/ox-cli-release/SHA256SUMS" \
-            "$RUNNER_TEMP/ox-cli-release/install.sh"

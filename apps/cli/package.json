@@ -1,6 +1,7 @@
 {
   "name": "@openox/cli",
   "version": "0.2.0",
+  "private": true,
   "description": "Connect to Ox on your devices and manage Ox Profiles, VMs, and services",
   "author": "Ziyuan Zhu",
   "license": "Apache-2.0",
@@ -8,16 +9,10 @@
   "bin": {
     "ox": "./dist/ox.js"
   },
-  "files": [
-    "dist",
-    "LICENSE"
-  ],
   "scripts": {
     "build": "bun build.ts",
     "build:standalone": "bun standalone.ts",
-    "standalone:check": "bun standalone-check.ts",
-    "package:check": "bun package-check.ts",
-    "prepack": "bun run build"
+    "standalone:check": "bun standalone-check.ts"
   },
   "engines": {
     "bun": ">=1.3.0"
@@ -37,9 +32,6 @@
   "homepage": "https://github.com/ziyzhu/openox/tree/main/apps/cli",
   "bugs": {
     "url": "https://github.com/ziyzhu/openox/issues"
-  },
-  "publishConfig": {
-    "access": "public"
   },
   "dependencies": {
     "@earendil-works/pi-coding-agent": "1.6.1",

@@ -23,7 +23,7 @@ ox --help
 ox profile discover --help
 ```
 
-Link from `apps/cli`, not the workspace root. If `ox` is missing or shows stale commands, inspect `command -v ox` and resolve the PATH or existing install without overwriting unrelated executables. A source link follows one checkout; to run the CLI from a different checkout, use `bun apps/cli/src/ox.ts` there. For a standalone install, see `apps/cli/install.sh`.
+Link from `apps/cli`, not the workspace root. If `ox` is missing or shows stale commands, inspect `command -v ox` and resolve the PATH or existing install without overwriting unrelated executables. A source link follows one checkout; to run the CLI from a different checkout, use `bun apps/cli/src/ox.ts` there. For a standalone install, see `apps/cli/install.sh`; standalone installs update with `ox update`.
 
 ## macOS app
 

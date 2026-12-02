@@ -17,7 +17,7 @@ on:
       - ".bun-version"
       - ".github/ci.json"
       - ".github/workflows/cli.yml"
-      - ".github/workflows/npm-release.yml"
+      - ".github/workflows/cli-release.yml"
   pull_request:
     branches: [main]
     paths:
@@ -33,7 +33,7 @@ on:
       - ".bun-version"
       - ".github/ci.json"
       - ".github/workflows/cli.yml"
-      - ".github/workflows/npm-release.yml"
+      - ".github/workflows/cli-release.yml"
 
 permissions: {}
 

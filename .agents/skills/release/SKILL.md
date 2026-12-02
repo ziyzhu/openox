@@ -1,6 +1,6 @@
 ---
 name: release
-description: Prepare and verify OpenOx iOS App Store, npm, and standalone CLI releases, and design or verify persisted-storage changes during development. Use for storage migrations and before/after compatibility templates, App Store metadata and manual review handoff, package checks, and authorized publication. App Store operations use the `asc` CLI; commit/version rules remain in AGENTS.md.
+description: Prepare and verify OpenOx iOS App Store, npm services, and standalone CLI releases, and design or verify persisted-storage changes during development. Use for storage migrations and before/after compatibility templates, App Store metadata and manual review handoff, package checks, and authorized publication. App Store operations use the `asc` CLI; commit/version rules remain in AGENTS.md.
 ---
 
 # Release
@@ -23,16 +23,16 @@ For TestFlight-only distribution or upload maintenance, see [iOS CI upload and a
 
 Update the selected package’s `package.json` on `main`. Package metadata and package-owned checks are the sources of truth.
 
-| Package | Directory | Release tag |
-| --- | --- | --- |
-| `@openox/cli` | `apps/cli` | `ox-cli-v<version>` |
-| `@openox/services` | `packages/services` | `services-v<version>` |
+| Package | Directory | Release tag | Distribution |
+| --- | --- | --- | --- |
+| Ox CLI | `apps/cli` | `ox-cli-v<version>` | GitHub Release, installed by `apps/cli/install.sh` |
+| `@openox/services` | `packages/services` | `services-v<version>` | npm |
 
-Run `bun run ci` and the relevant package-owned `package-check.ts`. Run `bun run build:services` before checking the services package. `@openox/protocol` is private and bundled into the CLI; the services package ships repository data only. CLI releases also require the four-platform standalone checks in `.github/workflows/cli.yml`. Keep release artifacts outside Git.
+Run `bun run ci`. The CLI is private to npm and ships only as standalone executables; verify it with `apps/cli/standalone-check.ts`, and the release requires the four-platform checks in `.github/workflows/cli.yml`. Installed CLIs check GitHub Releases at most daily and update with `ox update`, so publish a GitHub Release for every CLI version. For services, run `bun run build:services`, then `packages/services/package-check.ts`. `@openox/protocol` is private and bundled into the CLI; the services package ships repository data only. Keep release artifacts outside Git.
 
 ## Publish packages
 
-Publication requires explicit authorization; do not create or push release tags without permission. The authorized `.github/workflows/npm-release.yml` workflow validates package tags, main ancestry, and artifacts before invoking `scripts/npm-publish.ts` with an explicit package and verified tarball. CLI tags require all four standalone platforms to pass; the workflow publishes archives, `SHA256SUMS`, and `install.sh` to a CLI GitHub Release after npm publication.
+Publication requires explicit authorization; do not create or push release tags without permission. For CLI tags, `.github/workflows/cli-release.yml` validates the tag and main ancestry, runs `bun run ci`, requires all four standalone platforms to pass, and publishes archives, `SHA256SUMS`, and `install.sh` to a GitHub Release. For services tags, `.github/workflows/npm-release.yml` validates the tag, main ancestry, and artifacts before invoking `scripts/npm-publish.ts` with the verified tarball.
 
 First npm releases require authorized interactive publication of the verified tarball with two-factor authentication. Later releases use Trusted Publishing through the `npm-publish` environment. The publisher checks package name, version, archive name, and integrity; an identical published version is a no-op and different contents fail closed. `--dry-run` still queries npm and exercises publication validation; it is not an offline test.
 

@@ -31,7 +31,7 @@ export class ProfileRPCClient {
     const ready = this.describe(timeoutMs).then(description => {
       const supported = description.protocols.rpc ?? [];
       if (!supported.includes(RPC_VERSION)) {
-        throw new Error(`Ox RPC interface revisions ${supported.join(", ") || "unversioned"} do not support CLI revision ${RPC_VERSION}; update Ox and the CLI together. Operation request not sent.`);
+        throw new Error(`Ox RPC interface revisions ${supported.join(", ") || "unversioned"} do not support CLI revision ${RPC_VERSION}; update Ox on the device and run "ox update". Operation request not sent.`);
       }
     });
     this.versionCheck = { generation, ready };
