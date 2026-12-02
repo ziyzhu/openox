@@ -84,7 +84,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           gh release create "$GITHUB_REF_NAME" \
-            --verify-tag --latest=false \
+            --verify-tag --latest \
             --title "Ox CLI ${GITHUB_REF_NAME#ox-cli-v}" \
             --notes "Standalone Ox CLI for macOS and Linux. Install with: curl -fsSL https://raw.githubusercontent.com/ziyzhu/openox/main/apps/cli/install.sh | sh — update an installed CLI with: ox update" \
             "$RUNNER_TEMP/ox-cli-release/"*.tar.gz \

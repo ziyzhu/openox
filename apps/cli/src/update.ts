@@ -5,7 +5,7 @@ import { C, terminalText } from "./lib.ts";
 
 const REPOSITORY = "ziyzhu/openox";
 const INSTALL_URL = `https://raw.githubusercontent.com/${REPOSITORY}/main/apps/cli/install.sh`;
-const releasesUrl = () => process.env.OX_CLI_RELEASES_URL ?? `https://api.github.com/repos/${REPOSITORY}/releases`;
+const releasesUrl = () => process.env.OX_CLI_RELEASES_URL ?? `https://github.com/${REPOSITORY}/releases`;
 const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const CHECK_TIMEOUT_MS = 1500;
 
@@ -24,17 +24,10 @@ export function newerVersion(latest: string, current: string): boolean {
 }
 
 export async function latestRelease(signal?: AbortSignal): Promise<string | null> {
-  const response = await fetch(`${releasesUrl()}?per_page=100`, {
-    headers: { accept: "application/vnd.github+json", "user-agent": "ox-cli" },
-    signal,
-  });
-  if (!response.ok) throw new Error(`GitHub releases returned ${response.status}`);
-  const releases = await response.json() as Array<{ tag_name: string; draft: boolean; prerelease: boolean }>;
-  const versions = releases
-    .filter(release => !release.draft && !release.prerelease)
-    .map(release => /^ox-cli-v(\d+\.\d+\.\d+)$/.exec(release.tag_name)?.[1])
-    .filter((version): version is string => version !== undefined);
-  return versions.reduce<string | null>((best, version) => (!best || newerVersion(version, best) ? version : best), null);
+  const response = await fetch(`${releasesUrl()}/latest`, { redirect: "manual", headers: { "user-agent": "ox-cli" }, signal });
+  const location = response.headers.get("location");
+  if (!location) throw new Error(`GitHub Releases returned ${response.status}`);
+  return /\/releases\/tag\/ox-cli-v(\d+\.\d+\.\d+)$/.exec(location)?.[1] ?? null;
 }
 
 async function readState(): Promise<UpdateState | null> {

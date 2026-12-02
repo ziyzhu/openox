@@ -1,6 +1,6 @@
 {
   "name": "@openox/cli",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "Connect to Ox on your devices and manage Ox Profiles, VMs, and services",
   "author": "Ziyuan Zhu",

@@ -17,8 +17,8 @@ const server = Bun.serve({
   fetch(request, server) {
     if (server.upgrade(request)) return;
     const path = new URL(request.url).pathname;
-    if (path === "/repos/ziyzhu/openox/releases") {
-      return Response.json([{ tag_name: `ox-cli-v${packageMetadata.version}`, draft: false, prerelease: false }, { tag_name: "ox-cli-v0.0.1", draft: false, prerelease: false }]);
+    if (path === "/releases/latest") {
+      return new Response(null, { status: 302, headers: { location: `https://github.com/ziyzhu/openox/releases/tag/ox-cli-v${packageMetadata.version}` } });
     }
     const artifact = downloads.get(path);
     if (artifact) return new Response(Bun.file(artifact));
@@ -94,7 +94,7 @@ exec '${Bun.which("curl")!.replaceAll("'", "'\\''")}' "$@"
   if (outcome.outcome !== "completed" || outcome.text !== "Hello from the fixture.") throw new Error("Standalone conversation send failed");
   const snapshot = JSON.parse(await run([...profileArgs, "--conversation", created.conversationId, "conversation", "inspect", "--json"]));
   if (snapshot.id !== created.conversationId || snapshot.isBusy || !snapshot.messages.length) throw new Error("Standalone conversation inspection failed");
-  const updated = await run([executable, "update"], { ...environment, OX_CLI_RELEASES_URL: `http://127.0.0.1:${server.port}/repos/ziyzhu/openox/releases` });
+  const updated = await run([executable, "update"], { ...environment, OX_CLI_RELEASES_URL: `http://127.0.0.1:${server.port}/releases` });
   if (!updated.includes(`Ox CLI ${packageMetadata.version} is up to date.`)) throw new Error(`Standalone update check failed: ${updated}`);
   console.log(`PASS standalone ${nativePlatform}: download, install, version, help, repository validation, discovery, conversation create/send/inspect, update check; no Bun or Node on PATH`);
 } finally {

@@ -60,17 +60,8 @@ install_ox() {
 
   version=${OX_CLI_VERSION:-}
   if [ -z "$version" ]; then
-    : > "$staging/versions"
-    page=1
-    while :; do
-      download "https://api.github.com/repos/ziyzhu/openox/releases?per_page=100&page=$page" "$staging/releases.json"
-      tr ',' '\n' < "$staging/releases.json" > "$staging/release-fields"
-      sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"ox-cli-v\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)".*/\1/p' "$staging/release-fields" >> "$staging/versions"
-      release_count=$(awk '/"tag_name"[[:space:]]*:/ { count++ } END { print count + 0 }' "$staging/release-fields")
-      [ "$release_count" -eq 100 ] || break
-      page=$((page + 1))
-    done
-    version=$(sort -t . -k1,1nr -k2,2nr -k3,3nr "$staging/versions" | head -n 1)
+    latest=$(curl --silent --show-error --retry 2 --connect-timeout 15 --max-time 60 --output /dev/null --write-out '%{redirect_url}' https://github.com/ziyzhu/openox/releases/latest) || fail 'Could not reach GitHub Releases'
+    version=$(printf '%s\n' "$latest" | sed -n 's|.*/releases/tag/ox-cli-v\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$|\1|p')
     [ -n "$version" ] || fail 'No standalone Ox CLI release is available yet'
   fi
   case "$version" in *[!0-9.]*) fail 'OX_CLI_VERSION must be a version such as 0.1.0' ;; esac
