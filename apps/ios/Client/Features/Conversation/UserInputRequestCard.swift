@@ -8,6 +8,8 @@ struct UserInputForm: View {
 
     @State private var values: [String: String]
     @State private var showsLink = false
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     init(request: UserInputRequest, onSubmit: @escaping ([String: String]) -> Void, onCancel: @escaping () -> Void) {
         self.request = request
@@ -19,7 +21,7 @@ struct UserInputForm: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.md) {
             Text(request.body)
-                .font(Theme.Fonts.bodyMd)
+                .font(Theme.Fonts.bodySm)
                 .foregroundStyle(Theme.Colors.onSurface)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
@@ -35,30 +37,25 @@ struct UserInputForm: View {
             }
             .padding(.horizontal, Theme.Spacing.md)
             .background(Theme.Colors.surfaceSunken, in: RoundedRectangle(cornerRadius: Theme.Radius.md, style: .continuous))
-            if let link = request.link {
-                Button(link.label) { showsLink = true }
-                    .font(Theme.Fonts.bodyMd)
-                    .accessibilityIdentifier("user-input-link")
-            }
             if request.isSensitive, let domain = request.serviceDomain {
                 Text(String(localized: "Ox sends protected fields only to \(domain), and never shows them to the conversation."))
                     .font(Theme.Fonts.caption)
                     .foregroundStyle(Theme.Colors.onSurfaceMuted)
             }
-            HStack(spacing: Theme.Spacing.sm) {
-                RequestPillButton(title: String(localized: "Cancel"), isPrimary: false, fillsWidth: true) {
-                    values.removeAll()
-                    onCancel()
-                }
-                .accessibilityIdentifier("user-input-cancel")
-                RequestPillButton(title: request.savesSecrets ? String(localized: "Save") : String(localized: "Submit"),
-                                  isPrimary: true, fillsWidth: true) {
+            VStack(spacing: Theme.Spacing.sm) {
+                actionButton(request.savesSecrets ? String(localized: "Save") : String(localized: "Submit"), isPrimary: true) {
                     let submitted = values
                     values.removeAll()
                     onSubmit(submitted)
                 }
                 .disabled(!request.isComplete(values))
+                .opacity(request.isComplete(values) ? 1 : 0.45)
                 .accessibilityIdentifier("user-input-submit")
+                if dynamicTypeSize.isAccessibilitySize {
+                    secondaryActions
+                } else {
+                    HStack(spacing: Theme.Spacing.sm) { secondaryActions }
+                }
             }
         }
         .sheet(isPresented: $showsLink) {
@@ -66,6 +63,31 @@ struct UserInputForm: View {
                 SafariView(url: url).ignoresSafeArea()
             }
         }
+    }
+
+    @ViewBuilder
+    private var secondaryActions: some View {
+        if let link = request.link {
+            actionButton(link.label, isPrimary: false) { showsLink = true }
+                .accessibilityIdentifier("user-input-link")
+        }
+        actionButton(String(localized: "Cancel"), isPrimary: false) {
+            values.removeAll()
+            onCancel()
+        }
+        .accessibilityIdentifier("user-input-cancel")
+    }
+
+    private func actionButton(_ title: String, isPrimary: Bool, action: @escaping () -> Void) -> some View {
+        RequestActionButton(
+            title: title,
+            isPrimary: isPrimary,
+            secondaryFill: colorScheme == .light
+                ? AnyShapeStyle(Theme.Colors.primary.opacity(0.12))
+                : AnyShapeStyle(Theme.Colors.surfaceSunken),
+            cornerRadius: Theme.Radius.full,
+            action: action
+        )
     }
 
     @ViewBuilder

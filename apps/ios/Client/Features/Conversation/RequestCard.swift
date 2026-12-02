@@ -561,7 +561,7 @@ struct PermissionActionButtons: View {
     }
 }
 
-private struct RequestActionButton: View {
+struct RequestActionButton: View {
     let title: String
     let isPrimary: Bool
     var isSelected = false
