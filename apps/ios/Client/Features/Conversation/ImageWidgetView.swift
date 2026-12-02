@@ -50,10 +50,7 @@ struct ImageWidgetView: View {
     private var surface: some View {
         switch state {
         case .loading:
-            CellularAutomatonLoader(size: 16, tint: Theme.Colors.onSurfaceMuted.dynamic)
-                .placeholderFrame(layout)
-                .placeholderCard()
-                .accessibilityLabel("Loading image")
+            ImageLoadingPlaceholder(layout: layout)
         case let .ready(loaded):
             Button { preview = Preview(image: loaded) } label: {
                 content(loaded)
@@ -144,6 +141,17 @@ struct ImageWidgetView: View {
     }
 }
 
+struct ImageLoadingPlaceholder: View {
+    var layout = ImageWidgetView.Layout.fit
+
+    var body: some View {
+        CellularAutomatonLoader(size: 16, tint: Theme.Colors.onSurfaceMuted.dynamic)
+            .placeholderFrame(layout)
+            .placeholderCard()
+            .accessibilityLabel("Loading image")
+    }
+}
+
 private extension View {
     @ViewBuilder
     func placeholderFrame(_ layout: ImageWidgetView.Layout) -> some View {
@@ -156,7 +164,7 @@ private extension View {
     }
 
     func placeholderCard() -> some View {
-        background(Theme.Colors.background, in: RoundedRectangle(cornerRadius: Theme.Radius.md, style: .continuous))
+        background(Theme.Colors.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.md, style: .continuous))
             .conversationCardOutline(cornerRadius: Theme.Radius.md)
     }
 }

@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct MarkdownEmbedView: View {
     let alt: String
@@ -45,6 +46,8 @@ struct MarkdownEmbedView: View {
     @ViewBuilder
     private var content: some View {
         switch resolution {
+        case nil where isImagePath:
+            ImageLoadingPlaceholder(layout: layout)
         case nil:
             Color.clear.frame(height: 52)
         case .found(let file) where file.kind == .html:
@@ -79,6 +82,11 @@ struct MarkdownEmbedView: View {
         .lineLimit(1)
         .truncationMode(.middle)
         .frame(minHeight: Theme.Size.minimumTouchTarget)
+    }
+
+    private var isImagePath: Bool {
+        let ext = URL(fileURLWithPath: path).pathExtension
+        return UTType(filenameExtension: ext)?.conforms(to: .image) == true
     }
 
     private var removedName: String {
