@@ -10,6 +10,8 @@ Create `repositories/local/api/<domain>/{service.json,actions.js}` with `ox.fs.w
 
 The manifest uses `kind: "api"`, `domain`, `name`, optional `description`, a static HTTPS `baseUrl`, required `auth`, optional `$defs`, and `actions`. Actions retain `id`, `label`, `description`, concrete `inputSchema` and `outputSchema`, `requireAuth`, `requireApproval`, and optional `defaultArgs`. Use Capability in visible copy. API actions cannot declare `baseUrl`, `blocking`, or web login actions. Human verification and checkout page interaction require a web service.
 
+The `baseUrl` is shared by every user of the service. Never embed a tenant, workspace, organization, account, or shop identifier in it, including per-tenant hosts such as `<subdomain>.example.com`. Take tenant-scoped path segments as action inputs. When the API host itself varies per tenant, report that the API service cannot cover other tenants and build a web service instead, or report the limitation as a blocker; do not author a single-tenant API service.
+
 Authentication configurations:
 
 - `{ "type": "none" }`
