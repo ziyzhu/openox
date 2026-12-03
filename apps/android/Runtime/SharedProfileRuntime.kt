@@ -26,6 +26,7 @@ import ai.openox.ox.runtime.modelproviders.WireProtocol
 import ai.openox.ox.runtime.rpc.serve
 import ai.openox.ox.runtime.services.ServiceBundle
 import ai.openox.ox.runtime.skills.Skills
+import ai.openox.ox.runtime.services.native.DeviceFolderStore
 import ai.openox.ox.runtime.rpc.FileDownload
 import ai.openox.ox.runtime.profile.Profile
 import ai.openox.ox.runtime.profile.ProfileIO
@@ -123,10 +124,11 @@ class LocalHost(context: Context) : HostLink {
         activeProfile = it
         LogFile.activate(profileRoot)
     }
+    internal val folders by lazy { DeviceFolderStore(application) }
     internal val files by lazy {
         ProfileFiles(
             File(application.filesDir, "profiles/$profileId/files"), File(application.cacheDir, "agent-tmp"),
-            bundle, File(application.filesDir, "profiles/$profileId/repositories/local"), File(profileRoot, "skills"),
+            bundle, File(application.filesDir, "profiles/$profileId/repositories/local"), File(profileRoot, "skills"), folders, profileId,
         )
     }
     internal val icons by lazy { ServiceIcons(File(application.cacheDir, "service-icons"), providers.http) }
@@ -211,7 +213,7 @@ class LocalHost(context: Context) : HostLink {
         const val TITLE_LENGTH = 60
         const val FAILURE_LENGTH = 200
         const val DEVICE_ID = "android"
-        val FILE_ROOTS = listOf("files", "repositories", "skills", "tmp")
+        val FILE_ROOTS = listOf("files", "repositories", "skills", "mounts", "tmp")
         const val ALLOW = "Allow"
         const val DENY = "Deny"
         const val METHOD_NOT_FOUND = -32601
@@ -221,7 +223,7 @@ class LocalHost(context: Context) : HostLink {
             "profile.describe", "providers.list", "conversations.list", "conversations.new", "conversations.view", "conversations.send",
             "conversations.stop", "conversations.respond", "conversations.setServices", "conversations.setModel", "services.list", "conversations.rename", "conversations.pin", "conversations.delete",
             "conversations.get", "conversations.open", "profile.inspect", "profile.update", "logs.list", "skills.list", "repositories.list",
-            "conversations.branch", "conversations.retry", "conversations.edit", "conversations.retryFailed", "conversations.cancelQueued", "files.download",
+            "conversations.branch", "conversations.retry", "conversations.edit", "conversations.retryFailed", "conversations.cancelQueued", "files.download", "files.list", "files.mount", "files.assign", "files.unmount",
         )
     }
 }

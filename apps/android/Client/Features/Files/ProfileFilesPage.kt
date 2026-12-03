@@ -15,6 +15,7 @@ import ai.openox.ox.client.ui.SettingsScaffold
 import ai.openox.ox.runtime.services.string
 import ai.openox.ox.android.remote.FolderGrantRow
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -33,14 +34,27 @@ fun FilesPage(model: SettingsViewModel, onBack: () -> Unit) {
     var unmounting by remember { mutableStateOf<FolderGrantRow?>(null) }
     LaunchedEffect(model) { model.loadFolders() }
     SettingsScaffold(stringResource(R.string.files), "settings.filesPage", onBack = onBack) {
-        Text(stringResource(R.string.files_guidance), style = MaterialTheme.typography.bodyMedium, color = LocalOxColors.current.secondary)
-        SettingsGroup(stringResource(R.string.folders)) {
+        if (!model.supports("files.mount")) Text(stringResource(R.string.files_guidance), style = MaterialTheme.typography.bodyMedium, color = LocalOxColors.current.secondary)
+        SettingsGroup(stringResource(R.string.mounted_folders)) {
             when (val state = folders) {
                 Loadable.Loading -> LoadingRow()
                 is Loadable.Failed -> MessageRow(state.message)
-                is Loadable.Loaded -> if (state.value.isEmpty()) MessageRow(stringResource(R.string.folders_empty)) else state.value.forEach { folder ->
+                is Loadable.Loaded -> state.value.folders.forEach { folder ->
                     SettingsRow(Icons.Outlined.Folder, folder.name, tag = "profile.files.mount.${folder.id}", chevron = false,
                         trailing = { ChipButton(stringResource(R.string.unmount), "profile.files.remove.${folder.id}") { unmounting = folder } }, onClick = null)
+                }
+            }
+            if (model.supports("files.mount")) {
+                SettingsRow(Icons.Outlined.Add, stringResource(R.string.add_folder), tag = "profile.files.addFolder", tint = MaterialTheme.colorScheme.primary,
+                    chevron = false) { model.mountFolder() }
+            }
+        }
+        Text(stringResource(R.string.mounted_folders_footer), style = MaterialTheme.typography.bodySmall, color = LocalOxColors.current.secondary)
+        val unassigned = (folders as? Loadable.Loaded)?.value?.unassignedFolders.orEmpty()
+        if (unassigned.isNotEmpty() && model.supports("files.assign")) {
+            SettingsGroup(stringResource(R.string.unassigned_folders)) {
+                unassigned.forEach { folder ->
+                    SettingsRow(Icons.Outlined.Folder, folder.name, value = stringResource(R.string.use_in_profile), tag = "profile.files.assign.${folder.id}") { model.assign(folder) }
                 }
             }
         }

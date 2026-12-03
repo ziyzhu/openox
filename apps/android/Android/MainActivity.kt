@@ -9,6 +9,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
+import ai.openox.ox.runtime.services.FolderPicker
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.core.content.IntentCompat
@@ -18,17 +20,25 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val shared = MutableStateFlow<SharedContent?>(null)
+    private val folders = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { FolderPicker.deliver(it) }
+    private val chooseFolder: () -> Unit = { folders.launch(null) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         OxLog.attach(filesDir)
+        FolderPicker.attach(chooseFolder)
         if (savedInstanceState == null) receive(intent)
         probe(intent)
         overrideEndpoints(intent)
         setContent {
             OxApp(shared, onShareConsumed = { shared.value = null })
         }
+    }
+
+    override fun onDestroy() {
+        FolderPicker.detach(chooseFolder)
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {

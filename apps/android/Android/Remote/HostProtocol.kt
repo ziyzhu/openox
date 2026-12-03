@@ -153,6 +153,9 @@ data class ProfileResult(val profile: ProfileRow, val memory: String? = null, va
 data class FolderGrantRow(val id: String, val name: String)
 
 @Serializable
+data class FolderGrantResult(val folder: FolderGrantRow)
+
+@Serializable
 data class ListFolderGrantsResult(val folders: List<FolderGrantRow>, val unassignedFolders: List<FolderGrantRow> = emptyList())
 
 @Serializable

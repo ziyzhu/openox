@@ -4,6 +4,7 @@ import ai.openox.ox.BuildConfig
 import ai.openox.ox.R
 import ai.openox.ox.android.Platform
 import ai.openox.ox.android.remote.FolderGrantRow
+import ai.openox.ox.android.remote.ListFolderGrantsResult
 import ai.openox.ox.android.remote.HostClient
 import ai.openox.ox.android.remote.LogRow
 import ai.openox.ox.android.remote.ProfileRow
@@ -304,8 +305,8 @@ class SettingsViewModel(private val client: HostClient) : ViewModel() {
 
     val memoryText = TextFieldState()
 
-    private val _folders = MutableStateFlow<Loadable<List<FolderGrantRow>>>(Loadable.Loading)
-    val folders: StateFlow<Loadable<List<FolderGrantRow>>> = _folders.asStateFlow()
+    private val _folders = MutableStateFlow<Loadable<ListFolderGrantsResult>>(Loadable.Loading)
+    val folders: StateFlow<Loadable<ListFolderGrantsResult>> = _folders.asStateFlow()
 
     private val _repositories = MutableStateFlow<Loadable<List<RepositoryRow>>>(Loadable.Loading)
     val repositories: StateFlow<Loadable<List<RepositoryRow>>> = _repositories.asStateFlow()
@@ -341,11 +342,21 @@ class SettingsViewModel(private val client: HostClient) : ViewModel() {
         }
     }
 
-    fun loadFolders() = load(_folders, "files.list") { client.listFolders().folders }
+    fun loadFolders() = load(_folders, "files.list") { client.listFolders() }
+
+    fun mountFolder() = act("files.mount") {
+        client.mountFolder()
+        _folders.value = Loadable.Loaded(client.listFolders())
+    }
+
+    fun assign(folder: FolderGrantRow) = act("files.assign") {
+        client.assignFolder(folder.id)
+        _folders.value = Loadable.Loaded(client.listFolders())
+    }
 
     fun unmount(folder: FolderGrantRow) = act("files.unmount") {
         client.unmountFolder(folder.id)
-        _folders.value = Loadable.Loaded(client.listFolders().folders)
+        _folders.value = Loadable.Loaded(client.listFolders())
     }
 
     fun loadRepositories() = load(_repositories, "repositories.list") { client.listRepositories() }

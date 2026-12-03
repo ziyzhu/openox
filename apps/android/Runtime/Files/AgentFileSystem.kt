@@ -1,6 +1,8 @@
 package ai.openox.ox.runtime.files
 
+import androidx.core.net.toUri
 import ai.openox.ox.runtime.durable.AgentRuntimeException
+import ai.openox.ox.runtime.services.native.DeviceFolderStore
 import ai.openox.ox.runtime.services.string
 import java.io.File
 import java.nio.ByteBuffer
@@ -26,7 +28,15 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 
-class ProfileFiles(private val files: File, private val temporary: File, private val bundle: File, private val local: File, private val skills: File) {
+class ProfileFiles(
+    private val files: File,
+    private val temporary: File,
+    private val bundle: File,
+    private val local: File,
+    private val skills: File,
+    private val folders: DeviceFolderStore,
+    private val profileId: String,
+) {
     private class Capability(val conversation: Int, val operation: String)
 
     private class Refusal(val code: String, message: String) : Exception(message)
@@ -50,6 +60,10 @@ class ProfileFiles(private val files: File, private val temporary: File, private
         }
         addJsonObject {
             put("path", REPOSITORIES)
+            put("access", "readWrite")
+        }
+        addJsonObject {
+            put("path", MOUNTS)
             put("access", "readWrite")
         }
     }
@@ -119,6 +133,7 @@ class ProfileFiles(private val files: File, private val temporary: File, private
     }
 
     private fun perform(capability: Capability, operation: String, path: String, params: JsonObject): JsonElement {
+        if (path == MOUNTS || path.startsWith("$MOUNTS/")) return mounted(capability, operation, path, params)
         if (path == REPOSITORIES) return when (operation) {
             "info" -> item(path, local.parentFile ?: local)
             "list" -> buildJsonArray {
@@ -190,20 +205,119 @@ class ProfileFiles(private val files: File, private val temporary: File, private
         }
     }
 
+    private fun mounted(capability: Capability, operation: String, path: String, params: JsonObject): JsonElement {
+        val parts = path.split('/')
+        if (parts.any { it.isEmpty() || it == "." || it == ".." }) throw Refusal("invalid", "Invalid path")
+        if (parts.size == 1) return when (operation) {
+            "info" -> buildJsonObject {
+                put("path", MOUNTS)
+                put("name", MOUNTS)
+                put("kind", "directory")
+                put("size", 0)
+                put("mtimeMs", 0)
+            }
+            "list" -> buildJsonArray {
+                folders.grants(profileId).forEach { grant ->
+                    addJsonObject {
+                        put("path", "$MOUNTS/${grant.id}")
+                        put("name", grant.id)
+                        put("kind", "directory")
+                        put("size", 0)
+                        put("mtimeMs", 0)
+                    }
+                }
+            }
+            else -> throw Refusal("permission_denied", "Choose folders in Settings › Profile › Files")
+        }
+        val grant = runCatching { folders.requireGrant(parts[1], profileId) }.getOrElse { throw Refusal("not_found", it.message ?: "Folder is not granted") }
+        val tree = grant.uri.toUri()
+        val components = parts.drop(2)
+        if (operation in MUTATIONS) {
+            val allowed = if (operation == "write") capability.operation in WRITERS else capability.operation == operation
+            if (!allowed) throw AgentRuntimeException("Filesystem capability cannot $operation")
+        }
+        fun entryItem(entryPath: String, entry: DeviceFolderStore.Entry) = buildJsonObject {
+            put("path", entryPath)
+            put("name", entryPath.substringAfterLast('/'))
+            put("kind", if (entry.directory) "directory" else "file")
+            put("size", if (entry.directory) 0 else entry.size)
+            put("mtimeMs", entry.modified)
+        }
+        return try {
+            when (operation) {
+                "info" -> {
+                    val document = folders.resolve(grant, components) ?: throw Refusal("not_found", "File not found")
+                    entryItem(path, folders.entry(tree, document) ?: throw Refusal("not_found", "File not found"))
+                }
+                "list" -> {
+                    val document = folders.resolve(grant, components) ?: throw Refusal("not_found", "Directory not found")
+                    val children = folders.children(tree, document)
+                    if (children.size > MAX_ENTRIES) throw Refusal("invalid", "Directory exceeds entry limit")
+                    buildJsonArray { children.sortedBy { it.name }.forEach { add(entryItem("$path/${it.name}", it)) } }
+                }
+                "read" -> {
+                    val document = folders.resolve(grant, components) ?: throw Refusal("not_found", "File not found")
+                    val entry = folders.entry(tree, document) ?: throw Refusal("not_found", "File not found")
+                    if (entry.directory) throw Refusal("is_directory", "Path is a directory")
+                    if (entry.size > MAX_FILE_BYTES) throw Refusal("invalid", "File exceeds the 32 MiB limit")
+                    decoded(folders.read(tree, document))
+                }
+                "write" -> {
+                    if (components.isEmpty()) throw Refusal("is_directory", "Path is a directory")
+                    val parent = folders.resolve(grant, components.dropLast(1)) ?: throw Refusal("not_found", "Parent directory not found")
+                    val existing = folders.resolve(grant, components)
+                    val bytes = params.string("base64")?.let { Base64.getDecoder().decode(it) }
+                        ?: (params.string("content") ?: throw AgentRuntimeException("Missing file content")).also { content ->
+                            val expected = params.string("expected")
+                            if (expected != null && existing != null && String(folders.read(tree, existing)) != expected) {
+                                throw Refusal("invalid", "File changed since it was read; read it again before editing")
+                            }
+                        }.toByteArray()
+                    if (bytes.size > MAX_FILE_BYTES) throw Refusal("invalid", "File exceeds the 32 MiB limit")
+                    folders.write(tree, parent, components.last(), existing, bytes)
+                    JsonNull
+                }
+                "mkdir" -> {
+                    if (components.isEmpty()) return JsonNull
+                    if (folders.resolve(grant, components) != null) return JsonNull
+                    val recursive = (params["recursive"] as? JsonPrimitive)?.booleanOrNull == true
+                    var parent = folders.resolve(grant, emptyList())!!
+                    components.forEachIndexed { index, name ->
+                        val next = folders.resolve(grant, components.take(index + 1))
+                        parent = next ?: if (recursive || index == components.lastIndex) folders.mkdir(tree, parent, name) else throw Refusal("not_found", "Parent directory not found")
+                    }
+                    JsonNull
+                }
+                "activate" -> JsonNull
+                else -> throw Refusal("permission_denied", "This operation is not available in granted folders on this device yet")
+            }
+        } catch (error: SecurityException) {
+            throw Refusal("permission_denied", "Folder access was revoked; choose the folder again in Settings")
+        }
+    }
+
     private fun read(target: File): JsonElement {
         if (!target.exists()) throw Refusal("not_found", "File not found")
         if (target.isDirectory) throw Refusal("is_directory", "Path is a directory")
-        val oversized = target.length() > MAX_FILE_BYTES
-        val text = if (oversized) null else try {
+        if (target.length() > MAX_FILE_BYTES) return buildJsonObject {
+            put("text", null)
+            put("unsupported", null)
+            put("truncated", true)
+        }
+        return decoded(target.readBytes())
+    }
+
+    private fun decoded(bytes: ByteArray): JsonElement {
+        val text = try {
             Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT)
-                .decode(ByteBuffer.wrap(target.readBytes())).toString()
+                .decode(ByteBuffer.wrap(bytes)).toString()
         } catch (_: CharacterCodingException) {
             null
         }
         return buildJsonObject {
             put("text", text)
-            put("unsupported", if (text == null && !oversized) "This file is not UTF-8 text and cannot be read on this device yet." else null)
-            put("truncated", oversized)
+            put("unsupported", if (text == null) "This file is not UTF-8 text and cannot be read on this device yet." else null)
+            put("truncated", false)
         }
     }
 
@@ -241,6 +355,7 @@ class ProfileFiles(private val files: File, private val temporary: File, private
 
     companion object {
         private const val FILES = "files"
+        private const val MOUNTS = "mounts"
         private const val ATTACHMENTS = "attachments"
         private const val MAX_NAME = 240
         private const val TEMPORARY = "tmp"
@@ -249,7 +364,7 @@ class ProfileFiles(private val files: File, private val temporary: File, private
         const val BUILTIN = "builtin"
         const val LOCAL = "local"
         private const val MAX_ENTRIES = 10_000
-        private val ROOTS = setOf(FILES, TEMPORARY, SKILLS, REPOSITORIES)
+        private val ROOTS = setOf(FILES, TEMPORARY, SKILLS, REPOSITORIES, MOUNTS)
         private const val MAX_FILE_BYTES = 32 * 1024 * 1024
         private val MUTATIONS = setOf("write", "mkdir", "move", "copy", "rm")
         private val WRITERS = setOf("write", "edit")
