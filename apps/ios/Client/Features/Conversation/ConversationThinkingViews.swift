@@ -330,7 +330,7 @@ private struct ThinkingSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
+                LazyVStack(alignment: .leading, spacing: 0) {
                     if let omitted = trace.omittedInvocations, omitted > 0 {
                         Text("Details omitted for \(omitted) additional Actions.")
                             .font(Theme.Fonts.captionMd)
