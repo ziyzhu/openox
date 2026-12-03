@@ -4,6 +4,10 @@ import ai.openox.ox.BuildConfig
 import ai.openox.ox.diagnostics.OxLog
 import android.content.Context
 import java.io.File
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 object ServiceBundle {
     fun install(context: Context): File {
@@ -25,12 +29,8 @@ object ServiceBundle {
         return target
     }
 
-    fun skills(bundle: File): List<Pair<String, String>> = SKILLS.mapNotNull { name ->
-        val lines = runCatching { File(bundle, "skills/$name/SKILL.md").readLines() }.getOrNull() ?: return@mapNotNull null
-        val description = lines.firstOrNull { it.startsWith("description:") }?.removePrefix("description:")?.trim()?.removeSurrounding("\"") ?: return@mapNotNull null
-        name to description
-    }
+    fun name(bundle: File): String =
+        runCatching { Json.parseToJsonElement(File(bundle, "repository.json").readText()).jsonObject["name"]?.jsonPrimitive?.contentOrNull }.getOrNull() ?: "Built-in"
 
     private const val ASSETS = "services"
-    private val SKILLS = listOf("evolve", "authentication", "checkout")
 }

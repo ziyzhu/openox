@@ -1,5 +1,12 @@
 package ai.openox.ox.runtime.rpc
 
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.JsonPrimitive
+import ai.openox.ox.diagnostics.LogQuery
+import ai.openox.ox.diagnostics.LogFile
+import ai.openox.ox.runtime.LocalHost.Companion.INVALID_PARAMS
+import ai.openox.ox.android.remote.HostError
 import ai.openox.ox.runtime.LocalHost
 import ai.openox.ox.runtime.LocalHost.Companion.MOCK_TOKENS
 import ai.openox.ox.runtime.agent.llm.providers.MockModel
@@ -70,3 +77,42 @@ internal fun kotlinx.serialization.json.JsonArrayBuilder.modelRow(id: String, wi
     putJsonArray("outputModalities") { add("text") }
     wire?.let { put("wireProtocol", it) }
 }
+
+internal fun LocalHost.handleGetLogs(params: JsonObject): JsonElement {
+    fun text(key: String) = (params[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+    val limit = (params["limit"] as? JsonPrimitive)?.intOrNull ?: MAX_LOGS
+    val cursor = text("cursor")
+    if (limit !in 1..MAX_LOGS || (cursor != null && (cursor.isEmpty() || cursor.length > MAX_CURSOR))) {
+        throw HostError.Rpc(INVALID_PARAMS, "logs.list: limit must be 1...2000 and cursor must be a nonempty token.")
+    }
+    val query = try {
+        LogQuery(text("level"), text("category"), text("query"), text("since"))
+    } catch (error: IllegalArgumentException) {
+        throw HostError.Rpc(INVALID_PARAMS, error.message ?: "Invalid log filters")
+    }
+    val page = try {
+        LogFile.page(limit, cursor, query)
+    } catch (error: java.util.concurrent.ExecutionException) {
+        throw HostError.Rpc(INVALID_PARAMS, error.cause?.message ?: "Could not read logs")
+    }
+    return buildJsonObject {
+        putJsonArray("logs") {
+            page.entries.forEach { entry ->
+                addJsonObject {
+                    put("seq", entry.id)
+                    put("time", entry.date.toString())
+                    put("level", entry.level.label)
+                    put("category", entry.category)
+                    put("thread", entry.thread)
+                    put("location", entry.location)
+                    put("message", entry.message)
+                }
+            }
+        }
+        page.nextCursor?.let { put("nextCursor", it) }
+        put("hasMore", page.nextCursor != null)
+    }
+}
+
+private const val MAX_LOGS = 2_000
+private const val MAX_CURSOR = 2_048
