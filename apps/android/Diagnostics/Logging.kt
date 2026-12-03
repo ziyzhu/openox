@@ -21,19 +21,19 @@ object OxLog {
     fun info(event: String, vararg fields: Pair<String, Any?>) {
         val line = line(event, fields)
         Log.i(TAG, line)
-        persist("info", line)
+        persist(LogLevel.Info, event, line)
     }
 
     fun warning(event: String, vararg fields: Pair<String, Any?>) {
         val line = line(event, fields)
         Log.w(TAG, line)
-        persist("warning", line)
+        persist(LogLevel.Warning, event, line)
     }
 
     fun error(event: String, vararg fields: Pair<String, Any?>) {
         val line = line(event, fields)
         Log.e(TAG, line)
-        persist("error", line)
+        persist(LogLevel.Error, event, line)
     }
 
     fun export(): File? {
@@ -47,9 +47,10 @@ object OxLog {
         }.get()
     }
 
-    private fun persist(level: String, line: String) {
-        val target = directory ?: return
+    private fun persist(level: LogLevel, event: String, line: String) {
         val time = Instant.now()
+        LogFile.append(time, level, event.substringBefore('.'), Thread.currentThread().name, "", line)
+        val target = directory ?: return
         writer.execute {
             runCatching {
                 val current = File(target, CURRENT)
@@ -58,7 +59,7 @@ object OxLog {
                     previous.delete()
                     current.renameTo(previous)
                 }
-                current.appendText("$time $level $line\n")
+                current.appendText("$time ${level.label} $line\n")
             }.onFailure { Log.w(TAG, "log.persist.failed message=${it.message}") }
         }
     }

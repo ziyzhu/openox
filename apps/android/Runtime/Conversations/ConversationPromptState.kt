@@ -2,8 +2,7 @@ package ai.openox.ox.runtime.conversations
 
 import ai.openox.ox.runtime.LocalHost
 import ai.openox.ox.runtime.LocalHost.Companion.FILE_ROOTS
-import ai.openox.ox.runtime.LocalHost.Companion.HOST_ID
-import ai.openox.ox.runtime.services.ServiceBundle
+import ai.openox.ox.runtime.LocalHost.Companion.DEVICE_ID
 import ai.openox.ox.runtime.services.Services
 import ai.openox.ox.runtime.vm.ToolCatalog
 import android.content.Context
@@ -19,14 +18,14 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
-internal fun LocalHost.hostContext(catalog: ToolCatalog) = buildJsonObject {
+internal fun LocalHost.deviceContext(catalog: ToolCatalog) = buildJsonObject {
     putJsonObject("active") {
-        put("hostID", HOST_ID)
+        put("deviceID", DEVICE_ID)
         put("profileID", profileId)
     }
-    putJsonArray("hosts") {
+    putJsonArray("devices") {
         addJsonObject {
-            put("hostID", HOST_ID)
+            put("deviceID", DEVICE_ID)
             put("profileID", profileId)
             putJsonArray("functions") { catalog.names.forEach { add(it) } }
             putJsonArray("serviceKinds") { add("web") }
@@ -38,10 +37,10 @@ internal fun LocalHost.hostContext(catalog: ToolCatalog) = buildJsonObject {
 
 internal suspend fun LocalHost.turnState(conversation: Int, catalog: ToolCatalog) = buildJsonObject {
     putJsonArray("skills") {
-        ServiceBundle.skills(bundle).forEach { (name, description) ->
+        skills.all.forEach { skill ->
             addJsonObject {
-                put("name", name)
-                put("description", description)
+                put("name", skill.name)
+                put("description", skill.description)
             }
         }
     }
@@ -58,5 +57,5 @@ internal suspend fun LocalHost.turnState(conversation: Int, catalog: ToolCatalog
     putJsonArray("fileRoots") { FILE_ROOTS.forEach { add(it) } }
     put("storageMode", "persisted")
     put("responseLanguage", JsonNull)
-    put("hostContext", hostContext(catalog))
+    put("deviceContext", deviceContext(catalog))
 }
