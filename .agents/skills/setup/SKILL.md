@@ -41,6 +41,8 @@ android emulator start ox-android-1
 (cd apps/android && android run :app)
 ```
 
+Sources mirror `apps/ios` and `apps/shared` file for file under `apps/android/{Client,Runtime,Platform,Diagnostics}`; Android-only code lives in `apps/android/Android`. Turn on **Allow Connections** in Settings, then `adb forward tcp:9876 tcp:9876` lets `ox --profile ws://127.0.0.1:9876` reach the on-device Profile in a Debug build.
+
 Drive the app with `android layout --flat` (controls carry their automation identifiers as `resource-id`), `android input tap 'id=<identifier>'`, `android input text '<text>' 'id=<identifier>'`, and `android screen capture -o <path>` outside the repository. A swipe that starts within about 60 px of the left edge is the system Back gesture.
 
 The application ID reuses `OX_BUNDLE_IDENTIFIER` from `apps/ios/Local.xcconfig`, or `iosBundleIdentifier` in `.github/ci.json`. To test against a simulator Host with Debug loopback on port `<port>`, run `adb reverse tcp:<port> tcp:<port>` and enter `ws://127.0.0.1:<port>` in the app. On a phone, use the Host's Tailscale address. To check the on-device agent in a Debug build, run `adb shell am start -n <application-id>/ai.openox.ox.android.MainActivity --es ox.debug.agentProbe hello` and look for `agent.probe.finished status=done` in `adb logcat -s Ox`. Kotlin warnings and Android lint findings fail the build. Stop the emulator with `android emulator stop ox-android-1` when done.

@@ -1,1 +1,3 @@
-{}
+{
+  "android": { "app": "android", "extension": ".kt", "platformOnly": "Android/", "platformPrefix": "Android" }
+}
