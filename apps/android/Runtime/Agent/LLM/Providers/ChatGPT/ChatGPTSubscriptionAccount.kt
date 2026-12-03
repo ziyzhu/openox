@@ -1,7 +1,7 @@
 package ai.openox.ox.runtime.agent.llm.providers.chatgpt
 
 import ai.openox.ox.diagnostics.OxLog
-import ai.openox.ox.runtime.modelproviders.ProviderKeys
+import ai.openox.ox.runtime.credentials.ProviderKeys
 import ai.openox.ox.runtime.services.string
 import android.content.SharedPreferences
 import android.net.Uri
