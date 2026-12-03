@@ -70,8 +70,9 @@ object OxLog {
             for ((key, value) in fields) {
                 append(' ').append(key).append('=').append(value.toString().replace(whitespace, " "))
             }
-        }
+        }.let { LogPrivacy.text(it, MAX_LINE) }
 
+    private const val MAX_LINE = 4_096
     private const val CURRENT = "ox.log"
     private const val PREVIOUS = "ox.1.log"
     private const val EXPORT = "ox-logs.txt"
