@@ -22,7 +22,7 @@ object MockModel {
 
     suspend fun stream(conversationId: Int, messages: List<JsonObject>, emit: (JsonElement) -> Unit) {
         val last = messages.lastOrNull()
-        val prompt = messages.lastOrNull { it.string("role") == "user" }.text().trim()
+        val prompt = ((messages.lastOrNull { it.string("role") == "user" }?.get("content") as? JsonArray)?.firstOrNull() as? JsonObject)?.string("text").orEmpty().trim()
         emit(buildJsonObject {
             put("type", "start")
             put("partial", message(conversationId, null))

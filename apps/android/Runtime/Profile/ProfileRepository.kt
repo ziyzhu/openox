@@ -1,35 +1,32 @@
 package ai.openox.ox.runtime.profile
 
 import ai.openox.ox.runtime.LocalHost
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.put
+import ai.openox.ox.runtime.conversations.delete
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
-internal suspend fun LocalHost.readTextFile(name: String): String? {
-    val listed = runtime.command(buildJsonObject {
-        put("action", "fileList")
-        put("prefix", name)
-    }) as? JsonObject
-    val files = (listed?.get("files") as? JsonArray).orEmpty()
-    if (files.none { ((it as? JsonObject)?.get("path") as? JsonPrimitive)?.contentOrNull == name }) return null
-    val result = runtime.command(buildJsonObject {
-        put("action", "fileRead")
-        put("path", name)
-    }) as? JsonObject
-    return (result?.get("content") as? JsonPrimitive)?.contentOrNull ?: throw IllegalStateException("Profile document is not text")
+internal suspend fun LocalHost.readTextFile(name: String): String? = withContext(Dispatchers.IO) {
+    profileFile(name).takeIf { it.isFile }?.readText()
 }
 
-internal suspend fun LocalHost.writeTextFile(text: String, name: String) {
-    runtime.command(buildJsonObject {
-        put("action", "fileWrite")
-        put("path", name)
-        put("text", text)
-    })
+internal suspend fun LocalHost.writeTextFile(text: String, name: String) = withContext(Dispatchers.IO) {
+    val target = profileFile(name)
+    target.parentFile?.mkdirs()
+    val staged = File(target.parentFile, ".${target.name}.${UUID.randomUUID()}.tmp")
+    try {
+        staged.writeText(text)
+        Files.move(staged.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+    } finally {
+        staged.delete()
+    }
 }
 
 internal suspend fun LocalHost.memory(): String = readTextFile(MEMORY_FILE).orEmpty()
+
+private fun LocalHost.profileFile(name: String) = File(profileRoot, "files/$name")
 
 internal const val MEMORY_FILE = "MEMORY.md"

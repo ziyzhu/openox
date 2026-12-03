@@ -833,7 +833,7 @@ class ChatViewModel(private val client: HostClient, initialId: String?, defaultM
         val branch = client.supports("conversations.branch")
         val delete = client.supports("conversations.delete")
         val rename = client.supports("conversations.rename")
-        val attachments = client.supports("conversations.view")
+        val attachments = client.supports("files.download")
         val services = client.supports("conversations.setServices")
         val setModel = client.supports("conversations.setModel")
         val retryFailed = client.supports("conversations.retryFailed")

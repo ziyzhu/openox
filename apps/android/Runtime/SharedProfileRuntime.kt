@@ -26,6 +26,7 @@ import ai.openox.ox.runtime.modelproviders.WireProtocol
 import ai.openox.ox.runtime.rpc.serve
 import ai.openox.ox.runtime.services.ServiceBundle
 import ai.openox.ox.runtime.skills.Skills
+import ai.openox.ox.runtime.rpc.FileDownload
 import ai.openox.ox.runtime.profile.Profile
 import ai.openox.ox.runtime.profile.ProfileIO
 import ai.openox.ox.diagnostics.LogFile
@@ -81,7 +82,7 @@ class LocalHost(context: Context) : HostLink {
         data object Stopped : Ending
         data class Failed(val message: String) : Ending
     }
-    internal class Queued(val id: String, val text: String)
+    internal class Queued(val id: String, val text: String, val attachments: List<String> = emptyList())
     internal class Prompt(val id: String, val text: String, val answer: CompletableDeferred<String>)
     internal data class Choice(val providerId: String, val modelId: String, val effort: String? = null)
     internal class Session(val number: Int) {
@@ -116,6 +117,7 @@ class LocalHost(context: Context) : HostLink {
     internal val profileRoot = File(application.filesDir, "profiles/$profileId")
     internal val skills by lazy { Skills(File(bundle, "skills"), File(profileRoot, "skills")) }
     internal var activeProfile: Profile? = null
+    internal val downloads = java.util.concurrent.ConcurrentHashMap<String, FileDownload>()
 
     internal fun profile(): Profile = activeProfile ?: ProfileIO.open(profileRoot, profileId).also {
         activeProfile = it
@@ -219,7 +221,7 @@ class LocalHost(context: Context) : HostLink {
             "profile.describe", "providers.list", "conversations.list", "conversations.new", "conversations.view", "conversations.send",
             "conversations.stop", "conversations.respond", "conversations.setServices", "conversations.setModel", "services.list", "conversations.rename", "conversations.pin", "conversations.delete",
             "conversations.get", "conversations.open", "profile.inspect", "profile.update", "logs.list", "skills.list", "repositories.list",
-            "conversations.branch", "conversations.retry", "conversations.edit", "conversations.retryFailed", "conversations.cancelQueued",
+            "conversations.branch", "conversations.retry", "conversations.edit", "conversations.retryFailed", "conversations.cancelQueued", "files.download",
         )
     }
 }
