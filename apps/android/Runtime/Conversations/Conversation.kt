@@ -62,33 +62,44 @@ internal suspend fun LocalHost.settle(queued: JsonObject): JsonElement {
 }
 
 internal suspend fun LocalHost.send(session: Session, params: JsonObject): JsonElement {
-    val text = params.text("text").orEmpty()
-    if ((params["attachments"] as? JsonArray).orEmpty().isNotEmpty() || params["skill"] is JsonPrimitive) {
-        throw HostError.Rpc(INVALID_PARAMS, "Attachments and skills are not available on this device yet")
-    }
-    if (text.isBlank()) throw HostError.Rpc(INVALID_PARAMS, "provide a message")
+    val argument = params.text("text").orEmpty()
+    val uploads = (params["attachments"] as? JsonArray).orEmpty().map { it as? JsonObject ?: throw HostError.Rpc(INVALID_PARAMS, "invalid attachment") }
+    if (uploads.size > MAX_ATTACHMENTS) throw HostError.Rpc(INVALID_PARAMS, "Attach at most $MAX_ATTACHMENTS files")
+    val skill = params.text("skill")?.let { name -> skills.all.firstOrNull { it.name == name } ?: throw HostError.Rpc(INVALID_PARAMS, "unknown skill: $name") }
+    val text = skill?.let { if (argument.isEmpty()) it.instructions else "${it.instructions}\n\n$argument" } ?: argument
+    if (text.isBlank() && uploads.isEmpty()) throw HostError.Rpc(INVALID_PARAMS, "provide a message")
     load(session)
-    if (session.running) {
-        session.queue += Queued(UUID.randomUUID().toString().uppercase(), text)
-    } else {
-        start(session, text)
+    val attached = uploads.map { upload ->
+        val name = upload.text("name")?.takeIf { it.isNotBlank() && it.length <= 240 } ?: throw HostError.Rpc(INVALID_PARAMS, "invalid attachment name")
+        val bytes = runCatching { java.util.Base64.getDecoder().decode(upload.text("data").orEmpty()) }.getOrElse { throw HostError.Rpc(INVALID_PARAMS, "invalid attachment data") }
+        try {
+            files.attach(session.number, name, bytes)
+        } catch (error: IllegalArgumentException) {
+            throw HostError.Rpc(INVALID_PARAMS, error.message ?: "invalid attachment")
+        }
     }
-    OxLog.info("localHost.send", "conversation" to session.number, "chars" to text.length, "queued" to session.queue.size)
+    if (session.running) {
+        session.queue += Queued(UUID.randomUUID().toString().uppercase(), text, attached)
+    } else {
+        start(session, text, attached)
+    }
+    OxLog.info("localHost.send", "conversation" to session.number, "chars" to text.length, "attachments" to attached.size, "skill" to skill?.name, "queued" to session.queue.size)
     return buildJsonObject {
         put("conversationId", identifier(session.number))
         put("outcome", "queued")
     }
 }
 
-internal suspend fun LocalHost.start(session: Session, text: String?) {
+internal suspend fun LocalHost.start(session: Session, text: String?, attachments: List<String> = emptyList()) {
     session.ending = null
     session.interrupted = null
     session.streamed = null
-    if (session.messages.isEmpty() && text != null) save(session) { put("title", text.lineSequence().first().take(TITLE_LENGTH)) }
-    session.run = Run.Active(scope.launch { run(session, text) })
+    val title = text?.lineSequence()?.firstOrNull()?.takeIf { it.isNotBlank() } ?: attachments.firstOrNull()?.substringAfterLast('/')
+    if (session.messages.isEmpty() && title != null) save(session) { put("title", title.take(TITLE_LENGTH)) }
+    session.run = Run.Active(scope.launch { run(session, text, attachments) })
 }
 
-internal suspend fun LocalHost.run(session: Session, text: String?) {
+internal suspend fun LocalHost.run(session: Session, text: String?, attachments: List<String> = emptyList()) {
     val started = System.nanoTime()
     var outcome = "failed"
     try {
@@ -106,6 +117,12 @@ internal suspend fun LocalHost.run(session: Session, text: String?) {
                 addJsonObject {
                     put("type", "text")
                     put("text", text)
+                }
+                attachments.forEach { path ->
+                    addJsonObject {
+                        put("type", "text")
+                        put("text", "[Attachment: /$path]")
+                    }
                 }
             }
         }) as JsonObject
@@ -130,7 +147,7 @@ internal suspend fun LocalHost.run(session: Session, text: String?) {
     val next = session.queue.firstOrNull() ?: return
     if (session.ending != null) return
     session.queue = session.queue.drop(1)
-    start(session, next.text)
+    start(session, next.text, next.attachments)
 }
 
 internal suspend fun LocalHost.stop(session: Session): JsonElement {
@@ -148,3 +165,5 @@ internal suspend fun LocalHost.stop(session: Session): JsonElement {
         put("wasRunning", running)
     }
 }
+
+private const val MAX_ATTACHMENTS = 10

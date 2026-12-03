@@ -66,6 +66,7 @@ internal suspend fun LocalHost.serve(method: String, params: JsonObject): JsonEl
             "conversations.edit" -> handleRerunConversation(session(params), params, params.text("text") ?: throw HostError.Rpc(INVALID_PARAMS, "provide a message"), "edit")
             "conversations.retryFailed" -> handleRetryFailedConversation(session(params))
             "conversations.cancelQueued" -> handleCancelQueuedConversation(session(params), params)
+            "files.download" -> handleDownloadFile(params)
             "conversations.rename" -> save(session(params)) { put("title", params.text("title") ?: throw HostError.Rpc(INVALID_PARAMS, "provide a title")) }
             "conversations.pin" -> save(session(params)) { put("favorite", (params["pinned"] as? JsonPrimitive)?.booleanOrNull == true) }
             "conversations.delete" -> delete(session(params))
