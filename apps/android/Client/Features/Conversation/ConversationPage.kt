@@ -1,0 +1,827 @@
+package ai.openox.ox.client.features.conversation
+
+import ai.openox.ox.R
+import ai.openox.ox.android.Platform
+import ai.openox.ox.android.remote.ConversationSnapshot
+import ai.openox.ox.android.remote.ConversationView
+import ai.openox.ox.android.remote.FollowIntent
+import ai.openox.ox.android.remote.HostClient
+import ai.openox.ox.android.remote.HostError
+import ai.openox.ox.android.remote.PendingPrompt
+import ai.openox.ox.android.remote.QueuedMessage
+import ai.openox.ox.android.remote.SendOutcome
+import ai.openox.ox.android.remote.ServiceRow
+import ai.openox.ox.android.remote.SkillRow
+import ai.openox.ox.android.remote.TurnEnding
+import ai.openox.ox.android.remote.Upload
+import ai.openox.ox.client.ProvidersState
+import ai.openox.ox.client.features.providers.ModelSheet
+import ai.openox.ox.client.features.providers.ProvidersSheet
+import ai.openox.ox.client.ui.ChipButton
+import ai.openox.ox.client.ui.ChipStyle
+import ai.openox.ox.client.ui.ConfirmDialog
+import ai.openox.ox.client.ui.GlassCircleButton
+import ai.openox.ox.client.ui.LocalOxColors
+import ai.openox.ox.client.ui.NoticeToast
+import ai.openox.ox.client.ui.OxSpacing
+import ai.openox.ox.client.ui.TextDialog
+import ai.openox.ox.client.ui.Toast
+import ai.openox.ox.diagnostics.OxLog
+import ai.openox.ox.runtime.services.string
+import android.os.SystemClock
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.viewModelScope
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+
+data class ChatEnvironment(
+    val providers: ProvidersState,
+    val skills: List<SkillRow>,
+    val services: List<ServiceRow>,
+    val loadProviders: () -> Unit,
+    val loadServices: () -> Unit,
+    val onProvidersChanged: (() -> Unit)?,
+    val onOpenSidebar: () -> Unit,
+    val onOpenConversation: (String) -> Unit,
+    val onNewConversation: () -> Unit,
+    val onConversationChanged: (String?) -> Unit,
+)
+
+@Composable
+fun ChatScreen(model: ChatViewModel, environment: ChatEnvironment, platform: Platform) {
+    val state by model.state.collectAsStateWithLifecycle()
+    val attachments by model.attachments.collectAsStateWithLifecycle()
+    val haptics = LocalHapticFeedback.current
+    var steps by remember { mutableStateOf<TranscriptItem.Thinking?>(null) }
+    var choosingModel by remember { mutableStateOf(false) }
+    var choosingServices by remember { mutableStateOf(false) }
+    var viewingService by remember { mutableStateOf<String?>(null) }
+    var settingUpProviders by remember { mutableStateOf(false) }
+    val attached = remember(state.services, environment.services) {
+        state.services.map { domain -> environment.services.firstOrNull { it.domain == domain } ?: ServiceRow(domain = domain, title = domain, phase = "", signIn = "") }
+    }
+    LaunchedEffect(state.services.isNotEmpty()) {
+        if (state.services.isNotEmpty() && environment.services.isEmpty()) environment.loadServices()
+    }
+    var confirmDelete by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf(false) }
+    val defaultModel = (environment.providers as? ProvidersState.Loaded)?.defaultModel
+
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(model, lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { model.observe() } }
+    LaunchedEffect(defaultModel) { model.offerDefaultModel(defaultModel) }
+    LaunchedEffect(state.conversationId) { environment.onConversationChanged(state.conversationId) }
+    LaunchedEffect(model) {
+        model.events.collect { event ->
+            when (event) {
+                is ChatEvent.Open -> environment.onOpenConversation(event.conversationId)
+                ChatEvent.Deleted -> environment.onNewConversation()
+                is ChatEvent.Toast -> platform.toast(event.message)
+                is ChatEvent.File -> platform.openFile(event.name, event.bytes)
+            }
+        }
+    }
+
+    val actions = MessageActions(
+        copy = { text ->
+            platform.copy(text)
+            haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+            platform.toast(platform.string(R.string.message_copied))
+        },
+        share = platform::shareText,
+        edit = if (model.capabilities.edit && !state.phase.isActive) model::beginEdit else null,
+        branch = if (model.capabilities.branch && !state.phase.isActive) model::branch else null,
+        retry = if (model.capabilities.retry && !state.phase.isActive) model::retry else null,
+    )
+
+    val attach = AttachOptions(
+        camera = if (model.capabilities.attachments) platform::takePhoto else null,
+        photos = if (model.capabilities.attachments) platform::pickPhotos else null,
+        files = if (model.capabilities.attachments) platform::pickFiles else null,
+        services = if (model.capabilities.services || state.conversationId == null) {
+            { choosingServices = true }
+        } else null,
+    )
+
+    LaunchedEffect(platform, model) { platform.onAttachments = model::addAttachments }
+    LaunchedEffect(platform, model) { platform.onSpeech = model::appendDraft }
+
+    var composerHeight by remember { mutableIntStateOf(0) }
+    val density = LocalDensity.current
+    Box(Modifier.fillMaxSize().background(LocalOxColors.current.conversationSurface).imePadding()) {
+        when (val load = state.load) {
+            LoadState.Loading -> Unit
+            is LoadState.Failed -> Column(
+                Modifier.fillMaxSize().padding(OxSpacing.xl),
+                verticalArrangement = Arrangement.spacedBy(OxSpacing.md, Alignment.CenterVertically),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(load.message, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center, modifier = Modifier.testTag("conversation.error"))
+                ChipButton(stringResource(R.string.host_retry), "conversation.reload", style = ChipStyle.Primary, onClick = model::reload)
+            }
+            LoadState.Ready -> Transcript(
+                state = state,
+                actions = actions,
+                bottomPadding = with(density) { composerHeight.toDp() },
+                onSteps = { steps = it },
+                onFile = model::open,
+                onResume = model::resume,
+                onRetryFailed = if (model.capabilities.retryFailed) model::retryFailed else null,
+                onFollow = { model.sendText(it.message) },
+                onCancelQueued = if (model.capabilities.cancelQueued) model::cancelQueued else null,
+                onParent = environment.onOpenConversation,
+            )
+        }
+        Header(
+            state = state,
+            canChangeModel = model.capabilities.setModel,
+            canRename = model.capabilities.rename,
+            canDelete = model.capabilities.delete,
+            onSidebar = environment.onOpenSidebar,
+            onModel = { choosingModel = true },
+            onTemporary = { model.setTemporary(!state.temporary) },
+            onCopy = { actions.copy(model.transcriptText()) },
+            onExport = { platform.shareText(model.transcriptText()) },
+            onRename = { renaming = true },
+            onDelete = { confirmDelete = true },
+        )
+        Column(
+            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { composerHeight = it.height },
+        ) {
+            Column(Modifier.navigationBarsPadding()) {
+                state.editing?.let { editing ->
+                    EditingChip(onCancel = model::cancelEdit, modifier = Modifier.testTag("conversation.cancelEdit.${editing.id}"))
+                }
+                SkillSuggestions(model.draft.text.toString(), environment.skills) { skill -> model.updateDraft("/${skill.name} ") }
+                if (model.capabilities.services || state.conversationId == null) {
+                    ServiceSuggestions(model.draft.text.toString(), environment.services, state.services, environment.loadServices) { service, remaining ->
+                        model.updateDraft(remaining)
+                        model.toggleService(service.domain)
+                    }
+                }
+                val prompt = state.pendingPrompt
+                if (prompt != null) {
+                    PromptDock(prompt, onAnswer = { answer -> model.respond(prompt, answer) })
+                } else {
+                    Composer(
+                        draft = model.draft,
+                        attachments = attachments,
+                        services = attached,
+                        phase = state.phase,
+                        attach = attach,
+                        onRemoveAttachment = model::removeAttachment,
+                        onOpenService = { viewingService = it.domain },
+                        onSend = {
+                            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                            model.send(environment.skills.map { it.name }.toSet())
+                        },
+                        onStop = {
+                            haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+                            model.stop()
+                        },
+                        onVoice = if (platform.speechAvailable) platform::listen else null,
+                        placeholder = stringResource(if (state.editing != null) R.string.composer_editing else R.string.composer_placeholder),
+                    )
+                }
+            }
+        }
+        state.notice?.let { notice ->
+            NoticeToast(notice.message, model::dismissNotice, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 64.dp))
+        }
+    }
+
+    steps?.let { item -> StepsSheet(item) { steps = null } }
+    if (choosingModel) {
+        ModelSheet(environment.providers, state.model, environment.loadProviders, onChoose = { chosen: ChatModel ->
+            model.chooseModel(chosen)
+            choosingModel = false
+        }, onDismiss = { choosingModel = false }, thinking = model.capabilities.setModel, onSetUp = environment.onProvidersChanged?.let {
+            {
+                choosingModel = false
+                settingUpProviders = true
+            }
+        })
+    }
+    environment.onProvidersChanged?.takeIf { settingUpProviders }?.let { changed ->
+        ProvidersSheet(platform, changed) { settingUpProviders = false }
+    }
+    attached.firstOrNull { it.domain == viewingService }?.let { service ->
+        ServiceSheet(service, onRemove = { model.toggleService(service.domain) }) { viewingService = null }
+    }
+    if (choosingServices) {
+        ServicesSheet(environment.services, state.services, environment.loadServices, model::toggleService) { choosingServices = false }
+    }
+    if (confirmDelete) {
+        ConfirmDialog(
+            title = stringResource(R.string.delete_conversation_title),
+            message = stringResource(R.string.delete_conversation_message),
+            confirm = stringResource(R.string.delete),
+            tag = "conversation.delete",
+            onConfirm = model::delete,
+            onDismiss = { confirmDelete = false },
+        )
+    }
+    if (renaming) {
+        TextDialog(stringResource(R.string.rename), state.title.orEmpty(), stringResource(R.string.save), "conversation.rename", model::rename) { renaming = false }
+    }
+}
+
+@Composable
+private fun Transcript(
+    state: ChatState,
+    actions: MessageActions,
+    bottomPadding: Dp,
+    onSteps: (TranscriptItem.Thinking) -> Unit,
+    onFile: (FileRef) -> Unit,
+    onResume: () -> Unit,
+    onRetryFailed: (() -> Unit)?,
+    onFollow: (FollowIntent) -> Unit,
+    onCancelQueued: ((QueuedMessage) -> Unit)?,
+    onParent: (String) -> Unit,
+) {
+    val items = state.items
+    if (items.isEmpty() && state.queued.isEmpty() && !state.phase.isActive) {
+        EmptyState(state.temporary)
+        return
+    }
+    val leadingRows = if (state.parentId != null) 1 else 0
+    val list = rememberLazyListState(initialFirstVisibleItemIndex = leadingRows + items.lastIndex.coerceAtLeast(0), initialFirstVisibleItemScrollOffset = Int.MAX_VALUE / 4)
+    val scope = rememberCoroutineScope()
+    val turnEnds = remember(items, state.phase) {
+        items.indices.filter { index ->
+            items[index] is TranscriptItem.AgentContent && when (val next = items.getOrNull(index + 1)) {
+                null -> !state.phase.isActive
+                is TranscriptItem.UserText, is TranscriptItem.UserSkill -> true
+                else -> false
+            }
+        }.map { items[it].id }.toSet()
+    }
+    val liveId = items.lastOrNull()?.id?.takeIf { state.phase.isActive }
+    val lastUserId = items.lastOrNull { it is TranscriptItem.UserText || it is TranscriptItem.UserSkill }?.id
+    var seenUserId by remember { mutableStateOf(lastUserId.takeUnless { items.size <= 1 && state.phase.isActive }) }
+    val pin = rememberTranscriptPin(list)
+    LaunchedEffect(lastUserId) {
+        if (lastUserId == null || lastUserId == seenUserId) return@LaunchedEffect
+        seenUserId = lastUserId
+        val index = items.indexOfFirst { it.id == lastUserId }
+        if (index >= 0) pin.pin(lastUserId, leadingRows + index)
+    }
+    StickToEndEffect(list, pinned = pin.key != null && state.phase.isActive)
+    val awayFromBottom by remember { derivedStateOf { list.canScrollForward } }
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(
+            state = list,
+            modifier = Modifier.fillMaxSize().testTag("conversation.transcript"),
+            contentPadding = PaddingValues(start = OxSpacing.lg, end = OxSpacing.lg, top = 112.dp, bottom = bottomPadding + OxSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(OxSpacing.transcript),
+        ) {
+            state.parentId?.let { parent ->
+                item(key = "parent") { ParentLink(state.parentTitle, onClick = { onParent(parent) }) }
+            }
+            items(items, key = { it.id }) { item ->
+                Box(Modifier.fillMaxWidth().widthIn(max = OxSpacing.readable).animateItem(fadeInSpec = rowFade, placementSpec = null, fadeOutSpec = null)) {
+                    TranscriptRow(item, turnEnd = item.id in turnEnds, live = item.id == liveId, actions = actions, onSteps = onSteps, onFile = onFile)
+                }
+            }
+            if (state.followIntents.isNotEmpty() && !state.phase.isActive) {
+                item(key = "follow") { FollowIntents(state.followIntents, onFollow) }
+            }
+            state.turnEnding?.takeIf { !state.phase.isActive && state.queued.isEmpty() }?.let { ending ->
+                item(key = "turn-ending") { TurnEndingCard(ending, onResume, onRetryFailed) }
+            }
+            items(state.queued, key = { "q-${it.id}" }) { queued -> QueuedBubble(queued, onCancelQueued) }
+            if (pin.runway > 0) {
+                item(key = RUNWAY) { Spacer(Modifier.fillMaxWidth().height(with(LocalDensity.current) { pin.runway.toDp() })) }
+            }
+        }
+        AnimatedVisibility(
+            visible = awayFromBottom,
+            enter = fadeIn(spring(stiffness = Spring.StiffnessMedium)) + scaleIn(initialScale = 0.5f),
+            exit = fadeOut(spring(stiffness = Spring.StiffnessMedium)) + scaleOut(targetScale = 0.5f),
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = OxSpacing.xl, bottom = bottomPadding + OxSpacing.sm),
+        ) {
+            GlassCircleButton(Icons.Filled.KeyboardArrowDown, stringResource(R.string.scroll_to_bottom), "conversation.scrollToBottom", Modifier.size(38.dp)) {
+                scope.launch { list.scrollToEnd(animated = true) }
+            }
+        }
+    }
+}
+
+internal const val RUNWAY = "runway"
+
+private val rowFade = spring<Float>(stiffness = Spring.StiffnessMediumLow)
+
+class Attachment(val id: Long, val name: String, val bytes: ByteArray)
+
+data class ChatModel(val providerId: String, val modelId: String, val name: String, val effort: String? = null)
+
+sealed interface RunPhase {
+    data object Idle : RunPhase
+    data object Sending : RunPhase
+    data class AwaitingStart(val blockCount: Int, val since: Long) : RunPhase
+    data object Running : RunPhase
+    data object Stopping : RunPhase
+
+    val isActive: Boolean get() = this != Idle
+}
+
+sealed interface LoadState {
+    data object Loading : LoadState
+    data object Ready : LoadState
+    data class Failed(val message: String) : LoadState
+}
+
+data class Notice(val message: String, val connection: Boolean)
+
+data class ChatState(
+    val conversationId: String?,
+    val load: LoadState,
+    val title: String? = null,
+    val model: ChatModel? = null,
+    val temporary: Boolean = false,
+    val items: List<TranscriptItem> = emptyList(),
+    val pendingPrompt: PendingPrompt? = null,
+    val turnEnding: TurnEnding? = null,
+    val followIntents: List<FollowIntent> = emptyList(),
+    val queued: List<QueuedMessage> = emptyList(),
+    val services: List<String> = emptyList(),
+    val parentId: String? = null,
+    val parentTitle: String? = null,
+    val phase: RunPhase = RunPhase.Idle,
+    val editing: TranscriptItem.UserText? = null,
+    val notice: Notice? = null,
+) {
+    val isDraft: Boolean get() = conversationId == null || (items.isEmpty() && queued.isEmpty() && !phase.isActive)
+}
+
+sealed interface ChatEvent {
+    data class Open(val conversationId: String) : ChatEvent
+    data object Deleted : ChatEvent
+    data class Toast(val message: String) : ChatEvent
+    data class File(val name: String, val bytes: ByteArray) : ChatEvent
+}
+
+class ChatViewModel(private val client: HostClient, initialId: String?, defaultModel: ChatModel?) : ViewModel() {
+    private val _state = MutableStateFlow(
+        ChatState(conversationId = initialId, load = if (initialId == null) LoadState.Ready else LoadState.Loading, model = defaultModel),
+    )
+    val state: StateFlow<ChatState> = _state.asStateFlow()
+
+    val draft = TextFieldState()
+
+    private val _attachments = MutableStateFlow<List<Attachment>>(emptyList())
+    val attachments: StateFlow<List<Attachment>> = _attachments.asStateFlow()
+
+    private val _events = Channel<ChatEvent>(Channel.BUFFERED)
+    val events = _events.receiveAsFlow()
+
+    private var blocks: List<JsonObject> = emptyList()
+    private var attachmentSequence = 0L
+    private val useView = client.supports("conversations.view")
+
+    val capabilities = Capabilities(client)
+
+    fun updateDraft(value: String) {
+        draft.setTextAndPlaceCursorAtEnd(value)
+    }
+
+    fun appendDraft(value: String) {
+        updateDraft(listOf(draft.text.toString(), value).filter { it.isNotBlank() }.joinToString(" "))
+    }
+
+    fun offerDefaultModel(model: ChatModel?) {
+        if (model != null) _state.update { if (it.isDraft && it.model == null) it.copy(model = model) else it }
+    }
+
+    suspend fun observe() {
+        if (_state.value.conversationId != null) {
+            if (_state.value.load is LoadState.Ready) refresh() else load()
+        }
+        _state.map { it.phase.isActive }.distinctUntilChanged().collectLatest { active ->
+            while (true) {
+                delay(if (active) ACTIVE_POLL else IDLE_POLL)
+                if (_state.value.load is LoadState.Ready && _state.value.conversationId != null) refresh()
+            }
+        }
+    }
+
+    fun reload() {
+        _state.update { it.copy(load = LoadState.Loading) }
+        viewModelScope.launch { load() }
+    }
+
+    fun chooseModel(model: ChatModel) {
+        val id = _state.value.conversationId
+        OxLog.info("chat.model", "provider" to model.providerId, "model" to model.modelId, "effort" to model.effort, "existing" to (id != null))
+        if (id == null) {
+            _state.update { if (it.isDraft) it.copy(model = model) else it }
+        } else if (capabilities.setModel) {
+            perform("conversation.model") { client.setModel(id, model.providerId, model.modelId, model.effort) }
+        }
+    }
+
+    fun setTemporary(temporary: Boolean) {
+        _state.update { if (it.conversationId == null) it.copy(temporary = temporary) else it }
+    }
+
+    fun addAttachments(files: List<Pair<String, ByteArray>>) {
+        _attachments.update { current -> current + files.map { (name, bytes) -> Attachment(++attachmentSequence, name, bytes) } }
+    }
+
+    fun removeAttachment(attachment: Attachment) {
+        _attachments.update { current -> current.filterNot { it.id == attachment.id } }
+    }
+
+    fun toggleService(domain: String) {
+        val next = _state.value.services.let { if (domain in it) it - domain else it + domain }
+        _state.update { it.copy(services = next) }
+        val id = _state.value.conversationId ?: return
+        perform("conversation.services") { client.setServices(id, next) }
+    }
+
+    fun beginEdit(item: TranscriptItem.UserText) {
+        if (!capabilities.edit) return
+        _state.update { it.copy(editing = item) }
+        draft.setTextAndPlaceCursorAtEnd(item.text)
+    }
+
+    fun cancelEdit() {
+        _state.update { it.copy(editing = null) }
+        draft.clearText()
+    }
+
+    fun send(skills: Set<String> = emptySet()) {
+        val text = draft.text.toString().trim()
+        val ready = _state.value
+        val files = _attachments.value
+        if ((text.isEmpty() && files.isEmpty()) || ready.phase == RunPhase.Sending || ready.phase == RunPhase.Stopping) return
+        ready.editing?.let { item ->
+            submitEdit(item, text)
+            return
+        }
+        val skill = SKILL.find(text)?.takeIf { it.groupValues[1] in skills }
+        val message = skill?.let { text.removePrefix(it.value).trim() } ?: text
+        draft.clearText()
+        _attachments.value = emptyList()
+        setPhase(RunPhase.Sending)
+        viewModelScope.launch {
+            val before = blocks.size
+            try {
+                val id = ensureConversation()
+                val result = client.send(id, message, files.map { Upload(it.name, it.bytes) }, skill?.groupValues?.get(1))
+                OxLog.info("conversation.send", "id" to id, "outcome" to result.outcome, "length" to message.length, "attachments" to files.size, "skill" to skill?.groupValues?.get(1))
+                when (result.outcome) {
+                    SendOutcome.Queued, SendOutcome.Completed, SendOutcome.NeedsAttention ->
+                        setPhase(RunPhase.AwaitingStart(blocks.size, SystemClock.elapsedRealtime()))
+                    SendOutcome.Failed, SendOutcome.Cancelled -> {
+                        restore(text, files)
+                        setPhase(RunPhase.Idle, Notice(result.error ?: "The message was not sent", connection = false))
+                    }
+                }
+                refresh()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                val delivered = error is HostError.Unavailable && error.sent && arrived(before)
+                OxLog.warning("conversation.send.failed", "message" to error.message, "delivered" to delivered)
+                if (delivered) {
+                    setPhase(RunPhase.AwaitingStart(before, SystemClock.elapsedRealtime()))
+                    refresh()
+                } else {
+                    restore(text, files)
+                    setPhase(RunPhase.Idle, Notice(error.message ?: "The message was not sent", connection = false))
+                }
+            }
+        }
+    }
+
+    fun sendText(text: String) {
+        draft.setTextAndPlaceCursorAtEnd(text)
+        send()
+    }
+
+    fun resume() = sendText(CONTINUE)
+
+    fun stop() {
+        val id = _state.value.conversationId ?: return
+        if (_state.value.phase != RunPhase.Running && _state.value.phase !is RunPhase.AwaitingStart) return
+        setPhase(RunPhase.Stopping)
+        viewModelScope.launch {
+            try {
+                val result = client.stop(id)
+                OxLog.info("conversation.stop", "id" to id, "wasRunning" to result.wasRunning)
+                refresh()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                setPhase(RunPhase.Running, Notice(error.message ?: "Could not stop the reply", connection = false))
+            }
+        }
+    }
+
+    fun respond(prompt: PendingPrompt, answer: String) {
+        val id = _state.value.conversationId ?: return
+        perform("conversation.respond") {
+            client.respond(id, prompt.id, answer)
+            setPhase(RunPhase.Running)
+        }
+    }
+
+    fun retryFailed() {
+        val id = _state.value.conversationId ?: return
+        perform("conversation.retryFailed") {
+            client.retryFailed(id)
+            setPhase(RunPhase.AwaitingStart(blocks.size, SystemClock.elapsedRealtime()))
+        }
+    }
+
+    fun retry(item: TranscriptItem.AgentContent) {
+        val id = _state.value.conversationId ?: return
+        setPhase(RunPhase.Sending)
+        perform("conversation.retry") {
+            adopt(client.retry(id, item.id))
+            setPhase(RunPhase.AwaitingStart(0, SystemClock.elapsedRealtime()))
+        }
+    }
+
+    fun branch(item: TranscriptItem.AgentContent) {
+        val id = _state.value.conversationId ?: return
+        perform("conversation.branch") { _events.send(ChatEvent.Open(client.branch(id, item.id))) }
+    }
+
+    fun cancelQueued(message: QueuedMessage) {
+        val id = _state.value.conversationId ?: return
+        perform("conversation.cancelQueued") { client.cancelQueued(id, message.id) }
+    }
+
+    fun rename(title: String) {
+        val id = _state.value.conversationId ?: return
+        _state.update { it.copy(title = title) }
+        perform("conversation.rename") { client.rename(id, title) }
+    }
+
+    fun delete() {
+        val id = _state.value.conversationId ?: return
+        perform("conversation.delete") {
+            client.delete(id)
+            _events.send(ChatEvent.Deleted)
+        }
+    }
+
+    fun open(file: FileRef) {
+        val id = _state.value.conversationId ?: return
+        perform("conversation.file") { _events.send(ChatEvent.File(file.name, client.download(id, file.path, file.attachmentId))) }
+    }
+
+    fun toast(message: String) {
+        viewModelScope.launch { _events.send(ChatEvent.Toast(message)) }
+    }
+
+    fun dismissNotice() = notice(null)
+
+    fun transcriptText(): String = _state.value.items.mapNotNull { item ->
+        when (item) {
+            is TranscriptItem.UserText -> "**You:** ${item.text}"
+            is TranscriptItem.AgentContent -> item.parts.filterIsInstance<AgentPart.Text>().joinToString("\n\n") { it.markdown.trim() }.ifBlank { null }
+            else -> null
+        }
+    }.joinToString("\n\n")
+
+    private fun submitEdit(item: TranscriptItem.UserText, text: String) {
+        val id = _state.value.conversationId ?: return
+        draft.clearText()
+        _state.update { it.copy(editing = null) }
+        setPhase(RunPhase.Sending)
+        perform("conversation.edit") {
+            adopt(client.edit(id, item.id, text))
+            setPhase(RunPhase.AwaitingStart(0, SystemClock.elapsedRealtime()))
+        }
+    }
+
+    private suspend fun ensureConversation(): String {
+        _state.value.conversationId?.let { return it }
+        val current = _state.value
+        val created = client.newConversation(current.model?.providerId, current.model?.modelId, current.temporary, current.model?.effort)
+        OxLog.info("conversation.new", "id" to created.conversationId, "model" to created.model, "temporary" to created.temporary)
+        _state.update { it.copy(conversationId = created.conversationId) }
+        if (current.services.isNotEmpty()) client.setServices(created.conversationId, current.services)
+        return created.conversationId
+    }
+
+    private suspend fun arrived(before: Int): Boolean {
+        refresh()
+        return blocks.size > before || _state.value.queued.isNotEmpty()
+    }
+
+    private suspend fun adopt(id: String) {
+        blocks = emptyList()
+        _state.update { it.copy(conversationId = id, items = emptyList()) }
+        refresh()
+    }
+
+    private fun restore(text: String, files: List<Attachment>) {
+        if (draft.text.isEmpty()) draft.setTextAndPlaceCursorAtEnd(text)
+        if (_attachments.value.isEmpty()) _attachments.value = files
+    }
+
+    private fun perform(event: String, action: suspend () -> Unit) {
+        viewModelScope.launch {
+            try {
+                action()
+                OxLog.info(event, "id" to _state.value.conversationId)
+                refresh()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                OxLog.warning("$event.failed", "id" to _state.value.conversationId, "message" to error.message)
+                setPhase(if (_state.value.phase == RunPhase.Sending) RunPhase.Idle else _state.value.phase, Notice(error.message ?: "Something went wrong", connection = false))
+            }
+        }
+    }
+
+    private suspend fun load() {
+        val id = _state.value.conversationId ?: return
+        try {
+            if (useView) apply(client.viewConversation(id)) else applySnapshot(client.openConversation(id).let { it.id to it }, opened = true)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            OxLog.warning("conversation.open.failed", "id" to id, "message" to error.message)
+            _state.update { it.copy(load = LoadState.Failed(error.message ?: "Could not open the conversation")) }
+        }
+    }
+
+    private suspend fun refresh() {
+        val id = _state.value.conversationId ?: return
+        try {
+            if (useView) apply(client.viewConversation(id)) else applySnapshot(client.getConversation(id).let { it.id to it }, opened = false)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            OxLog.warning("conversation.refresh.failed", "id" to id, "message" to error.message)
+            notice(Notice(error.message ?: "Lost the Host connection", connection = true))
+        }
+    }
+
+    private fun apply(view: ConversationView) {
+        if (!view.id.equals(_state.value.conversationId, ignoreCase = true)) {
+            OxLog.info("conversation.view.stale", "id" to view.id, "current" to _state.value.conversationId)
+            return
+        }
+        val old = blocks
+        val changed = view.blocks != old
+        if (changed) blocks = view.blocks
+        _state.update { previous ->
+            previous.copy(
+                conversationId = view.id,
+                load = LoadState.Ready,
+                title = view.title.ifBlank { null },
+                model = modelOf(view.providerId, view.model) ?: previous.model,
+                temporary = view.temporary,
+                items = if (changed || previous.items.isEmpty()) Transcript.items(blocks, old, previous.items) else previous.items,
+                pendingPrompt = view.pendingPrompt,
+                turnEnding = view.turnEnding,
+                followIntents = view.followIntents,
+                queued = view.queued,
+                services = view.services,
+                parentId = view.parentId,
+                parentTitle = view.parentTitle,
+                phase = nextPhase(previous.phase, view.isBusy, view.blocks.size, view.pendingPrompt != null),
+                notice = previous.notice?.takeUnless { it.connection },
+            )
+        }
+    }
+
+    private fun applySnapshot(pair: Pair<String, ConversationSnapshot>, opened: Boolean) {
+        val snapshot = pair.second
+        val old = blocks
+        val changed = snapshot.blocks != old
+        if (changed) blocks = snapshot.blocks
+        _state.update { previous ->
+            previous.copy(
+                load = LoadState.Ready,
+                model = modelOf(null, snapshot.model) ?: previous.model,
+                items = if (changed || opened) Transcript.items(blocks, old, previous.items) else previous.items,
+                pendingPrompt = snapshot.pendingPrompt,
+                phase = nextPhase(previous.phase, snapshot.isBusy, snapshot.blocks.size, snapshot.pendingPrompt != null),
+                notice = previous.notice?.takeUnless { it.connection },
+            )
+        }
+    }
+
+    private fun modelOf(providerId: String?, model: JsonObject): ChatModel? {
+        val id = (model["id"] as? JsonPrimitive)?.contentOrNull ?: return null
+        val name = (model["displayName"] as? JsonPrimitive)?.contentOrNull ?: id
+        return ChatModel(providerId ?: "", id, name, (model["reasoningEffort"] as? JsonPrimitive)?.contentOrNull)
+    }
+
+    private fun nextPhase(current: RunPhase, busy: Boolean, blockCount: Int, prompting: Boolean): RunPhase = when {
+        current == RunPhase.Sending -> current
+        busy -> if (current == RunPhase.Stopping) current else RunPhase.Running
+        current is RunPhase.AwaitingStart ->
+            if (blockCount > current.blockCount + 1 || prompting ||
+                SystemClock.elapsedRealtime() - current.since > START_GRACE.inWholeMilliseconds
+            ) RunPhase.Idle else current
+        else -> RunPhase.Idle
+    }
+
+    private fun setPhase(phase: RunPhase, notice: Notice? = null) {
+        _state.update { it.copy(phase = phase, notice = notice ?: it.notice) }
+    }
+
+    private fun notice(notice: Notice?) {
+        _state.update { it.copy(notice = notice) }
+    }
+
+    class Capabilities(client: HostClient) {
+        val edit = client.supports("conversations.edit")
+        val retry = client.supports("conversations.retry")
+        val branch = client.supports("conversations.branch")
+        val delete = client.supports("conversations.delete")
+        val rename = client.supports("conversations.rename")
+        val attachments = client.supports("conversations.view")
+        val services = client.supports("conversations.setServices")
+        val setModel = client.supports("conversations.setModel")
+        val retryFailed = client.supports("conversations.retryFailed")
+        val cancelQueued = client.supports("conversations.cancelQueued")
+    }
+
+    private companion object {
+        val ACTIVE_POLL = 350.milliseconds
+        val IDLE_POLL = 3.seconds
+        val START_GRACE = 8.seconds
+        val SKILL = Regex("""^/([a-z0-9][a-z0-9-]*)(\s|$)""")
+        const val CONTINUE = "Continue"
+    }
+}
