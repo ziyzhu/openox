@@ -9,8 +9,9 @@ import { check as skills } from "./skills-check.ts";
 import { check as localizations } from "./localization-check.ts";
 import { check as providers } from "./providers.ts";
 import { check as services } from "./services-check.ts";
+import { check as portParity } from "./port-parity-check.ts";
 
-for (const check of [publicBoundary, sourcePolicy, hostPlatforms, hostContract, filesystemPaths, continuationBridges, skills, localizations, providers, services]) {
+for (const check of [publicBoundary, sourcePolicy, hostPlatforms, hostContract, filesystemPaths, continuationBridges, skills, localizations, providers, services, portParity]) {
   await runCheck(check);
 }
 

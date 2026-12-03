@@ -1,0 +1,4 @@
+interface:
+  display_name: "Ox Rewrite"
+  short_description: "Port the iOS app to another platform file for file"
+  default_prompt: "Use $rewrite to start or continue a platform port and report port-status totals, CLI results and UX differences."
