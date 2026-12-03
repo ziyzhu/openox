@@ -215,7 +215,9 @@ final class BrowserSession: NSObject {
         guard scriptMode != mode else { return }
         userContentController.removeAllUserScripts()
         userContentController.addUserScript(WKUserScript(source: Self.frameIdentityScript, injectionTime: .atDocumentStart, forMainFrameOnly: false))
-        userContentController.addUserScript(WKUserScript(source: Self.windowOpenScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        if WebPagePopups.shared.install(on: page) != .installed {
+            userContentController.addUserScript(WKUserScript(source: Self.windowOpenScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
         if events.enabled { userContentController.addUserScript(events.userScript) }
         userContentController.addBridgeUserScripts()
         userContentController.addUserScript(WKUserScript(source: frameServicesScript(self), injectionTime: .atDocumentStart, forMainFrameOnly: false))

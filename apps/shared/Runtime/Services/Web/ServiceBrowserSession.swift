@@ -6,7 +6,7 @@ import WebKit
 @Observable
 final class ServiceBrowserSession {
     private final class Router {
-        var openPopup: @MainActor (URLRequest) -> Void = { _ in }
+        var openPopup: @MainActor (URLRequest) -> Bool = { _ in false }
         var openExternal: @MainActor (URL) -> Void = { _ in }
         var rejectContent: @MainActor (String) -> Void = { _ in }
     }
@@ -29,8 +29,7 @@ final class ServiceBrowserSession {
                 return .cancel
             }
             if action.target == nil {
-                router.openPopup(action.request)
-                return .cancel
+                return router.openPopup(action.request) ? .allow : .cancel
             }
             return .allow
         }
@@ -90,7 +89,7 @@ final class ServiceBrowserSession {
         } else {
             page = WebPage(navigationDecider: NavigationDecider(router: router))
         }
-        router.openPopup = { [weak self] request in self?.loadPopup(request) }
+        router.openPopup = { [weak self] request in self?.openPopup(request) ?? false }
         router.openExternal = { [weak self] url in self?.openExternal(url) }
         router.rejectContent = { [weak self] message in self?.rejectContent(message) }
         #if targetEnvironment(simulator)
@@ -197,10 +196,15 @@ final class ServiceBrowserSession {
         }
     }
 
-    private func loadPopup(_ request: URLRequest) {
+    private func openPopup(_ request: URLRequest) -> Bool {
+        if WebPagePopups.shared.install(on: page) == .installed {
+            Log.ui.info("ServiceBrowser.popup domain=\(serviceDomain) host=\(request.url?.host?.lowercased() ?? "?") disposition=window")
+            return true
+        }
         errorMessage = nil
         observeNavigations()
         page.load(request)
         Log.ui.info("ServiceBrowser.popup domain=\(serviceDomain) host=\(request.url?.host?.lowercased() ?? "?") disposition=same-page")
+        return false
     }
 }

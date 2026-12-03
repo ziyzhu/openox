@@ -100,7 +100,12 @@ extension BrowserSession {
         guard owns(session) else { return .cancel }
         configureScripts(for: url, in: session)
         if action.target == nil {
-            Log.webView.info("Service.navigation popup-request domain=\(domain) session=\(session.logLabel) url=\(LogPrivacy.url(url?.absoluteString ?? "?"))")
+            if WebPagePopups.shared.install(on: session.page) == .installed {
+                Log.webView.info("Service.navigation popup-request domain=\(domain) session=\(session.logLabel) url=\(LogPrivacy.url(url?.absoluteString ?? "?")) disposition=window")
+                session.events.append("popup", ["url": .string(LogPrivacy.url(url?.absoluteString ?? "")), "disposition": .string("window")])
+                return .allow
+            }
+            Log.webView.info("Service.navigation popup-request domain=\(domain) session=\(session.logLabel) url=\(LogPrivacy.url(url?.absoluteString ?? "?")) disposition=samePage")
             session.events.append("popup", ["url": .string(LogPrivacy.url(url?.absoluteString ?? "")), "disposition": .string("samePage")])
             session.page.load(action.request)
             return .cancel
