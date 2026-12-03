@@ -3,10 +3,26 @@ import { basename, resolve } from "node:path";
 import { promisify } from "node:util";
 import { expandHome } from "./agent-sessions.ts";
 
-export type GitRepository = { root: string; name: string; remote?: string };
+export type GitRepository = { root: string; name: string; remote?: string; summary?: GitSummary };
+export type GitSummary = { branch: string | null; ahead: number; behind: number; changes: number; checkedAt: string };
+export type GitChange = { path: string; status: string; added: number | null; deleted: number | null };
+export type GitCommit = { sha: string; subject: string };
+export type GitStatus = GitSummary & { upstream: string | null; commits: GitCommit[]; changes: number; files: GitChange[]; truncated: boolean; branches: string[] };
+export type GitDiff = { diff: string; binary: boolean; truncated: boolean };
 
 const execute = promisify(execFile);
 const GIT_TIMEOUT_MS = 2000;
+const GIT_BUFFER_BYTES = 4 * 1024 * 1024;
+const COMMIT_LIMIT = 20;
+const FILE_LIMIT = 200;
+const BRANCH_LIMIT = 100;
+const DIFF_BYTES = 64 * 1024;
+const COUNTED_UNTRACKED = 50;
+
+function git(directory: string, args: string[]): Promise<string | undefined> {
+  return execute("git", ["--no-optional-locks", "-C", directory, ...args], { timeout: GIT_TIMEOUT_MS, maxBuffer: GIT_BUFFER_BYTES })
+    .then(({ stdout }) => stdout, (error: { code?: unknown; stdout?: unknown }) => error.code === 1 && typeof error.stdout === "string" ? error.stdout : undefined);
+}
 
 function words(segment: string): string[] {
   return (segment.match(/"[^"]*"|'[^']*'|\S+/g) ?? []).map((word) => word.replace(/^(["'])(.*)\1$/, "$2"));
@@ -40,9 +56,97 @@ export function remoteWebURL(remote: string): string | undefined {
 }
 
 export async function describeRepository(directory: string): Promise<GitRepository | undefined> {
-  const git = (args: string[]) => execute("git", ["-C", directory, ...args], { timeout: GIT_TIMEOUT_MS }).then(({ stdout }) => stdout.trim(), () => "");
-  const root = await git(["rev-parse", "--show-toplevel"]);
+  const root = (await git(directory, ["rev-parse", "--show-toplevel"]))?.trim();
   if (!root) return undefined;
-  const remote = remoteWebURL(await git(["remote", "get-url", "origin"]));
+  const remote = remoteWebURL((await git(root, ["remote", "get-url", "origin"]))?.trim() ?? "");
   return { root, name: basename(root), ...(remote ? { remote } : {}) };
+}
+
+function parseStatus(output: string) {
+  let branch: string | null = null;
+  let upstream: string | null = null;
+  let ahead = 0;
+  let behind = 0;
+  const entries: { path: string; status: string }[] = [];
+  const records = output.split("\0");
+  for (let index = 0; index < records.length; index += 1) {
+    const record = records[index]!;
+    if (record.startsWith("# branch.head ")) branch = record.slice(14) === "(detached)" ? null : record.slice(14);
+    else if (record.startsWith("# branch.upstream ")) upstream = record.slice(18);
+    else if (record.startsWith("# branch.ab ")) [ahead, behind] = record.slice(12).split(" ").map((value) => Math.abs(Number(value)) || 0) as [number, number];
+    else if (record.startsWith("1 ")) entries.push({ status: changeLetter(record.slice(2, 4)), path: record.split(" ").slice(8).join(" ") });
+    else if (record.startsWith("2 ")) { entries.push({ status: "R", path: record.split(" ").slice(9).join(" ") }); index += 1; }
+    else if (record.startsWith("u ")) entries.push({ status: "U", path: record.split(" ").slice(10).join(" ") });
+    else if (record.startsWith("? ")) entries.push({ status: "?", path: record.slice(2) });
+  }
+  return { branch, upstream, ahead, behind, entries };
+}
+
+function changeLetter(xy: string): string {
+  if (xy.includes("D")) return "D";
+  if (xy.includes("A")) return "A";
+  if (xy.includes("R")) return "R";
+  return "M";
+}
+
+function parseNumstat(output: string | undefined): Map<string, { added: number | null; deleted: number | null }> {
+  const counts = new Map<string, { added: number | null; deleted: number | null }>();
+  for (const line of output?.split("\n") ?? []) {
+    const [added, deleted, ...path] = line.split("\t");
+    if (!path.length) continue;
+    const name = path.join("\t").replace(/^.*=> /, "").replace(/[{}]/g, "");
+    counts.set(name, { added: added === "-" ? null : Number(added), deleted: deleted === "-" ? null : Number(deleted) });
+  }
+  return counts;
+}
+
+export async function repositoryStatus(root: string): Promise<GitStatus | undefined> {
+  const status = await git(root, ["status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all"]);
+  if (status === undefined) return undefined;
+  const parsed = parseStatus(status);
+  const [log, numstat, branchList] = await Promise.all([
+    parsed.upstream ? git(root, ["log", `--max-count=${COMMIT_LIMIT}`, "--format=%h%x09%s", "@{upstream}..HEAD"]) : Promise.resolve(""),
+    parsed.entries.length ? git(root, ["diff", "HEAD", "--numstat", "--no-renames"]) : Promise.resolve(""),
+    git(root, ["for-each-ref", `--count=${BRANCH_LIMIT}`, "--sort=-committerdate", "--format=%(refname:short)", "refs/heads"]),
+  ]);
+  const counts = parseNumstat(numstat);
+  const commits = (log ?? "").split("\n").filter(Boolean).map((line) => {
+    const [sha, ...subject] = line.split("\t");
+    return { sha: sha!, subject: subject.join("\t") };
+  });
+  const listed = parsed.entries.slice(0, FILE_LIMIT);
+  const counted = new Set(listed.filter((entry) => entry.status === "?").slice(0, COUNTED_UNTRACKED).map((entry) => entry.path));
+  const files = await Promise.all(listed.map(async (entry) => ({
+    ...entry, ...(counts.get(entry.path) ?? (counted.has(entry.path) ? await untrackedCounts(root, entry.path) : { added: null, deleted: null })),
+  })));
+  return {
+    branch: parsed.branch, upstream: parsed.upstream, ahead: parsed.ahead, behind: parsed.behind,
+    changes: parsed.entries.length, commits, files, truncated: parsed.entries.length > FILE_LIMIT, checkedAt: new Date().toISOString(),
+    branches: (branchList ?? "").split("\n").filter(Boolean),
+  };
+}
+
+async function untrackedCounts(root: string, path: string): Promise<{ added: number | null; deleted: number | null }> {
+  const [line] = ((await git(root, ["diff", "--no-index", "--numstat", "--", "/dev/null", path])) ?? "").split("\n");
+  const added = line?.split("\t")[0];
+  return { added: added && added !== "-" ? Number(added) : null, deleted: 0 };
+}
+
+export async function repositoryDiff(root: string, path: string, untracked: boolean): Promise<GitDiff | undefined> {
+  const args = untracked ? ["diff", "--no-index", "--no-color", "--", "/dev/null", path] : ["diff", "HEAD", "--no-color", "--no-renames", "--", path];
+  const output = await git(root, args);
+  if (output === undefined) return undefined;
+  const binary = /^Binary files /m.test(output);
+  const bytes = Buffer.from(output);
+  const truncated = bytes.length > DIFF_BYTES;
+  return { diff: truncated ? bytes.subarray(0, DIFF_BYTES).toString("utf8").replace(/\n[^\n]*$/, "\n") : output, binary, truncated };
+}
+
+export async function switchBranch(root: string, branch: string): Promise<string | undefined> {
+  return await execute("git", ["-C", root, "switch", "--no-guess", "--", branch], { timeout: 10_000, maxBuffer: GIT_BUFFER_BYTES })
+    .then(() => undefined, (error: { stderr?: unknown }) => String(error.stderr ?? "git switch failed").trim().split("\n").slice(0, 4).join("\n"));
+}
+
+export function summarize(status: GitStatus): GitSummary {
+  return { branch: status.branch, ahead: status.ahead, behind: status.behind, changes: status.changes, checkedAt: status.checkedAt };
 }

@@ -133,7 +133,7 @@ struct DiffChangeCounts: View {
     }
 }
 
-private struct DiffHunkBody: View {
+struct DiffHunkBody: View {
     let lines: [DiffDocument.CodeLine]
     let fadeKey: Int?
     let minWidth: CGFloat

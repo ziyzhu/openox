@@ -18,11 +18,14 @@ import {
   type AgentModelRef,
   type AgentPromptNotification,
   type AgentPushRegistration,
+  type AgentRepositoryDiffRequest,
+  type AgentRepositoryStatusRequest,
+  type AgentRepositorySwitchRequest,
   type AgentRespondRequest,
   type AgentTool,
 } from "@openox/protocol/agent";
 import { DEFAULT_EVENT_LIMITS, EventLog, type EventLimits } from "./agent-events.ts";
-import { describeRepository, gitDirectories } from "./agent-git.ts";
+import { describeRepository, gitDirectories, repositoryDiff, repositoryStatus, summarize, switchBranch, type GitRepository } from "./agent-git.ts";
 import { agentLog } from "./agent-log.ts";
 import { BRIDGE_ENVIRONMENT, ORIGIN_ENTRY, ORIGIN_ENVIRONMENT, writePiExtension } from "./agent-pi-extension.ts";
 import { approvalArguments, exitMessage, PiProcess, piVersion, type Approval, type PiCommand, type PiExit, type PiRecord } from "./agent-pi.ts";
@@ -61,7 +64,8 @@ type Conversation = {
   prompts: Map<string, AgentPromptNotification>;
   activeTools: Set<string>;
   gitCommands: Map<string, string>;
-  repositories: Set<string>;
+  repositories: Map<string, GitRepository>;
+  gitRefresh: Promise<void>;
   steering: number;
   steers: SteerQueue;
   events: EventLog;
@@ -147,6 +151,9 @@ export class AgentServer {
     "conversations.rename": (params: { id: string; title: string }) => this.rename(params.id, params.title),
     "files.write": (params: AgentFileWriteRequest) => this.writeFile(params),
     "files.read": (params: AgentFileReadRequest) => this.readFile(params),
+    "repositories.status": (params: AgentRepositoryStatusRequest) => this.repositoryStatus(params),
+    "repositories.diff": (params: AgentRepositoryDiffRequest) => this.repositoryDiff(params),
+    "repositories.switch": (params: AgentRepositorySwitchRequest) => this.switchRepositoryBranch(params),
     "notifications.register": (params: AgentPushRegistration) => this.push.register(params).then(() => ({})),
     "notifications.unregister": (params: { token: string }) => this.push.unregister(params.token).then(() => ({})),
   };
@@ -573,7 +580,7 @@ export class AgentServer {
   private register(id: string, cwd: string, origin: Origin, context: AgentContext, tools: AgentTool[], title: string | null): Conversation {
     const conversation: Conversation = {
       id, cwd, origin, context, tools, title, subscribers: new Set(), process: { kind: "stopped" }, prompts: new Map(), activeTools: new Set(), steering: 0,
-      gitCommands: new Map(), repositories: new Set(),
+      gitCommands: new Map(), repositories: new Map(), gitRefresh: Promise.resolve(),
       steers: new SteerQueue(id),
       events: new EventLog(this.options.eventLimits ?? DEFAULT_EVENT_LIMITS), deliveries: new Map(), reply: "",
     };
@@ -695,19 +702,89 @@ export class AgentServer {
     }
     if (record.type !== "tool_execution_end") return;
     const command = conversation.gitCommands.get(id);
-    if (command === undefined) return;
     conversation.gitCommands.delete(id);
-    void this.announceRepositories(conversation, command);
+    void this.refreshRepositories(conversation, command);
   }
 
-  private async announceRepositories(conversation: Conversation, command: string): Promise<void> {
-    for (const directory of gitDirectories(command, conversation.cwd)) {
-      const repository = await describeRepository(directory);
-      if (!repository || conversation.repositories.has(repository.root)) continue;
-      conversation.repositories.add(repository.root);
-      agentLog("git.repository", { conversation: conversation.id, name: repository.name, remote: repository.remote !== undefined });
+  private async refreshRepositories(conversation: Conversation, command?: string): Promise<void> {
+    if (command !== undefined) {
+      for (const directory of gitDirectories(command, conversation.cwd)) {
+        const repository = await describeRepository(directory);
+        if (!repository || conversation.repositories.has(repository.root)) continue;
+        conversation.repositories.set(repository.root, repository);
+        agentLog("git.repository", { conversation: conversation.id, name: repository.name, remote: repository.remote !== undefined });
+      }
+    }
+    if (conversation.repositories.size === 0) return;
+    conversation.gitRefresh = conversation.gitRefresh.then(() => this.publishSummaries(conversation));
+    await conversation.gitRefresh;
+  }
+
+  private async publishSummaries(conversation: Conversation): Promise<void> {
+    for (const repository of conversation.repositories.values()) {
+      const status = await repositoryStatus(repository.root);
+      if (!status) continue;
+      const summary = summarize(status);
+      if (repository.summary && sameSummary(repository.summary, summary)) continue;
+      repository.summary = summary;
       this.publish(conversation, { type: "git_repository", repository });
     }
+  }
+
+  private async repositoryStatus(params: AgentRepositoryStatusRequest) {
+    const root = resolve(expandHome(params.root));
+    if (!(await this.usedRepository(params.id, root))) {
+      agentLog("repositories.status.rejected", { conversation: params.id });
+      throw new RPCError(-32602, "repositories.status only reports repositories this conversation ran git in");
+    }
+    const status = await repositoryStatus(root);
+    if (!status) throw new RPCError(-32602, "repositories.status root is no longer a git repository");
+    const conversation = this.conversations.get(params.id);
+    if (conversation && !conversation.repositories.has(root)) {
+      const repository = await describeRepository(root);
+      if (repository) conversation.repositories.set(root, repository);
+    }
+    const known = conversation?.repositories.get(root);
+    if (known) known.summary = summarize(status);
+    return status;
+  }
+
+  private async repositoryDiff(params: AgentRepositoryDiffRequest) {
+    const root = resolve(expandHome(params.root));
+    if (!(await this.usedRepository(params.id, root))) throw new RPCError(-32602, "repositories.diff only reads repositories this conversation ran git in");
+    const absolute = resolve(root, params.path);
+    if (!absolute.startsWith(`${root}/`)) throw new RPCError(-32602, "repositories.diff path is outside the repository");
+    const change = (await repositoryStatus(root))?.files.find((file) => file.path === params.path);
+    if (!change) throw new RPCError(-32602, "repositories.diff path has no pending change");
+    const diff = await repositoryDiff(root, params.path, change.status === "?");
+    if (!diff) throw new RPCError(PI_FAILURE, "git diff failed");
+    return diff;
+  }
+
+  private async switchRepositoryBranch(params: AgentRepositorySwitchRequest) {
+    const root = resolve(expandHome(params.root));
+    if (!(await this.usedRepository(params.id, root))) throw new RPCError(-32602, "repositories.switch only changes repositories this conversation ran git in");
+    const conversation = this.conversations.get(params.id);
+    if (conversation && this.runState(conversation) === "running") throw new RPCError(-32602, "Wait for the agent to finish before switching branches");
+    if (!(await repositoryStatus(root))?.branches.includes(params.branch)) throw new RPCError(-32602, "repositories.switch branch is not a local branch");
+    const failure = await switchBranch(root, params.branch);
+    agentLog("repositories.switch", { conversation: params.id, ok: failure === undefined });
+    if (failure) throw new RPCError(-32602, failure);
+    if (conversation) await this.refreshRepositories(conversation);
+    return await this.repositoryStatus(params);
+  }
+
+  private async usedRepository(id: string, root: string): Promise<boolean> {
+    if (this.conversations.get(id)?.repositories.has(root)) return true;
+    const session = await this.sessions.find(id);
+    if (!session) throw new RPCError(UNKNOWN_CONVERSATION, `Conversation ${id} has no saved history`);
+    if ((await describeRepository(root))?.root !== root) return false;
+    for (const command of bashCommands(await readFile(session.path, "utf8"))) {
+      for (const directory of gitDirectories(command, session.cwd)) {
+        if ((await describeRepository(directory))?.root === root) return true;
+      }
+    }
+    return false;
   }
 
   private settle(conversation: Conversation, pi: PiProcess): void {
@@ -803,6 +880,24 @@ function assistantLinks(sessionText: string, cwd: string): Set<string> {
 
 function decodeLink(link: string): string {
   try { return decodeURIComponent(link); } catch { return link; }
+}
+
+function sameSummary(a: { branch: string | null; ahead: number; behind: number; changes: number }, b: typeof a): boolean {
+  return a.branch === b.branch && a.ahead === b.ahead && a.behind === b.behind && a.changes === b.changes;
+}
+
+function bashCommands(sessionText: string): string[] {
+  const commands: string[] = [];
+  for (const line of sessionText.split("\n")) {
+    if (!line.includes('"toolCall"') || !line.includes("git")) continue;
+    let entry: { message?: { content?: unknown } };
+    try { entry = JSON.parse(line); } catch { continue; }
+    const content = Array.isArray(entry.message?.content) ? entry.message.content : [];
+    for (const block of content as { type?: unknown; name?: unknown; arguments?: { command?: unknown } }[]) {
+      if (block.type === "toolCall" && block.name === "bash" && typeof block.arguments?.command === "string") commands.push(block.arguments.command);
+    }
+  }
+  return commands;
 }
 
 function assistantText(record: PiRecord): string | undefined {

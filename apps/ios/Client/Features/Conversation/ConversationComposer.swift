@@ -203,7 +203,7 @@ struct ConversationComposer: View, Equatable {
     let conversationFiles: [FileItem]
     var children: [ChildConversationSnapshot] = []
     var repositories: [RemoteGitRepository] = []
-    var agentName: String?
+    var onOpenRepository: (String) -> Void = { _ in }
     var onOpenChild: (UUID) -> Void = { _ in }
     var onDeleteChild: (UUID) -> Void = { _ in }
     let fieldFocused: FocusState<Bool>.Binding
@@ -259,7 +259,6 @@ struct ConversationComposer: View, Equatable {
             && lhs.conversationFiles == rhs.conversationFiles
             && lhs.children == rhs.children
             && lhs.repositories == rhs.repositories
-            && lhs.agentName == rhs.agentName
             && lhs.isFieldFocused == rhs.isFieldFocused
             && lhs.sessionID == rhs.sessionID
             && lhs.isConversationEmpty == rhs.isConversationEmpty
@@ -612,7 +611,7 @@ struct ConversationComposer: View, Equatable {
                     let labels = GitRepositoryLabel.labels(for: repositories)
                     ForEach(repositories, id: \.root) { repository in
                         if let label = labels[repository.root] {
-                            GitRepositoryChip(repository: repository, label: label, agentName: agentName)
+                            GitRepositoryChip(repository: repository, label: label) { onOpenRepository(repository.root) }
                         }
                     }
                     ForEach(attachedServices) { attachedServicePill($0) }

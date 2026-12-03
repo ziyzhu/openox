@@ -240,8 +240,13 @@ nonisolated enum A11yID {
 
         enum GitRepository {
             static func chip(_ root: String) -> String { "conversation.gitRepository.\(root)" }
+            static let sheet = "conversation.gitRepository.sheet"
             static let path = "conversation.gitRepository.path"
+            static func change(_ path: String) -> String { "conversation.gitRepository.change.\(path)" }
+            static let close = "conversation.gitRepository.close"
             static let remote = "conversation.gitRepository.remote"
+            static let branch = "conversation.gitRepository.branch"
+            static let error = "conversation.gitRepository.error"
         }
 
         enum FileItem {

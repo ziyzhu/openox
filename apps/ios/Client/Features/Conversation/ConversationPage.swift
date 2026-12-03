@@ -91,12 +91,14 @@ struct ConversationPage: View {
         case modelPicker
         case serviceDetail(Service)
         case conversationFiles
+        case repository(String)
 
         var id: String {
             switch self {
             case .modelPicker: "modelPicker"
             case .serviceDetail(let service): "serviceDetail:\(service.domain)"
             case .conversationFiles: "conversationFiles"
+            case .repository(let root): "repository:\(root)"
             }
         }
     }
@@ -202,6 +204,12 @@ struct ConversationPage: View {
                 }
             }
         )
+    }
+
+    private func presentRepository(_ root: String) {
+        Log.ui.info("ConversationPage.repositoryPresent conversation=\(conversation.id) composerFocused=\(composerFocused)")
+        composerFocused = false
+        modalPresentation = .sheet(.repository(root))
     }
 
     private func presentServiceDetail(_ service: Service) {
@@ -524,6 +532,9 @@ struct ConversationPage: View {
                         Log.ui.info("ConversationPage.filePreview select conversation=\(conversation.id) filename=\(file.fileName)")
                     }
                     .presentationDetents([.medium, .large])
+                case .repository(let root):
+                    GitRepositorySheet(conversation: conversation, root: root)
+                        .presentationDetents([.medium, .large])
                 }
             }
             .presentationDragIndicator(.visible)
@@ -1453,7 +1464,7 @@ struct ConversationPage: View {
             conversationFiles: conversationFiles,
             children: childConversations,
             repositories: conversation.remoteAgent?.repositories ?? [],
-            agentName: conversation.remoteAgentName,
+            onOpenRepository: presentRepository,
             onOpenChild: onOpenConversation,
             onDeleteChild: deleteChild,
             fieldFocused: $composerFocused,

@@ -100,6 +100,29 @@ export const AgentSchemas = {
     modifiedMs: I({ minimum: 0, description: "File modification time; changes between chunks restart the download." }),
     data: S({ maxLength: AGENT_FILE_CHUNK_BASE64, description: "Base64 chunk starting at offset." }),
   }),
+  AgentRepositoryStatusRequest: object("AgentRepositoryStatusRequest", {
+    id: conversationId(), root: S({ minLength: 1, maxLength: 4096, description: "Repository root a git_repository event in this conversation reported." }),
+  }),
+  AgentRepositoryStatusResult: object("AgentRepositoryStatusResult", {
+    branch: Type.Union([S(), Type.Null()], { description: "Current branch; null when HEAD is detached." }),
+    upstream: Type.Union([S(), Type.Null()]), ahead: I({ minimum: 0 }), behind: I({ minimum: 0 }),
+    changes: I({ minimum: 0, description: "Changed and untracked paths, including any beyond files." }),
+    commits: A(Type.Object({ sha: S(), subject: S() }), { description: "Commits not on the upstream, newest first, at most 20." }),
+    files: A(Type.Object({ path: S(), status: S(), added: Type.Union([I(), Type.Null()]), deleted: Type.Union([I(), Type.Null()]) }), { description: "At most 200 changed paths." }),
+    truncated: B(), checkedAt: S(),
+    branches: A(S(), { description: "Local branch names, at most 100." }),
+  }),
+  AgentRepositoryDiffRequest: object("AgentRepositoryDiffRequest", {
+    id: conversationId(), root: S({ minLength: 1, maxLength: 4096 }),
+    path: S({ minLength: 1, maxLength: 4096, description: "A changed path relative to root, as listed in repositories.status files." }),
+  }),
+  AgentRepositoryDiffResult: object("AgentRepositoryDiffResult", {
+    diff: S({ description: "Unified diff against HEAD; untracked files diff against an empty file. At most 64 KiB." }),
+    binary: B(), truncated: B(),
+  }),
+  AgentRepositorySwitchRequest: object("AgentRepositorySwitchRequest", {
+    id: conversationId(), root: S({ minLength: 1, maxLength: 4096 }), branch: S({ minLength: 1, maxLength: 255, description: "An existing local branch." }),
+  }),
   AgentRespondRequest: object("AgentRespondRequest", {
     id: conversationId(), promptId: S(), value: optional(S()), confirmed: optional(B()), cancelled: optional(B()),
   }),
@@ -155,6 +178,9 @@ export const AgentMethods = {
   "conversations.rename": method("AgentRenameRequest", "AgentEmptyResult"),
   "files.write": method("AgentFileWriteRequest", "AgentFileWriteResult"),
   "files.read": method("AgentFileReadRequest", "AgentFileReadResult"),
+  "repositories.status": method("AgentRepositoryStatusRequest", "AgentRepositoryStatusResult"),
+  "repositories.diff": method("AgentRepositoryDiffRequest", "AgentRepositoryDiffResult"),
+  "repositories.switch": method("AgentRepositorySwitchRequest", "AgentRepositoryStatusResult"),
   "notifications.register": method("AgentPushRegistration", "AgentEmptyResult"),
   "notifications.unregister": method("AgentPushUnregistration", "AgentEmptyResult"),
 } as const;
@@ -188,6 +214,9 @@ export type AgentOpenResult = Static<typeof AgentSchemas.AgentOpenResult>;
 export type AgentSendRequest = Static<typeof AgentSchemas.AgentSendRequest>;
 export type AgentFileWriteRequest = Static<typeof AgentSchemas.AgentFileWriteRequest>;
 export type AgentFileReadRequest = Static<typeof AgentSchemas.AgentFileReadRequest>;
+export type AgentRepositoryStatusRequest = Static<typeof AgentSchemas.AgentRepositoryStatusRequest>;
+export type AgentRepositoryDiffRequest = Static<typeof AgentSchemas.AgentRepositoryDiffRequest>;
+export type AgentRepositorySwitchRequest = Static<typeof AgentSchemas.AgentRepositorySwitchRequest>;
 export type AgentRespondRequest = Static<typeof AgentSchemas.AgentRespondRequest>;
 export type AgentPromptNotification = Static<typeof AgentSchemas.AgentPromptNotification>;
 export type AgentChangedNotification = Static<typeof AgentSchemas.AgentChangedNotification>;

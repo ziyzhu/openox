@@ -491,7 +491,7 @@ extension Conversation {
     private func recordRemoteRepository(_ event: JSONValue) {
         guard let fields = event.objectValue, fields["type"]?.stringValue == "git_repository",
               let value = fields["repository"], var binding = remoteAgent else { return }
-        guard let repository = try? JSONDecoder().decode(RemoteGitRepository.self, from: JSONEncoder().encode(value)) else {
+        guard let repository = try? RemoteGitStatus.decoder.decode(RemoteGitRepository.self, from: JSONEncoder().encode(value)) else {
             Log.session.warning("Conversation.remote repository undecodable id=\(id)")
             return
         }
@@ -504,6 +504,44 @@ extension Conversation {
         binding.repositories = repositories
         remoteAgent = binding
         Log.session.info("Conversation.remote repository id=\(id) count=\(repositories.count)")
+    }
+
+    func remoteRepositoryStatus(_ root: String) async throws -> RemoteGitStatus {
+        let status = try RemoteGitStatus.decode(try await callRepository("repositories.status", root, [:], timeout: .seconds(10)))
+        updateRemoteSummary(root, status.summary)
+        return status
+    }
+
+    func remoteRepositoryDiff(_ root: String, path: String) async throws -> RemoteGitStatus.Diff {
+        let value = try await callRepository("repositories.diff", root, ["path": .string(path)], timeout: .seconds(10))
+        return try JSONDecoder().decode(RemoteGitStatus.Diff.self, from: JSONEncoder().encode(value))
+    }
+
+    func switchRemoteBranch(_ root: String, to branch: String) async throws -> RemoteGitStatus {
+        Log.session.info("Conversation.remote switchBranch id=\(id)")
+        let status = try RemoteGitStatus.decode(try await callRepository("repositories.switch", root, ["branch": .string(branch)], timeout: .seconds(20)))
+        updateRemoteSummary(root, status.summary)
+        return status
+    }
+
+    private func callRepository(_ method: String, _ root: String, _ fields: [String: JSONValue], timeout: Duration) async throws -> JSONValue {
+        guard let binding = remoteAgent, let conversationID = binding.conversationID else {
+            throw RemoteAgentError.invalidResponse(method)
+        }
+        var params = fields
+        params["id"] = .string(conversationID)
+        params["root"] = .string(root)
+        return try await RemoteAgentDirectory.shared.client(for: binding.endpoint).call(method, .object(params), timeout: timeout)
+    }
+
+    private func updateRemoteSummary(_ root: String, _ summary: RemoteGitSummary) {
+        guard var binding = remoteAgent, var repositories = binding.repositories,
+              let index = repositories.firstIndex(where: { $0.root == root }),
+              repositories[index].summary.map({ ($0.branch, $0.ahead, $0.behind, $0.changes) != (summary.branch, summary.ahead, summary.behind, summary.changes) }) ?? true
+        else { return }
+        repositories[index].summary = summary
+        binding.repositories = repositories
+        remoteAgent = binding
     }
 
     private func attachRemote(_ session: RemoteSession, lastSeq: inout Int?) async -> ConversationRunResult? {
