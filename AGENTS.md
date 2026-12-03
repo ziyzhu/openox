@@ -66,6 +66,7 @@ After you push a change:
 
 ## Repository Rules
 
+1. This is a public open-source repository on GitHub (https://github.com/ziyzhu/openox); never commit secrets, credentials, or personal data.
 1. The app must remain neutral to LLM provider.
 1. Logs are user-owned on-device diagnostics.
 1. When OpenOx functionality uses OAuth, use apps registered as OpenOx.
