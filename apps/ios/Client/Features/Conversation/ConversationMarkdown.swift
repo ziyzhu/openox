@@ -787,7 +787,9 @@ private actor MarkdownParser {
             settled.blocks += MarkdownBlock.parse(split.settled)
             settled.utf8Count += consumed
         }
-        let tail = split.inFence ? split.tail : StreamingMarkdownText.stableWords(split.tail)
+        let lastLine = split.tail.split(separator: "\n", omittingEmptySubsequences: false).last ?? ""
+        let endsInEmbed = MarkdownBlock.embed(lastLine.trimmingCharacters(in: .whitespaces)) != nil
+        let tail = split.inFence || endsInEmbed ? split.tail : StreamingMarkdownText.stableWords(split.tail)
         return (settled.blocks + MarkdownBlock.parse(StreamingMarkdownTail.gate(tail)), settled, split.inFence)
     }
 
