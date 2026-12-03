@@ -382,6 +382,7 @@ extension Conversation {
                     guard seq > (lastSeq ?? 0) else { continue }
                     lastSeq = seq
                 }
+                recordRemoteRepository(value)
                 if value.objectValue?["type"]?.stringValue == "agent_start" { Task { await client.stop(conversationID) } }
                 if case .settled = events.receive(value).1 {
                     Log.session.info("Conversation.remote stop settled id=\(id) conversation=\(conversationID)")
@@ -403,6 +404,7 @@ extension Conversation {
                     lastSeq = seq
                     if case .catchingUp(let through) = remoteLink, seq >= through { setRemoteLink(nil) }
                 }
+                recordRemoteRepository(value)
                 let adopted = await adoptRemoteImages(value, into: &events)
                 let (agentEvents, progress) = events.receive(adopted)
                 for event in agentEvents {
@@ -484,6 +486,24 @@ extension Conversation {
             guard !Task.isCancelled, let self, remoteLink == link else { return }
             presentedRemoteLink = link
         }
+    }
+
+    private func recordRemoteRepository(_ event: JSONValue) {
+        guard let fields = event.objectValue, fields["type"]?.stringValue == "git_repository",
+              let value = fields["repository"], var binding = remoteAgent else { return }
+        guard let repository = try? JSONDecoder().decode(RemoteGitRepository.self, from: JSONEncoder().encode(value)) else {
+            Log.session.warning("Conversation.remote repository undecodable id=\(id)")
+            return
+        }
+        var repositories = binding.repositories ?? []
+        if let index = repositories.firstIndex(where: { $0.root == repository.root }) {
+            repositories[index] = repository
+        } else {
+            repositories.append(repository)
+        }
+        binding.repositories = repositories
+        remoteAgent = binding
+        Log.session.info("Conversation.remote repository id=\(id) count=\(repositories.count)")
     }
 
     private func attachRemote(_ session: RemoteSession, lastSeq: inout Int?) async -> ConversationRunResult? {

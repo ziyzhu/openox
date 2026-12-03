@@ -1452,6 +1452,8 @@ struct ConversationPage: View {
             attachedServices: conversation.attachedServices,
             conversationFiles: conversationFiles,
             children: childConversations,
+            repositories: conversation.remoteAgent?.repositories ?? [],
+            agentName: conversation.remoteAgentName,
             onOpenChild: onOpenConversation,
             onDeleteChild: deleteChild,
             fieldFocused: $composerFocused,
@@ -1506,6 +1508,7 @@ struct ConversationPage: View {
                     hasFiles: !conversationFiles.isEmpty,
                     hasAttachedServices: !conversation.attachedServices.isEmpty,
                     hasChildren: !conversation.childIDs.isEmpty,
+                    hasRepositories: !(conversation.remoteAgent?.repositories ?? []).isEmpty,
                     floatsTopStrip: floatsTopStrip,
                     composerButtonSize: composerButtonSize
                 ) {

@@ -22,6 +22,7 @@ import {
   type AgentTool,
 } from "@openox/protocol/agent";
 import { DEFAULT_EVENT_LIMITS, EventLog, type EventLimits } from "./agent-events.ts";
+import { describeRepository, gitDirectories } from "./agent-git.ts";
 import { agentLog } from "./agent-log.ts";
 import { BRIDGE_ENVIRONMENT, ORIGIN_ENTRY, ORIGIN_ENVIRONMENT, writePiExtension } from "./agent-pi-extension.ts";
 import { approvalArguments, exitMessage, PiProcess, piVersion, type Approval, type PiCommand, type PiExit, type PiRecord } from "./agent-pi.ts";
@@ -59,6 +60,8 @@ type Conversation = {
   process: ProcessState;
   prompts: Map<string, AgentPromptNotification>;
   activeTools: Set<string>;
+  gitCommands: Map<string, string>;
+  repositories: Set<string>;
   steering: number;
   steers: SteerQueue;
   events: EventLog;
@@ -570,6 +573,7 @@ export class AgentServer {
   private register(id: string, cwd: string, origin: Origin, context: AgentContext, tools: AgentTool[], title: string | null): Conversation {
     const conversation: Conversation = {
       id, cwd, origin, context, tools, title, subscribers: new Set(), process: { kind: "stopped" }, prompts: new Map(), activeTools: new Set(), steering: 0,
+      gitCommands: new Map(), repositories: new Set(),
       steers: new SteerQueue(id),
       events: new EventLog(this.options.eventLimits ?? DEFAULT_EVENT_LIMITS), deliveries: new Map(), reply: "",
     };
@@ -652,6 +656,7 @@ export class AgentServer {
     conversation.process = { kind: "stopped" };
     conversation.prompts.clear();
     conversation.activeTools.clear();
+    conversation.gitCommands.clear();
     conversation.steers.reset();
     const error = exit.requested ? undefined : exitMessage(exit);
     this.notify(conversation, "conversations.changed", { id: conversation.id, state: "exited", title: conversation.title, error });
@@ -665,8 +670,8 @@ export class AgentServer {
     }
     if (record.type === "entry_appended" && (record.entry as { customType?: unknown } | undefined)?.customType === ORIGIN_ENTRY) return;
     conversation.steers.observe(record);
-    const text = conversation.events.append((seq) => JSON.stringify({ jsonrpc: "2.0", method: "conversations.event", params: { id: conversation.id, seq, event: record } }));
-    for (const socket of conversation.subscribers) this.sendText(socket, text);
+    this.publish(conversation, record);
+    this.observeGit(conversation, record);
     if (record.type === "agent_start") this.setRun(conversation, pi, "running");
     else if (record.type === "agent_settled") this.settle(conversation, pi);
     else if (record.type === "queue_update") this.queued(conversation, pi, Array.isArray(record.steering) ? record.steering.length : 0);
@@ -674,6 +679,35 @@ export class AgentServer {
     else if (record.type === "tool_execution_start") conversation.activeTools.add(String(record.toolCallId));
     else if (record.type === "tool_execution_end") conversation.activeTools.delete(String(record.toolCallId));
     else if (record.type === "message_end") conversation.reply = assistantText(record) ?? conversation.reply;
+  }
+
+  private publish(conversation: Conversation, record: PiRecord): void {
+    const text = conversation.events.append((seq) => JSON.stringify({ jsonrpc: "2.0", method: "conversations.event", params: { id: conversation.id, seq, event: record } }));
+    for (const socket of conversation.subscribers) this.sendText(socket, text);
+  }
+
+  private observeGit(conversation: Conversation, record: PiRecord): void {
+    const id = String(record.toolCallId);
+    if (record.type === "tool_execution_start" && record.toolName === "bash") {
+      const command = (record.args as { command?: unknown } | undefined)?.command;
+      if (typeof command === "string" && /\bgit\b/.test(command)) conversation.gitCommands.set(id, command);
+      return;
+    }
+    if (record.type !== "tool_execution_end") return;
+    const command = conversation.gitCommands.get(id);
+    if (command === undefined) return;
+    conversation.gitCommands.delete(id);
+    void this.announceRepositories(conversation, command);
+  }
+
+  private async announceRepositories(conversation: Conversation, command: string): Promise<void> {
+    for (const directory of gitDirectories(command, conversation.cwd)) {
+      const repository = await describeRepository(directory);
+      if (!repository || conversation.repositories.has(repository.root)) continue;
+      conversation.repositories.add(repository.root);
+      agentLog("git.repository", { conversation: conversation.id, name: repository.name, remote: repository.remote !== undefined });
+      this.publish(conversation, { type: "git_repository", repository });
+    }
   }
 
   private settle(conversation: Conversation, pi: PiProcess): void {

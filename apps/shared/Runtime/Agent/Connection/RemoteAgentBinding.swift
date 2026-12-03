@@ -14,4 +14,11 @@ nonisolated struct RemoteAgentBinding: Codable, Equatable, Sendable {
     var cwd: String?
     var lastSeq: Int?
     var detached: Bool?
+    var repositories: [RemoteGitRepository]?
+}
+
+nonisolated struct RemoteGitRepository: Codable, Equatable, Hashable, Sendable {
+    var root: String
+    var name: String
+    var remote: String?
 }

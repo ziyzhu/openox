@@ -238,6 +238,12 @@ nonisolated enum A11yID {
             static func delete(_ id: UUID) -> String { "conversation.children.delete.\(id.uuidString)" }
         }
 
+        enum GitRepository {
+            static func chip(_ root: String) -> String { "conversation.gitRepository.\(root)" }
+            static let path = "conversation.gitRepository.path"
+            static let remote = "conversation.gitRepository.remote"
+        }
+
         enum FileItem {
             static let open = "conversation.file.open"
             static let list = "conversation.file.list"

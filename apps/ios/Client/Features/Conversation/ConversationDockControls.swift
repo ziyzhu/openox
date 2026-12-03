@@ -45,6 +45,7 @@ struct ScrollToBottomControl: View {
     let hasFiles: Bool
     let hasAttachedServices: Bool
     var hasChildren = false
+    var hasRepositories = false
     let floatsTopStrip: Bool
     let composerButtonSize: CGFloat
     let action: () -> Void
@@ -56,7 +57,7 @@ struct ScrollToBottomControl: View {
 
     private var offset: CGFloat {
         let isResting = !composerFocused && composer.isEmpty && !isEditingMessage
-        let showsTopStrip = isEditingMessage || hasFiles || hasAttachedServices || hasChildren
+        let showsTopStrip = isEditingMessage || hasFiles || hasAttachedServices || hasChildren || hasRepositories
         let firstSurfaceTop = ConversationComposer.firstSurfaceTopOffset(
             isResting: isResting,
             showsTopStrip: showsTopStrip,

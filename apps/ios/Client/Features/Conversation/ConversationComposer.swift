@@ -202,6 +202,8 @@ struct ConversationComposer: View, Equatable {
     let attachedServices: [Service]
     let conversationFiles: [FileItem]
     var children: [ChildConversationSnapshot] = []
+    var repositories: [RemoteGitRepository] = []
+    var agentName: String?
     var onOpenChild: (UUID) -> Void = { _ in }
     var onDeleteChild: (UUID) -> Void = { _ in }
     let fieldFocused: FocusState<Bool>.Binding
@@ -256,6 +258,8 @@ struct ConversationComposer: View, Equatable {
             && zip(lhs.attachedServices, rhs.attachedServices).allSatisfy { $0 === $1 }
             && lhs.conversationFiles == rhs.conversationFiles
             && lhs.children == rhs.children
+            && lhs.repositories == rhs.repositories
+            && lhs.agentName == rhs.agentName
             && lhs.isFieldFocused == rhs.isFieldFocused
             && lhs.sessionID == rhs.sessionID
             && lhs.isConversationEmpty == rhs.isConversationEmpty
@@ -352,37 +356,11 @@ struct ConversationComposer: View, Equatable {
                 .padding(.bottom, draftAttachmentBottomPadding)
             }
             .excludesCompactPageSwitch()
-            .overlay { chipRowEdgeGlow }
         }
     }
 
     private var draftAttachmentBottomPadding: CGFloat {
         6
-    }
-
-    private var chipRowEdgeGlow: some View {
-        HStack(spacing: 0) {
-            chipRowEdgeGradient
-            Spacer(minLength: 0)
-            chipRowEdgeGradient
-                .scaleEffect(x: -1)
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-
-    private var chipRowEdgeGradient: some View {
-        LinearGradient(
-            colors: [
-                Theme.Colors.conversationSurface.color(for: colorScheme).opacity(0.8),
-                Theme.Colors.conversationSurface.color(for: colorScheme).opacity(0.25),
-                Theme.Colors.conversationSurface.color(for: colorScheme).opacity(0)
-            ],
-            startPoint: .leading,
-            endPoint: .trailing
-        )
-        .frame(width: Theme.Spacing.md)
-        .blur(radius: 1)
     }
 
     @ViewBuilder
@@ -514,7 +492,7 @@ struct ConversationComposer: View, Equatable {
     }
 
     private var showsTopStrip: Bool {
-        isEditingMessage || !conversationFiles.isEmpty || !attachedServices.isEmpty || !children.isEmpty
+        isEditingMessage || !conversationFiles.isEmpty || !attachedServices.isEmpty || !children.isEmpty || !repositories.isEmpty
     }
 
     private var showsDefaultIntents: Bool {
@@ -630,6 +608,12 @@ struct ConversationComposer: View, Equatable {
                     }
                     if !children.isEmpty {
                         ConversationChildrenChip(children: children, onOpen: onOpenChild, onDelete: onDeleteChild)
+                    }
+                    let labels = GitRepositoryLabel.labels(for: repositories)
+                    ForEach(repositories, id: \.root) { repository in
+                        if let label = labels[repository.root] {
+                            GitRepositoryChip(repository: repository, label: label, agentName: agentName)
+                        }
                     }
                     ForEach(attachedServices) { attachedServicePill($0) }
                     if isEditingMessage {
