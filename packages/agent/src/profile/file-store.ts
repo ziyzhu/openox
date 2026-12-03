@@ -94,16 +94,20 @@ export class ProfileFileStore {
   private backend: ProfileFileBackend;
   private external: boolean;
   constructor(harness: Harness, backend: ProfileFileBackend, external = false) { this.harness = harness; this.backend = backend; this.external = external; }
-  private serialize<T>(body: () => Promise<T>, signal?: AbortSignal, paths?: string[], references = false) {
+  private serialize<T>(body: () => Promise<T>, signal?: AbortSignal, paths?: string[], references: boolean | "folders" = false) {
     const next = this.tail.then(async () => {
       signal?.throwIfAborted();
       await this.recover();
       signal?.throwIfAborted();
       if (this.external) {
         if (paths === undefined) await this.reconcile();
-        else for (const input of paths) {
-          const file = references ? this.resolve(await this.state(), input) : undefined;
-          await this.reconcile(false, file?.path ?? canonical(input));
+        else {
+          const state = references ? await this.state() : undefined;
+          const prefixes = new Set(paths.map(input => {
+            const path = (state && this.resolve(state, input))?.path;
+            return path ? (references === "folders" && parent(path)) || path : canonical(input);
+          }));
+          for (const prefix of prefixes) await this.reconcile(false, prefix);
         }
       }
       signal?.throwIfAborted();
@@ -233,7 +237,7 @@ export class ProfileFileStore {
         for (const alias of file.aliases ?? []) if (!index.has(alias)) index.set(alias, file);
       }
       return inputs.map(input => index.get(canonical(input)));
-    }, undefined, inputs, true);
+    }, undefined, inputs, "folders");
   }
   listFiles(prefix = "") { return this.serialize(async () => Object.values((await this.state()).files).filter(file => !prefix || beneath(file.path, prefix)), undefined, [prefix]); }
   private assertActive(state: Awaited<ReturnType<ProfileFileStore["state"]>>, path: string) {
