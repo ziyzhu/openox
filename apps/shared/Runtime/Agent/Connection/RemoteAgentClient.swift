@@ -32,9 +32,10 @@ nonisolated enum RemoteAgentInbound: Sendable {
 final class RemoteAgentClient {
     typealias ToolHandler = @MainActor (JSONValue) async -> JSONValue
     private typealias Request = (method: String, continuation: CheckedContinuation<JSONValue, Error>, timer: Task<Void, Never>)
-    private typealias Pace = (quiet: Duration, answer: Duration, retryCeiling: Duration)
-    private static let turnPace: Pace = (.seconds(2), .seconds(3), .seconds(2))
-    private static let idlePace: Pace = (.seconds(5), .seconds(10), .seconds(30))
+    private static let quiet: Duration = .seconds(2)
+    private static let answer: Duration = .seconds(3)
+    private static let urgentRetryCeiling: Duration = .seconds(2)
+    private static let stopRetryCeiling: Duration = .seconds(30)
     static let retryInterval: Duration = .seconds(2)
     static let connectTimeout: Duration = .seconds(20)
     static let checkTimeout: Duration = .seconds(2)
@@ -98,15 +99,26 @@ final class RemoteAgentClient {
 
     private var isUrgent: Bool { !waiters.isEmpty || listeners.values.contains { !$0.isEmpty } }
 
-    private var basePace: Pace { isUrgent ? Self.turnPace : Self.idlePace }
+    private var isAwaited: Bool { isUrgent || !pending.isEmpty }
+
+    private var hasUndeliveredStop: Bool { !pendingStops.isEmpty }
 
     private var isLenient: Bool { if case .mistaken = suspicion { true } else { false } }
 
-    private var pace: Pace { isLenient ? (basePace.quiet, Self.serverIdleTimeout, basePace.retryCeiling) : basePace }
+    private var answerWindow: Duration { isLenient ? Self.serverIdleTimeout : Self.answer }
 
     private var retryDelay: Duration {
         guard failures > 0 else { return .zero }
-        return min(.milliseconds(250) * (1 << min(failures - 1, 7)), pace.retryCeiling) * Double.random(in: 0.8...1.2)
+        return min(.milliseconds(250) * (1 << min(failures - 1, 7)), isUrgent ? Self.urgentRetryCeiling : Self.stopRetryCeiling) * Double.random(in: 0.8...1.2)
+    }
+
+    private var deadline: ContinuousClock.Instant? {
+        switch link {
+        case .connecting(_, let startedAt): startedAt + Self.connectTimeout
+        case .open(_, _, let answerBy?): answerBy
+        case .open(_, let heardAt, nil) where isAwaited: heardAt + Self.quiet
+        case .idle, .waiting, .open: nil
+        }
     }
 
     func kick(reason: String) {
@@ -119,12 +131,11 @@ final class RemoteAgentClient {
             _ = connectedSocket()
         case .connecting:
             break
-        case .open(let task, let heardAt, _) where now - heardAt >= Self.serverIdleTimeout:
-            disconnect(task, reason: "The connection went quiet")
         case .open(let task, let heardAt, let answerBy):
-            let deadline = now + (isLenient ? pace.answer : Self.checkTimeout)
+            let deadline = now + (isLenient ? answerWindow : Self.checkTimeout)
             link = .open(task, heardAt: heardAt, answerBy: min(answerBy ?? deadline, deadline))
             ping(task)
+            arm()
         }
         Log.agent.info("RemoteAgent.kick endpoint=\(endpoint.absoluteString) reason=\(reason)")
     }
@@ -139,13 +150,8 @@ final class RemoteAgentClient {
         let token = UUID()
         await withTaskCancellationHandler {
             await withOnceContinuation { resume in
-                let wasUrgent = isUrgent
                 waiters[token] = resume
-                switch link {
-                case .idle: _ = connectedSocket()
-                case .waiting where !wasUrgent: scheduleRetry()
-                case .waiting, .connecting, .open: break
-                }
+                if case .idle = link { _ = connectedSocket() }
             }
         } onCancel: {
             Task { @MainActor [weak self] in self?.waiters.removeValue(forKey: token)?(()) }
@@ -167,6 +173,7 @@ final class RemoteAgentClient {
                 kick(reason: "timeout")
             }
             pending[id] = (method, continuation, timer)
+            arm()
             Task { @MainActor [weak self] in
                 do { try await task.send(.data(data)) } catch {
                     let reason = error.localizedDescription
@@ -181,6 +188,7 @@ final class RemoteAgentClient {
         let token = UUID()
         let (stream, continuation) = AsyncStream<RemoteAgentInbound>.makeStream()
         listeners[conversationID, default: [:]][token] = { continuation.yield($0) }
+        arm()
         continuation.onTermination = { [weak self] _ in
             Task { @MainActor [weak self] in self?.listeners[conversationID]?[token] = nil }
         }
@@ -233,13 +241,13 @@ final class RemoteAgentClient {
         task.resume()
         Log.agent.info("RemoteAgent.connect endpoint=\(endpoint.absoluteString) failures=\(failures)")
         receive(on: task)
-        watch()
+        arm()
         return task
     }
 
     private func scheduleRetry() {
         if case .waiting(let retry) = link { retry.cancel() }
-        guard isUrgent || keepAlive() else {
+        guard isUrgent || hasUndeliveredStop else {
             link = .idle
             Log.agent.info("RemoteAgent.rest endpoint=\(endpoint.absoluteString)")
             return
@@ -258,6 +266,7 @@ final class RemoteAgentClient {
         link = .open(task, heardAt: .now, answerBy: nil)
         if case .raised(let at) = suspicion { suspicion = ContinuousClock.now - at < Self.checkTimeout ? .mistaken : .none }
         Log.agent.info("RemoteAgent.open endpoint=\(endpoint.absoluteString) lenient=\(isLenient)")
+        arm()
         let waiting = waiters
         waiters.removeAll()
         for resume in waiting.values { resume(()) }
@@ -271,30 +280,34 @@ final class RemoteAgentClient {
         link = .open(task, heardAt: .now, answerBy: nil)
     }
 
-    private func watch() {
-        guard watchdog == nil else { return }
-        watchdog = Task { @MainActor [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(1))
-                guard let self else { return }
-                let now = ContinuousClock.now
-                switch link {
-                case .idle:
-                    watchdog = nil
-                    return
-                case .connecting(let task, let startedAt) where now - startedAt >= Self.connectTimeout:
-                    disconnect(task, reason: "The agent didn't answer the connection")
-                case .open(let task, _, let answerBy?) where now >= answerBy:
-                    suspicion = .raised(now)
-                    disconnect(task, reason: "The agent stopped answering")
-                case .open(let task, let heardAt, nil) where now - heardAt >= pace.quiet:
-                    link = .open(task, heardAt: heardAt, answerBy: now + pace.answer)
-                    ping(task)
-                default:
-                    continue
-                }
-            }
+    private func arm() {
+        watchdog?.cancel()
+        guard let deadline else {
+            watchdog = nil
+            return
         }
+        watchdog = Task { @MainActor [weak self] in
+            try? await Task.sleep(until: deadline, clock: .continuous)
+            guard !Task.isCancelled else { return }
+            self?.expire()
+        }
+    }
+
+    private func expire() {
+        let now = ContinuousClock.now
+        switch link {
+        case .connecting(let task, let startedAt) where now - startedAt >= Self.connectTimeout:
+            disconnect(task, reason: "The agent didn't answer the connection")
+        case .open(let task, _, let answerBy?) where now >= answerBy:
+            suspicion = .raised(now)
+            disconnect(task, reason: "The agent stopped answering")
+        case .open(let task, let heardAt, nil) where isAwaited && now - heardAt >= Self.quiet:
+            link = .open(task, heardAt: heardAt, answerBy: now + answerWindow)
+            ping(task)
+        case .idle, .waiting, .connecting, .open:
+            break
+        }
+        arm()
     }
 
     private func ping(_ task: URLSessionWebSocketTask) {
@@ -307,11 +320,12 @@ final class RemoteAgentClient {
                 } else {
                     let elapsed = ContinuousClock.now - sentAt
                     roundTrip = elapsed
-                    if isLenient, elapsed < basePace.answer {
+                    if isLenient, elapsed < Self.answer {
                         suspicion = .none
                         Log.agent.info("RemoteAgent.strict endpoint=\(endpoint.absoluteString) rttMs=\(TurnLatencyTrace.milliseconds(elapsed))")
                     }
                     heard(task)
+                    arm()
                 }
             }
         }
@@ -426,6 +440,7 @@ final class RemoteAgentClient {
         roundTrip = nil
         link = .idle
         scheduleRetry()
+        arm()
         failures += 1
         let failed = pending
         pending.removeAll()
