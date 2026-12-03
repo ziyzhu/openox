@@ -1,0 +1,87 @@
+package ai.openox.ox.runtime.rpc
+
+import ai.openox.ox.BuildConfig
+import ai.openox.ox.android.remote.HostError
+import ai.openox.ox.diagnostics.OxLog
+import ai.openox.ox.runtime.LocalHost
+import ai.openox.ox.runtime.LocalHost.Companion.INTERNAL_ERROR
+import ai.openox.ox.runtime.LocalHost.Companion.INVALID_PARAMS
+import ai.openox.ox.runtime.LocalHost.Companion.METHODS
+import ai.openox.ox.runtime.LocalHost.Companion.METHOD_NOT_FOUND
+import ai.openox.ox.runtime.LocalHost.Companion.RPC_VERSION
+import ai.openox.ox.runtime.conversations.create
+import ai.openox.ox.runtime.conversations.delete
+import ai.openox.ox.runtime.conversations.list
+import ai.openox.ox.runtime.conversations.respond
+import ai.openox.ox.runtime.conversations.save
+import ai.openox.ox.runtime.conversations.send
+import ai.openox.ox.runtime.conversations.session
+import ai.openox.ox.runtime.conversations.setModel
+import ai.openox.ox.runtime.conversations.stop
+import ai.openox.ox.runtime.services.Services
+import android.content.Context
+import android.os.Build
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
+
+internal suspend fun LocalHost.serve(method: String, params: JsonObject): JsonElement = withContext(serial) {
+    try {
+        if (method != "profile.describe") profile.await()
+        when (method) {
+            "profile.describe" -> describe()
+            "providers.list" -> listProviders()
+            "conversations.list" -> list()
+            "conversations.new" -> create(params)
+            "conversations.view" -> view(session(params))
+            "conversations.get", "conversations.open" -> snapshot(session(params))
+            "conversations.send" -> send(session(params), params)
+            "conversations.stop" -> stop(session(params))
+            "conversations.respond" -> respond(session(params), params)
+            "conversations.setModel" -> setModel(session(params), params)
+            "conversations.setServices" -> {
+                val domains = (params["domains"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+                services.assign(session(params).number, domains)
+                JsonObject(emptyMap())
+            }
+            "services.list" -> serviceRows()
+            "conversations.rename" -> save(session(params)) { put("title", params.text("title") ?: throw HostError.Rpc(INVALID_PARAMS, "provide a title")) }
+            "conversations.pin" -> save(session(params)) { put("favorite", (params["pinned"] as? JsonPrimitive)?.booleanOrNull == true) }
+            "conversations.delete" -> delete(session(params))
+            else -> throw HostError.Rpc(METHOD_NOT_FOUND, "$method is not available on this device yet")
+        }
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: HostError) {
+        throw error
+    } catch (error: Exception) {
+        OxLog.warning("localHost.request.failed", "method" to method, "message" to error.message)
+        throw HostError.Rpc(INTERNAL_ERROR, error.message?.lineSequence()?.firstOrNull() ?: "The on-device Host failed")
+    }
+}
+
+internal fun LocalHost.describe() = buildJsonObject {
+    putJsonObject("implementation") {
+        put("name", "Ox for Android")
+        put("version", BuildConfig.VERSION_NAME)
+        put("build", BuildConfig.VERSION_CODE.toString())
+    }
+    putJsonObject("device") { put("name", Build.MODEL) }
+    putJsonObject("profile") {
+        put("id", profileId)
+        put("name", "Android")
+    }
+    putJsonObject("protocols") { putJsonArray("rpc") { add(RPC_VERSION) } }
+    putJsonArray("methods") { METHODS.forEach { add(it) } }
+}
