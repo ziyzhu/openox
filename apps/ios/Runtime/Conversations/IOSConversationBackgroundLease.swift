@@ -49,6 +49,10 @@ final class IOSConversationBackgroundLease: ConversationBackgroundLease {
             return finished + (members.values.map(\.completed) + awaiting.values.map(\.completed)).reduce(0, +)
         }
         var total: Int64 { Int64(joined.count) * Member.budget }
+
+        mutating func step(at now: ContinuousClock.Instant) -> Bool {
+            members.keys.reduce(false) { stepped, runID in members[runID]?.step(at: now) == true || stepped }
+        }
         var percent: Int64 { total == 0 ? 0 : completed * 100 / total }
 
         var title: String {
@@ -75,6 +79,7 @@ final class IOSConversationBackgroundLease: ConversationBackgroundLease {
 
     private let identifier = "\(Bundle.main.bundleIdentifier ?? "ai.openox").conversation.lease"
     private let pauseGrace = Duration.seconds(10)
+    private let heartbeatInterval = Duration.seconds(3)
     private var state = State.unregistered
 
     var isHeld: Bool {
@@ -250,7 +255,27 @@ final class IOSConversationBackgroundLease: ConversationBackgroundLease {
             Task { @MainActor in self?.expire() }
         }
         present(task, crew)
+        beat(task)
         Log.session.info("ConversationBackground.start task=\(identifier) members=\(crew.members.count) latencyMs=\(Self.elapsedMs(since: crew.submittedAt))")
+    }
+
+    private func beat(_ task: any ContinuedProcessing) {
+        Task { @MainActor [weak self, heartbeatInterval] in
+            while (try? await Task.sleep(for: heartbeatInterval)) != nil {
+                guard let self else { return }
+                switch state {
+                case .running(let current, var crew) where current === task:
+                    guard crew.step(at: .now) else { continue }
+                    state = .running(task, crew)
+                    present(task, crew)
+                case .paused(let current, _, _) where current === task:
+                    continue
+                case .unregistered, .idle, .submitted, .running, .paused, .rejected:
+                    Log.session.info("ConversationBackground.heartbeat stopped task=\(identifier)")
+                    return
+                }
+            }
+        }
     }
 
     private func expire() {
