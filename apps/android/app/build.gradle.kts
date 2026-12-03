@@ -57,6 +57,12 @@ android {
         buildConfig = true
     }
 
+    sourceSets.named("main") {
+        manifest.srcFile("../AndroidManifest.xml")
+        res.setSrcDirs(listOf("../Resources"))
+        kotlin.setSrcDirs(listOf("Android", "Client", "Runtime", "Platform", "Diagnostics").map { "../$it" })
+    }
+
     lint {
         warningsAsErrors = true
         abortOnError = true
