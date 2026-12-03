@@ -80,6 +80,12 @@ extension Conversation {
             "action": .string("fileStat"), "path": .string(folder + fileName), "byPath": .bool(true),
         ]))
         guard existing.objectValue?["file"] != .null else { return folder + fileName }
+        for candidate in FileStore.numberedFilenames(fileName) {
+            let taken = try await route.session.runtime.command(.object([
+                "action": .string("fileStat"), "path": .string(folder + candidate), "byPath": .bool(true),
+            ]))
+            if taken.objectValue?["file"] == .null { return folder + candidate }
+        }
         return folder + FileStore.sanitizedFilename(UUID().uuidString + "-" + fileName)
     }
 

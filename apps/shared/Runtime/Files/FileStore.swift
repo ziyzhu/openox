@@ -89,6 +89,13 @@ nonisolated enum FileStore {
         return value
     }
 
+    static func numberedFilenames(_ name: String, limit: Int = 99) -> [String] {
+        let url = URL(fileURLWithPath: name)
+        let ext = url.pathExtension
+        let stem = url.deletingPathExtension().lastPathComponent
+        return (2...limit).map { ext.isEmpty ? "\(stem) \($0)" : "\(stem) \($0).\(ext)" }
+    }
+
     static func validatedFilename(_ name: String) throws -> String {
         let normalized = name.precomposedStringWithCanonicalMapping
         guard !name.isEmpty,

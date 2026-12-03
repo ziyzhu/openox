@@ -794,6 +794,7 @@ extension Conversation {
         guard var fields = event.objectValue, fields["type"]?.stringValue == "tool_execution_end",
               var result = fields["result"]?.objectValue, let content = result["content"]?.arrayValue,
               content.contains(where: { $0.objectValue?["type"]?.stringValue == "image" }) else { return event }
+        let call = fields["toolCallId"]?.stringValue.flatMap(events.toolCall(id:))
         var adopted: [JSONValue] = []
         for block in content {
             guard let image = block.objectValue, image["type"]?.stringValue == "image",
@@ -803,7 +804,7 @@ extension Conversation {
             }
             let suffix = image["mimeType"]?.stringValue.flatMap { UTType(mimeType: $0)?.preferredFilenameExtension } ?? "png"
             do {
-                let file = try await importAttachment(data: data, suggestedName: "Agent image.\(suffix)")
+                let file = try await importAttachment(data: data, suggestedName: Self.remoteImageName(call, suffix: suffix))
                 events.adopt(file)
                 adopted += DurableMessageCodec.blocks([.attachment(file)])
                 Log.session.info("Conversation.remote image adopted id=\(id) file=\(file.fileName) bytes=\(data.count)")
@@ -815,6 +816,18 @@ extension Conversation {
         result["content"] = .array(adopted)
         fields["result"] = .object(result)
         return .object(fields)
+    }
+
+    static func remoteImageName(_ call: ToolCall?, suffix: String) -> String {
+        let arguments = call?.arguments.objectValue ?? [:]
+        if let path = ["path", "file_path", "filePath"].lazy.compactMap({ arguments[$0]?.stringValue }).first {
+            let name = URL(fileURLWithPath: path).lastPathComponent
+            if UTType(filenameExtension: URL(fileURLWithPath: name).pathExtension)?.conforms(to: .image) == true { return name }
+        }
+        let label = [arguments["purpose"]?.stringValue, call?.name]
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty } ?? "Agent image"
+        return "\(label).\(suffix)"
     }
 
     private static func remoteToolFailure(_ message: String) -> JSONValue {

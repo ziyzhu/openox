@@ -135,7 +135,10 @@ extension ProfileRepository {
         let folder = "conversations/\(conversation.conversationID)"
         let cleaned = FileStore.sanitizedFilename(suggestedName)
         let files = try await profileFiles(prefix: folder + "/", in: scope)
-        return files.contains(where: { $0.path.caseInsensitiveCompare(folder + "/" + cleaned) == .orderedSame }) ? versionedFileName(cleaned) : cleaned
+        let taken = Set(files.map { $0.path.lowercased() })
+        let free = { (name: String) in !taken.contains((folder + "/" + name).lowercased()) }
+        guard !free(cleaned) else { return cleaned }
+        return FileStore.numberedFilenames(cleaned).first(where: free) ?? versionedFileName(cleaned)
     }
 
     private func filePath(named name: String, in scope: ProfileScope, conversation: DurableConversationReference?) async throws -> String {

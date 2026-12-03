@@ -20,6 +20,8 @@ nonisolated struct RemoteAgentEvents {
         self.model = model
     }
 
+    func toolCall(id: String) -> ToolCall? { calls[id] }
+
     mutating func adopt(_ file: FileItem) {
         files[file.fileName] = file
     }
