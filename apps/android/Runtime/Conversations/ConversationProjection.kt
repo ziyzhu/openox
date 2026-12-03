@@ -19,6 +19,7 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
 internal fun LocalHost.blocks(session: Session): JsonArray {
+    val catalog = skills.all
     val messages = session.messages + listOfNotNull(session.interrupted, session.live)
     val results = messages.filter { it.text("role") == "toolResult" }.mapNotNull { result -> result.text("toolCallId")?.let { it to result } }.toMap()
     val blocks = mutableListOf<JsonObject>()
@@ -58,10 +59,39 @@ internal fun LocalHost.blocks(session: Session): JsonArray {
                 blocks += buildJsonObject {
                     put("id", "m$index")
                     put("createdAt", seconds)
+                    val parts = (message["content"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().filter { it.text("type") == "text" }.mapNotNull { it.text("text") }
+                    val attached = parts.mapNotNull { ATTACHMENT.matchEntire(it)?.groupValues?.get(1) }
+                    val intent = parts.filter { ATTACHMENT.matchEntire(it) == null }.joinToString("")
+                    val invoked = catalog.firstNotNullOfOrNull { skill ->
+                        when {
+                            intent == skill.instructions -> skill to ""
+                            intent.startsWith(skill.instructions + "\n\n") -> skill to intent.removePrefix(skill.instructions + "\n\n")
+                            else -> null
+                        }
+                    }
                     putJsonObject("kind") {
-                        put("type", "userText")
-                        put("text", message.text())
-                        putJsonArray("attachments") {}
+                        if (invoked != null) {
+                            put("type", "userSkill")
+                            putJsonObject("skillInvocation") {
+                                putJsonObject("skill") {
+                                    put("name", invoked.first.name)
+                                    put("description", invoked.first.description)
+                                    put("instructions", invoked.first.instructions)
+                                }
+                                put("argument", invoked.second)
+                            }
+                        } else {
+                            put("type", "userText")
+                            put("text", intent)
+                        }
+                        putJsonArray("attachments") {
+                            attached.forEach { path ->
+                                addJsonObject {
+                                    put("fileName", path.substringAfterLast('/'))
+                                    put("virtualPath", path)
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -128,3 +158,5 @@ internal fun LocalHost.invocation(call: JsonObject, result: JsonObject?, running
 
 internal fun LocalHost.conversational(messages: JsonElement?): List<JsonObject> =
     (messages as? JsonArray).orEmpty().filterIsInstance<JsonObject>().filter { it.text("role") != "system" }
+
+private val ATTACHMENT = Regex("^\\[Attachment: (/[^\\]]+)]$")

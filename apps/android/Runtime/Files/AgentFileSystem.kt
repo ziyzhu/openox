@@ -78,6 +78,24 @@ class ProfileFiles(private val files: File, private val temporary: File, private
         scratch(conversation).deleteRecursively()
     }
 
+    suspend fun attach(conversation: Int, name: String, bytes: ByteArray): String = withContext(Dispatchers.IO) {
+        if (bytes.size > MAX_FILE_BYTES) throw IllegalArgumentException("Attachments must be 32 MiB or smaller")
+        val clean = name.substringAfterLast('/').replace(Regex("[\\u0000-\\u001f:*?\"<>|\\\\]"), "_").trim().trimStart('.').ifEmpty { "Attachment" }.take(MAX_NAME)
+        val folder = File(files, "$ATTACHMENTS/$conversation").apply { mkdirs() }
+        val stem = clean.substringBeforeLast('.', clean)
+        val extension = clean.substringAfterLast('.', "").let { if (it.isEmpty() || it == clean) "" else ".$it" }
+        val target = generateSequence(1) { it + 1 }.map { index -> File(folder, if (index == 1) clean else "$stem $index$extension") }.first { !it.exists() }
+        target.writeBytes(bytes)
+        "$FILES/$ATTACHMENTS/$conversation/${target.name}"
+    }
+
+    fun file(path: String): File? {
+        val parts = path.trimStart('/').split('/')
+        if (parts.firstOrNull() != FILES || parts.any { it.isEmpty() || it == "." || it == ".." }) return null
+        val target = parts.drop(1).fold(files) { parent, name -> File(parent, name) }
+        return target.takeIf { it.isFile && it.canonicalPath.startsWith(files.canonicalPath + File.separator) }
+    }
+
     suspend fun keep(conversation: Int, output: String): String = withContext(Dispatchers.IO) {
         val name = "output-${UUID.randomUUID().toString().take(8)}.txt"
         scratch(conversation).apply { mkdirs() }.resolve(name).writeText(output)
@@ -223,6 +241,8 @@ class ProfileFiles(private val files: File, private val temporary: File, private
 
     companion object {
         private const val FILES = "files"
+        private const val ATTACHMENTS = "attachments"
+        private const val MAX_NAME = 240
         private const val TEMPORARY = "tmp"
         private const val SKILLS = "skills"
         const val REPOSITORIES = "repositories"
