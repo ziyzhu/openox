@@ -86,14 +86,14 @@ fun SectionHeader(text: String) {
 }
 
 @Composable
-fun ConfirmDialog(title: String, message: String, confirm: String, tag: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+fun ConfirmDialog(title: String, message: String, confirm: String, tag: String, destructive: Boolean = true, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = { Text(message) },
         confirmButton = {
             TextButton(onClick = { onDismiss(); onConfirm() }, modifier = Modifier.testTag("$tag.confirm")) {
-                Text(confirm, color = MaterialTheme.colorScheme.error)
+                Text(confirm, color = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },

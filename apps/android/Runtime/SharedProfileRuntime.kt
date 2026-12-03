@@ -219,6 +219,7 @@ class LocalHost(context: Context) : HostLink {
             "profile.describe", "providers.list", "conversations.list", "conversations.new", "conversations.view", "conversations.send",
             "conversations.stop", "conversations.respond", "conversations.setServices", "conversations.setModel", "services.list", "conversations.rename", "conversations.pin", "conversations.delete",
             "conversations.get", "conversations.open", "profile.inspect", "profile.update", "logs.list", "skills.list", "repositories.list",
+            "conversations.branch", "conversations.retry", "conversations.edit", "conversations.retryFailed", "conversations.cancelQueued",
         )
     }
 }

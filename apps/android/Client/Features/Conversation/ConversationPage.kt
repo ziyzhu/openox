@@ -135,6 +135,8 @@ fun ChatScreen(model: ChatViewModel, environment: ChatEnvironment, platform: Pla
         if (state.services.isNotEmpty() && environment.services.isEmpty()) environment.loadServices()
     }
     var confirmDelete by remember { mutableStateOf(false) }
+    var confirmBranch by remember { mutableStateOf<TranscriptItem.AgentContent?>(null) }
+    var confirmRetry by remember { mutableStateOf<TranscriptItem.AgentContent?>(null) }
     var renaming by remember { mutableStateOf(false) }
     val defaultModel = (environment.providers as? ProvidersState.Loaded)?.defaultModel
 
@@ -161,8 +163,8 @@ fun ChatScreen(model: ChatViewModel, environment: ChatEnvironment, platform: Pla
         },
         share = platform::shareText,
         edit = if (model.capabilities.edit && !state.phase.isActive) model::beginEdit else null,
-        branch = if (model.capabilities.branch && !state.phase.isActive) model::branch else null,
-        retry = if (model.capabilities.retry && !state.phase.isActive) model::retry else null,
+        branch = if (model.capabilities.branch && !state.phase.isActive) ({ confirmBranch = it }) else null,
+        retry = if (model.capabilities.retry && !state.phase.isActive) ({ confirmRetry = it }) else null,
     )
 
     val attach = AttachOptions(
@@ -290,6 +292,27 @@ fun ChatScreen(model: ChatViewModel, environment: ChatEnvironment, platform: Pla
             tag = "conversation.delete",
             onConfirm = model::delete,
             onDismiss = { confirmDelete = false },
+        )
+    }
+    confirmBranch?.let { item ->
+        ConfirmDialog(
+            title = stringResource(R.string.branch_title),
+            message = stringResource(R.string.branch_message),
+            confirm = stringResource(R.string.branch_confirm),
+            tag = "conversation.branch",
+            onConfirm = { model.branch(item) },
+            onDismiss = { confirmBranch = null },
+            destructive = false,
+        )
+    }
+    confirmRetry?.let { item ->
+        ConfirmDialog(
+            title = stringResource(R.string.regenerate_title),
+            message = stringResource(R.string.regenerate_message),
+            confirm = stringResource(R.string.regenerate_confirm),
+            tag = "conversation.retry",
+            onConfirm = { model.retry(item) },
+            onDismiss = { confirmRetry = null },
         )
     }
     if (renaming) {
