@@ -25,6 +25,10 @@ import ai.openox.ox.runtime.modelproviders.ProviderEntry
 import ai.openox.ox.runtime.modelproviders.WireProtocol
 import ai.openox.ox.runtime.rpc.serve
 import ai.openox.ox.runtime.services.ServiceBundle
+import ai.openox.ox.runtime.skills.Skills
+import ai.openox.ox.runtime.profile.Profile
+import ai.openox.ox.runtime.profile.ProfileIO
+import ai.openox.ox.diagnostics.LogFile
 import ai.openox.ox.runtime.services.ServiceIcons
 import ai.openox.ox.runtime.services.ServiceTools
 import ai.openox.ox.runtime.services.Services
@@ -109,10 +113,18 @@ class LocalHost(context: Context) : HostLink {
         database = AgentDatabase(File(application.filesDir, "profiles/$profileId/.ox/state.sqlite")),
     ) { method, params, stream -> withContext(serial) { native(method, params, stream) } }
     internal val bundle by lazy { ServiceBundle.install(application) }
+    internal val profileRoot = File(application.filesDir, "profiles/$profileId")
+    internal val skills by lazy { Skills(File(bundle, "skills"), File(profileRoot, "skills")) }
+    internal var activeProfile: Profile? = null
+
+    internal fun profile(): Profile = activeProfile ?: ProfileIO.open(profileRoot, profileId).also {
+        activeProfile = it
+        LogFile.activate(profileRoot)
+    }
     internal val files by lazy {
         ProfileFiles(
             File(application.filesDir, "profiles/$profileId/files"), File(application.cacheDir, "agent-tmp"),
-            bundle, File(application.filesDir, "profiles/$profileId/repositories/local"),
+            bundle, File(application.filesDir, "profiles/$profileId/repositories/local"), File(profileRoot, "skills"),
         )
     }
     internal val icons by lazy { ServiceIcons(File(application.cacheDir, "service-icons"), providers.http) }
@@ -153,6 +165,7 @@ class LocalHost(context: Context) : HostLink {
             put("action", "open")
             put("profileID", profileId)
         })
+        profile()
         OxLog.info("localHost.opened", "profile" to profileId)
     }
     override val generation = 1
@@ -195,7 +208,7 @@ class LocalHost(context: Context) : HostLink {
         const val MOCK_TOKENS = 32_768
         const val TITLE_LENGTH = 60
         const val FAILURE_LENGTH = 200
-        const val HOST_ID = "android"
+        const val DEVICE_ID = "android"
         val FILE_ROOTS = listOf("files", "repositories", "skills", "tmp")
         const val ALLOW = "Allow"
         const val DENY = "Deny"
@@ -205,7 +218,7 @@ class LocalHost(context: Context) : HostLink {
         val METHODS = listOf(
             "profile.describe", "providers.list", "conversations.list", "conversations.new", "conversations.view", "conversations.send",
             "conversations.stop", "conversations.respond", "conversations.setServices", "conversations.setModel", "services.list", "conversations.rename", "conversations.pin", "conversations.delete",
-            "conversations.get", "conversations.open",
+            "conversations.get", "conversations.open", "profile.inspect", "profile.update", "logs.list", "skills.list", "repositories.list",
         )
     }
 }

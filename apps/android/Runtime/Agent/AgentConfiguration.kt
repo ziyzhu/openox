@@ -3,7 +3,8 @@ package ai.openox.ox.runtime.agent
 import ai.openox.ox.runtime.LocalHost
 import ai.openox.ox.runtime.LocalHost.Choice
 import ai.openox.ox.runtime.conversations.definition
-import ai.openox.ox.runtime.conversations.hostContext
+import ai.openox.ox.runtime.conversations.deviceContext
+import ai.openox.ox.runtime.profile.memory
 import ai.openox.ox.runtime.vm.ToolCatalog
 import android.content.Context
 import java.io.File
@@ -17,12 +18,14 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
-internal fun LocalHost.configuration(choice: Choice, catalog: ToolCatalog) = buildJsonObject {
+internal suspend fun LocalHost.configuration(choice: Choice, catalog: ToolCatalog): JsonObject {
+    val memory = memory()
+    return buildJsonObject {
     val model = definition(choice)
     put("model", choice.modelId)
     putJsonObject("promptState") {
-        put("memory", "")
-        put("hostContext", hostContext(catalog))
+        put("memory", memory)
+        put("deviceContext", deviceContext(catalog))
     }
     put("isolatedFiles", false)
     put("providerID", choice.providerId)
@@ -35,4 +38,5 @@ internal fun LocalHost.configuration(choice: Choice, catalog: ToolCatalog) = bui
     put("toolExecutionMode", "sequential")
     putJsonArray("tools") { add(catalog.tool) }
     putJsonArray("messages") {}
+}
 }

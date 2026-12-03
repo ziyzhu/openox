@@ -77,3 +77,15 @@ internal suspend fun LocalHost.view(session: Session): JsonElement {
         }
     }
 }
+
+internal fun LocalHost.handleListSkills(): JsonElement = buildJsonObject {
+    putJsonArray("skills") {
+        skills.userFacing.forEach { skill ->
+            addJsonObject {
+                put("name", skill.name)
+                put("description", skill.description)
+                putJsonArray("services") { skill.services.forEach { add(it) } }
+            }
+        }
+    }
+}

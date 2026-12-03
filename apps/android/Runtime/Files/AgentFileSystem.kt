@@ -26,7 +26,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 
-class ProfileFiles(private val files: File, private val temporary: File, private val bundle: File, private val local: File) {
+class ProfileFiles(private val files: File, private val temporary: File, private val bundle: File, private val local: File, private val skills: File) {
     private class Capability(val conversation: Int, val operation: String)
 
     private class Refusal(val code: String, message: String) : Exception(message)
@@ -46,7 +46,7 @@ class ProfileFiles(private val files: File, private val temporary: File, private
         }
         addJsonObject {
             put("path", SKILLS)
-            put("access", "readOnly")
+            put("access", "readWrite")
         }
         addJsonObject {
             put("path", REPOSITORIES)
@@ -56,6 +56,7 @@ class ProfileFiles(private val files: File, private val temporary: File, private
 
     init {
         files.mkdirs()
+        skills.mkdirs()
         temporary.deleteRecursively()
         local.mkdirs()
         File(local, "repository.json").takeUnless { it.exists() }?.writeText("{\n  \"version\": 3,\n  \"name\": \"Local\",\n  \"services\": [],\n  \"skills\": []\n}\n")
@@ -119,7 +120,8 @@ class ProfileFiles(private val files: File, private val temporary: File, private
             "info" -> if (target.exists()) item(path, target) else throw Refusal("not_found", "File not found")
             "list" -> {
                 if (!target.exists()) throw Refusal("not_found", "Directory not found")
-                val children = target.listFiles() ?: throw Refusal("not_directory", "Not a directory")
+                val children = (target.listFiles() ?: throw Refusal("not_directory", "Not a directory")) +
+                    if (path == SKILLS) File(bundle, SKILLS).listFiles().orEmpty().filter { system -> target.listFiles().orEmpty().none { it.name == system.name } } else emptyList()
                 if (children.size > MAX_ENTRIES) throw Refusal("invalid", "Directory exceeds entry limit")
                 buildJsonArray { children.sortedBy { it.name }.forEach { add(item("$path/${it.name}", it)) } }
             }
@@ -202,7 +204,8 @@ class ProfileFiles(private val files: File, private val temporary: File, private
         val (root, depth, writable) = when {
             parts.first() == FILES -> Triple(files, 1, parts.size > 1)
             parts.first() == TEMPORARY -> Triple(scratch(capability.conversation), 1, false)
-            parts.first() == SKILLS -> Triple(File(bundle, SKILLS), 1, false)
+            parts.first() == SKILLS && parts.size > 1 && File(bundle, "$SKILLS/${parts[1]}").isDirectory -> Triple(File(bundle, SKILLS), 1, false)
+            parts.first() == SKILLS -> Triple(skills, 1, parts.size > 2)
             parts.first() == REPOSITORIES && repository == BUILTIN -> Triple(bundle, 2, false)
             parts.first() == REPOSITORIES && repository == LOCAL -> Triple(local, 2, parts.size > 2)
             else -> throw Refusal("not_found", "No mount owns this path")

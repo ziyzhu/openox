@@ -56,6 +56,11 @@ internal suspend fun LocalHost.serve(method: String, params: JsonObject): JsonEl
                 JsonObject(emptyMap())
             }
             "services.list" -> serviceRows()
+            "profile.inspect" -> handleInspectProfile()
+            "profile.update" -> handleUpdateProfile(params)
+            "logs.list" -> handleGetLogs(params)
+            "skills.list" -> handleListSkills()
+            "repositories.list" -> handleListRepositories()
             "conversations.rename" -> save(session(params)) { put("title", params.text("title") ?: throw HostError.Rpc(INVALID_PARAMS, "provide a title")) }
             "conversations.pin" -> save(session(params)) { put("favorite", (params["pinned"] as? JsonPrimitive)?.booleanOrNull == true) }
             "conversations.delete" -> delete(session(params))
@@ -80,7 +85,7 @@ internal fun LocalHost.describe() = buildJsonObject {
     putJsonObject("device") { put("name", Build.MODEL) }
     putJsonObject("profile") {
         put("id", profileId)
-        put("name", "Android")
+        put("name", profile().name)
     }
     putJsonObject("protocols") { putJsonArray("rpc") { add(RPC_VERSION) } }
     putJsonArray("methods") { METHODS.forEach { add(it) } }
