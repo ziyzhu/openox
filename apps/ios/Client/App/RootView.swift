@@ -271,7 +271,6 @@ struct RootView: View {
     @State private var compactPage: CompactPage = .workspace
     @State private var showSplitSidebar = true
     @State private var splitSidebarWidth: CGFloat?
-    @State private var compactSidebarSummaries: [ConversationMeta] = []
     @State private var conversationTransition = ConversationTransition.idle
     @State private var composerFocusRequest: ComposerFocusRequest?
     @State private var presentation: Presentation?
@@ -495,11 +494,9 @@ struct RootView: View {
                 completionBanner = nil
                 Log.ui.info("RootView.profileSwitch epoch=\(storage.switchEpoch) root=\(storage.root.path)")
                 monitorActiveProfile()
-                refreshCompactSidebar()
             }
             .onChange(of: conversations.summaries) { _, _ in
                 if let banner = completionBanner, !conversations.contains(banner.conversationID) { completionBanner = nil }
-                refreshCompactSidebar()
             }
             .onChange(of: AppLocale.shared.language) { _, _ in
                 reloadServiceLocale()
@@ -540,7 +537,6 @@ struct RootView: View {
     private func handleImportedConversation(_ id: UUID) {
         Log.ui.info("RootView.importedConversation id=\(id)")
         setSidebar(false)
-        refreshCompactSidebar()
     }
 
     private func handleAwaitingUser() {
@@ -556,10 +552,7 @@ struct RootView: View {
             safeAreaInsets: geo.safeAreaInsets,
             interaction: sidebarInteraction,
             gestureEnabled: !childNavigationActive,
-            onOpeningDrag: {
-                refreshCompactSidebar()
-                dismissKeyboard(via: "sidebarDrag")
-            },
+            onOpeningDrag: { dismissKeyboard(via: "sidebarDrag") },
             onOpened: { refreshConversationSummaries(reason: "sidebarDrag") },
             sidebar: compactSidebarPanel,
             workspace: workspace
@@ -597,20 +590,15 @@ struct RootView: View {
         return minimum...maximum
     }
 
-    private var sidebarPanel: some View {
-        makeSidebarPanel(summaries: conversations.summaries)
-    }
-
     private var compactSidebarPanel: some View {
-        makeSidebarPanel(summaries: compactSidebarSummaries)
-        .equatable()
+        sidebarPanel.equatable()
     }
 
-    private func makeSidebarPanel(summaries: [ConversationMeta]) -> ConversationSidebar {
+    private var sidebarPanel: ConversationSidebar {
         ConversationSidebar(
             contentState: startup.sidebarContentState(listing: conversations.summaryListing),
             actionsEnabled: startup == .ready,
-            summaries: summaries,
+            summaries: conversations.summaries,
             canLoadMore: conversations.summaryListing.hasMore,
             activities: conversations.activities,
             onLoadMore: { await conversations.loadMoreSummaries() },
@@ -630,19 +618,16 @@ struct RootView: View {
             onDelete: { meta in
                 sidebarAction("deleteConversation") {
                     conversations.delete(meta.id)
-                    refreshCompactSidebar()
                 }
             },
             onRename: { meta, title in
                 sidebarAction("renameConversation") {
                     conversations.rename(meta.id, to: title)
-                    refreshCompactSidebar()
                 }
             },
             onToggleFavorite: { meta in
                 sidebarAction("toggleFavorite") {
                     conversations.toggleFavorite(meta.id)
-                    refreshCompactSidebar()
                 }
             },
             onSettings: { sidebarAction("settings") {
@@ -964,7 +949,6 @@ struct RootView: View {
             return
         }
         if open { dismissKeyboard(via: "sidebarOpen") }
-        if open { refreshCompactSidebar() }
         withAnimation(sidebarAnimation, completionCriteria: .logicallyComplete) {
             if isSplitLayout {
                 showSplitSidebar = open
@@ -1010,7 +994,6 @@ struct RootView: View {
                     }
                 }
                 try await client.prepare()
-                refreshCompactSidebar()
                 transitionStartup(to: .ready)
                 monitorActiveProfile()
                 importSharedNotes()
@@ -1068,16 +1051,11 @@ struct RootView: View {
         Log.ui.info("RootView.startup phase=\(String(describing: phase))")
     }
 
-    private func refreshCompactSidebar() {
-        compactSidebarSummaries = conversations.summaries
-    }
-
     private func refreshConversationSummaries(reason: String) {
         guard startup == .ready else { return }
         Task {
             let startedAt = Date()
             await conversations.loadSummariesNow()
-            refreshCompactSidebar()
             let durationMs = Int(Date().timeIntervalSince(startedAt) * 1_000)
             Log.ui.info("RootView.conversationSummaries reason=\(reason) durationMs=\(durationMs) count=\(conversations.summaries.count)")
         }
@@ -1110,7 +1088,6 @@ struct RootView: View {
         }
         if areas.contains(.conversations), reason != "filesystem" || showSidebar {
             await conversations.loadSummariesNow()
-            refreshCompactSidebar()
         }
         do {
             if areas.contains(.memory) { try await UserMemory.shared.waitUntilCurrent() }

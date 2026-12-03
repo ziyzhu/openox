@@ -55,7 +55,7 @@ nonisolated struct ChildConversationSnapshot: Identifiable, Equatable, Sendable 
             "updatedAt": .string(ISODate.string(from: updatedAt)),
         ]
         if case .needsUser(let attention) = state { fields["blocked"] = .string(attention.rawValue) }
-        if case .failed(let message) = state { fields["error"] = .string(String(message.prefix(200))) }
+        if case .failed(let message) = state, !message.isEmpty { fields["error"] = .string(String(message.prefix(200))) }
         return .object(fields)
     }
 }
@@ -74,7 +74,13 @@ extension ConversationManager {
                 state: ChildConversationState(child), updatedAt: child.metadata.activityDate)
         }
         guard let meta = summary(id) else { return nil }
-        return ChildConversationSnapshot(id: meta.id, title: meta.displayTitle, state: .idle, updatedAt: meta.activityDate)
+        let state: ChildConversationState = switch activity(id) {
+        case .running: .running
+        case .idle(.stopped): .stopped
+        case .idle(.failed): .failed("")
+        case .idle, nil: .idle
+        }
+        return ChildConversationSnapshot(id: meta.id, title: meta.displayTitle, state: state, updatedAt: meta.activityDate)
     }
 
     func startChild(prompt: String, title: String?, services: [Service], agent: RemoteAgentBinding? = nil, model: ProviderRegistry.SelectedModel? = nil, requestedBy parent: Conversation) async throws -> Conversation {

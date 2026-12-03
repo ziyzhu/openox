@@ -27,6 +27,7 @@ extension ProfileProtocol {
                 createdAt: iso(summary.createdAt),
                 lastActivity: summary.lastActivity.map { .string(iso($0)) } ?? .null,
                 active: summary.active,
+                state: summary.state,
                 agent: summary.agent.map { binding in
                     ConversationAgent(name: RemoteAgentDirectory.shared.displayName(for: binding.endpoint), endpoint: binding.endpoint.absoluteString,
                                       conversationId: binding.conversationID, model: binding.model.map { "\($0.provider)/\($0.id)" })
@@ -42,6 +43,7 @@ extension ProfileProtocol {
         let createdAt: String
         let lastActivity: JSONValue
         let active: Bool
+        let state: String
         let agent: ConversationAgent?
     }
 

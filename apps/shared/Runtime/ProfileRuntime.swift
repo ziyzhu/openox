@@ -7,6 +7,7 @@ nonisolated struct ConversationSummary: Sendable {
     let createdAt: Date
     let lastActivity: Date?
     let active: Bool
+    let state: String
     let agent: RemoteAgentBinding?
 }
 

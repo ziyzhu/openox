@@ -105,6 +105,7 @@ final class SharedProfileRuntime {
 
     func listConversations() async -> [ConversationSummary] {
         await conversations.loadAllSummaries()
+        let activities = conversations.activities
         return conversations.orderedSummaries.map { summary in
             ConversationSummary(
                 id: summary.id,
@@ -113,6 +114,7 @@ final class SharedProfileRuntime {
                 createdAt: summary.createdAt,
                 lastActivity: summary.lastActivity,
                 active: summary.id == conversations.currentId,
+                state: (activities[summary.id] ?? .idle(.read)).label,
                 agent: summary.remoteAgent
             )
         }

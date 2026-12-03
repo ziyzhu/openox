@@ -344,6 +344,17 @@ extension Conversation {
         case idle(Idle)
         case running(Running)
 
+        var label: String {
+            switch self {
+            case .idle(.read): "read"
+            case .idle(.unread): "unread"
+            case .idle(.stopped): "stopped"
+            case .idle(.failed): "failed"
+            case .running(.awaiting): "awaiting"
+            case .running(.thinking), .running(.streaming): "running"
+            }
+        }
+
         var isThinking: Bool {
             self == .running(.thinking)
         }

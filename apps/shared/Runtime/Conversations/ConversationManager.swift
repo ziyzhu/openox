@@ -54,20 +54,36 @@ final class ConversationManager {
             }
         }
 
-        var hydration: HydrationState
+        var hydration: HydrationState { didSet { refresh() } }
         var persistence: PersistenceState
         var metadataRevision: UInt64
+        private(set) var summary: ConversationMeta?
+        private(set) var activity = Conversation.Activity.idle(.read)
 
         init(meta: ConversationMeta) {
             hydration = .unloaded(meta)
             persistence = .clean
             metadataRevision = 0
+            refresh()
         }
 
         init(conversation: Conversation) {
             hydration = .loaded(conversation)
             persistence = .clean
             metadataRevision = 0
+            refresh()
+        }
+
+        @discardableResult
+        mutating func refresh() -> Bool {
+            let conversation = hydration.conversation
+            let hidden = conversation.map { $0.isTemporary || !$0.hasTranscript } ?? false
+            let summary = hidden ? nil : hydration.meta
+            let activity = conversation?.activity ?? ConversationManager.activity(unloaded: hydration.meta)
+            guard summary != self.summary || activity != self.activity else { return false }
+            self.summary = summary
+            self.activity = activity
+            return true
         }
     }
 
@@ -137,14 +153,9 @@ final class ConversationManager {
     var summaries: [ConversationMeta] {
         records.values.compactMap { record in
             switch record.persistence {
-            case .deleting:
-                return nil
-            case .clean, .debouncing, .saving:
-                break
+            case .deleting: nil
+            case .clean, .debouncing, .saving: record.summary
             }
-            if record.hydration.conversation?.isTemporary == true { return nil }
-            if record.hydration.conversation?.hasTranscript == false { return nil }
-            return record.hydration.meta
         }
     }
 
@@ -153,10 +164,7 @@ final class ConversationManager {
     }
 
     var activities: [UUID: Conversation.Activity] {
-        Dictionary(uniqueKeysWithValues: records.map { id, record in
-            let activity = record.hydration.conversation?.activity ?? .idle(Self.idleActivity(record.hydration.meta))
-            return (id.rawValue, activity)
-        })
+        Dictionary(uniqueKeysWithValues: records.map { ($0.key.rawValue, $0.value.activity) })
     }
 
     func setTranscriptVisible(_ visible: Bool) {
@@ -164,12 +172,24 @@ final class ConversationManager {
         current?.setTranscriptVisible(visible)
     }
 
-    private static func idleActivity(_ meta: ConversationMeta) -> Conversation.Activity.Idle {
-        switch meta.turnEnding {
-        case .stopped: .stopped
-        case .failed: .failed
-        case nil: meta.hasUnreadResponse ? .unread : .read
+    private static func activity(unloaded meta: ConversationMeta) -> Conversation.Activity {
+        if meta.remoteAgent?.detached == true { return .running(.thinking) }
+        return switch meta.turnEnding {
+        case .stopped: .idle(.stopped)
+        case .failed: .idle(.failed)
+        case nil: .idle(meta.hasUnreadResponse ? .unread : .read)
         }
+    }
+
+    private func track(_ conversation: Conversation, as id: ConversationID) {
+        guard var record = records[id], record.hydration.conversation === conversation else { return }
+        let changed = withObservationTracking { record.refresh() } onChange: { [weak self, weak conversation] in
+            Task { @MainActor [weak self, weak conversation] in
+                guard let self, let conversation else { return }
+                self.track(conversation, as: id)
+            }
+        }
+        if changed { records[id] = record }
     }
 
     var currentId: UUID? {
@@ -238,8 +258,8 @@ final class ConversationManager {
         }
         guard !ids.isEmpty else { return }
         Log.session.info("ConversationManager.resumeDetached count=\(ids.count)")
-        Task(priority: .userInitiated) { [weak self] in
-            for id in ids { _ = await self?.hydrate(id) }
+        for id in ids {
+            Task(priority: .userInitiated) { [weak self] in _ = await self?.hydrate(id) }
         }
     }
 
@@ -409,6 +429,10 @@ final class ConversationManager {
 
     func localID(forRemoteConversation remoteID: String) -> UUID? {
         summaries.first { $0.remoteAgent?.conversationID == remoteID }?.id
+    }
+
+    func activity(_ rawID: UUID) -> Conversation.Activity? {
+        records[canonicalID(rawID)]?.activity
     }
 
     func summary(_ rawID: UUID) -> ConversationMeta? {
@@ -678,6 +702,7 @@ final class ConversationManager {
         record.hydration = .loaded(conversation)
         records[id] = record
         touch(id)
+        track(conversation, as: id)
         if loaded.needsPersistence || conversation.state != loaded.state { persist(conversation) }
         return conversation
     }
@@ -1067,6 +1092,7 @@ final class ConversationManager {
                     if case .debouncing(_, let task) = record.persistence { task.cancel() }
                     record.persistence = .clean
                     records[reference.compatibilityID] = record
+                    track(conversation, as: reference.compatibilityID)
                     recentlyUsed = recentlyUsed.map { $0 == oldID ? reference.compatibilityID : $0 }
                 }
                 if existing == nil { persist(conversation) }
@@ -1095,7 +1121,10 @@ final class ConversationManager {
     }
 
     private func persist(_ conversation: Conversation) {
-        guard !conversation.isTemporary, conversation.conversationReference != nil, !conversation.transcript.isEmpty else { return }
+        guard !conversation.isTemporary, !conversation.transcript.isEmpty,
+              conversation.conversationReference != nil
+                || (try? DurableProfileStore.shared.reference(for: ConversationID(conversation.id), in: conversation.scope)) != nil
+        else { return }
         enqueue(ConversationSaveRequest(payload: .conversation(conversation.state)))
     }
 
@@ -1219,6 +1248,7 @@ final class ConversationManager {
     private func register(_ conversation: Conversation, as id: ConversationID) {
         records[id] = Record(conversation: conversation)
         touch(id)
+        track(conversation, as: id)
     }
 
     private func touch(_ id: ConversationID) {

@@ -1072,6 +1072,17 @@
         "active": {
           "type": "boolean"
         },
+        "state": {
+          "type": "string",
+          "enum": [
+            "read",
+            "unread",
+            "stopped",
+            "failed",
+            "running",
+            "awaiting"
+          ]
+        },
         "agent": {
           "$ref": "#/definitions/ConversationAgent"
         }

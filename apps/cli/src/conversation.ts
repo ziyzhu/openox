@@ -343,7 +343,8 @@ function printConversations(conversations: ConversationRow[]): void {
   for (const conversation of conversations) {
     const marker = conversation.active ? "*" : " ";
     const activity = (conversation.lastActivity ?? conversation.createdAt).slice(0, 19).replace("T", " ");
-    console.log(`${marker} ${conversation.id}  ${oneLine(conversation.title, 40).padEnd(40)}  ${conversation.model} · ${activity}`);
+    const state = conversation.state ? ` · ${conversation.state}` : "";
+    console.log(`${marker} ${conversation.id}  ${oneLine(conversation.title, 40).padEnd(40)}  ${conversation.model} · ${activity}${state}`);
   }
 }
 
