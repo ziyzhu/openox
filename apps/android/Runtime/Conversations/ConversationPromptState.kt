@@ -54,6 +54,14 @@ internal suspend fun LocalHost.turnState(conversation: Int, catalog: ToolCatalog
         }
     }
     putJsonArray("filePaths") {}
+    putJsonArray("grantedFolders") {
+        folders.grants(profileId).forEach { grant ->
+            addJsonObject {
+                put("path", "mounts/${grant.id}")
+                put("name", grant.name)
+            }
+        }
+    }
     putJsonArray("fileRoots") { FILE_ROOTS.forEach { add(it) } }
     put("storageMode", "persisted")
     put("responseLanguage", JsonNull)

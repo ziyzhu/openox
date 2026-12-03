@@ -4,6 +4,7 @@ import ai.openox.ox.platform.models.HostEndpoint
 import android.util.Base64
 import java.io.ByteArrayOutputStream
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -138,6 +139,11 @@ class HostClient(val endpoint: HostEndpoint, private val connection: HostLink) {
         })
 
     suspend fun listFolders(): ListFolderGrantsResult = call("files.list", ListFolderGrantsResult.serializer())
+
+    suspend fun mountFolder(): FolderGrantRow = call("files.mount", FolderGrantResult.serializer(), timeout = 10.minutes).folder
+
+    suspend fun assignFolder(grantId: String) =
+        call("files.assign", EmptyResult.serializer(), buildJsonObject { put("grantId", grantId) })
 
     suspend fun unmountFolder(grantId: String) =
         call("files.unmount", EmptyResult.serializer(), buildJsonObject { put("grantId", grantId) })
