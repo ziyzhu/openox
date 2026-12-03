@@ -134,9 +134,16 @@ struct ConversationSidebar: View {
             ? summaries
             : summaries.filter { $0.displayTitle.localizedStandardContains(query) }
         let sorted = matching.sorted { $0.activityDate > $1.activityDate }
-        let unread = sorted.filter { activities[$0.id] == .idle(.unread) }
-        let read = sorted.filter { activities[$0.id] != .idle(.unread) }
-        let ordered = unread + read.filter(\.isFavorite) + read.filter { !$0.isFavorite }
+        var unread: [ConversationMeta] = [], running: [ConversationMeta] = []
+        var pinned: [ConversationMeta] = [], rest: [ConversationMeta] = []
+        for summary in sorted {
+            switch activities[summary.id] {
+            case .idle(.unread): unread.append(summary)
+            case .running: running.append(summary)
+            default: summary.isFavorite ? pinned.append(summary) : rest.append(summary)
+            }
+        }
+        let ordered = unread + running + pinned + rest
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 if contentState == .ready, ordered.isEmpty, !canLoadMore {
