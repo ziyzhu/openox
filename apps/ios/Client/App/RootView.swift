@@ -506,7 +506,6 @@ struct RootView: View {
             .onChange(of: startup) { _, _ in openNotificationTarget() }
     }
 
-    /// Opens the conversation behind a tapped notification once the Profile and its summaries are loaded.
     private func openNotificationTarget() {
         guard let target = notificationRoute.pending, startup == .ready else { return }
         notificationRoute.pending = nil

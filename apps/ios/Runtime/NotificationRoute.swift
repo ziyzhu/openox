@@ -2,7 +2,6 @@ import Foundation
 import Observation
 import UserNotifications
 
-/// Conversation a tapped notification should open, held until the Profile can resolve it.
 @MainActor
 @Observable
 final class NotificationRoute {
