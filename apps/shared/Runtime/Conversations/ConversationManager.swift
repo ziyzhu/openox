@@ -96,6 +96,7 @@ final class ConversationManager {
     private var selection: Selection = .empty
     private(set) var summaryListing = SummaryListing.pending
     @ObservationIgnored private var recentlyUsed: [ConversationID] = []
+    @ObservationIgnored private var isTranscriptVisible = false
     @ObservationIgnored private var recoveryPreparation: (scope: ProfileScope, task: Task<Void, Error>)?
     @ObservationIgnored private var backgroundPreload: Task<Void, Never>?
     @ObservationIgnored private let repository: ProfileRepository
@@ -159,6 +160,11 @@ final class ConversationManager {
         })
     }
 
+    func setTranscriptVisible(_ visible: Bool) {
+        isTranscriptVisible = visible
+        current?.setTranscriptVisible(visible)
+    }
+
     var currentId: UUID? {
         switch selection {
         case .empty: nil
@@ -214,7 +220,7 @@ final class ConversationManager {
         do { try await recoverConversations(in: scope) }
         catch { Log.session.error("ConversationManager.recovery blocked error=\(error.localizedDescription)") }
         if case .deferred(let id, _) = selection { open(id.rawValue) }
-        preloadTopConversations(reason: "summaries")
+        preloadTopConversations()
         resumeDetachedRemoteRuns()
     }
 
@@ -570,13 +576,13 @@ final class ConversationManager {
         }
     }
 
-    func preloadTopConversations(reason: String) {
+    private func preloadTopConversations() {
         let current = currentId.map(canonicalID)
+        let held = Set(records.filter { $0.key == current || $0.value.hydration.conversation?.isBusy == true }.keys)
         let ids = orderedSummaries
-            .prefix(Self.maxHydratedConversations)
             .map { canonicalID($0.id) }
-            .filter { $0 != current }
-            .prefix(Self.maxHydratedConversations - 1)
+            .filter { !held.contains($0) }
+            .prefix(max(0, Self.maxHydratedConversations - held.count))
         ids.reversed().forEach(touch)
         backgroundPreload?.cancel()
         backgroundPreload = Task(priority: .utility) { [weak self] in
@@ -584,7 +590,7 @@ final class ConversationManager {
                 guard let self, !Task.isCancelled else { return }
                 for loading in self.loadingTasks { _ = await loading.value }
                 guard !Task.isCancelled, let record = self.records[id], case .unloaded = record.hydration else { continue }
-                Log.session.info("ConversationManager.preload id=\(id) reason=\(reason)")
+                Log.session.info("ConversationManager.preload id=\(id)")
                 if await self.hydrate(id) != nil { self.trimHydrated() }
             }
         }
@@ -1174,6 +1180,7 @@ final class ConversationManager {
         let outgoing = current.flatMap { $0 === conversation ? nil : $0 }
         selection = .active(conversation)
         conversation.select()
+        conversation.setTranscriptVisible(isTranscriptVisible)
         outgoing?.deselect()
         if let outgoing, outgoing.isTemporary {
             discardTemporary(ConversationID(outgoing.id))

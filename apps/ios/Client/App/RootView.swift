@@ -310,6 +310,10 @@ struct RootView: View {
         isSplitLayout ? showSplitSidebar : compactPage == .sidebar
     }
 
+    private var isTranscriptVisible: Bool {
+        scenePhase == .active && (isSplitLayout || !showSidebar) && conversationTransition == .idle
+    }
+
     var body: some View {
         observedRoot
             .overlay(alignment: .top) {
@@ -364,12 +368,10 @@ struct RootView: View {
                 if phase != .active { completionBanner = nil }
                 switch phase {
                 case .background:
-                    conversations.current?.setTranscriptVisible(false)
                     activeProfileMonitor.deactivate()
                     conversations.flushAll()
                 case .active:
                     if startup == .deferred { bootstrap() }
-                    conversations.current?.setTranscriptVisible(true)
                     RemoteAgentDirectory.shared.reconnect(reason: "foreground")
                     Task {
                         await storage.revalidateActive()
@@ -378,8 +380,11 @@ struct RootView: View {
                         importSharedNotes()
                     }
                 default:
-                    conversations.current?.setTranscriptVisible(false)
+                    break
                 }
+            }
+            .onChange(of: isTranscriptVisible, initial: true) { _, visible in
+                conversations.setTranscriptVisible(visible)
             }
             .environment(\.locale, AppLocale.shared.locale)
             .environment(\.loadFavicon) { url in
@@ -553,7 +558,6 @@ struct RootView: View {
             gestureEnabled: !childNavigationActive,
             onOpeningDrag: {
                 refreshCompactSidebar()
-                preloadRecentConversations()
                 dismissKeyboard(via: "sidebarDrag")
             },
             onOpened: { refreshConversationSummaries(reason: "sidebarDrag") },
@@ -705,10 +709,6 @@ struct RootView: View {
                          composer: sharedNoteComposer.flatMap {
                              $0.conversation == ObjectIdentifier(conversation) ? $0.composer : nil
                          } ?? ConversationComposerModel())
-                    .onAppear {
-                        conversation.setTranscriptVisible(scenePhase == .active)
-                    }
-                    .onDisappear { conversation.setTranscriptVisible(false) }
                     .id(ObjectIdentifier(conversation))
             }
 
@@ -964,10 +964,7 @@ struct RootView: View {
             return
         }
         if open { dismissKeyboard(via: "sidebarOpen") }
-        if open {
-            refreshCompactSidebar()
-            preloadRecentConversations()
-        }
+        if open { refreshCompactSidebar() }
         withAnimation(sidebarAnimation, completionCriteria: .logicallyComplete) {
             if isSplitLayout {
                 showSplitSidebar = open
@@ -1073,11 +1070,6 @@ struct RootView: View {
 
     private func refreshCompactSidebar() {
         compactSidebarSummaries = conversations.summaries
-    }
-
-    private func preloadRecentConversations() {
-        guard startup == .ready else { return }
-        conversations.preloadTopConversations(reason: "sidebar")
     }
 
     private func refreshConversationSummaries(reason: String) {
