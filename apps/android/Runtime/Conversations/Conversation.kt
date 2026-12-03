@@ -80,15 +80,15 @@ internal suspend fun LocalHost.send(session: Session, params: JsonObject): JsonE
     }
 }
 
-internal suspend fun LocalHost.start(session: Session, text: String) {
+internal suspend fun LocalHost.start(session: Session, text: String?) {
     session.ending = null
     session.interrupted = null
     session.streamed = null
-    if (session.messages.isEmpty()) save(session) { put("title", text.lineSequence().first().take(TITLE_LENGTH)) }
+    if (session.messages.isEmpty() && text != null) save(session) { put("title", text.lineSequence().first().take(TITLE_LENGTH)) }
     session.run = Run.Active(scope.launch { run(session, text) })
 }
 
-internal suspend fun LocalHost.run(session: Session, text: String) {
+internal suspend fun LocalHost.run(session: Session, text: String?) {
     val started = System.nanoTime()
     var outcome = "failed"
     try {
@@ -98,11 +98,11 @@ internal suspend fun LocalHost.run(session: Session, text: String) {
             put("config", configuration(session.choice, catalog.await()))
         })
         val result = runtime.command(buildJsonObject {
-            put("action", "run")
+            put("action", if (text == null) "continue" else "run")
             put("conversationID", session.number)
             put("requestID", UUID.randomUUID().toString())
             put("turnState", turnState(session.number, catalog.await()))
-            putJsonArray("content") {
+            if (text != null) putJsonArray("content") {
                 addJsonObject {
                     put("type", "text")
                     put("text", text)
@@ -115,7 +115,7 @@ internal suspend fun LocalHost.run(session: Session, text: String) {
         session.ending = when {
             outcome == "done" -> null
             receipt?.text("reason") == "aborted" -> Ending.Stopped
-            else -> Ending.Failed(session.messages.lastOrNull()?.text("errorMessage") ?: "The reply did not finish")
+            else -> Ending.Failed(receipt?.text("detail") ?: session.messages.lastOrNull()?.text("errorMessage") ?: "The reply did not finish")
         }
     } catch (error: CancellationException) {
         throw error

@@ -18,6 +18,7 @@ import kotlinx.serialization.json.putJsonObject
 object MockModel {
     const val ID = "mock"
     const val NAME = "Mock"
+    private const val ERROR_SCENARIO = "4"
 
     suspend fun stream(conversationId: Int, messages: List<JsonObject>, emit: (JsonElement) -> Unit) {
         val last = messages.lastOrNull()
@@ -47,6 +48,21 @@ object MockModel {
                 put("type", "done")
                 put("reason", "toolUse")
                 put("message", message(conversationId, null, call))
+            })
+            return
+        }
+        if (last?.string("role") != "toolResult" && prompt == ERROR_SCENARIO) {
+            val partial = "Starting some work…"
+            emit(buildJsonObject {
+                put("type", "text_delta")
+                put("contentIndex", 0)
+                put("delta", partial)
+                put("partial", message(conversationId, partial))
+            })
+            emit(buildJsonObject {
+                put("type", "error")
+                put("reason", "error")
+                put("error", JsonObject(message(conversationId, partial) + mapOf("stopReason" to JsonPrimitive("error"), "errorMessage" to JsonPrimitive("mock provider failure"))))
             })
             return
         }
