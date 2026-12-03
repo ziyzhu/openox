@@ -240,7 +240,8 @@ Conversation drafts are spooled one at a time to `.migration-conversations/` ins
 Pi entries retain the full ledger and application payloads; self-head checkpoints
 retain compacted active context separately. `ox.conversation.metadata` v1 stores
 non-identity application settings, with latest history, current forks and bounded
-checkpoints. Source-key mappings are returned to the migrator, not stored in a
+checkpoints. Optional `turnEnding` (`stopped` or `failed`) mirrors the last agent turn so
+listings can show it without loading history; absent on predecessor records until their next save. Source-key mappings are returned to the migrator, not stored in a
 runtime registry. Physical artifacts are digest-checked and flushed before Pi
 metadata commits. The installer closes SQLite and its artifact owner before the
 staged manifest receives `2026-10-15-lazy-conversations`, after preparing the final `.ox/` layout. Earlier Pi milestones remain immutable supported predecessors; current Profiles advance to the appended milestone before activation. Older readers reject this milestone without opening its database; this is an explicit downgrade incompatibility, not a release gate. Legacy milestones run on a fingerprint-verified `.pi-source-work-<uuid>` copy rather than the original Profile. A prepared publication journal retains conversion mappings and original source fingerprints; the untouched source moves to a private retained backup before stage publication. The working copy is removed after publication; failed working copies remain hidden and are never adopted implicitly. Recovery runs before Profile enumeration and completes interrupted publication before consumers open. Failed unjournaled stages are retained for diagnosis and never reused implicitly. Fresh Profiles install and validate an empty dormant Pi database before publishing their manifest.

@@ -204,6 +204,11 @@ nonisolated enum PromptOutcome: Equatable, Codable, Sendable {
 }
 
 nonisolated struct ConversationMeta: Codable, Equatable, Identifiable, Sendable {
+    enum TurnEnding: String, Codable, Sendable {
+        case stopped
+        case failed
+    }
+
     var schemaVersion: Int
     let id: UUID
     let createdAt: Date
@@ -220,6 +225,7 @@ nonisolated struct ConversationMeta: Codable, Equatable, Identifiable, Sendable 
     var childIDs: [UUID]
     var lastUserMessageAt: Date?
     var remoteAgent: RemoteAgentBinding?
+    var turnEnding: TurnEnding?
 
     init(
         schemaVersion: Int = ConversationFormat.currentSchemaVersion,
@@ -237,7 +243,8 @@ nonisolated struct ConversationMeta: Codable, Equatable, Identifiable, Sendable 
         parentID: UUID? = nil,
         childIDs: [UUID] = [],
         lastUserMessageAt: Date? = nil,
-        remoteAgent: RemoteAgentBinding? = nil
+        remoteAgent: RemoteAgentBinding? = nil,
+        turnEnding: TurnEnding? = nil
     ) {
         self.schemaVersion = schemaVersion
         self.id = id
@@ -255,6 +262,7 @@ nonisolated struct ConversationMeta: Codable, Equatable, Identifiable, Sendable 
         self.childIDs = childIDs
         self.lastUserMessageAt = lastUserMessageAt
         self.remoteAgent = remoteAgent
+        self.turnEnding = turnEnding
     }
 
     var displayTitle: String {
@@ -282,6 +290,7 @@ nonisolated struct ConversationMeta: Codable, Equatable, Identifiable, Sendable 
         case parentID = "parentConversationID"
         case childIDs = "childConversationIDs"
         case remoteAgent
+        case turnEnding
     }
 
     init(from decoder: Decoder) throws {
@@ -302,6 +311,7 @@ nonisolated struct ConversationMeta: Codable, Equatable, Identifiable, Sendable 
         childIDs = try values.decodeIfPresent([UUID].self, forKey: .childIDs) ?? []
         lastUserMessageAt = nil
         remoteAgent = try values.decodeIfPresent(RemoteAgentBinding.self, forKey: .remoteAgent)
+        turnEnding = try values.decodeIfPresent(TurnEnding.self, forKey: .turnEnding)
     }
 }
 

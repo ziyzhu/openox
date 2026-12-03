@@ -154,8 +154,7 @@ final class ConversationManager {
 
     var activities: [UUID: Conversation.Activity] {
         Dictionary(uniqueKeysWithValues: records.map { id, record in
-            let activity = record.hydration.conversation?.activity
-                ?? .idle(record.hydration.meta.hasUnreadResponse ? .unread : .read)
+            let activity = record.hydration.conversation?.activity ?? .idle(Self.idleActivity(record.hydration.meta))
             return (id.rawValue, activity)
         })
     }
@@ -163,6 +162,14 @@ final class ConversationManager {
     func setTranscriptVisible(_ visible: Bool) {
         isTranscriptVisible = visible
         current?.setTranscriptVisible(visible)
+    }
+
+    private static func idleActivity(_ meta: ConversationMeta) -> Conversation.Activity.Idle {
+        switch meta.turnEnding {
+        case .stopped: .stopped
+        case .failed: .failed
+        case nil: meta.hasUnreadResponse ? .unread : .read
+        }
     }
 
     var currentId: UUID? {

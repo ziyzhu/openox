@@ -127,6 +127,15 @@ nonisolated struct ConversationDocument: Sendable {
         return state
     }
 
+    var turnEnding: ConversationMeta.TurnEnding? {
+        guard case let .agent(turn, _) = turns.last else { return nil }
+        return switch turn.outcome {
+        case .cancelled: .stopped
+        case .failed: .failed
+        case .running, .completed: nil
+        }
+    }
+
     var hasOpenAgentTurn: Bool {
         guard case let .agent(turn, _) = turns.last else { return false }
         return turn.outcome == .running

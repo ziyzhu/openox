@@ -926,7 +926,8 @@ final class Conversation: Identifiable {
             parentID: parentID,
             childIDs: childIDs,
             lastUserMessageAt: lastUserMessageAt,
-            remoteAgent: remoteAgent
+            remoteAgent: remoteAgent,
+            turnEnding: document.turnEnding
         )
     }
 
