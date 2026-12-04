@@ -258,21 +258,24 @@ private struct SidebarRow: View {
             HStack(spacing: edgeInset) {
                 SidebarStatusDot(activity: activity, isPinned: meta.isFavorite)
                     .animation(reduceMotion ? nil : Theme.Animation.standard, value: activity)
-                Text(meta.displayTitle)
+                Text(title)
                     .font(Theme.Fonts.bodyMd)
                     .foregroundStyle(Theme.Colors.onSurface)
-                    .lineLimit(2)
+                    .lineLimit(1)
                     .truncationMode(.tail)
-                    .multilineTextAlignment(.leading)
                     .contentTransition(.opacity)
-                    .animation(reduceMotion ? nil : Theme.Animation.standard, value: meta.displayTitle)
+                    .animation(reduceMotion ? nil : Theme.Animation.standard, value: title)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .buttonStyle(SidebarRowButtonStyle(edgeInset: edgeInset))
-        .accessibilityLabel(meta.displayTitle)
+        .accessibilityLabel(title)
         .accessibilityValue(accessibilityValue)
         .accessibilityIdentifier(A11yID.Sidebar.row(meta.id.uuidString))
+    }
+
+    private var title: String {
+        meta.displayTitle.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private var accessibilityValue: String {
