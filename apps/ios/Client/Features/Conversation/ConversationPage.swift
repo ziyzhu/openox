@@ -284,6 +284,11 @@ struct ConversationPage: View {
             sourceConversationID: conversation.id,
             perform: onOpenConversation
         ))
+        .environment(\.conversationRepositories, ConversationRepositories(
+            repositories: conversation.remoteAgent?.repositories ?? [],
+            workingDirectory: conversation.remoteAgent?.cwd ?? conversation.remoteAgent?.folder,
+            open: presentRepository
+        ))
         .environment(\.conversationFileResolver, ConversationFileResolver(
             conversationID: conversation.id,
             revision: conversation.filesRevision,

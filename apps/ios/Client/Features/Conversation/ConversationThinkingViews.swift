@@ -12,6 +12,7 @@ struct ThinkingRow: View {
     var allowsLoader = true
     @Environment(ServiceManager.self) private var serviceManager
     @Environment(\.openConversation) private var openConversation
+    @Environment(\.conversationRepositories) private var conversationRepositories
 
     private struct LiveAnimation {
         var label: String
@@ -78,6 +79,11 @@ struct ThinkingRow: View {
         )
     }
 
+    private var repositories: [RemoteGitRepository] {
+        guard !isLive, let conversationRepositories else { return [] }
+        return conversationRepositories.used(by: sourceInvocations)
+    }
+
     private func startedConversationChip(id: UUID, title: String) -> some View {
         Button { openConversation?(id) } label: {
             HStack(spacing: 6) {
@@ -138,7 +144,8 @@ struct ThinkingRow: View {
                     .buttonStyle(OxPressedSurfaceButtonStyle())
                     .accessibilityLabel(accessibilityLabel)
                     let changes = changes
-                    if !sources.isEmpty || !changes.conversations.isEmpty || !changes.schedules.isEmpty || !changes.skills.isEmpty {
+                    let repositories = repositories
+                    if !sources.isEmpty || !repositories.isEmpty || !changes.conversations.isEmpty || !changes.schedules.isEmpty || !changes.skills.isEmpty {
                         SourceChipList(sources: sources) { source in
                             SourceChipButton(source: source, accessibilityIdentifier: "conversation.source.\(source.id)") {
                                 if case .conversation(let id) = source.icon {
@@ -148,6 +155,15 @@ struct ThinkingRow: View {
                                 }
                             }
                         } trailing: {
+                            let labels = GitRepositoryLabel.labels(for: repositories)
+                            ForEach(repositories, id: \.root) { repository in
+                                if let label = labels[repository.root] {
+                                    GitRepositoryTurnChip(
+                                        label: label,
+                                        accessibilityIdentifier: A11yID.ConversationControls.GitRepository.turnChip(repository.root, blockID: blockID)
+                                    ) { conversationRepositories?.open(repository.root) }
+                                }
+                            }
                             ForEach(changes.conversations, id: \.id) { startedConversationChip(id: $0.id, title: $0.title) }
                             ForEach(changes.schedules, id: \.scheduleID) { $0 }
                             ForEach(changes.skills, id: \.id) { skill in
