@@ -51,9 +51,13 @@ struct ConversationPage: View {
 
     private var holdsTranscript: Bool {
         switch sendHandoff {
-        case .waitingForAnchor, .positioned: !reduceMotion
+        case .waitingForAnchor(let capture), .positioned(let capture, _, _): risesFromComposer(capture)
         case .idle, .animating: false
         }
+    }
+
+    private func risesFromComposer(_ capture: ConversationSendHandoff.Capture) -> Bool {
+        !reduceMotion && !capture.readingHistory
     }
     @FocusState private var composerFocused: Bool
     @State private var webInputFocused = false
@@ -1381,7 +1385,7 @@ struct ConversationPage: View {
               case .waitingForAnchor(let capture) = sendHandoff,
               capture.submissionID == anchorID else { return }
 
-        let offset = reduceMotion ? 0 : max(0, sendStartTop(capture.origin) - anchorTop)
+        let offset = risesFromComposer(capture) ? max(0, sendStartTop(capture.origin) - anchorTop) : 0
         sendHandoff = .positioned(capture, offset: offset, anchorTop: anchorTop)
         scroller.beginSendHandoff(anchorID)
         let blocks = conversation.blockOrdinals
@@ -1398,7 +1402,7 @@ struct ConversationPage: View {
     private var sendRiseOffset: CGFloat {
         switch sendHandoff {
         case .waitingForAnchor(let capture):
-            guard !reduceMotion, !capture.frame.isNull else { return 0 }
+            guard risesFromComposer(capture), !capture.frame.isNull else { return 0 }
             return max(0, sendStartTop(capture.origin) - capture.frame.minY)
         case .positioned(_, let offset, _): return offset
         case .idle, .animating: return 0
