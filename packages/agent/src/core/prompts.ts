@@ -52,7 +52,7 @@ const rootNotes = new Map([
   ["MEMORY.md", "saved memory"],
   ["app", "app settings, providers, services, remote agents (agents.json: name plus endpoint written as the bare Tailscale name, e.g. my-mac.tailnet.ts.net; defaultEndpoint or null), status, and logs"],
   ["artifacts", "legacy files"],
-  ["conversations", "conversation working folders"],
+  ["conversations", "conversation working folders and searchable transcripts (`<id>/turns.jsonl`)"],
   ["mounts", "folders the user granted on the Profile's Files page"],
   ["repositories", "service sources; only repositories/local/ is writable"],
   ["skills", "System, repository, and user skills"],
@@ -67,7 +67,7 @@ export function filesSection(root: RootEntry[], folders: { path: string; name: s
   const lines = entries.filter(entry => rootNotes.has(entry.name) || shown.has(entry.name)).flatMap(entry => {
     const note = rootNotes.get(entry.name);
     const line = `- \`${entry.name}${entry.directory ? "/" : ""}\`${note ? ` — ${note}` : ""}`;
-    if (entry.name === "conversations" && cwd) return [line, `  - \`${cwd}\` — this conversation; relative paths resolve here`];
+    if (entry.name === "conversations" && cwd) return [line, `  - \`${cwd}\` — this conversation; relative paths resolve here; \`turns.jsonl\` keeps its full history, including turns a summary replaced`];
     if (entry.name !== "mounts") return [line];
     const granted = [...folders].sort((a, b) => ordered(a.path, b.path)).map(folder => `  - \`${folder.path}/\` — ${normalized(folder.name)}`);
     return [line, ...(granted.length ? granted : ["  - none granted yet"])];
