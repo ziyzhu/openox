@@ -44,6 +44,7 @@
     <string name="status_scheduled">Scheduled</string>
     <string name="status_unread">Unread</string>
     <string name="status_plowing">Plowing</string>
+    <string name="status_failed">Failed</string>
     <string name="pin">Pin</string>
     <string name="unpin">Unpin</string>
     <string name="rename">Rename</string>

@@ -38,6 +38,7 @@ data class ConversationRow(
     val unread: Boolean get() = status == "unread"
     val running: Boolean get() = status == "thinking" || status == "streaming"
     val stopped: Boolean get() = status == "stopped"
+    val failed: Boolean get() = status == "failed"
     val awaiting: String? get() = status.removePrefix("awaiting.").takeIf { status.startsWith("awaiting.") }
 }
 
