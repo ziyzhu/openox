@@ -258,23 +258,15 @@ private struct SidebarRow: View {
             HStack(spacing: edgeInset) {
                 SidebarStatusDot(activity: activity, isPinned: meta.isFavorite)
                     .animation(reduceMotion ? nil : Theme.Animation.standard, value: activity)
-                VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-                    Text(meta.displayTitle)
-                        .font(Theme.Fonts.bodyMd)
-                        .foregroundStyle(Theme.Colors.onSurface)
-                        .lineLimit(2)
-                        .truncationMode(.tail)
-                        .multilineTextAlignment(.leading)
-                        .contentTransition(.opacity)
-                        .animation(reduceMotion ? nil : Theme.Animation.standard, value: meta.displayTitle)
-                    TimelineView(.everyMinute) { context in
-                        Text(verbatim: [lastModifiedText(relativeTo: context.date), agentName].compactMap { $0 }.joined(separator: " · "))
-                            .font(Theme.Fonts.bodySm)
-                            .foregroundStyle(Theme.Colors.onSurfaceMuted)
-                            .lineLimit(1)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                Text(meta.displayTitle)
+                    .font(Theme.Fonts.bodyMd)
+                    .foregroundStyle(Theme.Colors.onSurface)
+                    .lineLimit(2)
+                    .truncationMode(.tail)
+                    .multilineTextAlignment(.leading)
+                    .contentTransition(.opacity)
+                    .animation(reduceMotion ? nil : Theme.Animation.standard, value: meta.displayTitle)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .buttonStyle(SidebarRowButtonStyle(edgeInset: edgeInset))
@@ -283,25 +275,8 @@ private struct SidebarRow: View {
         .accessibilityIdentifier(A11yID.Sidebar.row(meta.id.uuidString))
     }
 
-    private var agentName: String? {
-        meta.remoteAgent.map { RemoteAgentDirectory.shared.displayName(for: $0.endpoint) }
-    }
-
-    private func lastModifiedText(relativeTo now: Date) -> String {
-        var calendar = Calendar.current
-        calendar.locale = AppLocale.resolvedLocale
-        let isToday = calendar.isDate(meta.activityDate, inSameDayAs: now)
-        let formatter = DateFormatter()
-        formatter.locale = AppLocale.resolvedLocale
-        formatter.dateStyle = isToday ? .none : .short
-        formatter.timeStyle = isToday ? .short : .none
-        return formatter.string(from: meta.activityDate)
-    }
-
     private var accessibilityValue: String {
-        let activity = activityAccessibilityValue
-        let lastModified = lastModifiedText(relativeTo: Date())
-        return [favoriteAccessibilityValue, agentName ?? "", lastModified, scheduledAccessibilityValue, activity]
+        [favoriteAccessibilityValue, scheduledAccessibilityValue, activityAccessibilityValue]
             .filter { !$0.isEmpty }
             .joined(separator: ", ")
     }
