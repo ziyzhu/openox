@@ -167,6 +167,7 @@ class AgentRuntime(
             when (args[0]) {
                 "error" -> OxLog.error("agent.javascript", "message" to message)
                 "warning" -> OxLog.warning("agent.javascript", "message" to message)
+                "info" -> OxLog.info("agent.javascript", "message" to message)
                 else -> Unit
             }
             null

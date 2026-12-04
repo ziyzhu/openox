@@ -84,11 +84,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 
 @Composable
 fun CompletionBanner(row: ConversationRow?, onOpen: (ConversationRow) -> Unit, modifier: Modifier = Modifier) {
@@ -215,10 +210,13 @@ private fun SidebarRow(row: ConversationRow, selected: Boolean, actions: Convers
                 .testTag("sidebar.row.${row.id}"),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(row.title.ifBlank { stringResource(R.string.conversation_untitled) }, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(relativeTime(row.lastActivity ?: row.createdAt), style = MaterialTheme.typography.bodyMedium, color = LocalOxColors.current.secondary)
-            }
+            Text(
+                row.title.trim().ifBlank { stringResource(R.string.conversation_untitled) },
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
             Row(horizontalArrangement = Arrangement.spacedBy(OxSpacing.sm), verticalAlignment = Alignment.CenterVertically) {
                 if (row.pinned) Icon(Icons.Filled.PushPin, contentDescription = null, tint = LocalOxColors.current.muted, modifier = Modifier.size(16.dp))
                 when {
@@ -237,6 +235,7 @@ private fun SidebarRow(row: ConversationRow, selected: Boolean, actions: Convers
                         modifier = Modifier.testTag("sidebar.stopped.${row.id}").clearAndSetSemantics {},
                     )
                     row.unread -> Box(Modifier.size(8.dp).background(MaterialTheme.colorScheme.primary, CircleShape).testTag("sidebar.unread.${row.id}"))
+                    row.failed -> Box(Modifier.size(8.dp).background(MaterialTheme.colorScheme.error, CircleShape).testTag("sidebar.failed.${row.id}"))
                 }
                 if (row.scheduled) Icon(Icons.Filled.Schedule, contentDescription = null, tint = LocalOxColors.current.secondary, modifier = Modifier.size(20.dp))
             }
@@ -334,17 +333,7 @@ private fun rowStatus(row: ConversationRow): String = listOfNotNull(
         row.awaiting != null -> awaitingStatus(row.awaiting)
         row.stopped -> R.string.stopped
         row.unread -> R.string.status_unread
+        row.failed -> R.string.status_failed
         else -> null
     },
 ).map { stringResource(it) }.joinToString(", ")
-
-private val timeFormat: DateTimeFormatter = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
-
-private val dateFormat: DateTimeFormatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT)
-
-fun relativeTime(iso: String): String {
-    val instant = runCatching { Instant.parse(iso) }.getOrNull() ?: return iso.take(10)
-    val zone = ZoneId.systemDefault()
-    val local = instant.atZone(zone)
-    return if (local.toLocalDate() == LocalDate.now(zone)) timeFormat.format(local) else dateFormat.format(local)
-}

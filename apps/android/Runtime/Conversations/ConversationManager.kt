@@ -65,13 +65,22 @@ internal fun LocalHost.row(item: JsonObject): JsonObject? {
         put("lastActivity", at)
         put("active", false)
         put("pinned", (item["favorite"] as? JsonPrimitive)?.booleanOrNull == true)
-        put("status", status(session, (item["unread"] as? JsonPrimitive)?.booleanOrNull == true))
+        val status = status(session, (item["unread"] as? JsonPrimitive)?.booleanOrNull == true)
+        put("state", state(status))
+        put("status", status)
     }
+}
+
+internal fun state(status: String): String = when {
+    status == "thinking" || status == "streaming" -> "running"
+    status.startsWith("awaiting.") -> "awaiting"
+    else -> status
 }
 
 internal fun LocalHost.status(session: Session?, unread: Boolean): String = when {
     session?.running == true -> if (session.live.text().isEmpty()) "thinking" else "streaming"
     session?.ending is Ending.Stopped -> "stopped"
+    session?.ending is Ending.Failed -> "failed"
     unread -> "unread"
     else -> "read"
 }
