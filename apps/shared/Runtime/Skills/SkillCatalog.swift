@@ -36,7 +36,7 @@ nonisolated struct SkillSelections: Codable, Sendable {
 }
 
 nonisolated struct SkillCatalog: Sendable {
-    struct Conflict: Identifiable, Sendable {
+    struct Conflict: Identifiable, Equatable, Sendable {
         let name: String
         let candidates: [Skill]
         let selectedSourceID: String?

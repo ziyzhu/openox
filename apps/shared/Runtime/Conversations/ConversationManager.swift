@@ -108,9 +108,17 @@ final class ConversationManager {
         }
     }
 
+    private enum SummaryLoad {
+        case idle
+        case failed
+        case loading(Task<Void, Never>, in: ProfileScope)
+        case stale(Task<Void, Never>, in: ProfileScope)
+    }
+
     private var records: [ConversationID: Record] = [:]
     private var selection: Selection = .empty
     private(set) var summaryListing = SummaryListing.pending
+    @ObservationIgnored private var summaryLoad = SummaryLoad.idle
     @ObservationIgnored private var recentlyUsed: [ConversationID] = []
     @ObservationIgnored private var isTranscriptVisible = false
     @ObservationIgnored private var recoveryPreparation: (scope: ProfileScope, task: Task<Void, Error>)?
@@ -231,24 +239,68 @@ final class ConversationManager {
     func loadSummariesNow() async {
         ensureRepositoryScope()
         let scope = repositoryScope
+        switch summaryLoad {
+        case .loading(let task, let loading) where loading == scope, .stale(let task, let loading) where loading == scope:
+            summaryLoad = .stale(task, in: scope)
+            Log.session.info("ConversationManager.loadSummaries joined")
+            await task.value
+            return
+        case .idle, .failed, .loading, .stale:
+            break
+        }
+        let task = Task { [weak self] in
+            var pass = 1
+            while let self, self.repositoryScope == scope {
+                let loaded = await self.loadSummaryPage(in: scope, pass: pass)
+                switch self.summaryLoad {
+                case .stale(let task, let loading) where loading == scope:
+                    self.summaryLoad = .loading(task, in: scope)
+                    pass += 1
+                case .loading(_, let loading) where loading == scope:
+                    self.summaryLoad = loaded ? .idle : .failed
+                    return
+                case .idle, .failed, .loading, .stale:
+                    return
+                }
+            }
+        }
+        summaryLoad = .loading(task, in: scope)
+        await task.value
+    }
+
+    func sidebarOpened() {
+        if case .failed = summaryLoad {
+            Log.session.info("ConversationManager.sidebarOpened source=reload")
+            loadSummaries()
+            return
+        }
+        Log.session.info("ConversationManager.sidebarOpened source=memory count=\(records.count)")
+        preloadTopConversations()
+        resumeDetachedRemoteRuns()
+    }
+
+    private func loadSummaryPage(in scope: ProfileScope, pass: Int) async -> Bool {
         let startedAt = Date()
         let baseline = reloadBaseline
+        var loaded = true
         do {
             let page = try await repository.conversationSummaryPage(in: scope, limit: Self.firstSummaryPageSize, after: .null)
-            guard repositoryScope == scope else { return }
-            let added = merge(page.summaries, since: baseline)
+            guard repositoryScope == scope else { return false }
+            let merged = merge(page.summaries, since: baseline)
             if case .pending = summaryListing { summaryListing = page.next == .null ? .complete : .partial(next: page.next) }
-            Log.session.info("ConversationManager.loadSummaries count=\(page.summaries.count) added=\(added) more=\(summaryListing.hasMore) durationMs=\(Self.elapsedMs(since: startedAt)) generation=\(scope.generation)")
+            Log.session.info("ConversationManager.loadSummaries count=\(page.summaries.count) added=\(merged.added) drifted=\(merged.drifted.count) first=\(merged.drifted.first?.description ?? "none") more=\(summaryListing.hasMore) durationMs=\(Self.elapsedMs(since: startedAt)) pass=\(pass) generation=\(scope.generation)")
         } catch {
-            guard repositoryScope == scope else { return }
+            guard repositoryScope == scope else { return false }
             if case .pending = summaryListing { summaryListing = .complete }
             Log.session.error("ConversationManager.loadSummaries failed error=\(error.localizedDescription)")
+            loaded = false
         }
         do { try await recoverConversations(in: scope) }
         catch { Log.session.error("ConversationManager.recovery blocked error=\(error.localizedDescription)") }
         if case .deferred(let id, _) = selection { open(id.rawValue) }
         preloadTopConversations()
         resumeDetachedRemoteRuns()
+        return loaded
     }
 
     private func resumeDetachedRemoteRuns() {
@@ -292,7 +344,7 @@ final class ConversationManager {
                 let baseline = reloadBaseline
                 let page = try await repository.conversationSummaryPage(in: scope, limit: Self.summaryPageSize, after: cursor)
                 guard repositoryScope == scope else { return false }
-                added += merge(page.summaries, since: baseline)
+                added += merge(page.summaries, since: baseline).added
                 cursor = page.next
             } while added == 0 && cursor != .null
         } catch {
@@ -310,8 +362,9 @@ final class ConversationManager {
         records.mapValues { $0.persistence.preservesLocalRecordDuringReload ? nil : $0.metadataRevision }
     }
 
-    private func merge(_ page: [ConversationMeta], since baseline: [ConversationID: UInt64?]) -> Int {
+    private func merge(_ page: [ConversationMeta], since baseline: [ConversationID: UInt64?]) -> (added: Int, drifted: [ConversationID]) {
         var added = 0
+        var drifted: [ConversationID] = []
         for meta in page {
             let id = ConversationID(meta.id)
             guard var record = records[id] else {
@@ -321,10 +374,11 @@ final class ConversationManager {
             }
             guard record.hydration.conversation == nil, !record.persistence.preservesLocalRecordDuringReload,
                   let revision = baseline[id] ?? nil, revision == record.metadataRevision else { continue }
+            if record.hydration.meta != meta { drifted.append(id) }
             record.hydration = record.hydration.replacingMeta(meta)
             records[id] = record
         }
-        return added
+        return (added, drifted)
     }
 
     private func locate(_ id: ConversationID) async -> Bool {
@@ -445,6 +499,12 @@ final class ConversationManager {
               let conversation = records[id]?.hydration.conversation, !conversation.isTemporary else { return nil }
         guard let state = try? await conversation.completeState(), records[id]?.hydration.conversation === conversation else { return nil }
         return state
+    }
+
+    func readableConversationMeta(_ id: ConversationID, in scope: ProfileScope) -> ConversationMeta? {
+        guard scope == repositoryScope, scope == storage.scope, contains(id.rawValue),
+              let hydration = records[id]?.hydration, hydration.conversation?.isTemporary != true else { return nil }
+        return hydration.meta
     }
 
     func readableConversationSummaries(in scope: ProfileScope) -> [ConversationMeta] {

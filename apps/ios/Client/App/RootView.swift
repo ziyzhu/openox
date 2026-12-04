@@ -553,7 +553,7 @@ struct RootView: View {
             interaction: sidebarInteraction,
             gestureEnabled: !childNavigationActive,
             onOpeningDrag: { dismissKeyboard(via: "sidebarDrag") },
-            onOpened: { refreshConversationSummaries(reason: "sidebarDrag") },
+            onOpened: { if startup == .ready { conversations.sidebarOpened() } },
             sidebar: compactSidebarPanel,
             workspace: workspace
         )
@@ -956,7 +956,7 @@ struct RootView: View {
                 compactPage = open ? .sidebar : .workspace
             }
         } completion: {
-            if open, showSidebar { refreshConversationSummaries(reason: "sidebar") }
+            if open, showSidebar, startup == .ready { conversations.sidebarOpened() }
             onSettled()
         }
     }
@@ -1051,21 +1051,11 @@ struct RootView: View {
         Log.ui.info("RootView.startup phase=\(String(describing: phase))")
     }
 
-    private func refreshConversationSummaries(reason: String) {
-        guard startup == .ready else { return }
-        Task {
-            let startedAt = Date()
-            await conversations.loadSummariesNow()
-            let durationMs = Int(Date().timeIntervalSince(startedAt) * 1_000)
-            Log.ui.info("RootView.conversationSummaries reason=\(reason) durationMs=\(durationMs) count=\(conversations.summaries.count)")
-        }
-    }
-
     private func monitorActiveProfile() {
         guard startup == .ready, scenePhase != .background else { return }
         let scope = storage.scope
         activeProfileMonitor.activate(scope: scope) { areas in
-            Task { await reconcileActiveProfile(areas, reason: "filesystem") }
+            await reconcileActiveProfile(areas, reason: "filesystem")
         }
     }
 

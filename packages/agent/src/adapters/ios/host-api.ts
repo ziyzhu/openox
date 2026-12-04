@@ -49,6 +49,7 @@ Object.assign(globalThis, {
     assert: (condition: unknown, ...values: unknown[]) => { if (!condition) log("error", ["Assertion failed", ...values]); },
     error: (...values: unknown[]) => log("error", values),
     warn: (...values: unknown[]) => log("warning", values),
+    info: (...values: unknown[]) => log("info", values),
     log: (...values: unknown[]) => log("debug", values),
     debug: (...values: unknown[]) => log("debug", values),
   },

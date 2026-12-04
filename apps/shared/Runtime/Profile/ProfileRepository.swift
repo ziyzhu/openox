@@ -233,11 +233,9 @@ actor ProfileRepository {
         deleted[scope, default: []].insert(id)
     }
 
-    func virtualConversationMetadata(_ id: ConversationID, in scope: ProfileScope, snapshot: ConversationState? = nil) async throws -> Data {
-        let loaded = snapshot == nil ? await loadConversation(id, in: scope)?.state : nil
-        guard let state = snapshot ?? loaded else { throw RuntimeError.bridge("Conversation unavailable") }
+    func virtualConversationMetadata(_ id: ConversationID, in scope: ProfileScope, meta: ConversationMeta) throws -> Data {
         let reference = try DurableProfileStore.shared.reference(for: id, in: scope)
-        var metadata = try encoded(state.meta).objectValue ?? [:]
+        var metadata = try encoded(meta).objectValue ?? [:]
         metadata["workingDirectory"] = .string("conversations/\(reference.conversationID)")
         return Data(JSONValue.object(metadata).jsonString().utf8)
     }
@@ -253,7 +251,7 @@ actor ProfileRepository {
     func virtualConversationFileSizes(_ id: ConversationID, in scope: ProfileScope, snapshot: ConversationState? = nil) async throws -> (metadata: Int, transcript: Int) {
         let loaded = snapshot == nil ? await loadConversation(id, in: scope)?.state : nil
         guard let state = snapshot ?? loaded else { throw RuntimeError.bridge("Conversation unavailable") }
-        return (try await virtualConversationMetadata(id, in: scope, snapshot: state).count, try await virtualConversationTranscript(id, in: scope, snapshot: state).count)
+        return (try virtualConversationMetadata(id, in: scope, meta: state.meta).count, try await virtualConversationTranscript(id, in: scope, snapshot: state).count)
     }
 
     func export(_ state: ConversationState) throws -> Data {

@@ -79,9 +79,10 @@ final class TextFile {
                     Log.app.info("TextFile.seed name=\(name) profile=\(scope.profileID?.uuidString ?? "nil") bytes=\(loaded.utf8.count)")
                 }
                 guard let self, self.scope == scope, self.revision == expectedRevision else { return }
-                self.value = loaded
+                let changed = self.value != loaded
+                if changed { self.value = loaded }
                 self.state = .ready(scope, revision: expectedRevision, operation: operationID)
-                Log.app.info("TextFile.reload name=\(name) profile=\(scope.profileID?.uuidString ?? "nil") bytes=\(loaded.utf8.count)")
+                Log.app.info("TextFile.reload name=\(name) profile=\(scope.profileID?.uuidString ?? "nil") bytes=\(loaded.utf8.count) changed=\(changed)")
             } catch {
                 if self?.scope == scope { self?.state = .failed(scope, error) }
                 Log.app.error("TextFile.read name=\(name) profile=\(scope.profileID?.uuidString ?? "nil") error=\(error.localizedDescription)")

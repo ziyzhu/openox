@@ -11,7 +11,7 @@ nonisolated final class DurableDatabase {
     init(url: URL) { self.url = url }
     deinit { if let connection { sqlite3_close_v2(connection) } }
 
-    func perform(_ op: String, sql: String, params: [Any]) throws -> Any {
+    func perform(_ op: String, sql: String, params: [Any], commands: () -> String = { "" }) throws -> Any {
         if op == "close" {
             if let connection {
                 if sqlite3_get_autocommit(connection) == 0 { try check(sqlite3_exec(connection, "ROLLBACK", nil, nil, nil)) }
@@ -62,7 +62,7 @@ nonisolated final class DurableDatabase {
             }
         }
         let elapsedMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
-        if bytes >= 1_048_576 { Log.agent.warning("DurableDatabase.largeResult op=\(op) rows=\(rows.count) bytes=\(bytes) ms=\(elapsedMs) sql=\(sql.prefix(80))") }
+        if bytes >= 1_048_576 { Log.agent.warning("DurableDatabase.largeResult op=\(op) rows=\(rows.count) bytes=\(bytes) ms=\(elapsedMs) commands=\(commands()) sql=\(sql.prefix(80))") }
         if op == "runCounted" { return Int(sqlite3_changes(connection)) }
         if op == "get" { return rows.first.map { $0 as Any } ?? NSNull() }
         return op == "all" ? rows : NSNull()

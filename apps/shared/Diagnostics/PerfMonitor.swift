@@ -90,7 +90,10 @@ nonisolated final class PerfMonitor: @unchecked Sendable {
     func start() {
         guard task == nil else { return }
         let info = ProcessInfo.processInfo
-        Log.perf.info("Perf.start cores=\(info.activeProcessorCount) thermal=\(info.thermalState.name) lowPower=\(info.isLowPowerModeEnabled)")
+        let bundle = Bundle.main
+        let version = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
+        let build = bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown"
+        Log.perf.info("Perf.start version=\(version) build=\(build) cores=\(info.activeProcessorCount) thermal=\(info.thermalState.name) lowPower=\(info.isLowPowerModeEnabled)")
         watchMemoryPressure()
         watchProcessInfo()
         task = Task.detached(priority: .utility) { [weak self] in
@@ -106,7 +109,7 @@ nonisolated final class PerfMonitor: @unchecked Sendable {
         guard shouldLog(s) else { return }
         lastLogged = s
         lastLoggedAt = Date()
-        Log.perf.info("Perf.sample \(s.line)")
+        Log.perf.info("Perf.sample \(s.line) \(DurableRuntime.drainLoad().line)")
     }
 
     private func shouldLog(_ s: ProcessStats.Sample) -> Bool {

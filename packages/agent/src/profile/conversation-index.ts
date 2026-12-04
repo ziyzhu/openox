@@ -68,21 +68,25 @@ export class ConversationIndexer {
     await this.flushing;
   }
 
-  async lastUserMessageAt(id: ConversationId, fields: JsonObject | undefined) {
+  async lastUserMessageAt(id: ConversationId, fields: JsonObject | undefined, reason: string) {
     const conversation = await this.harness.conversation(id, context);
     if (!conversation) return undefined;
     let cursor: Cursor | undefined;
     let size = 4;
+    let entries = 0;
+    const scanned = (found: string) => console.info(`ConversationIndex.scan conversation=${id} reason=${reason} entries=${entries} found=${found}`);
     do {
       const page = await conversation.entries({}, size, cursor, context);
       for (const entry of page.items) {
+        entries += 1;
         const at = userMessageTime(entry);
-        if (at !== undefined) return at;
-        if (holdsNativeTranscript(entry)) return legacyTime(fields);
+        if (at !== undefined) { scanned("user"); return at; }
+        if (holdsNativeTranscript(entry)) { scanned("legacy"); return legacyTime(fields); }
       }
       cursor = page.next;
       size = 50;
     } while (cursor);
+    scanned("none");
     return undefined;
   }
 
@@ -103,10 +107,16 @@ export class ConversationIndexer {
 
   async checkedAt(id: ConversationId, indexed: ConversationIndexRow, fields: JsonObject | undefined) {
     if (this.checked.has(id)) return indexed.at;
-    const at = await this.lastUserMessageAt(id, fields);
+    const at = await this.lastUserMessageAt(id, fields, "verify");
     this.checked.add(id);
     if (at !== indexed.at) this.refresh(id);
     return at;
+  }
+
+  async indexedAt(id: ConversationId, fields: JsonObject | undefined) {
+    await this.flushing;
+    const row = this.dirty.has(id) ? undefined : (await this.harness.snapshot(ConversationIndex, context))?.rows[id];
+    return row ? this.checkedAt(id, row, fields) : this.lastUserMessageAt(id, fields, "summary");
   }
 
   private async rows(): Promise<Ranked[]> {
@@ -141,7 +151,7 @@ export class ConversationIndexer {
       this.harness.snapshot(ConversationApplicationMetadata, id, context),
     ]);
     if (!presentation?.visible || files?.deletedConversations.includes(id)) return undefined;
-    const at = await this.lastUserMessageAt(id, metadata?.fields);
+    const at = await this.lastUserMessageAt(id, metadata?.fields, "index");
     this.checked.add(id);
     return at === undefined ? undefined : { at, pinned: favorite?.favorite ?? false };
   }

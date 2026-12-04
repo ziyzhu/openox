@@ -20,7 +20,39 @@ nonisolated final class DurableRuntime: @unchecked Sendable {
     }
     private var timers: [Int: TimerHandle] = [:]
     private var tasks: [Int: Task<Void, Never>] = [:]
-    private var calls: [Int: CheckedContinuation<String, any Error>] = [:]
+    private struct Call {
+        let id: Int
+        let continuation: CheckedContinuation<String, any Error>
+        let action: String
+        let conversation: String
+        let queuedAt: ContinuousClock.Instant
+        let startedAt: ContinuousClock.Instant
+        let ahead: Int
+    }
+
+    struct Load: Sendable {
+        var inFlight = 0
+        var peak = 0
+        var commands = 0
+        var slow = 0
+
+        var line: String { "durable=\(inFlight) durablePeak=\(peak) durableCommands=\(commands) durableSlow=\(slow)" }
+    }
+
+    private static let counters = Mutex(Load())
+    private let active = Mutex<[Int: String]>([:])
+    static func drainLoad() -> Load {
+        counters.withLock { load in
+            let sample = load
+            load.peak = load.inFlight
+            load.commands = 0
+            load.slow = 0
+            return sample
+        }
+    }
+    private static let slowCommandMs = 250
+    private static let turnActions: Set<String> = ["run", "continue", "resume", "resumeExisting", "filesystem"]
+    private var calls: [Int: Call] = [:]
     private var nextID = 0
     private var nextTimerID = 0
     private var cancelledIDs: Set<Int> = []
@@ -33,24 +65,55 @@ nonisolated final class DurableRuntime: @unchecked Sendable {
         self.storageDiagnostics = storageDiagnostics
     }
 
-    func command(_ json: String, entry: String = "agentCommand") async throws -> String {
+    func command(_ json: String, entry: String = "agentCommand", action: String? = nil, conversation: Int? = nil) async throws -> String {
         let entries = storageDiagnostics ? ["storageConformance", "storageBenchmark"] : ["agentCommand"]
         guard entries.contains(entry) else { throw failure("Unavailable trusted entry point") }
+        let queuedAt = ContinuousClock.now
+        let action = action ?? entry
+        let conversation = conversation.map(String.init) ?? "none"
         return try await withCheckedThrowingContinuation { continuation in
             Self.thread.perform { [self] in
                 do {
                     if let fatalError { throw failure(fatalError) }
                     if context == nil { try install() }
                     nextID += 1
-                    calls[nextID] = continuation
+                    let ahead = Self.counters.withLock { load in
+                        load.inFlight += 1
+                        load.peak = max(load.peak, load.inFlight)
+                        load.commands += 1
+                        return load.inFlight - 1
+                    }
+                    calls[nextID] = Call(id: nextID, continuation: continuation, action: action, conversation: conversation,
+                                         queuedAt: queuedAt, startedAt: .now, ahead: ahead)
+                    active.withLock { $0[nextID] = "\(nextID):\(action):\(conversation)" }
                     context?.objectForKeyedSubscript("__oxDurableCommand")?.call(withArguments: [entry, json, nextID])
                 } catch { continuation.resume(throwing: error) }
             }
         }
     }
 
+    private func settle(_ call: Call, _ result: Result<String, any Error>) {
+        let now = ContinuousClock.now
+        let waitMs = Int(TurnLatencyTrace.milliseconds(call.queuedAt.duration(to: call.startedAt)))
+        let runMs = Int(TurnLatencyTrace.milliseconds(call.startedAt.duration(to: now)))
+        let slow = waitMs >= Self.slowCommandMs || (runMs >= Self.slowCommandMs && !Self.turnActions.contains(call.action))
+        active.withLock { $0[call.id] = nil }
+        Self.counters.withLock { load in
+            load.inFlight -= 1
+            if slow { load.slow += 1 }
+        }
+        if slow {
+            let bytes = (try? result.get())?.utf8.count ?? 0
+            let outcome = if case .failure = result { "failed" } else { "completed" }
+            Log.agent.warning("DurableRuntime.slowCommand command=\(call.id) action=\(call.action) conversation=\(call.conversation) outcome=\(outcome) waitMs=\(waitMs) runMs=\(runMs) ahead=\(call.ahead) resultBytes=\(bytes)")
+        }
+        call.continuation.resume(with: result)
+    }
+
     func command(_ value: JSONValue) async throws -> JSONValue {
-        try await JSONValue.decode(Data(try await command(value.jsonString()).utf8))
+        let fields = value.objectValue
+        let conversation = (fields?["reference"]?.objectValue?["conversationID"] ?? fields?["conversationID"])?.intValue
+        return try await JSONValue.decode(Data(try await command(value.jsonString(), action: fields?["action"]?.stringValue, conversation: conversation).utf8))
     }
 
     func fileMounts(scope: UUID) async throws -> ReadOnlyFiles {
@@ -185,7 +248,7 @@ nonisolated final class DurableRuntime: @unchecked Sendable {
         await withCheckedContinuation { continuation in
             Self.thread.perform { [self] in
                 fatalError = "Durable runtime closed; reacquire after reopening"
-                for call in calls.values { call.resume(throwing: failure(fatalError!)) }
+                for call in calls.values { settle(call, .failure(failure(fatalError!))) }
                 calls.removeAll()
                 for id in Array(timers.keys) { clearTimer(id) }
                 for task in tasks.values { task.cancel() }
@@ -211,7 +274,7 @@ nonisolated final class DurableRuntime: @unchecked Sendable {
             self.fatalError = message
             let calls = self.calls
             self.calls.removeAll()
-            for call in calls.values { call.resume(throwing: self.failure(message)) }
+            for call in calls.values { self.settle(call, .failure(self.failure(message))) }
             Log.agent.error("PiDurable JavaScript exception: \(message)")
         }
         let request: @convention(block) (Int, String) -> Void = { [weak self] id, json in
@@ -231,10 +294,10 @@ nonisolated final class DurableRuntime: @unchecked Sendable {
             if !error.isNull && !error.isUndefined {
                 let message = error.toString() ?? "Unknown native command failure"
                 if let value = JSONValue.parse(jsonString: message), let failure = OxFunctionError(value: value) {
-                    call.resume(throwing: failure)
-                } else { call.resume(throwing: self.failure(message)) }
+                    self.settle(call, .failure(failure))
+                } else { self.settle(call, .failure(self.failure(message))) }
             }
-            else { call.resume(returning: json.toString() ?? "null") }
+            else { self.settle(call, .success(json.toString() ?? "null")) }
         }
         let timer: @convention(block) (JSValue, Double) -> Int = { [weak self] callback, ms in
             guard let self else { return 0 }
@@ -254,6 +317,7 @@ nonisolated final class DurableRuntime: @unchecked Sendable {
             switch level {
             case "error": Log.agent.error("PiDurable: \(message)")
             case "warning": Log.agent.warning("PiDurable: \(message)")
+            case "info": Log.agent.info("PiDurable: \(message)")
             default: Log.agent.debug("PiDurable: \(message)")
             }
         }
@@ -308,7 +372,9 @@ nonisolated final class DurableRuntime: @unchecked Sendable {
             case "sql":
                 if params["op"] as? String != "close" { try files?.acquire() }
                 guard let op = params["op"] as? String, let sql = params["sql"] as? String, let bindings = params["params"] as? [Any] else { throw failure("Invalid SQL request") }
-                deliver(id, value: try database.perform(op, sql: sql, params: bindings))
+                deliver(id, value: try database.perform(op, sql: sql, params: bindings) {
+                    self.active.withLock { $0.sorted { $0.key < $1.key }.prefix(4).map(\.value).joined(separator: ",") }
+                })
             case "uuid": deliver(id, value: UUID().uuidString)
             case "report":
                 Log.agent.warning("PiDurable report: \(params["message"] as? String ?? "unknown")")

@@ -32,7 +32,10 @@ extension Conversation {
         case "info":
             let location = try await fileSystemLocation(path)
             try await authorizeFileAccess(location, operation: .list)
-            if try await fileSystemIsDirectory(location) {
+            if case .conversationMetadata(let id) = location {
+                value = .object(["path": .string(path), "name": .string("conversation.json"), "kind": .string("file"),
+                    "size": .int(try await virtualConversationMetadata(id).count), "mtimeMs": .int(0), "cloud": .null])
+            } else if try await fileSystemIsDirectory(location) {
                 _ = try await listFileBackend(path: path)
                 value = .object(["path": .string(path), "name": .string(path.split(separator: "/").last.map(String.init) ?? path),
                     "kind": .string("directory"), "size": .int(0), "mtimeMs": .int(0)])
@@ -185,7 +188,20 @@ extension Conversation {
     }
 
     private func virtualConversationMetadata(_ id: ConversationID) async throws -> Data {
-        try await repository.virtualConversationMetadata(id, in: scope, snapshot: await conversationManager?.readableConversationState(id, in: scope))
+        let source: String
+        let meta: ConversationMeta
+        if let held = conversationManager?.readableConversationMeta(id, in: scope) {
+            (source, meta) = ("memory", held)
+        } else if let saved = await repository.conversationSummary(id, in: scope) {
+            (source, meta) = ("summary", saved)
+        } else if let loaded = await repository.loadConversation(id, in: scope)?.state.meta {
+            (source, meta) = ("history", loaded)
+        } else {
+            throw RuntimeError.bridge("Conversation unavailable")
+        }
+        let data = try await repository.virtualConversationMetadata(id, in: scope, meta: meta)
+        Log.session.info("bridge.fs.conversationMetadata conversation=\(id) source=\(source) bytes=\(data.count)")
+        return data
     }
 
     private func virtualConversationTranscript(_ id: ConversationID) async throws -> Data {
@@ -218,7 +234,7 @@ extension Conversation {
             break
         }
         let result = try await fileSystemRead(location)
-        Log.session.info("bridge.fs.read path=\(location.path) text=\(result.text?.count ?? 0) truncated=\(result.truncated)")
+        Log.session.info("bridge.fs.read path=\(location.path) text=\(result.text?.count ?? 0) truncated=\(result.truncated) reader=\(id)")
         return fileSystemReadJSON(path: location.path, result: result)
     }
 

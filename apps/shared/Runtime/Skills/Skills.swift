@@ -374,10 +374,14 @@ final class Skills {
             do {
                 try await mutation(repository, scope)
                 let catalog = try await Self.catalog(in: scope, repositorySkills: Self.shared.repositorySkills)
-                guard self?.scope == scope else { return }
-                self?.all = catalog.skills
-                self?.conflicts = catalog.conflicts
-                self?.errorMessage = nil
+                guard let self, self.scope == scope else { return }
+                let changed = self.all != catalog.skills || self.conflicts != catalog.conflicts
+                if changed {
+                    self.all = catalog.skills
+                    self.conflicts = catalog.conflicts
+                }
+                self.errorMessage = nil
+                Log.ui.info("Skills.refresh count=\(catalog.skills.count) changed=\(changed)")
             } catch {
                 guard self?.scope == scope else { return }
                 self?.errorMessage = error.localizedDescription

@@ -8,22 +8,72 @@ nonisolated enum ProfileContentArea: String, CaseIterable, Sendable {
     case files
 
     static let all = Set(allCases)
+}
 
-    static func affected(by url: URL?, under root: URL) -> Set<Self> {
-        guard let url else { return all }
-        let rootComponents = root.standardizedFileURL.pathComponents
-        let itemComponents = url.standardizedFileURL.pathComponents
-        guard itemComponents.starts(with: rootComponents), itemComponents.count > rootComponents.count else {
-            return all
+nonisolated enum ProfileChange: Equatable, Sendable {
+    case ownState
+    case area(ProfileContentArea, path: String)
+    case unresolved
+
+    init(_ url: URL?, under root: URL) {
+        let rootComponents = root.resolvingSymlinksInPath().pathComponents
+        guard let itemComponents = url?.resolvingSymlinksInPath().pathComponents,
+              itemComponents.starts(with: rootComponents), itemComponents.count > rootComponents.count else {
+            self = .unresolved
+            return
         }
-        if Array(itemComponents.dropFirst(rootComponents.count)) == [".ox", "logs.jsonl"] { return [] }
-        switch itemComponents[rootComponents.count] {
-        case "MEMORY.md": return [.memory]
-        case "skills": return [.skills]
-        case "chats": return [.conversations]
-        case "profile.json": return [.configuration]
-        default: return [.files]
+        let relative = Array(itemComponents.dropFirst(rootComponents.count))
+        let path = relative.joined(separator: "/")
+        switch relative[0] {
+        case ".ox": self = .ownState
+        case let name where relative.count == 1 && name.hasPrefix("state.sqlite"): self = .ownState
+        case "MEMORY.md": self = .area(.memory, path: path)
+        case "skills": self = .area(.skills, path: path)
+        case "chats": self = .area(.conversations, path: path)
+        case "profile.json": self = .area(.configuration, path: path)
+        default: self = .area(.files, path: path)
         }
+    }
+}
+
+nonisolated struct ProfileFingerprint: Equatable, Sendable {
+    private struct Stamp: Equatable {
+        let modified: Date?
+        let size: Int?
+
+        init(_ url: URL) {
+            let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+            modified = values?.contentModificationDate
+            size = values?.fileSize
+        }
+    }
+
+    private let memory: Stamp
+    private let configuration: Stamp
+    private let skills: [String: Stamp]
+    private let entries: Set<String>
+
+    init(root: URL) {
+        let manager = FileManager.default
+        memory = Stamp(root.appendingPathComponent("MEMORY.md"))
+        configuration = Stamp(root.appendingPathComponent("profile.json"))
+        let directory = root.appendingPathComponent("skills", isDirectory: true)
+        let prefix = directory.path + "/"
+        var skills: [String: Stamp] = [:]
+        for case let url as URL in manager.enumerator(at: directory, includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey]) ?? .init() {
+            skills[String(url.path.dropFirst(prefix.count))] = Stamp(url)
+        }
+        self.skills = skills
+        entries = Set((try? manager.contentsOfDirectory(atPath: root.path)) ?? []).filter { ProfileChange(root.appendingPathComponent($0), under: root) != .ownState }
+    }
+
+    func areas(changedIn current: ProfileFingerprint) -> Set<ProfileContentArea> {
+        var areas: Set<ProfileContentArea> = []
+        if memory != current.memory { areas.insert(.memory) }
+        if configuration != current.configuration { areas.insert(.configuration) }
+        if skills != current.skills { areas.insert(.skills) }
+        if entries != current.entries { areas.insert(.files) }
+        return areas
     }
 }
 
@@ -65,67 +115,141 @@ private final class ProfileDirectoryPresenter: NSObject, NSFilePresenter, @unche
 
 @MainActor
 final class ActiveProfileMonitor {
-    private var presenter: ProfileDirectoryPresenter?
+    private struct Pending {
+        var areas: Set<ProfileContentArea> = []
+        var paths: [String] = []
+        var events = 0
+        var unresolved = 0
+
+        var isEmpty: Bool { events == 0 }
+    }
+
+    private enum Delivery {
+        case idle
+        case debouncing(Task<Void, Never>)
+        case delivering
+    }
+
+    private struct Watch {
+        let root: URL
+        let presenter: ProfileDirectoryPresenter
+        var changed: (Set<ProfileContentArea>) async -> Void
+    }
+
+    private var watch: Watch?
     private var fileMetadataQuery: NSMetadataQuery?
     private var fileMetadataObservers: [NSObjectProtocol] = []
-    private var root: URL?
-    private var pending: Set<ProfileContentArea> = []
-    private var debounceTask: Task<Void, Never>?
-    private var changed: ((Set<ProfileContentArea>) -> Void)?
+    private var pending = Pending()
+    private var delivery = Delivery.idle
+    private var fingerprint: ProfileFingerprint?
+    private var ownStateEvents = 0
 
-    func activate(scope: ProfileScope, changed: @escaping (Set<ProfileContentArea>) -> Void) {
-        if root == scope.root, presenter != nil {
-            self.changed = changed
+    func activate(scope: ProfileScope, changed: @escaping (Set<ProfileContentArea>) async -> Void) {
+        let root = scope.root
+        if watch?.root == root {
+            watch?.changed = changed
             return
         }
         deactivate()
-        root = scope.root
-        self.changed = changed
-        let root = scope.root
         let presenter = ProfileDirectoryPresenter(url: root) { [weak self] url in
-            Task { @MainActor [weak self] in
-                self?.record(ProfileContentArea.affected(by: url, under: root))
-            }
+            let change = ProfileChange(url, under: root)
+            Task { @MainActor [weak self] in self?.record(change, in: root) }
         }
-        self.presenter = presenter
+        let watch = Watch(root: root, presenter: presenter, changed: changed)
+        self.watch = watch
         NSFileCoordinator.addFilePresenter(presenter)
         if scope.location == .iCloud { startFileMetadataQuery(in: scope) }
+        Task { [weak self] in
+            let baseline = await Self.fingerprint(of: root)
+            guard let self, self.watch?.root == root, self.fingerprint == nil else { return }
+            self.fingerprint = baseline
+        }
         Log.app.info("ActiveProfileMonitor.activate root=\(root.lastPathComponent) generation=\(scope.generation)")
     }
 
     func deactivate() {
-        debounceTask?.cancel()
-        debounceTask = nil
-        pending = []
-        changed = nil
-        root = nil
+        if case .debouncing(let task) = delivery { task.cancel() }
+        delivery = .idle
+        pending = Pending()
+        fingerprint = nil
+        ownStateEvents = 0
         fileMetadataQuery?.stop()
         fileMetadataQuery = nil
         fileMetadataObservers.forEach(NotificationCenter.default.removeObserver)
         fileMetadataObservers = []
-        guard let presenter else { return }
-        NSFileCoordinator.removeFilePresenter(presenter)
-        self.presenter = nil
+        guard let watch else { return }
+        NSFileCoordinator.removeFilePresenter(watch.presenter)
+        self.watch = nil
         Log.app.info("ActiveProfileMonitor.deactivate")
     }
 
-    private func record(_ areas: Set<ProfileContentArea>) {
-        guard !areas.isEmpty else { return }
-        pending.formUnion(areas)
-        debounceTask?.cancel()
-        debounceTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: 300_000_000)
-            guard !Task.isCancelled, let self else { return }
-            let areas = pending
-            pending = []
-            let names = areas.map(\.rawValue).sorted().joined(separator: ",")
-            Log.app.info("ActiveProfileMonitor.changed areas=\(names)")
-            changed?(areas)
+    private func record(_ change: ProfileChange, in root: URL) {
+        guard watch?.root == root else { return }
+        switch change {
+        case .ownState:
+            ownStateEvents += 1
+            return
+        case .area(let area, let path):
+            pending.areas.insert(area)
+            if pending.paths.count < 3, !pending.paths.contains(path) { pending.paths.append(String(path.prefix(80))) }
+        case .unresolved:
+            pending.unresolved += 1
+        }
+        pending.events += 1
+        switch delivery {
+        case .idle:
+            debounce()
+        case .debouncing(let task):
+            task.cancel()
+            debounce()
+        case .delivering:
+            break
         }
     }
 
+    private func debounce() {
+        delivery = .debouncing(Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            guard !Task.isCancelled else { return }
+            await self?.deliver()
+        })
+    }
+
+    private func deliver() async {
+        guard let watch else { return }
+        delivery = .delivering
+        let batch = pending
+        pending = Pending()
+        let ownState = ownStateEvents
+        ownStateEvents = 0
+        let startedAt = Date()
+        var areas = batch.areas
+        if batch.unresolved > 0 {
+            let current = await Self.fingerprint(of: watch.root)
+            guard self.watch?.presenter === watch.presenter else { return }
+            if let fingerprint { areas.formUnion(fingerprint.areas(changedIn: current)) }
+            fingerprint = current
+        }
+        let names = areas.isEmpty ? "none" : areas.map(\.rawValue).sorted().joined(separator: ",")
+        Log.app.info("ActiveProfileMonitor.changed areas=\(names) events=\(batch.events) unresolved=\(batch.unresolved) ownState=\(ownState) paths=\(batch.paths.joined(separator: ","))")
+        if !areas.isEmpty { await self.watch?.changed(areas) }
+        guard self.watch?.presenter === watch.presenter else { return }
+        let durationMs = Int(Date().timeIntervalSince(startedAt) * 1_000)
+        if pending.isEmpty {
+            delivery = .idle
+        } else {
+            Log.app.info("ActiveProfileMonitor.coalesced events=\(pending.events) deliveryMs=\(durationMs)")
+            debounce()
+        }
+    }
+
+    private static func fingerprint(of root: URL) async -> ProfileFingerprint {
+        await Task.detached(priority: .utility) { ProfileFingerprint(root: root) }.value
+    }
+
     private func startFileMetadataQuery(in scope: ProfileScope) {
-        let directory = scope.root.appendingPathComponent("artifacts", isDirectory: true)
+        let root = scope.root
+        let directory = root.appendingPathComponent("artifacts", isDirectory: true)
         let query = NSMetadataQuery()
         query.searchScopes = [NSMetadataQueryUbiquitousDocumentsScope]
         query.predicate = NSPredicate(
@@ -139,7 +263,7 @@ final class ActiveProfileMonitor {
                 object: query,
                 queue: .main
             ) { [weak self] _ in
-                Task { @MainActor [weak self] in self?.record([.files]) }
+                Task { @MainActor [weak self] in self?.record(.area(.files, path: "artifacts"), in: root) }
             })
         }
         fileMetadataQuery = query

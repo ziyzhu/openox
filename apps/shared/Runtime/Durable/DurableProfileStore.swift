@@ -80,8 +80,7 @@ actor DurableProfileStore {
     }
 
     func command(scope: ProfileScope, value: JSONValue) async throws -> JSONValue {
-        let session = try await session(in: scope)
-        return try await JSONValue.decode(Data(try await session.runtime.command(value.jsonString()).utf8))
+        try await session(in: scope).runtime.command(value)
     }
 
     func readFile(scope: ProfileScope, file: JSONValue) async throws -> Data {

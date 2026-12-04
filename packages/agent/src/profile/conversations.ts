@@ -89,17 +89,16 @@ export class OxConversations {
 
   async metadata(reference: ConversationReference) {
     const conversation = await this.handle(reference);
-    const [record, presentation, favorite, readState, agent, newest] = await Promise.all([
-      this.harness.commit(tx => tx.conversation(conversation.id), context),
+    const [{ record, newest }, presentation, favorite, readState, agent] = await Promise.all([
+      this.harness.commit(async tx => ({ record: await tx.conversation(conversation.id), newest: await tx.latestEntryId(conversation.id) }), context),
       this.harness.snapshot(ConversationPresentation, conversation.id, context),
       this.harness.snapshot(ConversationFavorite, conversation.id, context),
       this.harness.snapshot(ConversationReadState, conversation.id, context),
       this.harness.snapshot(AgentDoc, conversation.id, context),
-      conversation.entries({}, 1, undefined, context),
     ]);
     return { reference: this.reference(conversation.id), record, presentation,
       favorite: favorite?.favorite ?? false, readState: readState ?? { lastReadEntryID: null }, agent,
-      unread: !!newest.items.length && (readState?.lastReadEntryID ?? -1) < newest.items[0]!.id };
+      unread: newest !== undefined && (readState?.lastReadEntryID ?? -1) < newest };
   }
 
   async list(limit = 100, cursor?: ConversationListCursor) {
