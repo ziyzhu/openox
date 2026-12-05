@@ -12,8 +12,8 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-class ProviderKeys(context: Context) {
-    private val preferences = context.getSharedPreferences("provider-keys", Context.MODE_PRIVATE)
+class ProviderKeys(context: Context, store: String = "provider-keys") {
+    private val preferences = context.getSharedPreferences(store, Context.MODE_PRIVATE)
 
     fun has(providerId: String): Boolean = preferences.contains(providerId)
 

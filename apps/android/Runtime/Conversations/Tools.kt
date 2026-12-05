@@ -3,6 +3,8 @@ package ai.openox.ox.runtime.conversations
 import ai.openox.ox.diagnostics.OxLog
 import ai.openox.ox.runtime.durable.AgentRuntimeException
 import ai.openox.ox.runtime.files.ProfileFiles
+import ai.openox.ox.runtime.credentials.Secret
+import ai.openox.ox.runtime.credentials.SecretFunctions
 import ai.openox.ox.runtime.services.ServiceTools
 import ai.openox.ox.runtime.skills.SkillFunctions
 import ai.openox.ox.runtime.services.web.publicweb.WebFetch
@@ -32,6 +34,8 @@ internal class OxTools(
     private val services: ServiceTools,
     private val user: UserFunctions,
     private val skills: SkillFunctions,
+    private val secrets: SecretFunctions,
+    private val redactions: java.util.concurrent.ConcurrentHashMap<Int, MutableSet<String>>,
 ) {
     private val vm = ExecutionVm(catalog)
 
@@ -42,11 +46,13 @@ internal class OxTools(
         val started = System.nanoTime()
         val calls = AtomicInteger()
         val fetches = AtomicInteger()
+        redactions.remove(conversation)
         val output = vm.run(source) { name, values, budget ->
             calls.incrementAndGet()
             call(conversation, name, values, fetches, budget)
         }
-        val text = (output.lines + listOfNotNull(output.failure?.let { "[error] $it" })).joinToString("\n").ifEmpty { "(no output)" }
+        val raw = (output.lines + listOfNotNull(output.failure?.let { "[error] $it" })).joinToString("\n").ifEmpty { "(no output)" }
+        val text = redactions.remove(conversation)?.let { Secret.redact(raw, it) } ?: raw
         val shown = truncated(conversation, text)
         OxLog.info(
             "tool.execute", "conversation" to conversation, "purpose" to (arguments["purpose"] as? JsonPrimitive)?.contentOrNull?.take(80),
@@ -68,6 +74,7 @@ internal class OxTools(
         }
         "ox.user.choose", "ox.user.follow", "ox.user.progress" -> budget.exempt { user.call(conversation, name, arguments) }
         "ox.skill.create", "ox.skill.copy", "ox.skill.delete" -> budget.exempt { skills.call(conversation, name, arguments) }
+        "ox.secret.list", "ox.secret.add", "ox.secret.delete" -> budget.exempt { secrets.call(conversation, name, arguments) }
         "ox.conversation.rename" -> {
             val title = (arguments["title"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
             if (title.isEmpty() || title.length > MAX_TITLE) throw OxFunctionError("invalid_arguments", "Provide a title of at most $MAX_TITLE characters")

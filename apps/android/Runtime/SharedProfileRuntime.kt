@@ -10,6 +10,8 @@ import ai.openox.ox.runtime.agent.llm.ModelTransports
 import ai.openox.ox.runtime.agent.llm.providers.MockModel
 import ai.openox.ox.runtime.agent.llm.providers.chatgpt.ChatGptFailure
 import ai.openox.ox.runtime.conversations.OxTools
+import ai.openox.ox.runtime.credentials.Secret
+import ai.openox.ox.runtime.credentials.SecretFunctions
 import ai.openox.ox.runtime.conversations.UserFunctions
 import ai.openox.ox.runtime.conversations.ask
 import ai.openox.ox.runtime.conversations.confirm
@@ -169,6 +171,8 @@ class LocalHost(context: Context) : HostLink {
             approver = { conversation, prompt -> confirm(conversation, prompt) },
         )
     }
+    internal val secrets by lazy { Secret(application, File(paths.profileConfiguration(profileId), "secrets.json")) }
+    internal val redactions = java.util.concurrent.ConcurrentHashMap<Int, MutableSet<String>>()
     internal val catalog = scope.async(start = CoroutineStart.LAZY) { ToolCatalog.load(application.assets) }
     internal val tools = scope.async(start = CoroutineStart.LAZY) {
         OxTools(
@@ -208,6 +212,12 @@ class LocalHost(context: Context) : HostLink {
                 },
                 approve = { conversation, prompt -> confirm(conversation, prompt) },
             ),
+            secrets = SecretFunctions(
+                secrets = secrets,
+                ask = { conversation, prompt, options -> ask(conversation, prompt, options, allowsCustomAnswer = false) },
+                redact = { conversation, values -> redactions.getOrPut(conversation) { java.util.concurrent.ConcurrentHashMap.newKeySet() } += values.filter { it.length >= 4 } },
+            ),
+            redactions = redactions,
             user = UserFunctions(
                 ask = { conversation, body, options -> ask(conversation, body, options, allowsCustomAnswer = true) },
                 follow = { conversation, intents -> withContext(serial) { sessions[conversation]?.followIntents = intents } },
