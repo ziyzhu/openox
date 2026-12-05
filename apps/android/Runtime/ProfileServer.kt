@@ -28,6 +28,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -193,35 +195,56 @@ class ProfileServer(private val host: HostLink, private val loopback: Boolean, p
     }
 
     private suspend fun respond(data: String): String? {
-        val request = runCatching { json.parseToJsonElement(data) as? JsonObject }.getOrNull()
-            ?: return failure(null, PARSE_ERROR, "Invalid JSON-RPC request")
-        val id = request["id"] ?: return null
-        val method = (request["method"] as? JsonPrimitive)?.contentOrNull ?: return failure(id, INVALID_REQUEST, "missing method")
-        val params = request["params"] as? JsonObject ?: JsonObject(emptyMap())
-        return try {
+        val value = runCatching { json.parseToJsonElement(data) }.getOrNull() ?: return failure(null, PARSE_ERROR, "Parse error")
+        if (value is JsonArray) {
+            if (value.isEmpty() || value.size > MAX_BATCH) return failure(null, INVALID_REQUEST, "Invalid Request")
+            val responses = value.mapNotNull { request(it) }
+            return if (responses.isEmpty()) null else JsonArray(responses).toString()
+        }
+        return request(value)?.toString()
+    }
+
+    private suspend fun request(value: JsonElement): JsonElement? {
+        val request = value as? JsonObject
+        val method = (request?.get("method") as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+        val id = request?.get("id")
+        if (request == null || (request["jsonrpc"] as? JsonPrimitive)?.contentOrNull != "2.0" || method == null || !validId(id)) {
+            return failureObject(null, INVALID_REQUEST, "Invalid Request")
+        }
+        val params = when (val raw = request["params"]) {
+            null, JsonArray(emptyList()) -> JsonObject(emptyMap())
+            is JsonObject -> raw
+            else -> return id?.let { failureObject(it, INVALID_PARAMS_CODE, "Parameters must be an object") }
+        }
+        val response = try {
             val result = host.request(method, params, REQUEST_TIMEOUT)
             buildJsonObject {
                 put("jsonrpc", "2.0")
-                put("id", id)
+                put("id", id ?: JsonNull)
                 put("result", result)
-            }.toString()
+            }
         } catch (error: CancellationException) {
             throw error
         } catch (error: HostError.Rpc) {
-            failure(id, error.code, error.message ?: "Request failed")
+            failureObject(id, error.code, error.message ?: "Request failed")
         } catch (error: Exception) {
-            failure(id, INTERNAL_ERROR, error.message ?: "Request failed")
+            failureObject(id, INTERNAL_ERROR, error.message ?: "Request failed")
         }
+        return if (id == null) null else response
     }
 
-    private fun failure(id: JsonElement?, code: Int, message: String) = buildJsonObject {
+    private fun validId(id: JsonElement?): Boolean = id == null || id is JsonNull || (id is JsonPrimitive && (id.isString || id.content.toDoubleOrNull() != null))
+
+    private fun failure(id: JsonElement?, code: Int, message: String) = failureObject(id, code, message).toString()
+
+    private fun failureObject(id: JsonElement?, code: Int, message: String) = buildJsonObject {
         put("jsonrpc", "2.0")
-        put("id", id ?: kotlinx.serialization.json.JsonNull)
+        put("id", id ?: JsonNull)
         putJsonObject("error") {
             put("code", code)
             put("message", message)
         }
-    }.toString()
+    }
 
     private class Frame(val fin: Boolean, val opcode: Int, val payload: ByteArray)
 
@@ -306,6 +329,8 @@ class ProfileServer(private val host: HostLink, private val loopback: Boolean, p
         const val OPCODE_PING = 0x9
         const val OPCODE_PONG = 0xA
         const val PARSE_ERROR = -32700
+        const val INVALID_PARAMS_CODE = -32602
+        const val MAX_BATCH = 64
         const val INVALID_REQUEST = -32600
         const val INTERNAL_ERROR = -32603
         val REQUEST_TIMEOUT = 10.minutes
