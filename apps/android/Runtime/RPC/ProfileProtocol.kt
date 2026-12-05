@@ -71,6 +71,7 @@ internal suspend fun LocalHost.serve(method: String, params: JsonObject): JsonEl
             "files.mount" -> handleMountFolder()
             "files.assign" -> handleAssignFolder(params)
             "files.unmount" -> handleUnmountFolder(params)
+            "services.invoke" -> handleInvokeAction(params)
             "vm.inspect" -> handleVMInspect(params)
             "vm.functions" -> handleVMFunctions(params)
             "vm.call" -> handleVMCall(params)
