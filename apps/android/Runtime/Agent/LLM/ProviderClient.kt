@@ -61,7 +61,7 @@ class ModelTransports(private val http: OkHttpClient) {
         val started = System.nanoTime()
         var outcome = "error"
         try {
-            if (request.provider.needsKey && request.key == null) throw ModelFailure(if (request.provider.auth.kind == AuthKind.Custom) "Sign in to ${request.provider.name} in Settings" else "Add an API key for ${request.provider.name} in Settings")
+            if (request.provider.needsKey && request.key == null) throw ModelFailure(if (request.provider.auth.kind == AuthKind.Custom && request.provider.auth.adapter !in ADAPTER_HEADERS) "Sign in to ${request.provider.name} in Settings" else "Add an API key for ${request.provider.name} in Settings")
             val reason = when (request.provider.api) {
                 WireProtocol.ChatCompletions -> chatCompletions(request, assembler)
                 WireProtocol.AnthropicMessages -> anthropicMessages(request, assembler)
@@ -359,6 +359,7 @@ class ModelTransports(private val http: OkHttpClient) {
             }
             provider.options.sessionHeader?.let { header(it, request.sessionId) }
             provider.options.headers.forEach { (name, value) -> header(name, value) }
+            ADAPTER_HEADERS[provider.auth.adapter]?.forEach { (name, value) -> header(name, value) }
             post(body.toString().toRequestBody(JSON_MEDIA))
         }.build())
         val response = suspendCancellableCoroutine<Response> { continuation ->
@@ -409,6 +410,10 @@ class ModelTransports(private val http: OkHttpClient) {
 
     private companion object {
         val JSON_MEDIA = "application/json".toMediaType()
+        val ADAPTER_HEADERS = mapOf(
+            "openrouter" to mapOf("HTTP-Referer" to "https://github.com/ziyzhu/openox", "X-OpenRouter-Title" to "Ox"),
+            "xai" to mapOf("User-Agent" to "Ox/Android"),
+        )
         val CONVERSATION_ROLES = setOf("user", "assistant", "system")
     }
 }

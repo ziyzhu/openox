@@ -57,7 +57,7 @@ class ModelProviders private constructor(context: Context) {
     private val bundled: List<BundledProvider> by lazy {
         val text = application.assets.open("agent/providers.json").bufferedReader().use { it.readText() }
         json.decodeFromString(ListSerializer(BundledProvider.serializer()), text)
-            .filter { it.definition.api in SUPPORTED_PROTOCOLS && (it.definition.auth.kind in SUPPORTED_AUTH || it.definition.auth.adapter == ChatGptAccount.PROVIDER_ID) }
+            .filter { it.definition.api in SUPPORTED_PROTOCOLS && (it.definition.auth.kind in SUPPORTED_AUTH || it.definition.auth.adapter in KEYED_ADAPTERS || it.definition.auth.adapter == ChatGptAccount.PROVIDER_ID) }
             .sortedByDescending { it.definition.id == ChatGptAccount.PROVIDER_ID }
     }
 
@@ -261,6 +261,7 @@ class ModelProviders private constructor(context: Context) {
         private const val DISCOVERY_INTERVAL_MS = 12L * 60 * 60 * 1000
         private val SUPPORTED_PROTOCOLS = setOf(WireProtocol.ChatCompletions, WireProtocol.Responses, WireProtocol.AnthropicMessages)
         private val SUPPORTED_AUTH = setOf(AuthKind.Bearer, AuthKind.ApiKey)
+        private val KEYED_ADAPTERS = setOf("openrouter", "xai")
 
         @Volatile
         private var instance: ModelProviders? = null
