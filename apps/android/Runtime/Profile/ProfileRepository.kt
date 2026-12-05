@@ -27,6 +27,6 @@ internal suspend fun LocalHost.writeTextFile(text: String, name: String) = withC
 
 internal suspend fun LocalHost.memory(): String = readTextFile(MEMORY_FILE).orEmpty()
 
-private fun LocalHost.profileFile(name: String) = File(profileRoot, "files/$name")
+private fun LocalHost.profileFile(name: String) = File(profileRoot, name)
 
 internal const val MEMORY_FILE = "MEMORY.md"

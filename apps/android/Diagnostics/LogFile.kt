@@ -44,8 +44,7 @@ object LogFile {
 
     class ReadError(message: String) : Exception(message)
 
-    fun activate(profileRoot: File) {
-        val destination = File(profileRoot, ".ox/logs.jsonl")
+    fun activate(destination: File) {
         queue.submit { file = destination }.get()
     }
 
