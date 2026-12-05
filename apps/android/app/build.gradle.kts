@@ -158,7 +158,7 @@ val agentBundle = tasks.register<AgentBundleTask>("agentBundle") {
     validation.set(rootProject.layout.projectDirectory.file("../shared/Resources/PiDurable.bundle/service-validation.js"))
     runtime.set(rootProject.layout.projectDirectory.file("../shared/Runtime/Services/Web/ServiceActionRuntime.js"))
     serviceBundle.set(rootProject.layout.projectDirectory.dir("../shared/Resources/OxServices.bundle"))
-    contracts.from(listOf("fs", "web", "conversation", "service", "repository").map { rootProject.layout.projectDirectory.file("../../packages/agent/src/functions/$it/contracts.json") })
+    contracts.from(listOf("fs", "web", "conversation", "service", "repository", "user").map { rootProject.layout.projectDirectory.file("../../packages/agent/src/functions/$it/contracts.json") })
 }
 
 androidComponents {

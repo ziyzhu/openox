@@ -10,6 +10,8 @@ import ai.openox.ox.runtime.agent.llm.ModelTransports
 import ai.openox.ox.runtime.agent.llm.providers.MockModel
 import ai.openox.ox.runtime.agent.llm.providers.chatgpt.ChatGptFailure
 import ai.openox.ox.runtime.conversations.OxTools
+import ai.openox.ox.runtime.conversations.UserFunctions
+import ai.openox.ox.runtime.conversations.ask
 import ai.openox.ox.runtime.conversations.confirm
 import ai.openox.ox.runtime.conversations.create
 import ai.openox.ox.runtime.conversations.load
@@ -91,7 +93,16 @@ class LocalHost(context: Context) : HostLink {
         data class Failed(val message: String) : Ending
     }
     internal class Queued(val id: String, val text: String, val attachments: List<String> = emptyList())
-    internal class Prompt(val id: String, val text: String, val answer: CompletableDeferred<String>)
+    internal class Prompt(
+        val id: String,
+        val text: String,
+        val answer: CompletableDeferred<String>,
+        val options: List<String> = listOf(ALLOW, DENY),
+        val allowsCustomAnswer: Boolean = false,
+    ) {
+        fun accepts(value: String): Boolean = value in options || (allowsCustomAnswer && value.isNotBlank() && value.length <= MAX_ANSWER)
+    }
+    internal data class FollowIntent(val label: String, val message: String)
     internal data class Choice(val providerId: String, val modelId: String, val effort: String? = null)
     internal class Session(val number: Int) {
         var messages: List<JsonObject> = emptyList()
@@ -102,6 +113,8 @@ class LocalHost(context: Context) : HostLink {
         var ending: Ending? = null
         var queue: List<Queued> = emptyList()
         var prompt: Prompt? = null
+        var followIntents: List<FollowIntent> = emptyList()
+        var progress: List<Pair<Int, String>> = emptyList()
         var loaded = false
         var choice = MOCK
         val running: Boolean get() = run is Run.Active
@@ -176,6 +189,13 @@ class LocalHost(context: Context) : HostLink {
                 true
             },
             services = services,
+            user = UserFunctions(
+                ask = { conversation, body, options -> ask(conversation, body, options, allowsCustomAnswer = true) },
+                follow = { conversation, intents -> withContext(serial) { sessions[conversation]?.followIntents = intents } },
+                progress = { conversation, message ->
+                    withContext(serial) { sessions[conversation]?.let { it.progress = it.progress + ((it.messages.size + 1) to message) } }
+                },
+            ),
         )
     }
     internal val profile = scope.async(start = CoroutineStart.LAZY) {
@@ -228,6 +248,7 @@ class LocalHost(context: Context) : HostLink {
         const val FAILURE_LENGTH = 200
         val FILE_ROOTS = listOf("MEMORY.md", "artifacts", "skills", "repositories", "conversations", "tmp", "mounts")
         const val ALLOW = "Allow"
+        const val MAX_ANSWER = 2_000
         const val DENY = "Deny"
         const val METHOD_NOT_FOUND = -32601
         const val INVALID_PARAMS = -32602

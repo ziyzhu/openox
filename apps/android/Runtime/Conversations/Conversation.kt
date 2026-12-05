@@ -90,6 +90,7 @@ internal suspend fun LocalHost.send(session: Session, params: JsonObject): JsonE
 
 internal suspend fun LocalHost.start(session: Session, text: String?, attachments: List<String> = emptyList()) {
     session.ending = null
+    session.followIntents = emptyList()
     session.interrupted = null
     session.streamed = null
     val title = text?.lineSequence()?.firstOrNull()?.takeIf { it.isNotBlank() } ?: attachments.firstOrNull()?.substringAfterLast('/')

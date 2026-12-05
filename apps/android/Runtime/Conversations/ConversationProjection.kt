@@ -43,9 +43,21 @@ internal fun LocalHost.blocks(session: Session): JsonArray {
             }
         }
     }
+    val reported = session.progress.groupBy({ it.first }, { it.second })
     messages.forEachIndexed { index, message ->
         val seconds = ((message["timestamp"] as? JsonPrimitive)?.longOrNull ?: 0L) / 1000.0
         latest = maxOf(latest, seconds)
+        reported[index]?.forEachIndexed { part, note ->
+            flush(seconds)
+            blocks += buildJsonObject {
+                put("id", "p$index.$part")
+                put("createdAt", seconds)
+                putJsonObject("kind") {
+                    put("type", "agentContent")
+                    putJsonArray("items") { addJsonObject { put("progress", note) } }
+                }
+            }
+        }
         fun step(entry: JsonObject) {
             if (steps.isEmpty()) {
                 opened = seconds
