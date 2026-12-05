@@ -34,7 +34,7 @@
     "url": "https://github.com/ziyzhu/openox/issues"
   },
   "dependencies": {
-    "@earendil-works/pi-coding-agent": "1.6.1",
+    "@earendil-works/pi-coding-agent": "1.8.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "typebox": "1.4.7"
   },
