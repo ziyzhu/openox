@@ -19,9 +19,10 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-internal suspend fun LocalHost.respond(session: Session, params: JsonObject): JsonElement {
+internal suspend fun LocalHost.respond(session: Session, params: JsonObject, fromApp: Boolean = false): JsonElement {
     val prompt = session.prompt?.takeIf { it.id == params.text("promptId") } ?: throw HostError.Rpc(INVALID_PARAMS, "pending prompt not found; inspect the conversation before responding")
     val answer = params.text("answer").orEmpty()
+    if (prompt.form?.isSensitive == true && !fromApp) throw HostError.Rpc(INVALID_PARAMS, "enter credentials in Ox, not through conversation responses")
     if (!prompt.accepts(answer)) throw HostError.Rpc(INVALID_PARAMS, "provide one of the prompt options or an allowed custom answer")
     prompt.answer.complete(answer)
     OxLog.info("localHost.prompt.answered", "conversation" to session.number, "allowed" to (answer == ALLOW))
@@ -33,8 +34,8 @@ internal suspend fun LocalHost.respond(session: Session, params: JsonObject): Js
 
 internal suspend fun LocalHost.confirm(conversation: Int, text: String): Boolean = ask(conversation, text, listOf(ALLOW, DENY), allowsCustomAnswer = false) == ALLOW
 
-internal suspend fun LocalHost.ask(conversation: Int, text: String, options: List<String>, allowsCustomAnswer: Boolean): String? {
-    val prompt = Prompt(UUID.randomUUID().toString().uppercase(), text, CompletableDeferred(), options, allowsCustomAnswer)
+internal suspend fun LocalHost.ask(conversation: Int, text: String, options: List<String>, allowsCustomAnswer: Boolean, form: UserInputForm? = null): String? {
+    val prompt = Prompt(UUID.randomUUID().toString().uppercase(), text, CompletableDeferred(), options, allowsCustomAnswer, form)
     withContext(serial) {
         val session = sessions[conversation] ?: return@withContext null
         session.prompt = prompt

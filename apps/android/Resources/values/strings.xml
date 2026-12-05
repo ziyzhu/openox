@@ -125,6 +125,8 @@
     <string name="cancel">Cancel</string>
     <string name="browser_done">Done</string>
     <string name="save">Save</string>
+    <string name="submit">Submit</string>
+    <string name="user_input_secure_detail">Sensitive values are saved encrypted on this device and shared only with the service that asked for them.</string>
     <string name="clear">Clear</string>
     <string name="dismiss">Dismiss</string>
     <string name="all">All</string>

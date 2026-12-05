@@ -234,7 +234,8 @@ fun ChatScreen(model: ChatViewModel, environment: ChatEnvironment, platform: Pla
                 }
                 val prompt = state.pendingPrompt
                 if (prompt != null) {
-                    PromptDock(prompt, onAnswer = { answer -> model.respond(prompt, answer) })
+                    if (prompt.fields.isNotEmpty()) UserInputRequestCard(prompt, onAnswer = { answer -> model.respond(prompt, answer) })
+                    else PromptDock(prompt, onAnswer = { answer -> model.respond(prompt, answer) })
                 } else {
                     Composer(
                         draft = model.draft,

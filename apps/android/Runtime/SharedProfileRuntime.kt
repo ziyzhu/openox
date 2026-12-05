@@ -13,6 +13,7 @@ import ai.openox.ox.runtime.conversations.OxTools
 import ai.openox.ox.runtime.credentials.Secret
 import ai.openox.ox.runtime.credentials.SecretFunctions
 import ai.openox.ox.runtime.conversations.UserFunctions
+import ai.openox.ox.runtime.conversations.UserInputForm
 import ai.openox.ox.runtime.conversations.ask
 import ai.openox.ox.runtime.conversations.confirm
 import ai.openox.ox.runtime.conversations.create
@@ -102,8 +103,12 @@ class LocalHost(context: Context) : HostLink {
         val answer: CompletableDeferred<String>,
         val options: List<String> = listOf(ALLOW, DENY),
         val allowsCustomAnswer: Boolean = false,
+        val form: UserInputForm? = null,
     ) {
-        fun accepts(value: String): Boolean = value in options || (allowsCustomAnswer && value.isNotBlank() && value.length <= MAX_ANSWER)
+        fun accepts(value: String): Boolean = when (form) {
+            null -> value in options || (allowsCustomAnswer && value.isNotBlank() && value.length <= MAX_ANSWER)
+            else -> value == CANCELLED || form.values(value) != null
+        }
     }
     internal data class FollowIntent(val label: String, val message: String)
     internal data class Choice(val providerId: String, val modelId: String, val effort: String? = null)
@@ -220,6 +225,8 @@ class LocalHost(context: Context) : HostLink {
             redactions = redactions,
             user = UserFunctions(
                 ask = { conversation, body, options -> ask(conversation, body, options, allowsCustomAnswer = true) },
+                form = { conversation, request -> ask(conversation, request.body, listOf(CANCELLED), allowsCustomAnswer = false, form = request)?.takeIf { it != CANCELLED } },
+                secrets = secrets,
                 follow = { conversation, intents -> withContext(serial) { sessions[conversation]?.followIntents = intents } },
                 progress = { conversation, message ->
                     withContext(serial) { sessions[conversation]?.let { it.progress = it.progress + ((it.messages.size + 1) to message) } }
@@ -248,8 +255,12 @@ class LocalHost(context: Context) : HostLink {
         set(value) {
             connectionAccess.allowsConnections = value
         }
-    override suspend fun request(method: String, params: JsonObject, timeout: Duration): JsonElement {
-        val result = serve(method, params)
+    override suspend fun request(method: String, params: JsonObject, timeout: Duration): JsonElement = handle(method, params, fromApp = true)
+
+    internal suspend fun requestFromNetwork(method: String, params: JsonObject): JsonElement = handle(method, params, fromApp = false)
+
+    private suspend fun handle(method: String, params: JsonObject, fromApp: Boolean): JsonElement {
+        val result = serve(method, params, fromApp)
         val wait = method == "conversations.send" && (params["wait"] as? JsonPrimitive)?.booleanOrNull != false
         return if (wait) settle(result as JsonObject) else result
     }
@@ -278,6 +289,7 @@ class LocalHost(context: Context) : HostLink {
         val FILE_ROOTS = listOf("MEMORY.md", "artifacts", "skills", "repositories", "conversations", "tmp", "mounts")
         const val ALLOW = "Allow"
         const val MAX_ANSWER = 2_000
+        const val CANCELLED = "Cancelled"
         const val DENY = "Deny"
         const val METHOD_NOT_FOUND = -32601
         const val INVALID_PARAMS = -32602

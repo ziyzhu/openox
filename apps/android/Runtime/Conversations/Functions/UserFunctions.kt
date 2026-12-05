@@ -2,6 +2,7 @@ package ai.openox.ox.runtime.conversations
 
 import ai.openox.ox.diagnostics.OxLog
 import ai.openox.ox.runtime.LocalHost.FollowIntent
+import ai.openox.ox.runtime.credentials.Secret
 import ai.openox.ox.runtime.vm.OxFunctionError
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -12,11 +13,23 @@ import kotlinx.serialization.json.contentOrNull
 
 internal class UserFunctions(
     private val ask: suspend (conversation: Int, body: String, options: List<String>) -> String?,
+    private val form: suspend (conversation: Int, form: UserInputForm) -> String?,
+    private val secrets: Secret,
     private val follow: suspend (conversation: Int, intents: List<FollowIntent>) -> Unit,
     private val progress: suspend (conversation: Int, message: String) -> Unit,
 ) {
     suspend fun call(conversation: Int, name: String, arguments: JsonObject): JsonElement = when (name) {
         "ox.user.choose" -> choose(conversation, arguments)
+        "ox.user.input" -> {
+            val request = UserInputForm.parse(arguments.text("body").orEmpty(), arguments["fields"], arguments["link"], secrets)
+            val answer = form(conversation, request)
+            val values = answer?.let(request::values)
+            if (values == null) {
+                OxLog.info("conversation.inputUser", "conversation" to conversation, "fields" to request.fields.size, "outcome" to "cancelled")
+                throw OxFunctionError("cancelled", "ox.user.input: the user cancelled. Stop. Do not reopen the form unless the user asks.")
+            }
+            request.resolve(values, secrets)
+        }
         "ox.user.follow" -> {
             val intents = parseIntents(arguments["intents"])
             follow(conversation, intents)

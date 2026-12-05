@@ -72,7 +72,7 @@ internal class OxTools(
             if (fetches.incrementAndGet() > ToolCatalog.MAX_FETCHES) throw OxFunctionError("limit_exceeded", "This execution already fetched ${ToolCatalog.MAX_FETCHES} resources")
             web.fetch(arguments)
         }
-        "ox.user.choose", "ox.user.follow", "ox.user.progress" -> budget.exempt { user.call(conversation, name, arguments) }
+        "ox.user.choose", "ox.user.input", "ox.user.follow", "ox.user.progress" -> budget.exempt { user.call(conversation, name, arguments) }
         "ox.skill.create", "ox.skill.copy", "ox.skill.delete" -> budget.exempt { skills.call(conversation, name, arguments) }
         "ox.secret.list", "ox.secret.add", "ox.secret.delete" -> budget.exempt { secrets.call(conversation, name, arguments) }
         "ox.conversation.rename" -> {

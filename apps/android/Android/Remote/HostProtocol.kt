@@ -49,12 +49,20 @@ data class ListConversationsResult(val conversations: List<ConversationRow>)
 data class NewConversationResult(val conversationId: String, val temporary: Boolean, val model: String)
 
 @Serializable
+data class PromptField(val name: String, val label: String, val secure: Boolean = false, val prefill: String? = null)
+
+@Serializable
+data class PromptLink(val url: String, val label: String)
+
+@Serializable
 data class PendingPrompt(
     val id: String,
     val prompt: String,
     val options: List<String>,
     val allowsCustomAnswer: Boolean,
     val requiresApp: Boolean,
+    val fields: List<PromptField> = emptyList(),
+    val link: PromptLink? = null,
 )
 
 @Serializable

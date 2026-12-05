@@ -1,6 +1,7 @@
 package ai.openox.ox.runtime.rpc
 
 import ai.openox.ox.runtime.agent.configuration
+import ai.openox.ox.runtime.conversations.UserInputField
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.JsonPrimitive
@@ -56,7 +57,25 @@ internal suspend fun LocalHost.snapshot(session: Session): JsonElement {
                     put("prompt", prompt.text)
                     putJsonArray("options") { prompt.options.forEach { add(it) } }
                     put("allowsCustomAnswer", prompt.allowsCustomAnswer)
-                    put("requiresApp", false)
+                    put("requiresApp", prompt.form?.isSensitive == true)
+                    prompt.form?.let { form ->
+                        putJsonArray("fields") {
+                            form.fields.forEach { field ->
+                                addJsonObject {
+                                    put("name", field.name)
+                                    put("label", field.label)
+                                    put("secure", field.storage !is UserInputField.Storage.Plain)
+                                    field.prefill?.let { put("prefill", it) }
+                                }
+                            }
+                        }
+                        form.link?.let { (url, label) ->
+                            putJsonObject("link") {
+                                put("url", url)
+                                put("label", label)
+                            }
+                        }
+                    }
                 }
             }
         }

@@ -57,7 +57,7 @@ class ToolCatalog private constructor(
             "ox.web.browser.close", "ox.web.browser.pages",
             "ox.service.list", "ox.service.inspect", "ox.service.validate", "ox.service.attach", "ox.service.detach", "ox.service.listAttached",
             "ox.service.invoke", "ox.repository.list",
-            "ox.user.choose", "ox.user.follow", "ox.user.progress",
+            "ox.user.choose", "ox.user.input", "ox.user.follow", "ox.user.progress",
             "ox.skill.create", "ox.skill.copy", "ox.skill.delete", "ox.skill.run",
             "ox.secret.list", "ox.secret.add", "ox.secret.delete",
         )
