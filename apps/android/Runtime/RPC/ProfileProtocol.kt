@@ -38,7 +38,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
-internal suspend fun LocalHost.serve(method: String, params: JsonObject): JsonElement = withContext(serial) {
+internal suspend fun LocalHost.serve(method: String, params: JsonObject, fromApp: Boolean): JsonElement = withContext(serial) {
     try {
         if (method != "profile.describe") profile.await()
         when (method) {
@@ -50,7 +50,7 @@ internal suspend fun LocalHost.serve(method: String, params: JsonObject): JsonEl
             "conversations.get", "conversations.open" -> snapshot(session(params))
             "conversations.send" -> send(session(params), params)
             "conversations.stop" -> stop(session(params))
-            "conversations.respond" -> respond(session(params), params)
+            "conversations.respond" -> respond(session(params), params, fromApp)
             "conversations.setModel" -> setModel(session(params), params)
             "conversations.setServices" -> {
                 val domains = (params["domains"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }

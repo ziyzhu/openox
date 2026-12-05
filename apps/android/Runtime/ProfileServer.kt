@@ -1,7 +1,7 @@
 package ai.openox.ox.runtime
 
 import ai.openox.ox.android.remote.HostError
-import ai.openox.ox.android.remote.HostLink
+import ai.openox.ox.runtime.LocalHost
 import ai.openox.ox.diagnostics.OxLog
 import java.io.BufferedInputStream
 import java.io.EOFException
@@ -38,7 +38,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 
-class ProfileServer(private val host: HostLink, private val loopback: Boolean, private val port: Int = DEFAULT_PORT) {
+class ProfileServer(private val host: LocalHost, private val loopback: Boolean, private val port: Int = DEFAULT_PORT) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lock = Any()
     private var ingress: List<InetAddress> = emptyList()
@@ -217,7 +217,7 @@ class ProfileServer(private val host: HostLink, private val loopback: Boolean, p
             else -> return id?.let { failureObject(it, INVALID_PARAMS_CODE, "Parameters must be an object") }
         }
         val response = try {
-            val result = host.request(method, params, REQUEST_TIMEOUT)
+            val result = host.requestFromNetwork(method, params)
             buildJsonObject {
                 put("jsonrpc", "2.0")
                 put("id", id ?: JsonNull)
