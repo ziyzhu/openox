@@ -65,8 +65,20 @@ class AgentRuntime(
     @Volatile
     private var state: State = State.Unopened
 
+    data class Load(var inFlight: Int = 0, var peak: Int = 0, var commands: Int = 0, var slow: Int = 0) {
+        val line: String get() = "durable=$inFlight durablePeak=$peak durableCommands=$commands durableSlow=$slow"
+    }
+
     suspend fun command(value: JsonObject): JsonElement {
         open()
+        val action = (value["action"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+        val started = System.nanoTime()
+        val ahead = synchronized(counters) {
+            counters.inFlight += 1
+            counters.peak = maxOf(counters.peak, counters.inFlight)
+            counters.commands += 1
+            counters.inFlight - 1
+        }
         val id = nextCall.incrementAndGet()
         val reply = CompletableDeferred<String>()
         calls[id] = reply
@@ -76,10 +88,18 @@ class AgentRuntime(
             put("json", value.toString())
             put("id", id)
         })
+        var outcome = "failed"
         try {
-            return Json.parseToJsonElement(reply.await())
+            return Json.parseToJsonElement(reply.await()).also { outcome = "completed" }
         } finally {
             calls.remove(id)
+            val runMs = (System.nanoTime() - started) / 1_000_000
+            val slow = runMs >= SLOW_COMMAND_MS && action !in TURN_ACTIONS
+            synchronized(counters) {
+                counters.inFlight -= 1
+                if (slow) counters.slow += 1
+            }
+            if (slow) OxLog.warning("agent.slowCommand", "command" to id, "action" to action, "outcome" to outcome, "runMs" to runMs, "ahead" to ahead)
         }
     }
 
@@ -253,13 +273,25 @@ class AgentRuntime(
 
     private fun int(value: Any?): Int = (value as Number).toInt()
 
-    private companion object {
-        const val STOP = ""
-        const val MAX_RANDOM_BYTES = 65_536
-        const val JS_STACK_BYTES = 16L * 1024 * 1024
-        val SERIAL_METHODS = setOf("sql", "uuid", "report")
+    companion object {
+        private val counters = Load()
+        private const val SLOW_COMMAND_MS = 250L
+        private val TURN_ACTIONS = setOf("run", "continue", "resume", "resumeExisting", "filesystem")
 
-        val PRELUDE = """
+        fun drainLoad(): Load = synchronized(counters) {
+            counters.copy().also {
+                counters.peak = counters.inFlight
+                counters.commands = 0
+                counters.slow = 0
+            }
+        }
+
+        private const val STOP = ""
+        private const val MAX_RANDOM_BYTES = 65_536
+        private const val JS_STACK_BYTES = 16L * 1024 * 1024
+        private val SERIAL_METHODS = setOf("sql", "uuid", "report")
+
+        private val PRELUDE = """
             (() => {
               const timers = new Map();
               let next = 0;
@@ -286,7 +318,7 @@ class AgentRuntime(
             })();
         """.trimIndent()
 
-        val PUMP = """
+        private val PUMP = """
             globalThis.__oxDurableCommand = (entry, json, id) => {
               Promise.resolve().then(() => OxDurable[entry](JSON.parse(json))).then(
                 value => __oxDurableComplete(id, JSON.stringify(value), null),

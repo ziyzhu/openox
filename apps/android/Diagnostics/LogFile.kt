@@ -25,6 +25,7 @@ object LogFile {
     private const val COMPACT_BYTES = 5 * 1024 * 1024
     private const val MAX_LIMIT = 2_000
     private const val MAX_CURSOR = 2_048
+    private const val MAX_PENDING = 64
     private val queue = Executors.newSingleThreadExecutor { task -> Thread(task, "ox-logfile").apply { isDaemon = true } }
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -44,19 +45,38 @@ object LogFile {
 
     class ReadError(message: String) : Exception(message)
 
+    private val pending = ArrayDeque<String>()
+
     fun activate(destination: File) {
-        queue.submit { file = destination }.get()
+        queue.submit {
+            file = destination
+            if (pending.isNotEmpty()) write(destination, pending.joinToString("") { it + "\n" })
+            pending.clear()
+        }.get()
+    }
+
+    fun flush() {
+        queue.submit {}.get()
     }
 
     fun append(date: Instant, level: LogLevel, category: String, thread: String, location: String, message: String) {
-        val target = file ?: return
         val line = json.encodeToString(Line.serializer(), Line(date.toString(), level.label, category, thread, location, message))
         queue.execute {
-            runCatching {
-                target.parentFile?.mkdirs()
-                target.appendText(line + "\n")
-                if (target.length() > MAX_BYTES) compact(target)
+            val target = file
+            if (target == null) {
+                pending.addLast(line)
+                if (pending.size > MAX_PENDING) pending.removeFirst()
+            } else {
+                write(target, line + "\n")
             }
+        }
+    }
+
+    private fun write(target: File, text: String) {
+        runCatching {
+            target.parentFile?.mkdirs()
+            target.appendText(text)
+            if (target.length() > MAX_BYTES) compact(target)
         }
     }
 
