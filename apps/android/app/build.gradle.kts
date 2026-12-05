@@ -59,8 +59,14 @@ android {
 
     sourceSets.named("main") {
         manifest.srcFile("../AndroidManifest.xml")
-        res.setSrcDirs(listOf("../Resources"))
-        kotlin.setSrcDirs(listOf("Android", "Client", "Runtime", "Platform", "Diagnostics").map { "../$it" })
+        res.directories.apply {
+            clear()
+            add("../Resources")
+        }
+        kotlin.directories.apply {
+            clear()
+            addAll(listOf("Android", "Client", "Runtime", "Platform", "Diagnostics").map { "../$it" })
+        }
     }
 
     lint {
@@ -158,5 +164,60 @@ val agentBundle = tasks.register<AgentBundleTask>("agentBundle") {
 androidComponents {
     onVariants { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(agentBundle, AgentBundleTask::output)
+    }
+}
+
+abstract class LocalizedStringsTask : DefaultTask() {
+    @get:InputFile
+    abstract val strings: RegularFileProperty
+
+    @get:InputFile
+    abstract val catalog: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val output: DirectoryProperty
+
+    @TaskAction
+    fun generate() {
+        val entries = groovy.json.JsonSlurper().parse(catalog.get().asFile).let { (it as Map<*, *>)["strings"] as Map<*, *> }
+        fun translation(key: String, locale: String): String? =
+            (((((entries[key] as? Map<*, *>)?.get("localizations") as? Map<*, *>)?.get(locale) as? Map<*, *>)?.get("stringUnit") as? Map<*, *>)?.get("value") as? String)
+        val source = strings.get().asFile.readText()
+        val pattern = Regex("""<string name="([^"]+)"([^>]*)>(.*?)</string>""", RegexOption.DOT_MATCHES_ALL)
+        val decode = { text: String -> text.replace("\\'", "'").replace("\\\"", "\"").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&") }
+        val encode = { text: String -> text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("'", "\\'").replace("\"", "\\\"") }
+        LOCALES.forEach { (locale, folder) ->
+            val lines = pattern.findAll(source).mapNotNull { match ->
+                val (name, attributes, value) = match.destructured
+                if ("translatable=\"false\"" in attributes) return@mapNotNull null
+                val android = decode(value)
+                val ios = PLACEHOLDER.replace(android) { if (it.groupValues[2] == "d") "%lld" else "%@" }
+                val translated = translation(ios, locale) ?: return@mapNotNull null
+                var index = 0
+                val arguments = PLACEHOLDER.findAll(android).map { it.value }.toList()
+                val restored = IOS_PLACEHOLDER.replace(translated) { arguments.getOrNull(index++) ?: it.value }
+                if (index != arguments.size) return@mapNotNull null
+                "    <string name=\"$name\">${encode(restored)}</string>"
+            }.toList()
+            output.get().asFile.resolve(folder).apply { mkdirs() }.resolve("strings.xml")
+                .writeText("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<resources>\n${lines.joinToString("\n")}\n</resources>\n")
+        }
+    }
+
+    private companion object {
+        val LOCALES = mapOf("zh-Hans" to "values-b+zh+Hans")
+        val PLACEHOLDER = Regex("""%(\d+)\$([sd])""")
+        val IOS_PLACEHOLDER = Regex("""%(?:\d+\$)?(?:lld|ld|d|@)""")
+    }
+}
+
+val localizedStrings = tasks.register<LocalizedStringsTask>("localizedStrings") {
+    strings.set(rootProject.layout.projectDirectory.file("Resources/values/strings.xml"))
+    catalog.set(rootProject.layout.projectDirectory.file("../shared/Resources/Localizations/Localizable.xcstrings"))
+}
+
+androidComponents {
+    onVariants { variant ->
+        variant.sources.res?.addGeneratedSourceDirectory(localizedStrings, LocalizedStringsTask::output)
     }
 }
