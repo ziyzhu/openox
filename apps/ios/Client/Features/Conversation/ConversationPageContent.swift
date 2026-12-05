@@ -10,7 +10,7 @@ struct ConversationBlock: Identifiable, Equatable {
         case userText(String, attachments: [FileItem])
         case userSkill(UserSkillInvocation, attachments: [FileItem])
         case agentContent(ContentItem)
-        case agentImages([FileItem])
+        case agentFiles([FileItem])
         case thinking(ThinkingTrace)
         case contextCompaction(ContextCompaction)
         case serviceControl(ServiceControl, interactionID: UUID?)
@@ -30,7 +30,7 @@ struct ConversationBlock: Identifiable, Equatable {
     var isUserInitiated: Bool {
         switch kind {
         case .userText, .userSkill: true
-        case .agentContent, .agentImages, .thinking, .contextCompaction, .serviceControl, .responseFooter: false
+        case .agentContent, .agentFiles, .thinking, .contextCompaction, .serviceControl, .responseFooter: false
         }
     }
 
@@ -89,7 +89,7 @@ extension ConversationBlock {
                 guard skill.owner != .system else { return "" }
                 return [skill.displayName, skill.description].filter { !$0.isEmpty }.joined(separator: "\n")
             }
-        case .agentImages(let files):
+        case .agentFiles(let files):
             return files.map { "\(L10n.string("File")): \($0.userFacingAccessibilityLabel)" }.joined(separator: "\n")
         case .serviceControl(let control, _):
             return Self.serviceControlText(control)
@@ -200,15 +200,15 @@ extension ConversationBlock {
             }
             for (index, item) in visibleItems {
                 let id = contentItemID(blockID: block.id, index: index)
-                if case .artifact(let file) = item, file.exists, file.kind == .image {
+                if case .artifact(let file) = item, file.exists, file.kind != .html {
                     if let last = projectedTurns[turnIndex].blocks.indices.last,
-                       case .agentImages(let files) = projectedTurns[turnIndex].blocks[last].kind {
+                       case .agentFiles(let files) = projectedTurns[turnIndex].blocks[last].kind {
                         let previous = projectedTurns[turnIndex].blocks[last]
                         projectedTurns[turnIndex].blocks[last] = ConversationBlock(
                             id: previous.id,
                             sourceBlockID: previous.sourceBlockID,
                             createdAt: previous.createdAt,
-                            kind: .agentImages(files + [file]),
+                            kind: .agentFiles(files + [file]),
                             spacingBefore: previous.spacingBefore
                         )
                     } else {
@@ -216,7 +216,7 @@ extension ConversationBlock {
                             id: id,
                             sourceBlockID: block.id,
                             createdAt: block.createdAt,
-                            kind: .agentImages([file]),
+                            kind: .agentFiles([file]),
                             spacingBefore: ConversationTranscriptMetrics.blockSpacing
                         ))
                     }
@@ -256,7 +256,7 @@ extension ConversationBlock {
                     case .progress: return true
                     case .serviceControl, .serviceInspector, .shoveler, .video, .image, .artifact, .skill: return false
                     }
-                case .agentImages, .serviceControl: return false
+                case .agentFiles, .serviceControl: return false
                 default: return true
                 }
             }
@@ -294,7 +294,7 @@ extension ConversationBlock {
             }
             if let lastResponse = turnBlocks.last(where: { block in
                 switch block.kind {
-                case .agentContent, .agentImages, .thinking, .serviceControl: true
+                case .agentContent, .agentFiles, .thinking, .serviceControl: true
                 default: false
                 }
             }) {

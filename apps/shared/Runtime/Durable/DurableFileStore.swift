@@ -227,6 +227,33 @@ nonisolated final class DurableFileStore {
         throw failure("Unknown file operation")
     }
 
+    func adopt(_ source: URL) throws -> [String: Any] {
+        try acquire()
+        let name = ".stage-" + UUID().uuidString
+        guard renameatx_np(AT_FDCWD, source.path, privateDirectory, name, UInt32(RENAME_EXCL)) == 0 else { throw posix("Move file into staging") }
+        do {
+            let fd = try openFile(privateDirectory, name, flags: O_RDONLY)
+            defer { Darwin.close(fd) }
+            var info = stat()
+            guard fstat(fd, &info) == 0, (0...FileLimits.storedBytes).contains(Int(info.st_size)) else { throw failure("File size or transfer limit exceeded") }
+            let size = Int(info.st_size)
+            var hash = SHA256()
+            var offset = 0
+            while offset < size {
+                let data = try range(fd, size: size, offset: offset, length: min(1 << 20, size - offset))
+                hash.update(data: data)
+                offset += data.count
+            }
+            try durable(fd); try durable(privateDirectory)
+            let digest = hash.finalize().map { String(format: "%02x", $0) }.joined()
+            Log.agent.info("Filesystem.adopt bytes=\(size)")
+            return ["path": "\(usesPayloadDirectory ? "staging" : ".files")/\(name)", "size": size, "sha256": digest]
+        } catch {
+            unlinkat(privateDirectory, name, 0)
+            throw error
+        }
+    }
+
     func capturePayload(_ reference: JSONValue, offset: Int, length: Int) throws -> Data {
         try acquire()
         guard let fields = reference.objectValue, let path = fields["path"]?.stringValue,

@@ -804,7 +804,7 @@ struct ConversationPage: View {
 
     private var conversationFiles: [FileItem] {
         var seen = Set<String>()
-        return (conversation.messageFiles + conversation.referencedFiles).filter { seen.insert($0.fileName.lowercased()).inserted }
+        return (conversation.folderFiles + conversation.messageFiles + conversation.referencedFiles).filter { seen.insert($0.fileName.lowercased()).inserted }
     }
 
     private struct MessageFilesKey: Equatable {
@@ -890,7 +890,7 @@ struct ConversationPage: View {
                 prepareServiceControl: prepareServiceControl
             )
                 .padding(.horizontal, 4)
-        case .userText, .userSkill, .agentContent, .agentImages, .thinking, .contextCompaction:
+        case .userText, .userSkill, .agentContent, .agentFiles, .thinking, .contextCompaction:
             transcriptContentBlock(block, latestCanvasBlockIDs: latestCanvasBlockIDs)
         }
     }
@@ -954,7 +954,7 @@ struct ConversationPage: View {
             kind = .userText(text, attachments: attachments)
         case .userSkill(let invocation, let attachments):
             kind = .userSkill(invocation, attachments: attachments)
-        case .agentContent, .agentImages, .thinking, .contextCompaction, .serviceControl, .responseFooter:
+        case .agentContent, .agentFiles, .thinking, .contextCompaction, .serviceControl, .responseFooter:
             return nil
         }
         return Block(id: block.sourceBlockID, createdAt: block.createdAt, kind: kind)

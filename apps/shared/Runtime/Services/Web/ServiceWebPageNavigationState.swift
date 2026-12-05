@@ -216,9 +216,11 @@ extension BrowserSession {
             guard let load = navigationPhase.load else { return false }
             navigationPhase.settlement?.cancel()
             load.lease?.timeoutTask?.cancel()
+            let failure = "navigation became a download; read the page's download events for the file saved to this conversation"
+            navigationFailure = navigationFailure ?? failure
             load.lease?.settleCompletion(nil)
             navigationPhase = .unavailable("download")
-            failPending(Service.EvalError.navigationFailed("navigation became a download"))
+            failPending(Service.EvalError.navigationFailed(failure))
             return true
 
         case .webContentProcessTerminated:

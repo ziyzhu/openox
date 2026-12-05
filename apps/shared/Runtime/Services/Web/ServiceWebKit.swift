@@ -83,6 +83,10 @@ extension BrowserSession {
             }
             return .allow
         }
+        if action.shouldPerformDownload, BrowserDownloads.isPageData(url) {
+            guard owns(session) else { return .cancel }
+            return await download(url, suggestedFilename: nil, in: session) ? .download : .cancel
+        }
         guard let pageURL = url, await BrowserNavigation.resolvesServiceNavigation(pageURL) else {
             let scheme = url?.scheme?.uppercased() ?? "unsupported"
             let failure = scheme == "HTTPS"
@@ -98,6 +102,9 @@ extension BrowserSession {
             return .cancel
         }
         guard owns(session) else { return .cancel }
+        if action.shouldPerformDownload {
+            return await download(url, suggestedFilename: nil, in: session) ? .download : .cancel
+        }
         configureScripts(for: url, in: session)
         if action.target == nil {
             if WebPagePopups.shared.install(on: session.page) == .installed {
@@ -115,18 +122,53 @@ extension BrowserSession {
     }
 
     func decidePolicy(for response: WebPage.NavigationResponse, in session: BrowserSession) async -> WKNavigationResponsePolicy {
-        guard response.canShowMimeType else {
-            session.events.append("download", [
-                "url": .string(LogPrivacy.url(response.response.url?.absoluteString ?? "")),
-                "suggestedFilename": .string(response.response.suggestedFilename ?? ""),
-                "disposition": .string("rejected"),
-            ])
-            if owns(session) {
-                await receive(.becameDownload, from: session)
-            }
-            return .cancel
+        guard BrowserDownloads.isDownload(response) else { return .allow }
+        guard owns(session) else { return .cancel }
+        return await download(response.response.url, suggestedFilename: response.response.suggestedFilename, in: session) ? .download : .cancel
+    }
+
+    private func download(_ url: URL?, suggestedFilename: String?, in session: BrowserSession) async -> Bool {
+        let conversation = session.scopeID.flatMap { manager.downloadConversation(.conversation($0)) }
+        let preparation = BrowserDownloads.shared.prepare(session.page, conversation: conversation) { [weak session] report in
+            session?.recordDownload(report)
         }
-        return .allow
+        Log.webView.info("Service.navigation download domain=\(domain) session=\(session.logLabel) preparation=\(preparation.rawValue)")
+        if preparation != .ready {
+            session.events.append("download", [
+                "url": .string(LogPrivacy.url(url?.absoluteString ?? "")),
+                "suggestedFilename": .string(suggestedFilename ?? ""),
+                "disposition": .string("rejected"),
+                "failure": .string(preparation == .noConversation
+                    ? "Downloads are saved to the conversation that owns the page; this page has none."
+                    : "Downloads are unavailable in this browser."),
+            ])
+        }
+        await receive(.becameDownload, from: session)
+        return preparation == .ready
+    }
+
+    private func recordDownload(_ report: BrowserDownloads.Report) {
+        switch report {
+        case .started(let id, let name, let url):
+            events.append("download", [
+                "downloadId": .string(id.uuidString), "url": .string(LogPrivacy.url(url?.absoluteString ?? "")),
+                "suggestedFilename": .string(name), "disposition": .string("started"),
+            ])
+        case .saved(let id, let file, let bytes):
+            events.append("download", [
+                "downloadId": .string(id.uuidString), "suggestedFilename": .string(file.fileName),
+                "file": .string(file.fileName), "bytes": .int(bytes), "disposition": .string("saved"),
+            ])
+        case .failed(let id, let name, let reason):
+            events.append("download", [
+                "downloadId": .string(id.uuidString), "suggestedFilename": .string(name),
+                "failure": .string(reason), "disposition": .string("failed"),
+            ])
+        case .cancelled(let id, let name):
+            events.append("download", [
+                "downloadId": .string(id.uuidString), "suggestedFilename": .string(name), "disposition": .string("cancelled"),
+            ])
+        }
     }
 }
 extension Service {

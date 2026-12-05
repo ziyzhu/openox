@@ -297,7 +297,7 @@ extension BrowserSession {
         case .becameDownload:
             guard let load = session.navigationPhase.load else { return }
             guard transitionNavigation(event, on: session) else { return }
-            Log.webView.error("Service.navigation event=download domain=\(domain) session=\(session.logLabel) nav=\(load.generation)")
+            Log.webView.info("Service.navigation event=download domain=\(domain) session=\(session.logLabel) nav=\(load.generation)")
 
         case .webContentProcessTerminated:
             let active = activeInvocationCount(in: session)

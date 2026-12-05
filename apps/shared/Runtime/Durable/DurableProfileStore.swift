@@ -95,8 +95,8 @@ actor DurableProfileStore {
         try await session(in: scope).runtime.writeFile(data: data, path: path)
     }
 
-    func writeFile(contentsOf url: URL, path: String, in scope: ProfileScope) async throws {
-        try await session(in: scope).runtime.writeFile(contentsOf: url, path: path)
+    func writeFile(contentsOf url: URL, path: String, in scope: ProfileScope, transfer: DurableRuntime.FileTransfer = .copy) async throws {
+        try await session(in: scope).runtime.writeFile(contentsOf: url, path: path, transfer: transfer)
     }
 
     func readFileData(path: String, in scope: ProfileScope) async throws -> Data {

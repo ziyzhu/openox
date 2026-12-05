@@ -54,6 +54,9 @@ extension Conversation {
     private static func pageFailureNote(_ failure: String, host: String) -> String {
         let line = failure.prefix { $0 != "\n" }
         let message = (try? JSONDecoder().decode(JSONValue.self, from: Data(line.utf8)))?.objectValue?["message"]?.stringValue ?? String(line)
+        if message.contains("navigation became a download") {
+            return L10n.string("\(host) started a download.")
+        }
         if message.contains("requires an absolute public HTTPS URL") {
             return L10n.string("Couldn’t open \(host). Only HTTPS websites can be opened.")
         }

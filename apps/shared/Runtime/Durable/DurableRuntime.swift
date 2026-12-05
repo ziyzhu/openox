@@ -141,8 +141,30 @@ nonisolated final class DurableRuntime: @unchecked Sendable {
         return try await writeFile(size: data.count, path: path) { range in data[range] }
     }
 
+    enum FileTransfer {
+        case copy
+        case move
+    }
+
     @discardableResult
-    func writeFile(contentsOf url: URL, path: String) async throws -> JSONValue {
+    func writeFile(contentsOf url: URL, path: String, transfer: FileTransfer = .copy) async throws -> JSONValue {
+        if case .move = transfer {
+            do {
+                let staged: JSONValue = try await withOnceThrowingContinuation { resume in
+                    nativeQueue.async { [self] in
+                        resume(Result {
+                            guard let files else { throw failure("No physical filesystem owner") }
+                            return JSONValue.from(try files.adopt(url))
+                        })
+                    }
+                }
+                let result = try await command(.object(["action": .string("fileWriteStaged"), "path": .string(path), "file": staged]))
+                Log.agent.info("Filesystem.publish moved=true")
+                return result
+            } catch let error as NSError where error.domain == "OxDurableFiles" && error.code == Int(EXDEV) {
+                Log.agent.info("Filesystem.publish moved=false reason=cross-device")
+            }
+        }
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
         let size = Int(try handle.seekToEnd())

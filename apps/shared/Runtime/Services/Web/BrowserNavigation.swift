@@ -39,6 +39,7 @@ extension WebPage.NavigationError {
             return isCancellation(cause)
         }
         let failure = error as NSError
-        return failure.domain == NSURLErrorDomain && failure.code == NSURLErrorCancelled
+        return (failure.domain == NSURLErrorDomain && failure.code == NSURLErrorCancelled)
+            || (failure.domain == "WebKitErrorDomain" && failure.code == 102)
     }
 }

@@ -91,7 +91,7 @@ final class WebPagePopups: NSObject, WKUIDelegate {
         popup.dismiss()
     }
 
-    private static func backingWebView(_ page: WebPage) -> WKWebView? {
+    static func backingWebView(_ page: WebPage) -> WKWebView? {
         for child in Mirror(reflecting: page).children where child.label?.contains("backingWebView") == true {
             if let webView = child.value as? WKWebView { return webView }
             if let webView = Mirror(reflecting: child.value).children.first?.value as? WKWebView { return webView }

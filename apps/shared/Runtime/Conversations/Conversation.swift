@@ -611,6 +611,8 @@ final class Conversation: Identifiable {
 
     private(set) var filesRevision = 0
     var messageFiles: [FileItem] = []
+    var folderFiles: [FileItem] = []
+    static let folderFilesLimit = 1_000
     @ObservationIgnored private var filesRefreshTask: Task<Void, Never>?
     @ObservationIgnored var remoteDownloads: [String: Task<FileItem?, Never>] = [:]
     @ObservationIgnored private var referencedFilesCache: ReferencedFilesCache?

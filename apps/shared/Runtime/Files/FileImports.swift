@@ -61,14 +61,14 @@ extension Conversation {
         return published.file
     }
 
-    func importAttachment(contentsOf url: URL, fileName: String) async throws -> FileItem {
+    func importAttachment(contentsOf url: URL, fileName: String, transfer: DurableRuntime.FileTransfer = .copy) async throws -> FileItem {
         try await durablePreparation?.value
         guard let route = durableRoute else { throw RuntimeError.bridge("Conversation files are unavailable") }
         if let reference = route.reference {
-            return try await ProfileRepository.shared.importFile(contentsOf: url, suggestedName: fileName, in: scope, conversation: reference)
+            return try await ProfileRepository.shared.importFile(contentsOf: url, suggestedName: fileName, in: scope, conversation: reference, transfer: transfer)
         }
         let path = try await attachmentPath(fileName, route: route)
-        try await route.session.runtime.writeFile(contentsOf: url, path: path)
+        try await route.session.runtime.writeFile(contentsOf: url, path: path, transfer: transfer)
         guard let published = await durableFile(path: path) else { throw RuntimeError.bridge("Imported file is unavailable") }
         Log.session.info("Conversation.importAttachment streamed conversation=\(id) file=\(published.file.fileName)")
         return published.file

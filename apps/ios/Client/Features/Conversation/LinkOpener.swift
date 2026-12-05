@@ -156,8 +156,8 @@ struct ServiceBrowserContent: View {
         )
         .toast($toast, accessibilityIdentifier: "serviceBrowser.navigationNotice")
         .onAppear(perform: session.start)
-        .onChange(of: session.navigationNotice, initial: true) { _, message in
-            toast = message.map { Toast(message: $0, role: .error) }
+        .onChange(of: session.navigationNotice, initial: true) { _, notice in
+            toast = notice.map { Toast(message: $0.message, role: $0.isError ? .error : .info) }
         }
         .onChange(of: toast?.id) { _, _ in
             if toast == nil { session.dismissNavigationNotice() }

@@ -407,9 +407,50 @@ extension Conversation {
 
     func refreshMessageFiles() async {
         let files = await resolveMessageFiles()
-        guard files != messageFiles else { return }
-        Log.session.info("Conversation.messageFiles conversation=\(id) count=\(files.count)")
-        messageFiles = files
+        if files != messageFiles {
+            Log.session.info("Conversation.messageFiles conversation=\(id) count=\(files.count)")
+            messageFiles = files
+        }
+        guard let folder = await resolveFolderFiles(), folder != folderFiles else { return }
+        Log.session.info("Conversation.folderFiles conversation=\(id) count=\(folder.count)")
+        folderFiles = folder
+    }
+
+    private func resolveFolderFiles() async -> [FileItem]? {
+        _ = try? await durablePreparation?.value
+        guard let route = durableRoute else { return nil }
+        let prefix = "conversations/\(route.conversationID)/"
+        var listed: [ProfileRepository.DurableProfileFile] = []
+        var cursor: String?
+        do {
+            repeat {
+                let result = try await route.session.runtime.command(.object([
+                    "action": .string("fileList"), "prefix": .string(prefix), "limit": .int(200),
+                    "fileCursor": cursor.map(JSONValue.string) ?? .null,
+                ]))
+                guard let values = result.objectValue?["files"]?.arrayValue else { throw CocoaError(.fileReadCorruptFile) }
+                listed += try JSONDecoder().decode([ProfileRepository.DurableProfileFile].self, from: JSONEncoder().encode(JSONValue.array(values)))
+                cursor = result.objectValue?["next"]?.stringValue
+            } while cursor != nil && listed.count < Self.folderFilesLimit
+        } catch {
+            Log.session.error("Conversation.folderFiles conversation=\(id) error=\(error.localizedDescription)")
+            return nil
+        }
+        let root = route.fileScope?.root ?? scope.root
+        return listed
+            .filter { file in
+                guard file.path.hasPrefix(prefix) else { return false }
+                let components = file.path.dropFirst(prefix.count).split(separator: "/")
+                return !components.isEmpty && !components.contains { $0.hasPrefix(".") }
+                    && !(components.count == 1 && ["conversation.json", "turns.jsonl"].contains(String(components[0])))
+            }
+            .sorted { $0.mtime > $1.mtime }
+            .prefix(Self.folderFilesLimit)
+            .map { file in
+                FileItem(fileName: file.reference ?? String(file.path.split(separator: "/").last ?? ""), directory: root,
+                         relativePath: file.path, virtualPath: "/" + file.path, size: file.size,
+                         modifiedAt: Date(timeIntervalSince1970: file.mtime / 1000))
+            }
     }
 
     private func resolveMessageFiles() async -> [FileItem] {

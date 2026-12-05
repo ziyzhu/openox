@@ -280,6 +280,19 @@ nonisolated enum DurableConversationProjection {
             if let last = current.generations.last {
                 current.outcome = last.assistantMessage?.stopReason == .toolUse ? .cancelled(at: last.at) : last.outcome
             } else { current.outcome = .cancelled(at: current.at) }
+            if case .agent(let annotated, _)? = annotations.last(where: { $0.id == id }) {
+                for generation in annotated.generations where generation.assistantMessage == nil
+                    && !current.generations.contains(where: { $0.id == generation.id }) {
+                    let standalone = annotated.steps.filter { step in
+                        guard step.generation == generation.id, step.toolCall == nil, step.toolResult == nil,
+                              case .execute(let execution) = step.kind else { return false }
+                        return execution.source.isEmpty
+                    }
+                    guard !standalone.isEmpty else { continue }
+                    current.generations.append(generation)
+                    current.steps += standalone
+                }
+            }
             usedTurnIDs.insert(id)
             turns.append(.agent(current, id: id))
             agent = nil

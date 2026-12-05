@@ -72,6 +72,7 @@ final class ServiceManager {
     @ObservationIgnored let browserActionSessions = ServiceBrowserActionSessionCoordinator()
     @ObservationIgnored private var intrinsicBrowserService: Service?
     @ObservationIgnored let websiteData = ServiceWebsiteDataCoordinator()
+    @ObservationIgnored var downloadConversation: @MainActor (BrowserDownloads.Destination) -> Conversation? = { _ in nil }
     private(set) var repositoryState: RepositoryState = .idle
     private(set) var monoRepositoryState: MonoRepositoryState = .idle
     private(set) var monoRepositoryHash: String?

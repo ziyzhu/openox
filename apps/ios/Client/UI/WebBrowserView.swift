@@ -426,6 +426,7 @@ struct WebContentView: View {
 
     let page: WebPage
     var mode: Mode = .browser
+    @Environment(\.webPageOverlay) private var pageOverlay
 
     var body: some View {
         WebView(page)
@@ -435,5 +436,21 @@ struct WebContentView: View {
             .webViewMagnificationGestures(.enabled)
             .webViewTextSelection(.enabled)
             .webViewElementFullscreenBehavior(.enabled)
+            .overlay(alignment: .top) {
+                if mode == .browser, let pageOverlay {
+                    pageOverlay(page)
+                }
+            }
+    }
+}
+
+private struct WebPageOverlayKey: EnvironmentKey {
+    static let defaultValue: (@MainActor (WebPage) -> AnyView)? = nil
+}
+
+extension EnvironmentValues {
+    var webPageOverlay: (@MainActor (WebPage) -> AnyView)? {
+        get { self[WebPageOverlayKey.self] }
+        set { self[WebPageOverlayKey.self] = newValue }
     }
 }

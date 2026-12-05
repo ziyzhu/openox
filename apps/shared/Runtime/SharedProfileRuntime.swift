@@ -41,6 +41,9 @@ final class SharedProfileRuntime {
             execution: conversationExecution,
             feedback: conversationFeedback
         )
+        services.downloadConversation = { [weak conversations] destination in
+            conversations?.downloadConversation(destination)
+        }
         conversations.profilePreparation = { [weak self] in
             _ = try? await self?.preparation?.profile.value
         }

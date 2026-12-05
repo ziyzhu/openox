@@ -701,8 +701,8 @@ struct BlockView: View, Equatable {
             }
         case .agentContent(let item):
             agentContentBubble([item])
-        case .agentImages(let files):
-            agentImages(files)
+        case .agentFiles(let files):
+            agentFiles(files)
         case let .thinking(trace):
             ThinkingRow(
                 trace: trace,
@@ -913,7 +913,7 @@ struct BlockView: View, Equatable {
         }
     }
 
-    private func agentImages(_ files: [FileItem]) -> some View {
+    private func agentFiles(_ files: [FileItem]) -> some View {
         AttachmentGrid(count: files.count, alignment: .leading) { offset in
             let file = files[offset]
             AttachmentThumb(

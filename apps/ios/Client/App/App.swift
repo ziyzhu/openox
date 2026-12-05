@@ -88,6 +88,7 @@ private struct OxApplicationView: View {
             }
             .environment(client.services)
             .environment(connectionAccess)
+            .environment(\.webPageOverlay) { AnyView(BrowserDownloadsBar(page: $0)) }
             .onOpenURL { url in
                 if case .web = ConversationLinkDestination(url) {
                     incomingWebLink = .pending(url)

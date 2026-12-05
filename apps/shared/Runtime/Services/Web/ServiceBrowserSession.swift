@@ -8,7 +8,7 @@ final class ServiceBrowserSession {
     private final class Router {
         var openPopup: @MainActor (URLRequest) -> Bool = { _ in false }
         var openExternal: @MainActor (URL) -> Void = { _ in }
-        var rejectContent: @MainActor (String) -> Void = { _ in }
+        var download: @MainActor () -> Bool = { false }
     }
 
     private struct NavigationDecider: WebPage.NavigationDeciding {
@@ -20,8 +20,7 @@ final class ServiceBrowserSession {
         ) async -> WKNavigationActionPolicy {
             guard action.target?.isMainFrame != false else { return .allow }
             guard !action.shouldPerformDownload else {
-                router.rejectContent(Self.downloadNotice)
-                return .cancel
+                return router.download() ? .download : .cancel
             }
             guard let url = action.request.url, let scheme = url.scheme?.lowercased() else { return .cancel }
             guard scheme == "about" || scheme == "http" || scheme == "https" else {
@@ -35,22 +34,17 @@ final class ServiceBrowserSession {
         }
 
         mutating func decidePolicy(for response: WebPage.NavigationResponse) async -> WKNavigationResponsePolicy {
-            let attachment = (response.response as? HTTPURLResponse)?
-                .value(forHTTPHeaderField: "Content-Disposition")?
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-                .lowercased().hasPrefix("attachment") == true
-            guard response.canShowMimeType, !attachment else {
-                router.rejectContent(attachment
-                    ? Self.downloadNotice
-                    : String(localized: "Ox’s browser can’t display this content. The current page has been kept."))
-                return .cancel
+            guard !BrowserDownloads.isDownload(response) else {
+                return router.download() ? .download : .cancel
             }
             return .allow
         }
+    }
 
-        private static var downloadNotice: String {
-            String(localized: "Downloads aren’t supported in Ox’s browser yet. The current page has been kept.")
-        }
+    struct Notice: Equatable {
+        let id = UUID()
+        let message: String
+        let isError: Bool
     }
 
     let serviceDomain: String
@@ -58,10 +52,11 @@ final class ServiceBrowserSession {
     let initialURL: URL?
     let page: WebPage
     private(set) var errorMessage: String?
-    private(set) var navigationNotice: String?
+    private(set) var navigationNotice: Notice?
 
     private var navigationTask: Task<Void, Never>?
     private var started = false
+    @ObservationIgnored private weak var serviceManager: ServiceManager?
 
     convenience init(service: Service, url: URL, serviceManager: ServiceManager) {
         self.init(domain: service.domain, title: service.title, url: url, serviceManager: serviceManager)
@@ -78,6 +73,7 @@ final class ServiceBrowserSession {
 
     private init(domain: String, title: String, url: URL?, serviceManager: ServiceManager?) {
         let router = Router()
+        self.serviceManager = serviceManager
         serviceDomain = domain
         serviceTitle = title
         initialURL = url
@@ -91,7 +87,7 @@ final class ServiceBrowserSession {
         }
         router.openPopup = { [weak self] request in self?.openPopup(request) ?? false }
         router.openExternal = { [weak self] url in self?.openExternal(url) }
-        router.rejectContent = { [weak self] message in self?.rejectContent(message) }
+        router.download = { [weak self] in self?.download() ?? false }
         #if targetEnvironment(simulator)
         page.isInspectable = true
         #endif
@@ -101,16 +97,41 @@ final class ServiceBrowserSession {
         navigationNotice = nil
     }
 
-    private func rejectContent(_ message: String) {
-        navigationNotice = message
-        Log.ui.warning("ServiceBrowser.content rejected domain=\(serviceDomain) reason=\(LogPrivacy.text(message))")
+    private func download() -> Bool {
+        let conversation = serviceManager?.downloadConversation(.selectedConversation)
+        let preparation = BrowserDownloads.shared.prepare(page, conversation: conversation) { [weak self] report in
+            self?.reportDownload(report)
+        }
+        Log.ui.info("ServiceBrowser.download domain=\(serviceDomain) preparation=\(preparation.rawValue)")
+        switch preparation {
+        case .ready:
+            return true
+        case .noConversation:
+            navigationNotice = Notice(message: String(localized: "Open a conversation to save downloads. The current page has been kept."), isError: true)
+        case .unsupported:
+            navigationNotice = Notice(message: String(localized: "Downloads aren’t available in Ox’s browser. The current page has been kept."), isError: true)
+        }
+        return false
+    }
+
+    private func reportDownload(_ report: BrowserDownloads.Report) {
+        switch report {
+        case .started:
+            return
+        case .saved(_, let file, _):
+            navigationNotice = Notice(message: String(localized: "Saved “\(file.displayName)” to the conversation."), isError: false)
+        case .failed(_, let name, let reason):
+            navigationNotice = Notice(message: String(localized: "Couldn’t download “\(name)”. \(reason)"), isError: true)
+        case .cancelled(_, let name):
+            navigationNotice = Notice(message: String(localized: "Cancelled downloading “\(name)”."), isError: false)
+        }
     }
 
     private func openExternal(_ url: URL) {
         Task { @MainActor [weak self] in
             let opened = await ExternalURL.open(url)
             if !opened {
-                self?.navigationNotice = String(localized: "No available app could open this link. The current page has been kept.")
+                self?.navigationNotice = Notice(message: String(localized: "No available app could open this link. The current page has been kept."), isError: true)
             }
             Log.ui.info("ServiceBrowser.external scheme=\(url.scheme ?? "none") opened=\(opened)")
         }

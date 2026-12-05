@@ -121,10 +121,11 @@ extension ProfileRepository {
         return try await writeFile(data: data, named: name, in: scope, conversation: conversation)
     }
 
-    func importFile(contentsOf url: URL, suggestedName: String, in scope: ProfileScope, conversation: DurableConversationReference? = nil) async throws -> FileItem {
+    func importFile(contentsOf url: URL, suggestedName: String, in scope: ProfileScope, conversation: DurableConversationReference? = nil,
+                    transfer: DurableRuntime.FileTransfer = .copy) async throws -> FileItem {
         let name = try profileFileName(try await importName(suggestedName, in: scope, conversation: conversation))
         let path = try await filePath(named: name, in: scope, conversation: conversation)
-        try await DurableProfileStore.shared.writeFile(contentsOf: url, path: path, in: scope)
+        try await DurableProfileStore.shared.writeFile(contentsOf: url, path: path, in: scope, transfer: transfer)
         Log.app.info("ProfileRepository.file publish profile=\(scope.profileID?.uuidString ?? "temporary") file=\(name) streamed=true")
         return try await self.file(named: path, in: scope)
     }

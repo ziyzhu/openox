@@ -481,6 +481,13 @@ final class ConversationManager {
         records[canonicalID(rawID)]?.hydration.conversation
     }
 
+    func downloadConversation(_ destination: BrowserDownloads.Destination) -> Conversation? {
+        switch destination {
+        case .conversation(let id): loadedConversation(id)
+        case .selectedConversation: records.values.lazy.compactMap(\.hydration.conversation).first(where: \.isSelected)
+        }
+    }
+
     func localID(forRemoteConversation remoteID: String) -> UUID? {
         summaries.first { $0.remoteAgent?.conversationID == remoteID }?.id
     }
