@@ -33,6 +33,7 @@ class ServiceTools(
     private val approver: Approver,
 ) {
     private val trusted = ConcurrentHashMap<Int, MutableSet<String>>()
+    private val debugPages = ConcurrentHashMap<String, String>()
 
     fun attached(conversation: Int): Set<String> = preferences.getStringSet(key(conversation), emptySet()).orEmpty()
 
@@ -192,12 +193,37 @@ class ServiceTools(
         if (actionId == ServiceDefinition.LOGIN) {
             throw OxFunctionError("unavailable", "Login requires a user interaction. Invoke the service login action through a conversation VM so Ox can present and await its live page")
         }
-        val url = action.string("baseUrl") ?: service.manifest.string("baseUrl") ?: "https://${service.domain}/"
-        val opened = pages.open(conversation, url)
-        val frame = pages.frame(conversation, opened.getValue("mainFrameId").let { (it as JsonPrimitive).content })
+        val frame = debugFrame(conversation, service, action.string("baseUrl"))
         if (service.repository == ProfileFiles.LOCAL) authorizeFromClient(conversation, frame.host, approve)
         return perform(conversation, service, actionId, frame, input, session) { _, _ -> approve == true }
     }
+
+    suspend fun evaluateFromClient(conversation: Int, domain: String, script: String): JsonElement {
+        val service = services.resolve(domain)
+        val frame = debugFrame(conversation, service, null)
+        OxLog.info("service.debugEvaluate", "service" to service.domain, "bytes" to script.length)
+        return pages.evaluate(conversation, frame.id, script)
+    }
+
+    suspend fun loginState(conversation: Int, domain: String): String {
+        val service = services.resolve(domain)
+        if (!service.sessions) return "notRequired"
+        val known = run(conversation, service, debugFrame(conversation, service, null), ServiceDefinition.LIST_SESSIONS, JsonObject(emptyMap())) as? JsonArray
+        return if (known.isNullOrEmpty()) "signedOut" else "signedIn"
+    }
+
+    private suspend fun debugFrame(conversation: Int, service: ServiceDefinition, baseUrl: String?): BrowserPages.Frame {
+        val existing = debugPages[service.domain]?.let { pageId ->
+            runCatching { pages.frames(conversation, pageId).firstOrNull { service.owns(it.host) } }.getOrNull()
+        }
+        if (existing != null && baseUrl == null) return existing
+        val url = baseUrl ?: service.manifest.string("baseUrl") ?: "https://${service.domain}/"
+        val opened = pages.open(conversation, url)
+        debugPages.put(service.domain, (opened.getValue("pageId") as JsonPrimitive).content)?.let { previous -> runCatching { pages.close(conversation, previous) } }
+        return pages.frame(conversation, (opened.getValue("mainFrameId") as JsonPrimitive).content)
+    }
+
+    fun forgetDebugPages() = debugPages.clear()
 
     private fun authorizeFromClient(conversation: Int, host: String, approve: Boolean?) {
         if (approve != true) throw OxFunctionError("permission_denied", "Running scripts on $host requires approve=true")
