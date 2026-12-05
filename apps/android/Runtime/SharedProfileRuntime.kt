@@ -39,6 +39,8 @@ import ai.openox.ox.runtime.services.string
 import ai.openox.ox.runtime.services.web.BrowserPages
 import ai.openox.ox.runtime.services.web.publicweb.WebFetch
 import ai.openox.ox.runtime.skills.Skills
+import ai.openox.ox.platform.models.AppLocale
+import ai.openox.ox.platform.models.AppRegion
 import ai.openox.ox.platform.models.AppStateStore
 import ai.openox.ox.platform.models.ConnectionAccess
 import ai.openox.ox.runtime.storage.AppStoragePaths
@@ -147,7 +149,7 @@ class LocalHost(context: Context) : HostLink {
     internal val services by lazy {
         ServiceTools(
             pages = BrowserPages.get(application),
-            services = Services(bundle, File(profileRoot, AppStoragePaths.LOCAL_REPOSITORY)) { asset("service-validation.js") },
+            services = Services(bundle, File(profileRoot, AppStoragePaths.LOCAL_REPOSITORY), { AppLocale.get(application).serviceLocale(AppRegion.get(application).region.value) }) { asset("service-validation.js") },
             preferences = preferences,
             runtime = { asset("service-runtime.js") },
             approver = { conversation, prompt -> confirm(conversation, prompt) },
