@@ -4,6 +4,7 @@ import ai.openox.ox.diagnostics.OxLog
 import ai.openox.ox.runtime.durable.AgentRuntimeException
 import ai.openox.ox.runtime.files.ProfileFiles
 import ai.openox.ox.runtime.services.ServiceTools
+import ai.openox.ox.runtime.skills.SkillFunctions
 import ai.openox.ox.runtime.services.web.publicweb.WebFetch
 import ai.openox.ox.runtime.vm.ExecutionBudget
 import ai.openox.ox.runtime.vm.ExecutionOutput
@@ -30,6 +31,7 @@ internal class OxTools(
     private val rename: suspend (conversation: Int, title: String) -> Boolean,
     private val services: ServiceTools,
     private val user: UserFunctions,
+    private val skills: SkillFunctions,
 ) {
     private val vm = ExecutionVm(catalog)
 
@@ -65,6 +67,7 @@ internal class OxTools(
             web.fetch(arguments)
         }
         "ox.user.choose", "ox.user.follow", "ox.user.progress" -> budget.exempt { user.call(conversation, name, arguments) }
+        "ox.skill.create", "ox.skill.copy", "ox.skill.delete" -> budget.exempt { skills.call(conversation, name, arguments) }
         "ox.conversation.rename" -> {
             val title = (arguments["title"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
             if (title.isEmpty() || title.length > MAX_TITLE) throw OxFunctionError("invalid_arguments", "Provide a title of at most $MAX_TITLE characters")

@@ -40,6 +40,7 @@ import ai.openox.ox.runtime.services.native.DeviceFolderStore
 import ai.openox.ox.runtime.services.string
 import ai.openox.ox.runtime.services.web.BrowserPages
 import ai.openox.ox.runtime.services.web.publicweb.WebFetch
+import ai.openox.ox.runtime.skills.SkillFunctions
 import ai.openox.ox.runtime.skills.Skills
 import ai.openox.ox.platform.models.AppLocale
 import ai.openox.ox.platform.models.AppRegion
@@ -189,6 +190,24 @@ class LocalHost(context: Context) : HostLink {
                 true
             },
             services = services,
+            skills = SkillFunctions(
+                skills = skills,
+                commit = { writes, removes ->
+                    runtime.command(buildJsonObject {
+                        put("action", "fileBatch")
+                        putJsonArray("writes") {
+                            writes.toSortedMap().forEach { (path, text) ->
+                                addJsonObject {
+                                    put("path", path)
+                                    put("text", text)
+                                }
+                            }
+                        }
+                        putJsonArray("removes") { removes.distinct().sorted().forEach { add(it) } }
+                    })
+                },
+                approve = { conversation, prompt -> confirm(conversation, prompt) },
+            ),
             user = UserFunctions(
                 ask = { conversation, body, options -> ask(conversation, body, options, allowsCustomAnswer = true) },
                 follow = { conversation, intents -> withContext(serial) { sessions[conversation]?.followIntents = intents } },
