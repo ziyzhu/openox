@@ -6,6 +6,8 @@ import java.io.File
 class AppStoragePaths(context: Context) {
     val applicationSupport: File = context.filesDir
     val caches: File = context.cacheDir
+    val discoveredModels = File(caches, "DiscoveredModels.json")
+    val providerModelCatalog = File(caches, "ProviderModelCatalog.json")
     val documents = File(applicationSupport, "Documents")
     val profiles = File(documents, "Profiles")
     val configuration = File(applicationSupport, "Configuration")

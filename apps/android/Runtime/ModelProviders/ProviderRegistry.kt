@@ -2,6 +2,13 @@ package ai.openox.ox.runtime.modelproviders
 
 import ai.openox.ox.platform.models.AppRegion
 import ai.openox.ox.runtime.credentials.ProviderKeys
+import ai.openox.ox.runtime.storage.AppStoragePaths
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import ai.openox.ox.diagnostics.OxLog
 import ai.openox.ox.runtime.agent.llm.providers.chatgpt.ChatGptAccount
 import ai.openox.ox.runtime.services.ServiceIcons
@@ -39,6 +46,14 @@ class ModelProviders private constructor(context: Context) {
     private val keys = ProviderKeys(application)
     private val json = Json { ignoreUnknownKeys = true }
     private val discovered = mutableMapOf<String, List<ModelDefinition>>()
+    private val paths = AppStoragePaths(application)
+    private val bundledDiscovered: MutableMap<String, DiscoveredModels> =
+        runCatching { json.decodeFromString(MapSerializer(String.serializer(), DiscoveredModels.serializer()), paths.discoveredModels.readText()) }.getOrNull().orEmpty().toMutableMap()
+    private var modelCatalog: ProviderModelCatalog? = ProviderModelCatalog.load(paths.providerModelCatalog)
+    private val catalogLock = Mutex()
+
+    @Serializable
+    data class DiscoveredModels(val fetchedAtMs: Long, val models: List<ModelDefinition>)
     private val bundled: List<BundledProvider> by lazy {
         val text = application.assets.open("agent/providers.json").bufferedReader().use { it.readText() }
         json.decodeFromString(ListSerializer(BundledProvider.serializer()), text)
@@ -80,7 +95,7 @@ class ModelProviders private constructor(context: Context) {
         val catalog = bundled.filter { region in it.presentation.regions }.map {
             val signedIn = it.definition.id == ChatGptAccount.PROVIDER_ID && chatGpt.state.value is ChatGptAccount.State.SignedIn
             ProviderEntry(
-                resolved(it.definition), it.presentation.website, it.presentation.authNotice, custom = false, hasKey = signedIn || keys.has(it.definition.id),
+                withDiscoveredModels(resolved(it.definition), it), it.presentation.website, it.presentation.authNotice, custom = false, hasKey = signedIn || keys.has(it.definition.id),
                 iconUrl = it.presentation.iconURL, offer = it.presentation.offer,
             )
         }
@@ -163,6 +178,70 @@ class ModelProviders private constructor(context: Context) {
         refresh()
     }
 
+    private fun withDiscoveredModels(definition: ProviderDefinition, bundled: BundledProvider): ProviderDefinition {
+        if (bundled.discovery == null) return definition
+        return definition.copy(models = synchronized(bundledDiscovered) { bundledDiscovered[definition.id]?.models.orEmpty() })
+    }
+
+    fun canDiscoverModels(providerId: String): Boolean = bundled.any { it.definition.id == providerId && it.discovery != null }
+
+    suspend fun refreshModels(providerId: String): Int {
+        val entry = bundled.firstOrNull { it.definition.id == providerId } ?: throw IllegalStateException("Model discovery is unavailable for this provider")
+        val discovery = entry.discovery ?: throw IllegalStateException("Model discovery is unavailable for this provider")
+        refreshModelCatalogIfStale()
+        val credential = credential(providerId)
+        val definition = resolved(entry.definition)
+        val headers = buildMap {
+            putAll(definition.options.headers)
+            if (credential != null) {
+                if (definition.auth.kind == AuthKind.ApiKey) put(definition.auth.header ?: "x-api-key", credential) else put("Authorization", "Bearer $credential")
+            }
+        }
+        val models = withContext(Dispatchers.IO) { discovery.models(definition, headers, modelCatalog?.models(discovery.catalog).orEmpty(), http) }
+        synchronized(bundledDiscovered) {
+            bundledDiscovered[providerId] = DiscoveredModels(System.currentTimeMillis(), models)
+            runCatching {
+                paths.discoveredModels.parentFile?.mkdirs()
+                paths.discoveredModels.writeText(json.encodeToString(MapSerializer(String.serializer(), DiscoveredModels.serializer()), bundledDiscovered))
+            }.onFailure { OxLog.warning("providers.discover.cacheWriteFailed", "provider" to providerId, "message" to it.message) }
+        }
+        refresh()
+        OxLog.info("providers.discover", "provider" to providerId, "models" to models.size)
+        return models.size
+    }
+
+    suspend fun refreshModelsIfStale(providerId: String) {
+        if (!canDiscoverModels(providerId) || !(keys.has(providerId) || entry(providerId)?.hasKey == true)) return
+        val fetched = synchronized(bundledDiscovered) { bundledDiscovered[providerId]?.fetchedAtMs }
+        if (fetched != null && System.currentTimeMillis() - fetched <= DISCOVERY_INTERVAL_MS) return
+        try {
+            refreshModels(providerId)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            OxLog.warning("providers.discover.failed", "provider" to providerId, "message" to error.message?.take(200))
+        }
+    }
+
+    suspend fun refreshStaleModels() {
+        bundled.forEach { refreshModelsIfStale(it.definition.id) }
+    }
+
+    private suspend fun refreshModelCatalogIfStale() = catalogLock.withLock {
+        val names = bundled.mapNotNull { it.discovery?.catalog }.toSet()
+        if (modelCatalog?.isStale(names) == false) return@withLock
+        try {
+            val next = ProviderModelCatalog.fetch(names, modelCatalog, http)
+            modelCatalog = next
+            next.save(paths.providerModelCatalog)
+            OxLog.info("providers.modelCatalog", "catalogs" to next.catalogs.size, "models" to next.catalogs.values.sumOf { it.size })
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            OxLog.warning("providers.modelCatalog.failed", "message" to error.message?.take(200))
+        }
+    }
+
     private fun resolved(definition: ProviderDefinition): ProviderDefinition =
         endpointOverrides[definition.id]?.let { definition.copy(url = it) } ?: definition
 
@@ -179,6 +258,7 @@ class ModelProviders private constructor(context: Context) {
         private const val DEFAULT_PROVIDER_KEY = "defaultProvider"
         private const val DEFAULT_MODEL_KEY = "defaultModel"
         private const val STREAM_IDLE_SECONDS = 120L
+        private const val DISCOVERY_INTERVAL_MS = 12L * 60 * 60 * 1000
         private val SUPPORTED_PROTOCOLS = setOf(WireProtocol.ChatCompletions, WireProtocol.Responses, WireProtocol.AnthropicMessages)
         private val SUPPORTED_AUTH = setOf(AuthKind.Bearer, AuthKind.ApiKey)
 
