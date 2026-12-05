@@ -1,13 +1,46 @@
 package ai.openox.ox.runtime.skills
 
 import java.io.File
+import kotlinx.serialization.builtins.serializer
 
 data class Skill(val name: String, val description: String, val instructions: String, val services: List<String>, val owner: SkillOwner)
 
 enum class SkillOwner { System, User }
 
+class SkillError(message: String) : Exception(message)
+
 object SkillFiles {
     const val FILE_NAME = "SKILL.md"
+    const val MAXIMUM_BYTES = 524_288
+    val reservedNames = setOf("authenticate", "checkout", "evolve", "farm", "onboard", "visualize", "manage-providers")
+
+    fun slug(raw: String): String {
+        val value = raw.trim().trimStart('/').lowercase()
+        if (':' in value) return ""
+        return value.replace(Regex("[^a-z0-9]+"), "-").trim('-')
+    }
+
+    fun canonicalName(raw: String): String {
+        val name = slug(raw)
+        if (name.isEmpty() || !localName.matches(name)) throw SkillError("User skill names must use lowercase kebab-case.")
+        if (name in reservedNames) throw SkillError("The name /$name is reserved for a bundled System skill. Copy it to a distinct name to customize.")
+        return name
+    }
+
+    fun serialize(skill: Skill): String {
+        val services = if (skill.services.isEmpty()) "" else "\nservices: ${skill.services.joinToString(", ")}"
+        val description = kotlinx.serialization.json.Json.encodeToString(String.serializer(), skill.description.split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" "))
+        return "---\nname: ${skill.name}\ndescription: $description$services\n---\n\n${skill.instructions.trim()}\n"
+    }
+
+    fun validated(name: String, description: String, instructions: String, services: List<String>): Skill {
+        val trimmedDescription = description.trim().ifEmpty { throw SkillError("Skill description cannot be empty.") }
+        val trimmedInstructions = instructions.trim().ifEmpty { throw SkillError("Skill instructions cannot be empty.") }
+        val cleanServices = services.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct()
+        val skill = Skill(name, trimmedDescription, trimmedInstructions, cleanServices, SkillOwner.User)
+        if (parse(serialize(skill), name, SkillOwner.User) == null || serialize(skill).toByteArray().size > MAXIMUM_BYTES) throw SkillError("The skill package is invalid or too large.")
+        return skill
+    }
     private val localName = Regex("^[a-z0-9]+(?:-[a-z0-9]+)*$")
     private val serviceName = Regex("^[a-z0-9]+(?:[.:-][a-z0-9]+)*$")
 
@@ -49,6 +82,17 @@ class Skills(private val system: File, private val profile: File) {
         }
 
     val userFacing: List<Skill> get() = all.filter { it.owner != SkillOwner.System }
+
+    fun named(name: String): Skill = all.firstOrNull { it.name == SkillFiles.slug(name) } ?: throw SkillError("No skill named /${SkillFiles.slug(name)} exists.")
+
+    fun resources(skill: Skill): Map<String, String> {
+        val root = File(if (skill.owner == SkillOwner.System) system else profile, skill.name)
+        return root.walkTopDown().filter { it.isFile && it.name != SkillFiles.FILE_NAME }
+            .associate { it.relativeTo(root).invariantSeparatorsPath to it.readText() }
+            .filterKeys { path -> path.split('/').let { it.size >= 2 && it[0] in setOf("references", "scripts") } }
+    }
+
+    fun exists(name: String): Boolean = File(profile, name).exists()
 
     private fun list(root: File, owner: SkillOwner): List<Skill> =
         root.listFiles().orEmpty().filter { it.isDirectory }.sortedBy { it.name }.mapNotNull { directory ->

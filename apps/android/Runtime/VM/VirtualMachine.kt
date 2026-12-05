@@ -163,6 +163,33 @@ class ExecutionVm(private val catalog: ToolCatalog) {
                 invoke.help = () => help[name];
                 owner[parts.at(-1)] = invoke;
               }
+              if (ox.skill?.run) {
+                const help = ox.skill.run.help;
+                ox.skill.run = async value => {
+                  if (value === null || typeof value !== 'object' || Array.isArray(value)) throw new TypeError('ox.skill.run expects one options object');
+                  if (typeof value.purpose !== 'string' || !value.purpose) throw new TypeError('ox.skill.run requires a short purpose');
+                  const script = String(value.script);
+                  if (!script.endsWith('.js') || script.split('/').some(part => !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(part))) throw new Error('Invalid skill script path');
+                  const path = 'skills/' + String(value.name) + '/scripts/' + script;
+                  const chunks = [];
+                  let offset = 1;
+                  let characters = 0;
+                  while (true) {
+                    const reply = JSON.parse(await __oxCall('ox.fs.read', JSON.stringify({ path, offset, purpose: String(value.purpose) })));
+                    if (reply.error) { const error = new Error(reply.error.message); error.code = reply.error.code; throw error; }
+                    const file = reply.value;
+                    if (typeof file.text !== 'string') throw new Error('Skill script could not be read completely');
+                    characters += file.text.length;
+                    if (characters > 524288) throw new Error('Skill script exceeds size limit');
+                    chunks.push(file.text);
+                    if (file.nextOffset == null) break;
+                    if (!Number.isSafeInteger(file.nextOffset) || file.nextOffset <= offset) throw new Error('Skill script could not be read completely');
+                    offset = file.nextOffset;
+                  }
+                  return await new (Object.getPrototypeOf(async function(){}).constructor)('ox', 'args', chunks.join('\n'))(ox, value.args ?? null);
+                };
+                ox.skill.run.help = help;
+              }
               globalThis.ox = ox;
               globalThis.image = async () => { throw new Error('image() is not available on this device yet'); };
               globalThis.__oxRun = async body => {
