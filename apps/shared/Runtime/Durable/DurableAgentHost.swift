@@ -108,7 +108,10 @@ actor DurableAgentHost {
         }
         try Task.checkCancellation()
         let result: JSONValue
-        if capability.roots.contains("app"), root == "app" {
+        if capability.roots.contains("services"), root == "services" {
+            guard ["info", "list", "read"].contains(operation) else { throw RuntimeError.bridge("Service files are read-only") }
+            result = try await capability.owner.serviceFileBackend(operation: operation, path: path, arguments: params, requestedPath: capability.path)
+        } else if capability.roots.contains("app"), root == "app" {
             result = try await capability.owner.appFileBackend(operation: operation, path: path, arguments: params,
                 requestedOperation: capability.operation, requestedPath: capability.path)
         } else {

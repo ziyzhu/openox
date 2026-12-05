@@ -205,6 +205,7 @@ final class RemoteMCPService {
                 throw RemoteMCPError.invalidResponse
             }
             client = connection.client
+            await connection.client.observeNotifications { [weak self] in await self?.reloadTools() }
             requiresAuthorization = connection.requiresAuthorization
             isAuthorized = connection.isAuthorized
             Log.service.info("RemoteMCP.activate id=\(descriptor.id)")
@@ -213,6 +214,19 @@ final class RemoteMCPService {
             activationTask = nil
             Log.service.error("RemoteMCP.activate failed id=\(descriptor.id) error=\(error.localizedDescription)")
             throw error
+        }
+    }
+
+    var toolsChanged: (@MainActor () async -> Void)?
+
+    private func reloadTools() async {
+        guard client != nil else { return }
+        do {
+            _ = try await resolve(refresh: true)
+            await toolsChanged?()
+            Log.service.info("RemoteMCP.tools reloaded id=\(descriptor?.id ?? "unknown") tools=\(descriptor?.tools.count ?? 0)")
+        } catch {
+            Log.service.error("RemoteMCP.tools reload failed error=\(LogPrivacy.text(error.localizedDescription))")
         }
     }
 
@@ -295,6 +309,27 @@ final class RemoteMCPService {
         } catch {
             Log.service.error("RemoteMCP.invoke failed name=\(name) error=\(error.localizedDescription)")
             return .failure(error)
+        }
+    }
+
+    func withFileClient<T>(_ service: Service, _ body: (RemoteMCPClient) async throws -> T) async throws -> T {
+        try await service.manager.requireInvocationAccess(for: service)
+        let client = try await activate()
+        do {
+            return try await body(client)
+        } catch RemoteMCPError.sessionExpired {
+            Log.service.info("RemoteMCP.session expired id=\(descriptor?.id ?? "unknown")")
+            await deactivate()
+            try await service.manager.requireInvocationAccess(for: service)
+            return try await body(try await activate())
+        } catch RemoteMCPError.authorizationRequired {
+            guard let accessToken = try await RemoteMCPOAuth.accessToken(endpoint: endpoint, forceRefresh: true) else {
+                service.setAuth(.notAuthorized)
+                throw RemoteMCPError.authorizationRequired(RemoteMCPAuthorizationChallenge(header: nil))
+            }
+            await client.setAccessToken(accessToken)
+            try await service.manager.requireInvocationAccess(for: service)
+            return try await body(client)
         }
     }
 

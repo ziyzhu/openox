@@ -417,9 +417,13 @@ final class Service: NSObject, Identifiable {
         case .iOS(let service):
             auth = service.requiresPermission ? .unknown : .notRequired
             capabilityState = .ready
-        case .mcp:
+        case .mcp(let mcp):
             auth = .unknown
             capabilityState = definition.actions.isEmpty ? .unloaded : .ready
+            mcp.toolsChanged = { [weak self] in
+                guard let self, let descriptor = mcp.descriptor else { return }
+                self.applyResolvedDefinition(ServiceDefinition(mcp: descriptor, metadata: self.definition), reason: .invoke)
+            }
         case .web:
             break
         }

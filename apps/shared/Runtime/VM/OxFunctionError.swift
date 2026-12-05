@@ -53,7 +53,7 @@ nonisolated struct OxFunctionError: LocalizedError, Sendable {
             case .oauth: ("authentication_unavailable", "Inspect the OAuth failure; it does not establish that credentials are absent. Do not reopen authentication or replay a write automatically.")
             case .invalidResponse: ("invalid_output", "Inspect the MCP response and any possible effects. Do not repeat a write merely because its response was invalid.")
             case .responseTooLarge, .tooManyTools: ("resource_limit", "Inspect the MCP server limits and narrow its response or exposed tools. Verify any possible effects before retrying a write.")
-            case .http: ("http_error", "Inspect the HTTP failure and resulting service state. Do not automatically replay a write.")
+            case .http, .sessionExpired: ("http_error", "Inspect the HTTP failure and resulting service state. Do not automatically replay a write.")
             case .protocolError: ("invalid_contract", "Inspect the MCP server's protocol behavior. Verify any possible effects before retrying a write.")
             case .unsupportedProtocolVersion, .missingServerCapability: ("not_supported", "Use an MCP server with a supported protocol version and the required capabilities. Do not repeatedly retry the same connection.")
             case .server: ("server_error", "Inspect the MCP server failure and resulting service state. Do not automatically replay a write.")

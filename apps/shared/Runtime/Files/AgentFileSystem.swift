@@ -2,9 +2,9 @@ import Foundation
 
 extension Conversation {
     var fileSystemMounts: [JSONValue] {
-        let roots = VirtualFileSystem.hostRoots + ["mounts"] + (appFilesAvailable ? ["app"] : [])
+        let roots = VirtualFileSystem.hostRoots + ["mounts"] + (appFilesAvailable ? ["app"] : []) + (hasServiceFiles ? ["services"] : [])
         return roots.map { root in
-            JSONValue.object(["path": .string(root), "access": .string(root == "tmp" ? "readOnly" : "readWrite")])
+            JSONValue.object(["path": .string(root), "access": .string(["tmp", "services"].contains(root) ? "readOnly" : "readWrite")])
         } + [JSONValue.object(["path": .string(""), "access": .string("readOnly")])]
     }
 
@@ -86,6 +86,10 @@ extension Conversation {
             throw RuntimeError.bridge("Invalid agent filesystem request")
         }
         args = fields
+        if ["write", "edit", "rm", "mkdir", "move", "copy"].contains(name),
+           [path, args["to"]?.stringValue].contains(where: { $0 == "services" || $0?.hasPrefix("services/") == true }), hasServiceFiles {
+            throw OxFunctionError(code: "permission_denied", message: "Service files under services/ are read-only MCP data.", recovery: "Copy content by reading it and writing to a Profile or conversation path.")
+        }
         let purpose = args.removeValue(forKey: "purpose")?.stringValue ?? "\(name.capitalized) \(path)"
         var recorded = args
         if let base64 = recorded.removeValue(forKey: "base64")?.stringValue {

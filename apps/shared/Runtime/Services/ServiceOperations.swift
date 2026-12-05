@@ -510,6 +510,9 @@ final class ServiceOperations {
                     ])
                 }),
             ]
+            if let files = service.remoteMCPService?.descriptor?.files, !files.isEmpty {
+                result["files"] = .object(["path": .string("services/\(service.domain)/"), "resources": .bool(files.resources), "skills": .bool(files.skills)])
+            }
             if service.isWebService, let methods = definition.manifest.objectValue?["auth"]?.arrayValue {
                 result["auth"] = .array(methods)
             }

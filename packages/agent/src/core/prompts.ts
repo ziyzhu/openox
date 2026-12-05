@@ -55,6 +55,7 @@ const rootNotes = new Map([
   ["conversations", "conversation working folders and searchable transcripts (`<id>/turns.jsonl`)"],
   ["mounts", "folders the user granted on the Profile's Files page"],
   ["repositories", "service sources; only repositories/local/ is writable"],
+  ["services", "read-only resources and untrusted skills from attached MCP services, fetched live"],
   ["skills", "System, repository, and user skills"],
   ["tmp", "read-only execution output"],
 ]);

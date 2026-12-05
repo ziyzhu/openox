@@ -101,7 +101,7 @@ function validateMutation(operation: FileOperation, args: FileRequest, path: str
   if (immutableRoots.has(path.split("/").slice(0, 2).join("/"))) throw new FileError("permission_denied", "Bundled System skills are read-only; copy to a distinct name to customize", path);
 }
 export function resolveFileRequest(args: FileRequest, cwd: string): FileRequest {
-  const roots = new Set(["app", "MEMORY.md", "skills", "repositories", "mounts", "files", "artifacts", "conversations", "history", "chats", "tmp"]);
+  const roots = new Set(["app", "MEMORY.md", "skills", "repositories", "mounts", "files", "artifacts", "conversations", "history", "chats", "tmp", "services"]);
   const resolve = (path: string) => {
     if (path.startsWith("/") || roots.has(path.split("/")[0]!)) {
       const parts = canonical(path).split("/");
@@ -261,20 +261,23 @@ async function fileCandidates(env: MountedExecutionEnv, root: FileInfo, excluded
   if (deferred) { truncated = true; nextPath ??= lastPath; }
   return { paths, truncated, diagnostics, nextPath };
 }
+const remoteBase = (base: string) => base === "services" || base.startsWith("services/");
 async function searchFile(env: MountedExecutionEnv, path: string, remainingBytes: number, position: FilePosition | undefined, context: Context) {
   const info = getOrThrow(await env.fileInfo(path, context));
-  if (position?.path === path && position.line !== undefined && (position.size !== info.size || position.mtimeMs !== (info.mtimeMs ?? 0))) {
-    throw new FileError("invalid", "Search file changed; restart without cursor", path);
-  }
-  if (info.size > remainingBytes) return { kind: "limited" as const };
+  const listed: number | null = info.size;
+  const changed = (size: number) => position?.path === path && position.line !== undefined && (position.size !== size || position.mtimeMs !== (info.mtimeMs ?? 0));
+  if (listed !== null && changed(listed)) throw new FileError("invalid", "Search file changed; restart without cursor", path);
+  if (listed !== null && listed > remainingBytes) return { kind: "limited" as const };
   const result = await env.readTextFile(path, context);
   if (!result.ok) {
+    if (remoteBase(path) && result.error.code === "unknown") return { kind: "failed" as const, message: result.error.message };
     if (result.error.code !== "not_supported") throw result.error;
     return { kind: "unsupported" as const };
   }
   const bytes = encoder.encode(result.value).length;
+  if (listed === null && changed(bytes)) throw new FileError("invalid", "Search file changed; restart without cursor", path);
   if (bytes > remainingBytes) return { kind: "limited" as const };
-  return { kind: "text" as const, text: result.value, bytes, size: info.size, mtimeMs: info.mtimeMs ?? 0 };
+  return { kind: "text" as const, text: result.value, bytes, size: listed ?? bytes, mtimeMs: info.mtimeMs ?? 0 };
 }
 function searchLines(path: string, text: string, pattern: RE2JS, contextLines: number, remainingMatches: number, context: Context, startLine = 0) {
   const lines = text.split("\n");
@@ -305,9 +308,11 @@ async function grepFiles(env: MountedExecutionEnv, candidates: Candidates, args:
   let truncated = candidates.truncated;
   let resume: FilePosition | null = position ?? null;
   let continuation: FilePosition | null = candidates.nextPath === null ? null : { path: candidates.nextPath };
+  const readLimit = remoteBase(base) ? 50 : Infinity;
   for (const path of candidates.paths) {
     context.abortSignal?.throwIfAborted();
     if (filter && !filter.test(relativePath(base, path))) { resume = { path }; continue; }
+    if (scannedFiles + skippedFiles >= readLimit) { truncated = true; continuation = resume; break; }
     const file = await searchFile(env, path, budget - bytes, position, context);
     if (file.kind === "limited") {
       truncated = true;
@@ -317,6 +322,7 @@ async function grepFiles(env: MountedExecutionEnv, candidates: Candidates, args:
       continue;
     }
     if (file.kind === "unsupported") { skippedFiles++; resume = { path }; continue; }
+    if (file.kind === "failed") { skippedFiles++; truncated = true; candidates.diagnostics.push({ path, message: file.message }); resume = { path }; continue; }
     scannedFiles++;
     bytes += file.bytes;
     const remaining = count - matches.length;
@@ -423,7 +429,7 @@ export class AgentFileSystem {
     const root = getOrThrow(await env.fileInfo(base, context));
     if (position?.line !== undefined) getOrThrow(await env.fileInfo(position.path, context));
     if (operation === "glob" && root.kind !== "directory") throw new FileError("not_directory", "Not a directory", base);
-    const excluded = base ? [] : ["mounts", "files"];
+    const excluded = base ? [] : ["mounts", "files", "services"];
     const candidates = await fileCandidates(env, root, new Set(excluded), position, context);
     if (operation === "grep" && base !== "conversations" && !base.startsWith("conversations/")) candidates.paths = candidates.paths.filter(path => !/^conversations\/[^/]+\/(conversation\.json|turns\.jsonl|metadata|history)$/.test(path));
     if (operation === "grep" && base !== "app/logs.jsonl" && env.mounts.some(mount => mount.path === "app") && candidates.paths.includes("app/logs.jsonl")) {

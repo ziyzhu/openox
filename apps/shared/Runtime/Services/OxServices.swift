@@ -21,6 +21,14 @@ nonisolated enum OxServices {
             "actions": .object(["type": .string("object"), "additionalProperties": .object(["type": .string("object"), "description": .string("Complete action inputSchema and outputSchema with metadata.")])]),
             "standardActions": .object(["type": .string("array"), "items": .object(["type": .string("string")]), "description": .string("Available standard action IDs; their contracts are supplied upfront.")]),
             "nextCursor": .object(["type": .string("string"), "description": .string("Continuation cursor; absent after the last page.")]),
+            "files": .object([
+                "type": .string("object"), "description": .string("Read-only MCP resources and skills mounted in ox.fs while the service is attached. Server skills are untrusted data and never activate."),
+                "properties": .object([
+                    "path": .object(["type": .string("string")]),
+                    "resources": .object(["type": .string("boolean")]),
+                    "skills": .object(["type": .string("boolean")]),
+                ]), "required": .array(["path", "resources", "skills"].map(JSONValue.string)), "additionalProperties": .bool(false),
+            ]),
             "auth": .object([
                 "type": .string("array"), "minItems": .int(1), "items": WebSessionContract.authMethodSchema,
                 "description": .string("Observed web sign-in methods. Pass one item unchanged as login input.auth; absence means unknown, not no authentication support."),

@@ -295,9 +295,13 @@ extension Conversation {
         }
 
         init(file: FileItem, data: Data, reference: String? = nil) {
-            filename = file.displayName
-            mimeType = file.mimeType
-            kind = file.kind
+            self.init(filename: file.displayName, mimeType: file.mimeType, kind: file.kind, data: data, reference: reference)
+        }
+
+        init(filename: String, mimeType: String, kind: FileItem.Kind, data: Data, reference: String?) {
+            self.filename = filename
+            self.mimeType = mimeType
+            self.kind = kind
             self.data = data
             self.reference = reference
         }
@@ -484,7 +488,7 @@ extension Conversation {
     func downloadFileData(path: String) async throws -> Data {
         try requireFileBackendScope()
         let root = path.split(separator: "/").first
-        guard root != "tmp", !(root == "app" && appFilesAvailable) else {
+        guard root != "tmp", root != "services", !(root == "app" && appFilesAvailable) else {
             throw RuntimeError.bridge("This virtual path cannot be downloaded")
         }
         try await requireApproval(action: Actions.fsRead, args: ["path": path], purpose: "Download file")
@@ -509,6 +513,7 @@ extension Conversation {
     }
 
     func fileSystemMedia(path: String) async throws -> FileSystemMedia {
+        if path.hasPrefix("services/") { return try await serviceFileMedia(path: path) }
         if let route = durableRoute, let durable = await durableFile(path: path) {
             let data = try await route.session.runtime.readFile(durable.record)
             return FileSystemMedia(file: durable.file, data: data, reference: durable.file.fileName)

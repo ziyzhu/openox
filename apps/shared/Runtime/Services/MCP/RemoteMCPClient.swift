@@ -16,11 +16,32 @@ nonisolated struct RemoteMCPDescriptor: Sendable {
     let instructions: String?
     let icons: [RemoteMCPIcon]
     let tools: [RemoteMCPTool]
+    let files: RemoteMCPFileCapabilities
 
     static func serviceID(for endpoint: URL) -> String {
         let digest = SHA256.hash(data: Data(endpoint.absoluteString.utf8)).map { String(format: "%02x", $0) }.joined()
         return "mcp.\(digest.prefix(16))"
     }
+}
+
+nonisolated struct RemoteMCPFileCapabilities: Equatable, Sendable {
+    let resources: Bool
+    let skills: Bool
+    let skillDirectories: Bool
+
+    var isEmpty: Bool { !resources && !skills }
+
+    init(_ capabilities: [String: JSONValue]) {
+        let skills = capabilities["extensions"]?.objectValue?["io.modelcontextprotocol/skills"]?.objectValue
+        resources = capabilities["resources"]?.objectValue != nil
+        self.skills = skills != nil
+        skillDirectories = skills?["directoryRead"]?.boolValue == true
+    }
+}
+
+nonisolated struct RemoteMCPPage: Sendable {
+    let items: [JSONValue]
+    let nextCursor: String?
 }
 
 nonisolated struct RemoteMCPIcon: Equatable, Sendable {
@@ -62,6 +83,7 @@ nonisolated enum RemoteMCPError: LocalizedError, Sendable {
     case server(Int, String)
     case tooManyTools
     case tool(String)
+    case sessionExpired
 
     var errorDescription: String? {
         switch self {
@@ -77,6 +99,7 @@ nonisolated enum RemoteMCPError: LocalizedError, Sendable {
         case .server(let code, let message): "MCP server error \(code): \(message)"
         case .tooManyTools: "The MCP server exposed more than 500 tools."
         case .tool(let message): message
+        case .sessionExpired: "The MCP server ended the session."
         }
     }
 }
@@ -121,6 +144,8 @@ actor RemoteMCPClient {
     private var legacyPendingResponses: [Int: CheckedContinuation<JSONValue, Error>] = [:]
     private var legacyResponseTimeoutTasks: [Int: Task<Void, Never>] = [:]
     private var legacyConnectionError: Error?
+    private var toolsChanged: (@Sendable () async -> Void)?
+    private var notificationTask: Task<Void, Never>?
 
     init(endpoint: URL, transport: RemoteMCPTransport? = nil, accessToken: String? = nil) {
         self.endpoint = endpoint
@@ -165,13 +190,15 @@ actor RemoteMCPClient {
             guard Self.supportedProtocolVersions.contains(protocolVersion) else {
                 throw RemoteMCPError.unsupportedProtocolVersion(protocolVersion)
             }
-            guard let capabilities = fields["capabilities"]?.objectValue,
-                  capabilities["tools"]?.objectValue != nil else {
-                throw RemoteMCPError.missingServerCapability("tools")
+            let capabilities = fields["capabilities"]?.objectValue ?? [:]
+            let files = RemoteMCPFileCapabilities(capabilities)
+            let hasTools = capabilities["tools"]?.objectValue != nil
+            guard hasTools || !files.isEmpty else {
+                throw RemoteMCPError.missingServerCapability("tools, resources, or skills")
             }
             state = .ready(protocolVersion: protocolVersion)
             try await notify(method: "notifications/initialized", params: .object([:]))
-            let tools = try await listTools()
+            let tools = hasTools ? try await listTools() : []
             guard let transport else { throw RemoteMCPError.protocolError("transport was not selected") }
             return RemoteMCPDescriptor(
                 id: RemoteMCPDescriptor.serviceID(for: endpoint),
@@ -181,7 +208,8 @@ actor RemoteMCPClient {
                 version: serverInfo["version"]?.stringValue,
                 instructions: fields["instructions"]?.stringValue,
                 icons: Self.icons(serverInfo["icons"]),
-                tools: tools
+                tools: tools,
+                files: files
             )
         } catch {
             disconnect()
@@ -212,8 +240,74 @@ actor RemoteMCPClient {
         return RemoteMCPToolResult(value: fields["structuredContent"] ?? content.map(JSONValue.array) ?? .null, files: files)
     }
 
+    func page(method: String, key: String, cursor: String?, params: [String: JSONValue] = [:]) async throws -> RemoteMCPPage {
+        guard case .ready = state else { throw RemoteMCPError.protocolError("connection is not ready") }
+        var params = params
+        if let cursor { params["cursor"] = .string(cursor) }
+        let result = try await request(method: method, params: .object(params))
+        guard let fields = result.objectValue, let items = fields[key]?.arrayValue else { throw RemoteMCPError.invalidResponse }
+        let next = fields["nextCursor"]?.stringValue
+        guard next == nil || next != cursor else { throw RemoteMCPError.protocolError("\(method) repeated its cursor") }
+        return RemoteMCPPage(items: items, nextCursor: next?.isEmpty == true ? nil : next)
+    }
+
+    func readResource(uri: String) async throws -> [JSONValue] {
+        guard case .ready = state else { throw RemoteMCPError.protocolError("connection is not ready") }
+        let result = try await request(method: "resources/read", params: .object(["uri": .string(uri)]))
+        guard let contents = result.objectValue?["contents"]?.arrayValue else { throw RemoteMCPError.invalidResponse }
+        return contents
+    }
+
+    func observeNotifications(toolsChanged: @escaping @Sendable () async -> Void) {
+        self.toolsChanged = toolsChanged
+        guard transport == .streamableHTTP, notificationTask == nil else { return }
+        notificationTask = Task { [weak self] in await self?.listenForNotifications() }
+    }
+
+    private func listenForNotifications() async {
+        var delay = 1.0
+        while !Task.isCancelled, case .ready = state {
+            var request = URLRequest(url: endpoint)
+            request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+            if let accessToken { request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization") }
+            if let readyProtocolVersion { request.setValue(readyProtocolVersion, forHTTPHeaderField: "MCP-Protocol-Version") }
+            if let sessionID { request.setValue(sessionID, forHTTPHeaderField: "MCP-Session-Id") }
+            do {
+                let (bytes, rawResponse) = try await legacySession.bytes(for: request)
+                let status = (rawResponse as? HTTPURLResponse)?.statusCode ?? 0
+                guard (200...299).contains(status),
+                      (rawResponse as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Type")?.lowercased().contains("text/event-stream") == true else {
+                    Log.service.info("RemoteMCP.notifications unavailable status=\(status)")
+                    return
+                }
+                delay = 1
+                for try await line in bytes.lines where line.hasPrefix("data:") {
+                    if let value = JSONValue.parse(jsonString: Self.sseFieldValue(line, prefix: "data:")) { receiveNotification(value) }
+                }
+            } catch {
+                if Task.isCancelled { return }
+                Log.service.info("RemoteMCP.notifications reconnect delay=\(delay) error=\(LogPrivacy.text(error.localizedDescription))")
+            }
+            try? await Task.sleep(for: .seconds(delay))
+            delay = min(delay * 2, 30)
+        }
+    }
+
+    private func receiveNotification(_ value: JSONValue) {
+        guard value.objectValue?["id"] == nil, let method = value.objectValue?["method"]?.stringValue else { return }
+        guard method == "notifications/tools/list_changed", let toolsChanged else {
+            Log.service.info("RemoteMCP.notification ignored method=\(method)")
+            return
+        }
+        Log.service.info("RemoteMCP.notification method=\(method)")
+        Task { await toolsChanged() }
+    }
+
     func disconnect() {
         state = .disconnected
+        toolsChanged = nil
+        notificationTask?.cancel()
+        notificationTask = nil
         sessionID = nil
         legacyMessageEndpoint = nil
         legacyConnectionError = nil
@@ -351,6 +445,9 @@ actor RemoteMCPClient {
         }
         let data = try await Self.responseData(bytes, expectedLength: response.expectedContentLength)
         guard (200...299).contains(response.statusCode) else {
+            if response.statusCode == 404, sessionID != nil, payload.objectValue?["method"]?.stringValue != "initialize" {
+                throw RemoteMCPError.sessionExpired
+            }
             if [400, 404, 405].contains(response.statusCode),
                let value = try? JSONDecoder().decode(JSONValue.self, from: data),
                let fields = value.objectValue,
@@ -365,6 +462,7 @@ actor RemoteMCPClient {
         let contentType = response.value(forHTTPHeaderField: "Content-Type")?.lowercased() ?? ""
         if contentType.contains("text/event-stream") {
             let values = try Self.sseValues(data)
+            for value in values where value.objectValue?["id"] == nil { receiveNotification(value) }
             if let expectedID {
                 return values.first { $0.objectValue?["id"]?.intValue == expectedID }
             }
@@ -480,9 +578,7 @@ actor RemoteMCPClient {
             throw RemoteMCPError.invalidResponse
         }
         guard let id = value.objectValue?["id"]?.intValue else {
-            if let method = value.objectValue?["method"]?.stringValue {
-                Log.service.info("RemoteMCP.legacy event ignored method=\(method)")
-            }
+            receiveNotification(value)
             return
         }
         guard let continuation = legacyPendingResponses.removeValue(forKey: id) else { return }
@@ -628,9 +724,10 @@ actor RemoteMCPClient {
         func appendEvent() throws {
             guard !eventData.isEmpty else { return }
             let joined = eventData.joined(separator: "\n")
+            eventData.removeAll(keepingCapacity: true)
+            guard !joined.isEmpty else { return }
             guard let value = JSONValue.parse(jsonString: joined) else { throw RemoteMCPError.invalidResponse }
             values.append(value)
-            eventData.removeAll(keepingCapacity: true)
         }
         for rawLine in text.components(separatedBy: .newlines) {
             if rawLine.isEmpty {
