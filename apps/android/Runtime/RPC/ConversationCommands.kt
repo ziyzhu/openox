@@ -28,6 +28,7 @@ import kotlinx.serialization.json.putJsonObject
 
 internal suspend fun LocalHost.listProviders(): JsonElement {
     providers.discover()
+    providers.refreshStaleModels()
     val ready = providers.entries.value.filter { it.ready && it.definition.models.isNotEmpty() }
     val default = defaultChoice(ready)
     return buildJsonObject {

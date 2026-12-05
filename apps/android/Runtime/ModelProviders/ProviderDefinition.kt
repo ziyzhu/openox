@@ -80,7 +80,7 @@ data class ProviderPresentation(
 )
 
 @Serializable
-data class BundledProvider(val definition: ProviderDefinition, val presentation: ProviderPresentation = ProviderPresentation())
+data class BundledProvider(val definition: ProviderDefinition, val presentation: ProviderPresentation = ProviderPresentation(), val discovery: ProviderModelDiscovery? = null)
 
 @Serializable
 data class CustomProvider(val id: String, val name: String, val url: String)
