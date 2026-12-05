@@ -133,7 +133,7 @@ struct ModelPickerContent: View {
 
     private var isAuthenticated: Bool {
         guard let selectedClient else { return false }
-        let hasKey = selectedClient.usesAPIKey
+        let hasKey = selectedClient.acceptsAPIKey
             && !apiKeyDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let signedIn = selectedClient.subscriptionAccount?.isSignedIn == true
         let needsAuthentication = selectedClient.usesAPIKey || selectedClient.subscriptionAccount != nil
@@ -167,6 +167,12 @@ struct ModelPickerContent: View {
             .task(id: "\(selectedClientID ?? "")#\(authRevision)") {
                 guard let selectedClientID, isAuthenticated else { return }
                 await registry.refreshModelsIfStale(id: selectedClientID)
+                guard self.selectedClientID == selectedClientID else { return }
+                let previousModelID = selectedModelID
+                selectAvailableModel()
+                guard selectedModelID != previousModelID else { return }
+                selectDefaultReasoningEffort()
+                applySelection()
             }
             .onChange(of: registry.customProviders) { _, _ in selectAvailableClient() }
             .onChange(of: customURL) { _, _ in resetCustomDiscovery() }

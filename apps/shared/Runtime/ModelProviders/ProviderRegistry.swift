@@ -48,7 +48,7 @@ final class ProviderRegistry {
     nonisolated static let customProvidersKey = "llm.customProviders"
     nonisolated static let catalogKey = "llm.providerCatalog"
     nonisolated static let discoveredModelsKey = "llm.discoveredModels"
-    private static let discoveryInterval: TimeInterval = 24 * 60 * 60
+    private static let discoveryInterval: TimeInterval = 12 * 60 * 60
 
     struct DiscoveredModels: Codable {
         let fetchedAt: Date
@@ -118,14 +118,9 @@ final class ProviderRegistry {
     }
 
     private func withDiscoveredModels(_ definition: ProviderDefinition) -> ProviderDefinition {
-        guard let found = discovered[definition.id]?.models else { return definition }
-        let pinned = Set(definition.models.flatMap { [$0.id, $0.wireID ?? $0.id] })
+        guard canDiscoverModels(id: definition.id) else { return definition }
         var merged = definition
-        if definition.auth.adapter == "chatgpt" {
-            let available = Set(found.map(\.id))
-            merged.models.removeAll { !available.contains($0.wireID ?? $0.id) }
-        }
-        merged.models += found.filter { !pinned.contains($0.id) }
+        merged.models = discovered[definition.id]?.models ?? []
         return merged
     }
 
@@ -187,14 +182,15 @@ final class ProviderRegistry {
     var definitions: [ProviderDefinition] { catalogDefinitions }
     var defaultDefinitions: [ProviderDefinition] { bundled.map(\.definition) }
 
-    var clients: [any ProviderClient] { allClients.filter { !$0.models.isEmpty } }
+    var clients: [any ProviderClient] { allClients.filter { !$0.models.isEmpty || canDiscoverModels(id: $0.id) } }
     var defaultClient: String { sessionModel.providerID }
     var defaultRegion: LLMRegion { region(for: defaultModel?.providerID) }
 
     var sessionModel: ModelSelection {
         if let defaultModel { return defaultModel }
-        let client = clients(in: AppRegion.shared.region).first ?? clients.first ?? unavailableClient
-        return ModelSelection(providerID: client.id, modelID: client.models.first!.id, reasoningEffort: client.models.first!.defaultReasoningEffort)
+        let ready = clients.filter { !$0.models.isEmpty }
+        let client = ready.first { $0.regions.contains(AppRegion.shared.region) } ?? ready.first ?? unavailableClient
+        return ModelSelection(providerID: client.id, modelID: client.models[0].id, reasoningEffort: client.models[0].defaultReasoningEffort)
     }
 
     var newSessionClient: any ProviderClient { client(for: sessionModel) }
@@ -231,6 +227,10 @@ final class ProviderRegistry {
         if var model = client.models.first(where: { $0.id == selection.modelID }) {
             model.reasoningEffort = selection.reasoningEffort.flatMap { model.reasoningEfforts.contains($0) ? $0 : nil } ?? model.defaultReasoningEffort
             return model
+        }
+        if let fallback = client.models.first {
+            Log.agent.warning("ProviderRegistry.model unavailable provider=\(client.id) model=\(selection.modelID) fallback=\(fallback.id)")
+            return fallback
         }
         return ProviderModel(id: selection.modelID, displayName: selection.modelID, maxTokens: 4_096, maxContext: 32_768, supportsTools: true)
     }
@@ -299,10 +299,7 @@ final class ProviderRegistry {
         try ProviderClientFactory.validateAdapter(definition)
         _ = try ProviderClientFactory.make(definition, presentation: presentation(for: definition))
         var stored = definition
-        if let found = discovered[definition.id]?.models {
-            let pinned = Set(bundled.first { $0.definition.id == definition.id }?.definition.models.map(\.id) ?? [])
-            stored.models.removeAll { found.contains($0) && !pinned.contains($0.id) }
-        }
+        if canDiscoverModels(id: definition.id) { stored.models = [] }
         var next = catalog
         if let index = next.providers.firstIndex(where: { $0.id == definition.id }) {
             next.providers[index] = stored

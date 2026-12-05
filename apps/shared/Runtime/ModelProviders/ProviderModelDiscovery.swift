@@ -147,7 +147,7 @@ nonisolated struct ProviderModelDiscovery: Codable, Equatable, Sendable {
 
 nonisolated struct ProviderModelCatalog: Codable, Sendable {
     private static let source = URL(string: "https://models.dev/catalog.json")!
-    private static let refreshInterval: TimeInterval = 24 * 60 * 60
+    private static let refreshInterval: TimeInterval = 12 * 60 * 60
 
     var etag: String?
     var fetchedAt: Date

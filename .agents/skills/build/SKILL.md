@@ -58,9 +58,10 @@ Provider definitions and discovery settings live in
 `apps/shared/Runtime/ModelProviders/providers.json`; integration and account references
 live alongside it in `references/`, starting with
 [native integrations](../../../apps/shared/Runtime/ModelProviders/references/native-integrations.md).
-New models arrive through runtime discovery; do not pin models merely because they
-are new. Preserve existing picker IDs, aliases, variants, intentional token caps,
-and regional/subscription boundaries. Change discovery formats, catalogs, rules,
+Providers with discovery bundle no models: their model list is exactly what
+runtime discovery returns, so express per-model options and token caps as discovery
+rules. Only providers without discovery bundle models. Preserve intentional token
+caps and regional/subscription boundaries. Change discovery formats, catalogs, rules,
 and data-expressible options in `providers.json`; Swift owns transports, custom
 adapter authentication, and OAuth. Never promote credentials, personal overrides,
 or account-specific availability into bundled defaults. Run `bun run lint` and `bun run build`

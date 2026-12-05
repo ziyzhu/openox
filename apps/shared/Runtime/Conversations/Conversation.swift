@@ -1799,6 +1799,7 @@ final class Conversation: Identifiable {
             guard let self else { return }
             defer { finishWorker(runID) }
             await waitUntilProfilePrepared(runID: runID)
+            await resolveRuntimeModel(runID: runID)
             if Task.isCancelled {
                 submissions.remove(submission.id)
                 submission.latency.finish(outcome: "cancelled", client: client.id, model: model.id)
@@ -1839,6 +1840,20 @@ final class Conversation: Identifiable {
         await conversationManager.profilePreparation()
         let waitedMs = Int(Date().timeIntervalSince(startedAt) * 1_000)
         Log.session.info("Conversation.worker profileReady id=\(id) run=\(runID.rawValue.uuidString.prefix(8)) waitedMs=\(waitedMs)")
+    }
+
+    private func resolveRuntimeModel(runID: RunID) async {
+        let registry = ProviderRegistry.shared
+        guard registry.canDiscoverModels(id: client.id),
+              client.models.isEmpty || registry.client(id: client.id)?.models.contains(where: { $0.id == model.id }) != true else { return }
+        await registry.refreshModelsIfStale(id: client.id)
+        guard let current = registry.client(id: client.id), !current.models.isEmpty else {
+            Log.session.warning("Conversation.worker runtimeModelsUnavailable id=\(id) run=\(runID.rawValue.uuidString.prefix(8)) client=\(client.id) model=\(model.id)")
+            return
+        }
+        let resolved = registry.model(for: modelSelection, client: current)
+        Log.session.info("Conversation.worker runtimeModel id=\(id) run=\(runID.rawValue.uuidString.prefix(8)) client=\(current.id) model=\(model.id) -> \(resolved.id)")
+        switchModel(to: current, model: resolved, selection: modelSelection)
     }
 
     private func finishWorker(_ runID: RunID) {

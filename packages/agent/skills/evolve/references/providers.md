@@ -2,7 +2,7 @@
 
 Manage provider and model data through the Ox VM's `ox.provider.*` APIs. Do not assume a terminal, Node.js, a host filesystem, or access to the app's source code. Read the current function contracts before unfamiliar operations; operational calls include a meaningful `purpose`. `ox.provider.schema()` is synchronous, requires no arguments or `purpose`, and returns the complete provider-document JSON Schema.
 
-Changes affect this installation's active provider catalog across Profiles, not the read-only app bundle or other users. Built-in providers with `capabilities.canLoadModels` add the provider's own listed models after authentication, and `get` includes them. Saved overrides of built-in providers keep discovering; models identical to discovered ones are not stored, so the saved list holds only pinned or changed models. This workflow cannot ship new defaults, implement transports, or add native authentication mechanisms. Explain unsupported runtime requirements instead of fabricating configuration.
+Changes affect this installation's active provider catalog across Profiles, not the read-only app bundle or other users. Built-in providers with `capabilities.canLoadModels` use only the provider's own listed models, loaded after authentication, and `get` includes them. Saved overrides of these providers keep discovering and do not store models; models added to their saved definition are ignored. This workflow cannot ship new defaults, implement transports, or add native authentication mechanisms. Explain unsupported runtime requirements instead of fabricating configuration.
 
 ## Inspect and plan
 
