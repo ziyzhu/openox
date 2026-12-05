@@ -13,6 +13,7 @@
     "generate:macos": "xcodegen generate --spec apps/macos/project.yml",
     "build:macos": "bun .agents/skills/build/scripts/xcode-build.ts macos",
     "build:ios": "bun .agents/skills/build/scripts/xcode-build.ts ios",
+    "build:android": "bun .agents/skills/build/scripts/port-parity-check.ts && bun run build:agent && cd apps/android && ./gradlew assembleDebug",
     "build:services": "bun .agents/skills/build/scripts/ios-services-build.ts",
     "build:agent": "bun packages/agent/build.ts",
     "setup:iphone": "bun .agents/skills/setup/scripts/iphone.ts",
