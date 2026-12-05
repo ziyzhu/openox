@@ -178,26 +178,56 @@ class ServiceTools(
             throw OxFunctionError("unavailable", "Only web service actions named web:<domain>:<action> are available on this device yet")
         }
         val service = services.resolve(parts[1])
-        val action = service.action(parts[2])
-            ?: throw OxFunctionError("unknown_action", "$name is not defined. Actions: ${service.actions.mapNotNull { it.string("id") }.joinToString(", ")}")
         val frameId = arguments.string("frameId")
             ?: throw OxFunctionError("frame_required", "Web service actions require an explicit frameId. Open a page or list its frames and select the matching document")
-        val frame = pages.frame(conversation, frameId)
+        val input = arguments["input"] as? JsonObject ?: JsonObject(emptyMap())
+        return perform(conversation, service, parts[2], pages.frame(conversation, frameId), input, arguments["session"] as? JsonObject) { label, preview ->
+            approver.allows(conversation, "Allow ${service.name} to run “$label”?\n$preview")
+        }
+    }
+
+    suspend fun invokeFromClient(conversation: Int, domain: String, actionId: String, input: JsonObject, session: JsonObject?, approve: Boolean?): JsonElement {
+        val service = services.resolve(domain)
+        val action = service.action(actionId) ?: throw OxFunctionError("unknown_action", "web:${service.domain}:$actionId is not defined")
+        if (actionId == ServiceDefinition.LOGIN) {
+            throw OxFunctionError("unavailable", "Login requires a user interaction. Invoke the service login action through a conversation VM so Ox can present and await its live page")
+        }
+        val url = action.string("baseUrl") ?: service.manifest.string("baseUrl") ?: "https://${service.domain}/"
+        val opened = pages.open(conversation, url)
+        val frame = pages.frame(conversation, opened.getValue("mainFrameId").let { (it as JsonPrimitive).content })
+        if (service.repository == ProfileFiles.LOCAL) authorizeFromClient(conversation, frame.host, approve)
+        return perform(conversation, service, actionId, frame, input, session) { _, _ -> approve == true }
+    }
+
+    private fun authorizeFromClient(conversation: Int, host: String, approve: Boolean?) {
+        if (approve != true) throw OxFunctionError("permission_denied", "Running scripts on $host requires approve=true")
+        trusted.getOrPut(conversation) { ConcurrentHashMap.newKeySet() } += host
+    }
+
+    private suspend fun perform(
+        conversation: Int,
+        service: ServiceDefinition,
+        actionId: String,
+        frame: BrowserPages.Frame,
+        input: JsonObject,
+        session: JsonObject?,
+        approve: suspend (label: String, preview: String) -> Boolean,
+    ): JsonElement {
+        val name = service.qualified(actionId)
+        val action = service.action(actionId)
+            ?: throw OxFunctionError("unknown_action", "$name is not defined. Actions: ${service.actions.mapNotNull { it.string("id") }.joinToString(", ")}")
         if (!service.owns(frame.host)) {
             throw OxFunctionError("off_domain", "The frame is on ${frame.host}, outside ${service.domain}. Navigate the page to the action's baseUrl and use its fresh frameId")
         }
-        val input = arguments["input"] as? JsonObject ?: JsonObject(emptyMap())
-        val session = arguments["session"] as? JsonObject
         attach(conversation, service.domain)
         if (service.repository == ProfileFiles.LOCAL) authorize(conversation, frame.host, null)
         if (action.flag("requireApproval")) {
-            val label = action.string("label") ?: parts[2]
-            val preview = input.toString().take(APPROVAL_PREVIEW)
-            if (!approver.allows(conversation, "Allow ${service.name} to run “$label”?\n$preview")) {
+            val label = action.string("label") ?: actionId
+            if (!approve(label, input.toString().take(APPROVAL_PREVIEW))) {
                 throw OxFunctionError("permission_denied", "The user did not allow $name. No action was executed. Stop and do not retry unless the user asks")
             }
         }
-        val standard = parts[2] == ServiceDefinition.LIST_SESSIONS || parts[2] == ServiceDefinition.LOGIN
+        val standard = actionId == ServiceDefinition.LIST_SESSIONS || actionId == ServiceDefinition.LOGIN
         if (!standard && (action.flag("requireAuth") || session != null)) {
             if (!service.sessions) throw OxFunctionError("authentication_required", "$name requires authentication, but the service defines no listSessions and login actions")
             val known = run(conversation, service, frame, ServiceDefinition.LIST_SESSIONS, JsonObject(emptyMap())) as? JsonArray
@@ -210,10 +240,10 @@ class ServiceTools(
         }
         val started = System.nanoTime()
         try {
-            return run(conversation, service, frame, parts[2], input)
+            return run(conversation, service, frame, actionId, input)
         } finally {
             OxLog.info(
-                "service.invoke", "service" to service.domain, "action" to parts[2], "repository" to service.repository,
+                "service.invoke", "service" to service.domain, "action" to actionId, "repository" to service.repository,
                 "durationMs" to (System.nanoTime() - started) / 1_000_000,
             )
         }
