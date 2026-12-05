@@ -116,7 +116,7 @@ class LocalHost(context: Context) : HostLink {
         LogFile.activate(it.logs)
         StorageMigrator.migrateApp(it, preferences)
     }
-    internal val appState = AppStateStore(paths)
+    internal val appState = AppStateStore.get(paths)
     internal val profileId: String = appState.value.activeProfileID ?: UUID.randomUUID().toString().uppercase().also { id ->
         appState.update { it.copy(activeProfileID = id) }
     }

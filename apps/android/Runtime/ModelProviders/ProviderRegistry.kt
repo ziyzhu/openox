@@ -1,5 +1,6 @@
 package ai.openox.ox.runtime.modelproviders
 
+import ai.openox.ox.platform.models.AppRegion
 import ai.openox.ox.runtime.credentials.ProviderKeys
 import ai.openox.ox.diagnostics.OxLog
 import ai.openox.ox.runtime.agent.llm.providers.chatgpt.ChatGptAccount
@@ -57,7 +58,7 @@ class ModelProviders private constructor(context: Context) {
     val icons = ServiceIcons(java.io.File(application.cacheDir, "provider-icons"), http)
 
     var region: String
-        get() = preferences.getString(REGION_KEY, null)?.takeIf { it in REGIONS } ?: REGIONS.first()
+        get() = preferences.getString(REGION_KEY, null)?.takeIf { it in REGIONS } ?: AppRegion.get(application).region.value
         set(value) {
             preferences.edit { putString(REGION_KEY, value) }
             OxLog.info("providers.region", "region" to value)
@@ -174,7 +175,7 @@ class ModelProviders private constructor(context: Context) {
     companion object {
         private const val CUSTOM_KEY = "custom"
         private const val REGION_KEY = "region"
-        val REGIONS = listOf("global", "china")
+        val REGIONS = AppRegion.REGIONS
         private const val DEFAULT_PROVIDER_KEY = "defaultProvider"
         private const val DEFAULT_MODEL_KEY = "defaultModel"
         private const val STREAM_IDLE_SECONDS = 120L
