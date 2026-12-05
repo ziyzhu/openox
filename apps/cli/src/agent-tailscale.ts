@@ -7,7 +7,7 @@ type JSONObject = Record<string, unknown>;
 export type Tailnet = { name: string; login: string };
 export type Admission =
   | { kind: "allowed"; via: "loopback" | "tailnet" }
-  | { kind: "rejected"; reason: "unknown_host" | "forwarded_loopback" | "missing_identity" | "not_owner" };
+  | { kind: "rejected"; reason: "browser_origin" | "unknown_host" | "forwarded_loopback" | "missing_identity" | "not_owner" };
 export type Publication = { endpoint: string; exited: Promise<number>; stop: () => Promise<void> };
 
 export const HEALTH_NAME = "ox-agent";
@@ -16,6 +16,7 @@ const COMMAND_TIMEOUT_MS = 5000;
 const LOOPBACK_HOSTS = ["127.0.0.1", "localhost", "[::1]"];
 
 export function admission(headers: Headers, port: number, tailnet: Tailnet | undefined): Admission {
+  if (headers.has("origin")) return { kind: "rejected", reason: "browser_origin" };
   const host = headers.get("host")?.toLowerCase() ?? "";
   if (tailnet && host === `${tailnet.name.toLowerCase()}:${port}`) {
     const login = headers.get("tailscale-user-login");
