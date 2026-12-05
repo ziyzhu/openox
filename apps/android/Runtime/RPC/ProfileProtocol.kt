@@ -1,6 +1,8 @@
 package ai.openox.ox.runtime.rpc
 
 import ai.openox.ox.BuildConfig
+import ai.openox.ox.runtime.RuntimeProtocols
+import ai.openox.ox.runtime.repository
 import ai.openox.ox.platform.Device
 import ai.openox.ox.android.remote.HostError
 import ai.openox.ox.diagnostics.OxLog
@@ -105,6 +107,9 @@ internal fun LocalHost.describe() = buildJsonObject {
         put("id", profileId)
         put("name", profile().name)
     }
-    putJsonObject("protocols") { putJsonArray("rpc") { add(RPC_VERSION) } }
+    putJsonObject("protocols") {
+        putJsonArray("rpc") { add(RPC_VERSION) }
+        putJsonArray("repository") { RuntimeProtocols.repository.forEach { add(it) } }
+    }
     putJsonArray("methods") { METHODS.forEach { add(it) } }
 }
