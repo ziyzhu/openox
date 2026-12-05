@@ -55,6 +55,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         receive(intent)
         probe(intent)
+        overrideEndpoints(intent)
     }
 
     private fun probe(intent: Intent) {
