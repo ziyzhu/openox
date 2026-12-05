@@ -71,6 +71,10 @@ internal suspend fun LocalHost.serve(method: String, params: JsonObject): JsonEl
             "files.mount" -> handleMountFolder()
             "files.assign" -> handleAssignFolder(params)
             "files.unmount" -> handleUnmountFolder(params)
+            "vm.inspect" -> handleVMInspect(params)
+            "vm.functions" -> handleVMFunctions(params)
+            "vm.call" -> handleVMCall(params)
+            "vm.eval" -> handleVMEval(params)
             "conversations.rename" -> save(session(params)) { put("title", params.text("title") ?: throw HostError.Rpc(INVALID_PARAMS, "provide a title")) }
             "conversations.pin" -> save(session(params)) { put("favorite", (params["pinned"] as? JsonPrimitive)?.booleanOrNull == true) }
             "conversations.delete" -> delete(session(params))

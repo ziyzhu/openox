@@ -6,6 +6,7 @@ import ai.openox.ox.runtime.files.ProfileFiles
 import ai.openox.ox.runtime.services.ServiceTools
 import ai.openox.ox.runtime.services.web.publicweb.WebFetch
 import ai.openox.ox.runtime.vm.ExecutionBudget
+import ai.openox.ox.runtime.vm.ExecutionOutput
 import ai.openox.ox.runtime.vm.ExecutionVm
 import ai.openox.ox.runtime.vm.OxFunctionError
 import ai.openox.ox.runtime.vm.ToolCatalog
@@ -50,6 +51,11 @@ class OxTools(
             "truncated" to (shown != text), "durationMs" to (System.nanoTime() - started) / 1_000_000,
         )
         return result(shown, failed = output.failure != null)
+    }
+
+    suspend fun evaluate(conversation: Int, source: String): ExecutionOutput {
+        val fetches = AtomicInteger()
+        return vm.run(source) { name, values, budget -> call(conversation, name, values, fetches, budget) }
     }
 
     private suspend fun call(conversation: Int, name: String, arguments: JsonObject, fetches: AtomicInteger, budget: ExecutionBudget): JsonElement = when (name) {
