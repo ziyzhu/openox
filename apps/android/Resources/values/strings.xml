@@ -190,6 +190,7 @@
     <string name="ox_host">Ox Host</string>
     <string name="app">App</string>
     <string name="appearance">Appearance</string>
+    <string name="language">Language</string>
     <string name="appearance_system">System</string>
     <string name="appearance_light">Light</string>
     <string name="appearance_dark">Dark</string>

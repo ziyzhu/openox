@@ -1,6 +1,7 @@
 package ai.openox.ox.client.features.settings
 
 import ai.openox.ox.BuildConfig
+import ai.openox.ox.platform.models.AppLocale
 import ai.openox.ox.R
 import ai.openox.ox.android.Platform
 import ai.openox.ox.android.remote.FolderGrantRow
@@ -59,6 +60,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.IosShare
@@ -169,9 +171,12 @@ fun SettingsScreen(model: SettingsViewModel, environment: SettingsEnvironment, p
     val profile by model.profile.collectAsStateWithLifecycle()
     val repositories by model.repositories.collectAsStateWithLifecycle()
     var choosingAppearance by remember { mutableStateOf(false) }
+    var choosingLanguage by remember { mutableStateOf(false) }
     var choosingProviders by remember { mutableStateOf(false) }
     var choosingDefault by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val appLocale = remember { AppLocale.get(context) }
+    var language by remember { mutableStateOf(appLocale.language) }
     val local = (environment.host as? HostState.Connected)?.endpoint is HostEndpoint.Local
     val uri = LocalUriHandler.current
     LaunchedEffect(model) {
@@ -222,6 +227,7 @@ fun SettingsScreen(model: SettingsViewModel, environment: SettingsEnvironment, p
             SettingsRow(Icons.Outlined.Hub, stringResource(R.string.host_change), tag = "settings.host.change", tint = MaterialTheme.colorScheme.primary, chevron = false, onClick = environment.onChangeHost)
         }
         SettingsGroup(stringResource(R.string.app)) {
+            if (local) SettingsRow(Icons.Outlined.Language, stringResource(R.string.language), value = language.displayName, tag = "settings.language") { choosingLanguage = true }
             SettingsRow(Icons.Outlined.Palette, stringResource(R.string.appearance), value = stringResource(environment.appearance.label), tag = "settings.appearance") { choosingAppearance = true }
             if (model.supports("logs.list")) {
                 SettingsRow(Icons.AutoMirrored.Outlined.Article, stringResource(R.string.logs), tag = "settings.logs") { environment.onOpen(SettingsPage.Logs) }
@@ -256,6 +262,26 @@ fun SettingsScreen(model: SettingsViewModel, environment: SettingsEnvironment, p
                 choosingProviders = true
             },
         )
+    }
+    if (choosingLanguage) {
+        OxSheet({ choosingLanguage = false }, stringResource(R.string.language), "settings.languageSheet") {
+            Column(Modifier.navigationBarsPadding().padding(bottom = OxSpacing.xl)) {
+                AppLocale.Language.entries.forEach { option ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clickable {
+                            runCatching { appLocale.setLanguage(option) }
+                                .onSuccess { language = option }
+                                .onFailure { platform.error(it.message ?: "Could not change the language") }
+                            choosingLanguage = false
+                        }.padding(horizontal = OxSpacing.xl, vertical = 14.dp).testTag("settings.language.${option.raw}"),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(if (option == AppLocale.Language.System) stringResource(R.string.appearance_system) else option.displayName, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        if (option == language) Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
+        }
     }
     if (choosingAppearance) {
         OxSheet({ choosingAppearance = false }, stringResource(R.string.appearance), "settings.appearanceSheet") {
