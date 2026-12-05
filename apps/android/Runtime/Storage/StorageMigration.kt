@@ -12,7 +12,7 @@ object StorageMigrator {
         attempt("legacyPreferences") {
             val profileID = preferences.getString("profileId", null)
             if (profileID != null) {
-                val state = AppStateStore(paths)
+                val state = AppStateStore.get(paths)
                 if (state.value.activeProfileID == null) state.update { it.copy(activeProfileID = profileID) }
                 if (preferences.getBoolean("allowConnections", false)) {
                     val file = ConnectionSettings.file(paths.profileConfiguration(profileID))

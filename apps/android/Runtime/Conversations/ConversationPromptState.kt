@@ -3,13 +3,13 @@ package ai.openox.ox.runtime.conversations
 import ai.openox.ox.runtime.LocalHost
 import ai.openox.ox.runtime.LocalHost.Companion.FILE_ROOTS
 import ai.openox.ox.platform.Device
+import ai.openox.ox.platform.models.AppLocale
 import ai.openox.ox.runtime.services.Services
 import ai.openox.ox.runtime.vm.ToolCatalog
 import android.content.Context
 import java.io.File
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonObject
@@ -64,6 +64,6 @@ internal suspend fun LocalHost.turnState(conversation: Int, catalog: ToolCatalog
     }
     putJsonArray("fileRoots") { FILE_ROOTS.forEach { add(it) } }
     put("storageMode", "persisted")
-    put("responseLanguage", JsonNull)
+    put("responseLanguage", AppLocale.get(application).responseLanguage)
     put("deviceContext", deviceContext(catalog))
 }

@@ -35,8 +35,13 @@ data class AppState(
     }
 }
 
-class AppStateStore(private val file: File) {
-    constructor(paths: AppStoragePaths) : this(paths.state)
+class AppStateStore private constructor(private val file: File) {
+    companion object {
+        @Volatile
+        private var instance: AppStateStore? = null
+
+        fun get(paths: AppStoragePaths): AppStateStore = instance ?: synchronized(this) { instance ?: AppStateStore(paths.state).also { instance = it } }
+    }
 
     var value: AppState = runCatching { AppState.load(file) }.getOrDefault(AppState())
         private set

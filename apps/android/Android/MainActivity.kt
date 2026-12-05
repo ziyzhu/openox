@@ -7,6 +7,7 @@ import ai.openox.ox.diagnostics.OxLog
 import ai.openox.ox.diagnostics.PerfMonitor
 import ai.openox.ox.diagnostics.flushObserver
 import ai.openox.ox.platform.Device
+import ai.openox.ox.platform.models.AppRegion
 import ai.openox.ox.runtime.modelproviders.ModelProviders
 import ai.openox.ox.runtime.rpc.AgentProbe
 import android.content.Intent
@@ -34,6 +35,7 @@ class MainActivity : ComponentActivity() {
         Device.attach(this)
         OxLog.info("device.launch", "id" to Device.id, "internal" to Device.isInternal)
         PerfMonitor.start(this)
+        AppRegion.get(this).start()
         lifecycle.addObserver(LogFile.flushObserver)
         FolderPicker.attach(chooseFolder)
         if (savedInstanceState == null) receive(intent)
