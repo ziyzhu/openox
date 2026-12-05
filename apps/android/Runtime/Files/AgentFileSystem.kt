@@ -46,25 +46,11 @@ class ProfileFiles(
     private val capabilities = ConcurrentHashMap<String, Capability>()
 
     val mounts: JsonArray = buildJsonArray {
-        addJsonObject {
-            put("path", FILES)
-            put("access", "readWrite")
-        }
-        addJsonObject {
-            put("path", TEMPORARY)
-            put("access", "readOnly")
-        }
-        addJsonObject {
-            put("path", SKILLS)
-            put("access", "readWrite")
-        }
-        addJsonObject {
-            put("path", REPOSITORIES)
-            put("access", "readWrite")
-        }
-        addJsonObject {
-            put("path", MOUNTS)
-            put("access", "readWrite")
+        listOf(TEMPORARY to "readOnly", REPOSITORIES to "readWrite", MOUNTS to "readWrite", "" to "readOnly").forEach { (path, access) ->
+            addJsonObject {
+                put("path", path)
+                put("access", access)
+            }
         }
     }
 
@@ -76,10 +62,6 @@ class ProfileFiles(
         File(local, "repository.json").takeUnless { it.exists() }?.writeText("{\n  \"version\": 3,\n  \"name\": \"Local\",\n  \"services\": [],\n  \"skills\": []\n}\n")
     }
 
-    fun rooted(path: JsonElement): JsonElement {
-        val text = (path as? JsonPrimitive)?.takeIf { it.isString }?.content?.trimStart('/')?.removePrefix("./") ?: return path
-        return JsonPrimitive(if (text.isEmpty() || text.substringBefore('/') in ROOTS) text else "$FILES/$text")
-    }
 
     fun grant(conversation: Int, operation: String): String =
         UUID.randomUUID().toString().also { capabilities[it] = Capability(conversation, operation) }
@@ -92,21 +74,10 @@ class ProfileFiles(
         scratch(conversation).deleteRecursively()
     }
 
-    suspend fun attach(conversation: Int, name: String, bytes: ByteArray): String = withContext(Dispatchers.IO) {
-        if (bytes.size > MAX_FILE_BYTES) throw IllegalArgumentException("Attachments must be 32 MiB or smaller")
-        val clean = name.substringAfterLast('/').replace(Regex("[\\u0000-\\u001f:*?\"<>|\\\\]"), "_").trim().trimStart('.').ifEmpty { "Attachment" }.take(MAX_NAME)
-        val folder = File(files, "$ATTACHMENTS/$conversation").apply { mkdirs() }
-        val stem = clean.substringBeforeLast('.', clean)
-        val extension = clean.substringAfterLast('.', "").let { if (it.isEmpty() || it == clean) "" else ".$it" }
-        val target = generateSequence(1) { it + 1 }.map { index -> File(folder, if (index == 1) clean else "$stem $index$extension") }.first { !it.exists() }
-        target.writeBytes(bytes)
-        "$FILES/$ATTACHMENTS/$conversation/${target.name}"
-    }
-
     fun file(path: String): File? {
         val parts = path.trimStart('/').split('/')
-        if (parts.firstOrNull() != FILES || parts.any { it.isEmpty() || it == "." || it == ".." }) return null
-        val target = parts.drop(1).fold(files) { parent, name -> File(parent, name) }
+        if (parts.firstOrNull() in PRIVATE_ROOTS + setOf(TEMPORARY, REPOSITORIES, MOUNTS) || parts.any { it.isEmpty() || it == "." || it == ".." }) return null
+        val target = parts.fold(files) { parent, name -> File(parent, name) }
         return target.takeIf { it.isFile && it.canonicalPath.startsWith(files.canonicalPath + File.separator) }
     }
 
@@ -334,13 +305,11 @@ class ProfileFiles(
         if (parts.any { it.isEmpty() || it == "." || it == ".." }) throw Refusal("invalid", "Invalid path")
         val repository = parts.getOrNull(1)
         val (root, depth, writable) = when {
-            parts.first() == FILES -> Triple(files, 1, parts.size > 1)
             parts.first() == TEMPORARY -> Triple(scratch(capability.conversation), 1, false)
-            parts.first() == SKILLS && parts.size > 1 && File(bundle, "$SKILLS/${parts[1]}").isDirectory -> Triple(File(bundle, SKILLS), 1, false)
-            parts.first() == SKILLS -> Triple(skills, 1, parts.size > 2)
             parts.first() == REPOSITORIES && repository == BUILTIN -> Triple(bundle, 2, false)
             parts.first() == REPOSITORIES && repository == LOCAL -> Triple(local, 2, parts.size > 2)
-            else -> throw Refusal("not_found", "No mount owns this path")
+            parts.first() in PRIVATE_ROOTS -> throw Refusal("not_found", "No mount owns this path")
+            else -> Triple(files, 0, false)
         }
         val target = parts.drop(depth).fold(root) { parent, name -> File(parent, name) }
         val base = root.canonicalPath
@@ -354,17 +323,14 @@ class ProfileFiles(
     private fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
 
     companion object {
-        private const val FILES = "files"
+        private val PRIVATE_ROOTS = setOf(".ox", "profile.json")
         private const val MOUNTS = "mounts"
-        private const val ATTACHMENTS = "attachments"
-        private const val MAX_NAME = 240
         private const val TEMPORARY = "tmp"
         private const val SKILLS = "skills"
         const val REPOSITORIES = "repositories"
         const val BUILTIN = "builtin"
         const val LOCAL = "local"
         private const val MAX_ENTRIES = 10_000
-        private val ROOTS = setOf(FILES, TEMPORARY, SKILLS, REPOSITORIES, MOUNTS)
         private const val MAX_FILE_BYTES = 32 * 1024 * 1024
         private val MUTATIONS = setOf("write", "mkdir", "move", "copy", "rm")
         private val WRITERS = setOf("write", "edit")

@@ -48,7 +48,15 @@ internal suspend fun LocalHost.handleUpdateProfile(params: JsonObject): JsonElem
     if (name != null && (name.isBlank() || name.length > 100)) throw HostError.Rpc(INVALID_PARAMS, "Invalid or duplicate Profile name")
     if (memory != null && memory.length > MAX_MEMORY) throw HostError.Rpc(INVALID_PARAMS, "Memory exceeds the size limit")
     var profile = profile()
-    if (name != null) profile = ProfileIO.rename(profile, name.trim()).also { activeProfile = it }
+    if (name != null) {
+        val clean = ProfileIO.cleanName(name)
+        if (clean != profile.name && ProfileIO.profiles(paths).any { it.name == clean }) {
+            throw HostError.Rpc(INVALID_PARAMS, "A Profile named “$clean” already exists. Choose a different name.")
+        }
+        paths.pendingRenames.mkdirs()
+        java.io.File(paths.pendingRenames, profile.id).writeText(clean)
+        profile = profile.copy(name = clean)
+    }
     if (memory != null) writeTextFile(memory, MEMORY_FILE)
     OxLog.info("profile.update", "renamed" to (name != null), "memoryChars" to memory?.length)
     return profileResult(profile, contents = true)

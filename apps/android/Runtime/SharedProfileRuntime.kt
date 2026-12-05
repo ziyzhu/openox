@@ -3,6 +3,7 @@ package ai.openox.ox.runtime
 import ai.openox.ox.BuildConfig
 import ai.openox.ox.android.remote.HostError
 import ai.openox.ox.android.remote.HostLink
+import ai.openox.ox.diagnostics.LogFile
 import ai.openox.ox.diagnostics.OxLog
 import ai.openox.ox.runtime.agent.llm.ModelRequest
 import ai.openox.ox.runtime.agent.llm.ModelTransports
@@ -10,12 +11,14 @@ import ai.openox.ox.runtime.agent.llm.providers.MockModel
 import ai.openox.ox.runtime.agent.llm.providers.chatgpt.ChatGptFailure
 import ai.openox.ox.runtime.conversations.OxTools
 import ai.openox.ox.runtime.conversations.confirm
+import ai.openox.ox.runtime.conversations.create
 import ai.openox.ox.runtime.conversations.load
 import ai.openox.ox.runtime.conversations.save
 import ai.openox.ox.runtime.conversations.settle
 import ai.openox.ox.runtime.durable.AgentDatabase
 import ai.openox.ox.runtime.durable.AgentRuntime
 import ai.openox.ox.runtime.durable.AgentRuntimeException
+import ai.openox.ox.runtime.durable.DurableFileStore
 import ai.openox.ox.runtime.durable.native
 import ai.openox.ox.runtime.files.ProfileFiles
 import ai.openox.ox.runtime.modelproviders.ModelDefinition
@@ -23,20 +26,22 @@ import ai.openox.ox.runtime.modelproviders.ModelProviders
 import ai.openox.ox.runtime.modelproviders.ProviderDefinition
 import ai.openox.ox.runtime.modelproviders.ProviderEntry
 import ai.openox.ox.runtime.modelproviders.WireProtocol
-import ai.openox.ox.runtime.rpc.serve
-import ai.openox.ox.runtime.services.ServiceBundle
-import ai.openox.ox.runtime.skills.Skills
-import ai.openox.ox.runtime.services.native.DeviceFolderStore
-import ai.openox.ox.runtime.rpc.FileDownload
 import ai.openox.ox.runtime.profile.Profile
 import ai.openox.ox.runtime.profile.ProfileIO
-import ai.openox.ox.diagnostics.LogFile
+import ai.openox.ox.runtime.rpc.FileDownload
+import ai.openox.ox.runtime.rpc.serve
+import ai.openox.ox.runtime.services.ServiceBundle
 import ai.openox.ox.runtime.services.ServiceIcons
 import ai.openox.ox.runtime.services.ServiceTools
 import ai.openox.ox.runtime.services.Services
+import ai.openox.ox.runtime.services.native.DeviceFolderStore
 import ai.openox.ox.runtime.services.string
 import ai.openox.ox.runtime.services.web.BrowserPages
 import ai.openox.ox.runtime.services.web.publicweb.WebFetch
+import ai.openox.ox.runtime.skills.Skills
+import ai.openox.ox.runtime.storage.AppStoragePaths
+import ai.openox.ox.runtime.storage.ProfileMigrator
+import ai.openox.ox.runtime.storage.StorageMigrator
 import ai.openox.ox.runtime.vm.ToolCatalog
 import android.content.Context
 import android.os.Build
@@ -110,32 +115,37 @@ class LocalHost(context: Context) : HostLink {
     internal var active: Int? = null
     internal val providers by lazy { ModelProviders.get(application) }
     internal val transports by lazy { ModelTransports(providers.http) }
+    internal val paths = AppStoragePaths(application).also {
+        LogFile.activate(it.logs)
+        StorageMigrator.migrateApp(it)
+    }
+    internal val activeProfile: Profile = ProfileIO.profiles(paths).firstOrNull { it.id == profileId } ?: ProfileIO.create(paths, profileId)
+    internal val profileRoot: File get() = activeProfile.root
+    internal val fileStore = DurableFileStore(activeProfile.root, activeProfile.stateRoot, paths.trash)
     internal val runtime = AgentRuntime(
         bundle = { application.assets.open("agent/harness.js").bufferedReader().use { it.readText() } },
-        database = AgentDatabase(File(application.filesDir, "profiles/$profileId/.ox/state.sqlite")),
-    ) { method, params, stream -> withContext(serial) { native(method, params, stream) } }
+        database = AgentDatabase(File(activeProfile.stateRoot, "state.sqlite")),
+    ) { method, params, stream -> if (method == "files") fileStore.perform(params) else withContext(serial) { native(method, params, stream) } }
     internal val bundle by lazy { ServiceBundle.install(application) }
-    internal val profileRoot = File(application.filesDir, "profiles/$profileId")
     internal val skills by lazy { Skills(File(bundle, "skills"), File(profileRoot, "skills")) }
-    internal var activeProfile: Profile? = null
     internal val downloads = java.util.concurrent.ConcurrentHashMap<String, FileDownload>()
 
-    internal fun profile(): Profile = activeProfile ?: ProfileIO.open(profileRoot, profileId).also {
-        activeProfile = it
-        LogFile.activate(profileRoot)
+    internal fun profile(): Profile {
+        val pending = File(paths.pendingRenames, activeProfile.id).takeIf { it.isFile }?.readText()?.trim()
+        return if (pending.isNullOrEmpty()) activeProfile else activeProfile.copy(name = pending)
     }
-    internal val folders by lazy { DeviceFolderStore(application) }
+    internal val folders by lazy { DeviceFolderStore(application, paths.deviceFolderGrants) }
     internal val files by lazy {
         ProfileFiles(
-            File(application.filesDir, "profiles/$profileId/files"), File(application.cacheDir, "agent-tmp"),
-            bundle, File(application.filesDir, "profiles/$profileId/repositories/local"), File(profileRoot, "skills"), folders, profileId,
+            profileRoot, File(application.cacheDir, "agent-tmp"),
+            bundle, File(profileRoot, AppStoragePaths.LOCAL_REPOSITORY), File(profileRoot, "skills"), folders, profileId,
         )
     }
     internal val icons by lazy { ServiceIcons(File(application.cacheDir, "service-icons"), providers.http) }
     internal val services by lazy {
         ServiceTools(
             pages = BrowserPages.get(application),
-            services = Services(bundle, File(application.filesDir, "profiles/$profileId/repositories/local")) { asset("service-validation.js") },
+            services = Services(bundle, File(profileRoot, AppStoragePaths.LOCAL_REPOSITORY)) { asset("service-validation.js") },
             preferences = preferences,
             runtime = { asset("service-runtime.js") },
             approver = { conversation, prompt -> confirm(conversation, prompt) },
@@ -165,11 +175,14 @@ class LocalHost(context: Context) : HostLink {
         )
     }
     internal val profile = scope.async(start = CoroutineStart.LAZY) {
+        if (!File(activeProfile.stateRoot, "state.sqlite").isFile) ProfileMigrator.createFreshProfile(activeProfile, paths) { asset("harness.js") }
         runtime.command(buildJsonObject {
             put("action", "open")
             put("profileID", profileId)
+            put("fileBacked", true)
+            put("physicalFiles", true)
+            put("publicFiles", true)
         })
-        profile()
         OxLog.info("localHost.opened", "profile" to profileId)
     }
     override val generation = 1
@@ -213,7 +226,7 @@ class LocalHost(context: Context) : HostLink {
         const val TITLE_LENGTH = 60
         const val FAILURE_LENGTH = 200
         const val DEVICE_ID = "android"
-        val FILE_ROOTS = listOf("files", "repositories", "skills", "mounts", "tmp")
+        val FILE_ROOTS = listOf("MEMORY.md", "artifacts", "skills", "repositories", "conversations", "tmp", "mounts")
         const val ALLOW = "Allow"
         const val DENY = "Deny"
         const val METHOD_NOT_FOUND = -32601

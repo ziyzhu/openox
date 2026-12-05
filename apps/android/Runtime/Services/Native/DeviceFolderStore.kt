@@ -15,7 +15,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 
-class DeviceFolderStore(private val context: Context) {
+class DeviceFolderStore(private val context: Context, private val file: File) {
     @Serializable
     data class Grant(val id: String, val name: String, val uri: String, val createdAt: String, val profileId: String?)
 
@@ -23,7 +23,6 @@ class DeviceFolderStore(private val context: Context) {
 
     class StoreError(message: String) : Exception(message)
 
-    private val file = File(context.filesDir, "device-folder-grants.json")
     private val json = Json {
         prettyPrint = true
         ignoreUnknownKeys = true
@@ -114,6 +113,7 @@ class DeviceFolderStore(private val context: Context) {
     private fun displayName(tree: Uri, documentId: String): String? = entry(tree, documentId)?.name
 
     private fun persist(updated: List<Grant>) = synchronized(lock) {
+        file.parentFile?.mkdirs()
         val staged = File(file.parentFile, "${file.name}.tmp")
         staged.writeText(json.encodeToString(ListSerializer(Grant.serializer()), updated))
         if (!staged.renameTo(file)) throw StoreError("Could not save folder access")

@@ -1,5 +1,6 @@
 package ai.openox.ox.runtime.conversations
 
+import kotlinx.serialization.json.JsonNull
 import ai.openox.ox.android.remote.HostError
 import ai.openox.ox.diagnostics.OxLog
 import ai.openox.ox.runtime.LocalHost
@@ -72,11 +73,8 @@ internal suspend fun LocalHost.send(session: Session, params: JsonObject): JsonE
     val attached = uploads.map { upload ->
         val name = upload.text("name")?.takeIf { it.isNotBlank() && it.length <= 240 } ?: throw HostError.Rpc(INVALID_PARAMS, "invalid attachment name")
         val bytes = runCatching { java.util.Base64.getDecoder().decode(upload.text("data").orEmpty()) }.getOrElse { throw HostError.Rpc(INVALID_PARAMS, "invalid attachment data") }
-        try {
-            files.attach(session.number, name, bytes)
-        } catch (error: IllegalArgumentException) {
-            throw HostError.Rpc(INVALID_PARAMS, error.message ?: "invalid attachment")
-        }
+        if (bytes.size > MAX_ATTACHMENT_BYTES) throw HostError.Rpc(INVALID_PARAMS, "Attachments must be 32 MiB or smaller")
+        attach(session, name, bytes)
     }
     if (session.running) {
         session.queue += Queued(UUID.randomUUID().toString().uppercase(), text, attached)
@@ -167,3 +165,26 @@ internal suspend fun LocalHost.stop(session: Session): JsonElement {
 }
 
 private const val MAX_ATTACHMENTS = 10
+private const val MAX_ATTACHMENT_BYTES = 32 * 1024 * 1024
+
+internal suspend fun LocalHost.attach(session: Session, name: String, bytes: ByteArray): String {
+    val clean = name.substringAfterLast('/').replace(Regex("[\\u0000-\\u001f:*?\"<>|\\\\]"), "_").trim().trimStart('.').ifEmpty { "Attachment" }.take(240)
+    val folder = "conversations/${session.number}"
+    val stem = clean.substringBeforeLast('.', clean)
+    val extension = clean.substringAfterLast('.', "").let { if (it.isEmpty() || it == clean) "" else ".$it" }
+    val path = generateSequence(1) { it + 1 }.map { index -> "$folder/${if (index == 1) clean else "$stem $index$extension"}" }.first { candidate ->
+        val stat = runtime.command(buildJsonObject {
+            put("action", "fileStat")
+            put("path", candidate)
+            put("byPath", true)
+        }) as? JsonObject
+        stat?.get("file") == null || stat["file"] is JsonNull
+    }
+    runtime.command(buildJsonObject {
+        put("action", "fileWriteBinary")
+        put("reference", reference(session.number))
+        put("path", path)
+        put("base64", java.util.Base64.getEncoder().encodeToString(bytes))
+    })
+    return path
+}

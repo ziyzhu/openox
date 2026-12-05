@@ -70,7 +70,7 @@ class OxTools(
                 ?: return budget.exempt { services.call(conversation, name, arguments, budget) } ?: throw OxFunctionError("unavailable", "$name is not available on this device yet")
             val capability = files.grant(conversation, operation)
             try {
-                filesystem(capability, operation, JsonObject(arguments.mapValues { (key, value) -> if (key in PATH_FIELDS) files.rooted(value) else value }))
+                filesystem(capability, operation, arguments)
             } catch (error: AgentRuntimeException) {
                 val reported = runCatching { Json.parseToJsonElement(error.message.orEmpty()) }.getOrNull() as? JsonObject ?: throw error
                 throw OxFunctionError(
@@ -110,7 +110,6 @@ class OxTools(
 
     private companion object {
         const val MAX_TITLE = 50
-        val PATH_FIELDS = setOf("path", "from", "to")
         val FILE_OPERATIONS = mapOf(
             "ox.fs.stat" to "stat", "ox.fs.ls" to "list", "ox.fs.read" to "read", "ox.fs.write" to "write", "ox.fs.edit" to "edit",
             "ox.fs.mkdir" to "mkdir", "ox.fs.move" to "move", "ox.fs.copy" to "copy", "ox.fs.find" to "glob", "ox.fs.grep" to "grep",
