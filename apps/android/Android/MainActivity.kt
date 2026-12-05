@@ -2,7 +2,10 @@ package ai.openox.ox.android
 
 import ai.openox.ox.BuildConfig
 import ai.openox.ox.client.app.OxApp
+import ai.openox.ox.diagnostics.LogFile
 import ai.openox.ox.diagnostics.OxLog
+import ai.openox.ox.diagnostics.PerfMonitor
+import ai.openox.ox.diagnostics.flushObserver
 import ai.openox.ox.runtime.modelproviders.ModelProviders
 import ai.openox.ox.runtime.rpc.AgentProbe
 import android.content.Intent
@@ -27,6 +30,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         OxLog.attach(filesDir)
+        PerfMonitor.start(this)
+        lifecycle.addObserver(LogFile.flushObserver)
         FolderPicker.attach(chooseFolder)
         if (savedInstanceState == null) receive(intent)
         probe(intent)
