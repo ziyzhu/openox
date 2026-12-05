@@ -3,8 +3,6 @@ package ai.openox.ox.runtime.rpc
 import ai.openox.ox.android.remote.HostError
 import ai.openox.ox.diagnostics.OxLog
 import ai.openox.ox.runtime.LocalHost
-import ai.openox.ox.runtime.LocalHost.Companion.ALLOW
-import ai.openox.ox.runtime.LocalHost.Companion.DENY
 import ai.openox.ox.runtime.LocalHost.Companion.INVALID_PARAMS
 import ai.openox.ox.runtime.LocalHost.Ending
 import ai.openox.ox.runtime.LocalHost.Session
@@ -61,15 +59,19 @@ internal suspend fun LocalHost.view(session: Session): JsonElement {
                 putJsonObject("pendingPrompt") {
                     put("id", prompt.id)
                     put("prompt", prompt.text)
-                    putJsonArray("options") {
-                        add(ALLOW)
-                        add(DENY)
-                    }
-                    put("allowsCustomAnswer", false)
+                    putJsonArray("options") { prompt.options.forEach { add(it) } }
+                    put("allowsCustomAnswer", prompt.allowsCustomAnswer)
                     put("requiresApp", false)
                 }
             }
-            putJsonArray("followIntents") {}
+            putJsonArray("followIntents") {
+                if (!session.running && session.prompt == null) session.followIntents.forEach { intent ->
+                    addJsonObject {
+                        put("label", intent.label)
+                        put("message", intent.message)
+                    }
+                }
+            }
             putJsonArray("queued") {
                 session.queue.forEach { queued ->
                     addJsonObject {

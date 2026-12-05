@@ -5,8 +5,6 @@ import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.JsonPrimitive
 import ai.openox.ox.runtime.LocalHost
-import ai.openox.ox.runtime.LocalHost.Companion.ALLOW
-import ai.openox.ox.runtime.LocalHost.Companion.DENY
 import ai.openox.ox.runtime.LocalHost.Session
 import ai.openox.ox.runtime.conversations.blocks
 import ai.openox.ox.runtime.conversations.identifier
@@ -56,11 +54,8 @@ internal suspend fun LocalHost.snapshot(session: Session): JsonElement {
                 putJsonObject("pendingPrompt") {
                     put("id", prompt.id)
                     put("prompt", prompt.text)
-                    putJsonArray("options") {
-                        add(ALLOW)
-                        add(DENY)
-                    }
-                    put("allowsCustomAnswer", false)
+                    putJsonArray("options") { prompt.options.forEach { add(it) } }
+                    put("allowsCustomAnswer", prompt.allowsCustomAnswer)
                     put("requiresApp", false)
                 }
             }

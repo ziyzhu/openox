@@ -22,13 +22,14 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 
-class OxTools(
+internal class OxTools(
     private val catalog: ToolCatalog,
     private val files: ProfileFiles,
     private val web: WebFetch,
     private val filesystem: suspend (capability: String, operation: String, arguments: JsonObject) -> JsonElement,
     private val rename: suspend (conversation: Int, title: String) -> Boolean,
     private val services: ServiceTools,
+    private val user: UserFunctions,
 ) {
     private val vm = ExecutionVm(catalog)
 
@@ -63,6 +64,7 @@ class OxTools(
             if (fetches.incrementAndGet() > ToolCatalog.MAX_FETCHES) throw OxFunctionError("limit_exceeded", "This execution already fetched ${ToolCatalog.MAX_FETCHES} resources")
             web.fetch(arguments)
         }
+        "ox.user.choose", "ox.user.follow", "ox.user.progress" -> budget.exempt { user.call(conversation, name, arguments) }
         "ox.conversation.rename" -> {
             val title = (arguments["title"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
             if (title.isEmpty() || title.length > MAX_TITLE) throw OxFunctionError("invalid_arguments", "Provide a title of at most $MAX_TITLE characters")

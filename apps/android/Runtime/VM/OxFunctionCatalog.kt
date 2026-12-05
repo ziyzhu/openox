@@ -57,8 +57,9 @@ class ToolCatalog private constructor(
             "ox.web.browser.close", "ox.web.browser.pages",
             "ox.service.list", "ox.service.inspect", "ox.service.validate", "ox.service.attach", "ox.service.detach", "ox.service.listAttached",
             "ox.service.invoke", "ox.repository.list",
+            "ox.user.choose", "ox.user.follow", "ox.user.progress",
         )
-        private val CONTRACT_FILES = listOf("fs", "web", "conversation", "service", "repository")
+        private val CONTRACT_FILES = listOf("fs", "web", "conversation", "service", "repository", "user")
 
         suspend fun load(assets: AssetManager): ToolCatalog {
             val started = System.nanoTime()
