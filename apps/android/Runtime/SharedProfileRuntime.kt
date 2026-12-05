@@ -237,7 +237,7 @@ class LocalHost(context: Context) : HostLink {
             "conversations.stop", "conversations.respond", "conversations.setServices", "conversations.setModel", "services.list", "conversations.rename", "conversations.pin", "conversations.delete",
             "conversations.get", "conversations.open", "profile.inspect", "profile.update", "logs.list", "skills.list", "repositories.list",
             "conversations.branch", "conversations.retry", "conversations.edit", "conversations.retryFailed", "conversations.cancelQueued", "files.download", "files.list", "files.mount", "files.assign", "files.unmount",
-            "services.invoke", "vm.inspect", "vm.functions", "vm.call", "vm.eval",
+            "services.invoke", "services.evaluate", "services.refreshAuth", "services.sync", "vm.inspect", "vm.functions", "vm.call", "vm.eval",
         )
     }
 }
