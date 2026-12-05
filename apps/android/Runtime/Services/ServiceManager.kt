@@ -20,7 +20,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.put
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
-class Services(private val builtin: File, private val local: File, private val validator: () -> String) {
+class Services(private val builtin: File, private val local: File, private val locale: () -> String? = { null }, private val validator: () -> String) {
     private val verdicts = ConcurrentHashMap<String, List<String>>()
 
     suspend fun entries(): List<ServiceEntry> = withContext(Dispatchers.IO) {
@@ -66,7 +66,7 @@ class Services(private val builtin: File, private val local: File, private val v
             ?: return ServiceEntry(domain, repository, null, path, "service.json is missing or is not a JSON object")
         val source = runCatching { File(directory, ACTIONS).readText() }.getOrNull() ?: return ServiceEntry(domain, repository, null, path, "actions.js is missing")
         if (source.length > MAX_SOURCE_CHARS) return ServiceEntry(domain, repository, null, path, "actions.js exceeds $MAX_SOURCE_CHARS characters")
-        val definition = ServiceDefinition(domain, manifest, source, repository)
+        val definition = ServiceDefinition(domain, ServiceManifest.localized(manifest, locale()), source, repository)
         val problems = if (validate) verdicts.getOrPut("${manifest.hashCode()}:${definition.revision}") { check(manifest, source) } else emptyList()
         val mismatch = manifest.string("domain")?.takeIf { it != domain }?.let { "manifest domain $it does not match its directory $domain" }
         val error = (listOfNotNull(mismatch) + problems).joinToString("; ").ifEmpty { null }

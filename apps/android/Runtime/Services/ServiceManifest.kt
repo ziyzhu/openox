@@ -60,3 +60,27 @@ class ServiceEntry(val domain: String, val repository: String, val definition: S
 internal fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
 
 internal fun JsonObject.flag(key: String): Boolean = (this[key] as? JsonPrimitive)?.booleanOrNull == true
+
+object ServiceManifest {
+    fun localized(manifest: JsonObject, locale: String?): JsonObject {
+        val overlay = locale?.let { (manifest["locales"] as? JsonObject)?.get(it) as? JsonObject }
+        val base = manifest - "locales"
+        if (overlay == null) return JsonObject(base)
+        val result = base.toMutableMap()
+        overlay.string("name")?.let { result["name"] = JsonPrimitive(it) }
+        overlay.string("description")?.let { result["description"] = JsonPrimitive(it) }
+        val actionOverlays = overlay["actions"] as? JsonObject
+        val actions = manifest["actions"] as? JsonArray
+        if (actionOverlays != null && actions != null) {
+            result["actions"] = JsonArray(actions.map { action ->
+                val fields = action as? JsonObject ?: return@map action
+                val entry = fields.string("id")?.let { actionOverlays[it] as? JsonObject } ?: return@map action
+                val updated = fields.toMutableMap()
+                entry.string("label")?.let { updated["label"] = JsonPrimitive(it) }
+                entry.string("description")?.let { updated["description"] = JsonPrimitive(it) }
+                JsonObject(updated)
+            })
+        }
+        return JsonObject(result)
+    }
+}
