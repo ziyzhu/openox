@@ -230,7 +230,7 @@ export function mountedFileSystem(scope: string, inputs: readonly FileMount[]): 
       if (mount.backend.createDirectory) await mount.backend.createDirectory(target, context, options?.recursive);
       else if ((await mount.backend.info(target, context)).kind !== "directory") throw new FileError("not_directory", "Mount does not support directory creation", input);
     }),
-    appendFile: unavailable, truncateFile: unavailable, renameFile: unavailable,
+    appendFile: unavailable, truncateFile: unavailable, renameFile: unavailable, flushDir: unavailable,
     createTempDir: unavailable, createTempFile: unavailable,
     exec: async () => err(new ExecutionError("shell_unavailable", "Shell execution is unavailable")),
     cleanup: async () => { closed = true; },

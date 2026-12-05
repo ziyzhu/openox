@@ -215,6 +215,9 @@ Pi Durable 1.5.0 keeps SQLite schema 2 but migrates `pi.live` to version 3,
 `pi.generation` tasks to version 2, and `pi.tool` tasks to version 3. Older
 Pi runtimes cannot read or resume these newer document/task versions. Streaming
 progress is held in memory for up to one second before storage publication.
+Pi Durable 1.8.0 upgrades SQLite schema 2 to 3, storing task kinds, request IDs
+and document kinds/keys as plain text instead of JSON string literals; earlier
+runtimes reject the upgraded database, so downgrade needs a predecessor snapshot.
 Pi's nine tables own history, documents and execution. `ox.profile` v1 provides
 an index/integrity binding, not a competing manifest. `ox.file` v1 holds UTF-8
 memory/skill documents. `ox.filesystem` v1 binds the backend as
