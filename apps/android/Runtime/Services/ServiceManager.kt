@@ -1,6 +1,9 @@
 package ai.openox.ox.runtime.services
 
 import ai.openox.ox.diagnostics.OxLog
+import ai.openox.ox.runtime.RuntimeProtocols
+import ai.openox.ox.runtime.repository
+import kotlinx.serialization.json.intOrNull
 import ai.openox.ox.runtime.files.ProfileFiles
 import ai.openox.ox.runtime.vm.JavaScript
 import ai.openox.ox.runtime.vm.OxFunctionError
@@ -55,6 +58,11 @@ class Services(private val builtin: File, private val local: File, private val l
 
     private fun registered(root: File): List<String> {
         val listed = runCatching { Json.parseToJsonElement(File(root, "repository.json").readText()) }.getOrNull() as? JsonObject
+        val version = (listed?.get("version") as? JsonPrimitive)?.intOrNull
+        if (listed != null && version !in RuntimeProtocols.repository) {
+            OxLog.warning("services.repository.unsupported", "root" to root.name, "message" to RuntimeProtocols.unsupported("repository.json", version ?: "missing", RuntimeProtocols.repository))
+            return emptyList()
+        }
         return (listed?.get("services") as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
             .filter { it.startsWith("web:") }.map { it.removePrefix("web:") }.filter { SAFE_DOMAIN.matches(it) }.distinct()
     }
