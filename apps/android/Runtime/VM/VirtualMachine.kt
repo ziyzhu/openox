@@ -26,12 +26,22 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 
-class ExecutionOutput(val lines: List<String>, val failure: String?)
+class ExecutionLog(val level: String, val message: String)
+
+class ExecutionOutput(val logs: List<ExecutionLog>, val value: JsonElement?, val failure: String?) {
+    val lines: List<String> get() = logs.map { if (it.level == "log" || it.level == RESULT) it.message else "[${it.level}] ${it.message}" }
+    val printed: List<ExecutionLog> get() = logs.filter { it.level != RESULT }
+
+    companion object {
+        const val RESULT = "result"
+    }
+}
 
 class ExecutionVm(private val catalog: ToolCatalog) {
     suspend fun run(source: String, call: suspend (String, JsonObject, ExecutionBudget) -> JsonElement): ExecutionOutput {
         val budget = ExecutionBudget(ToolCatalog.TIMEOUT_SECONDS.seconds)
-        val lines = mutableListOf<String>()
+        val logs = mutableListOf<ExecutionLog>()
+        var value: JsonElement? = null
         var captured = 0
         var failure: String? = null
         try {
@@ -40,8 +50,12 @@ class ExecutionVm(private val catalog: ToolCatalog) {
                     val message = args[1].toString()
                     if (captured <= CAPTURE_BYTES) {
                         captured += message.length
-                        lines += if (captured > CAPTURE_BYTES) "[warn] Output capture limit reached; later output was dropped." else if (args[0] == "log") message else "[${args[0]}] $message"
+                        logs += if (captured > CAPTURE_BYTES) ExecutionLog("warn", "Output capture limit reached; later output was dropped.") else ExecutionLog(args[0].toString(), message)
                     }
+                    null
+                }
+                engine.function("__oxValue") { args ->
+                    value = runCatching { Json.parseToJsonElement(args[0].toString()) }.getOrNull()
                     null
                 }
                 engine.function("__oxFail") { args ->
@@ -76,7 +90,7 @@ class ExecutionVm(private val catalog: ToolCatalog) {
         } catch (error: QuickJsException) {
             failure = error.message?.lineSequence()?.firstOrNull() ?: "JavaScript failed"
         }
-        return ExecutionOutput(lines, failure)
+        return ExecutionOutput(logs, value, failure)
     }
 
     private companion object {
@@ -154,7 +168,12 @@ class ExecutionVm(private val catalog: ToolCatalog) {
               globalThis.__oxRun = async body => {
                 try {
                   const value = await body();
-                  if (value !== undefined) __oxLog('log', describe(value));
+                  if (value !== undefined) {
+                    let encoded;
+                    try { encoded = JSON.stringify(value); } catch (error) {}
+                    if (encoded !== undefined) __oxValue(encoded);
+                    __oxLog('result', describe(value));
+                  }
                 } catch (error) {
                   __oxFail(describe(error));
                 }

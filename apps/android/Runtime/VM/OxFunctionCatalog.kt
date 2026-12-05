@@ -19,6 +19,7 @@ import kotlinx.serialization.json.putJsonObject
 class ToolCatalog private constructor(
     val names: List<String>,
     val help: JsonObject,
+    val schemas: JsonObject,
     val tool: JsonObject,
     private val truncation: String,
     private val unsavedTruncation: String,
@@ -89,6 +90,7 @@ class ToolCatalog private constructor(
             return ToolCatalog(
                 names = FUNCTIONS,
                 help = generated["help"] as? JsonObject ?: JsonObject(emptyMap()),
+                schemas = contracts,
                 tool = buildJsonObject {
                     put("name", EXECUTE)
                     put("description", description)
