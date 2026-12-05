@@ -1,6 +1,8 @@
 package ai.openox.ox.client.features.conversation
 
 import ai.openox.ox.R
+import ai.openox.ox.platform.Haptics
+import ai.openox.ox.platform.rememberHaptics
 import ai.openox.ox.client.automation.automation
 import ai.openox.ox.client.features.files.AttachmentChip
 import ai.openox.ox.client.ui.ChipButton
@@ -53,8 +55,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -146,7 +146,7 @@ fun TranscriptRow(
 @Composable
 private fun UserBubble(id: String, text: String, attachments: List<FileRef>, actions: MessageActions, onFile: (FileRef) -> Unit, edit: (() -> Unit)?) {
     var menu by remember { mutableStateOf(false) }
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberHaptics()
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(OxSpacing.xs)) {
             attachments.forEach { file -> AttachmentChip(file, onFile) }
@@ -159,7 +159,7 @@ private fun UserBubble(id: String, text: String, attachments: List<FileRef>, act
                             .widthIn(max = 300.dp)
                             .background(LocalOxColors.current.bubble, RoundedCornerShape(22.dp))
                             .combinedClickable(onClick = {}, onLongClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                haptics.impact(Haptics.Event.MenuOpened)
                                 menu = true
                             })
                             .padding(horizontal = 16.dp, vertical = 10.dp)

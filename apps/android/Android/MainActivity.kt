@@ -6,6 +6,7 @@ import ai.openox.ox.diagnostics.LogFile
 import ai.openox.ox.diagnostics.OxLog
 import ai.openox.ox.diagnostics.PerfMonitor
 import ai.openox.ox.diagnostics.flushObserver
+import ai.openox.ox.platform.Device
 import ai.openox.ox.runtime.modelproviders.ModelProviders
 import ai.openox.ox.runtime.rpc.AgentProbe
 import android.content.Intent
@@ -30,6 +31,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         OxLog.attach(filesDir)
+        Device.attach(this)
+        OxLog.info("device.launch", "id" to Device.id, "internal" to Device.isInternal)
         PerfMonitor.start(this)
         lifecycle.addObserver(LogFile.flushObserver)
         FolderPicker.attach(chooseFolder)

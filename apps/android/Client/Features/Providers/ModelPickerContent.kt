@@ -1,6 +1,8 @@
 package ai.openox.ox.client.features.providers
 
 import ai.openox.ox.R
+import ai.openox.ox.platform.Haptics
+import ai.openox.ox.platform.rememberHaptics
 import ai.openox.ox.client.ProvidersState
 import ai.openox.ox.client.features.conversation.ChatModel
 import ai.openox.ox.client.ui.ChipButton
@@ -55,6 +57,7 @@ fun ModelSheet(
 ) {
     val search = rememberTextFieldState()
     val query = search.text.toString()
+    val haptics = rememberHaptics()
     LaunchedEffect(Unit) { onLoad() }
     OxSheet(onDismiss, title, "conversation.modelSelection") {
         SearchField(search, stringResource(R.string.search_models), "conversation.modelSearch")
@@ -101,7 +104,7 @@ fun ModelSheet(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable { onChoose(ChatModel(provider.id, model.id, model.displayName, selected?.effort?.takeIf { it in model.reasoningEfforts })) }
+                                        .clickable { haptics.selection(Haptics.Event.ModelSelected); onChoose(ChatModel(provider.id, model.id, model.displayName, selected?.effort?.takeIf { it in model.reasoningEfforts })) }
                                         .padding(horizontal = OxSpacing.xl, vertical = 14.dp)
                                         .testTag("conversation.modelOption.${provider.id}.${model.id}"),
                                     verticalAlignment = Alignment.CenterVertically,

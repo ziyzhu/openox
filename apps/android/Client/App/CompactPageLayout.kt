@@ -1,6 +1,8 @@
 package ai.openox.ox.client.app
 
 import androidx.activity.compose.BackHandler
+import ai.openox.ox.platform.Haptics
+import ai.openox.ox.platform.rememberHaptics
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -36,9 +38,11 @@ fun CompactPages(
     val progress = remember { Animatable(if (sidebarOpen) 1f else 0f) }
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
+    val haptics = rememberHaptics()
     LaunchedEffect(sidebarOpen) {
         if (sidebarOpen) focusManager.clearFocus()
         progress.animateTo(if (sidebarOpen) 1f else 0f, pageSpring)
+        if (sidebarOpen) haptics.impact(Haptics.Event.SidebarSettled)
     }
     BackHandler(enabled = sidebarOpen) { onSidebarOpen(false) }
     BoxWithConstraints(Modifier.fillMaxSize()) {

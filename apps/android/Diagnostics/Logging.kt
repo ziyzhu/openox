@@ -1,5 +1,6 @@
 package ai.openox.ox.diagnostics
 
+import ai.openox.ox.BuildConfig
 import android.util.Log
 import java.io.File
 import java.time.Instant
@@ -16,6 +17,13 @@ object OxLog {
 
     fun attach(filesDirectory: File) {
         directory = File(filesDirectory, "logs").apply { mkdirs() }
+    }
+
+    fun debug(event: String, vararg fields: Pair<String, Any?>) {
+        if (!BuildConfig.DEBUG) return
+        val line = line(event, fields)
+        Log.d(TAG, line)
+        persist(LogLevel.Debug, event, line)
     }
 
     fun info(event: String, vararg fields: Pair<String, Any?>) {

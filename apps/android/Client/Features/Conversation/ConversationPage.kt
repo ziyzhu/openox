@@ -1,6 +1,8 @@
 package ai.openox.ox.client.features.conversation
 
 import ai.openox.ox.R
+import ai.openox.ox.platform.rememberHaptics
+import ai.openox.ox.platform.Haptics
 import ai.openox.ox.android.Platform
 import ai.openox.ox.android.remote.ConversationSnapshot
 import ai.openox.ox.android.remote.ConversationView
@@ -72,10 +74,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -122,7 +122,7 @@ data class ChatEnvironment(
 fun ChatScreen(model: ChatViewModel, environment: ChatEnvironment, platform: Platform) {
     val state by model.state.collectAsStateWithLifecycle()
     val attachments by model.attachments.collectAsStateWithLifecycle()
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberHaptics()
     var steps by remember { mutableStateOf<TranscriptItem.Thinking?>(null) }
     var choosingModel by remember { mutableStateOf(false) }
     var choosingServices by remember { mutableStateOf(false) }
@@ -158,7 +158,7 @@ fun ChatScreen(model: ChatViewModel, environment: ChatEnvironment, platform: Pla
     val actions = MessageActions(
         copy = { text ->
             platform.copy(text)
-            haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+            haptics.impact(Haptics.Event.Copy)
             platform.toast(platform.string(R.string.message_copied))
         },
         share = platform::shareText,
@@ -245,11 +245,11 @@ fun ChatScreen(model: ChatViewModel, environment: ChatEnvironment, platform: Pla
                         onRemoveAttachment = model::removeAttachment,
                         onOpenService = { viewingService = it.domain },
                         onSend = {
-                            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                            haptics.impact(Haptics.Event.Send)
                             model.send(environment.skills.map { it.name }.toSet())
                         },
                         onStop = {
-                            haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+                            haptics.impact(Haptics.Event.Stop)
                             model.stop()
                         },
                         onVoice = if (platform.speechAvailable) platform::listen else null,

@@ -1,6 +1,8 @@
 package ai.openox.ox.client.features.conversation
 
 import ai.openox.ox.R
+import ai.openox.ox.platform.Haptics
+import ai.openox.ox.platform.rememberHaptics
 import ai.openox.ox.client.ConversationListState
 import ai.openox.ox.client.HostState
 import ai.openox.ox.client.automation.automation
@@ -74,8 +76,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -186,7 +186,7 @@ private fun Message(text: String) {
 @Composable
 private fun SidebarRow(row: ConversationRow, selected: Boolean, actions: ConversationActions, onClick: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberHaptics()
     val hasMenu = actions.pin != null || actions.rename != null || actions.delete != null
     val status = rowStatus(row)
     Box {
@@ -200,7 +200,7 @@ private fun SidebarRow(row: ConversationRow, selected: Boolean, actions: Convers
                     onClick = onClick,
                     onLongClick = if (hasMenu) {
                         {
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            haptics.impact(Haptics.Event.MenuOpened)
                             menu = true
                         }
                     } else null,
