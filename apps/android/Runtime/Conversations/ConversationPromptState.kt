@@ -2,7 +2,7 @@ package ai.openox.ox.runtime.conversations
 
 import ai.openox.ox.runtime.LocalHost
 import ai.openox.ox.runtime.LocalHost.Companion.FILE_ROOTS
-import ai.openox.ox.runtime.LocalHost.Companion.DEVICE_ID
+import ai.openox.ox.platform.Device
 import ai.openox.ox.runtime.services.Services
 import ai.openox.ox.runtime.vm.ToolCatalog
 import android.content.Context
@@ -20,12 +20,12 @@ import kotlinx.serialization.json.putJsonObject
 
 internal fun LocalHost.deviceContext(catalog: ToolCatalog) = buildJsonObject {
     putJsonObject("active") {
-        put("deviceID", DEVICE_ID)
+        put("deviceID", Device.qualifiedID)
         put("profileID", profileId)
     }
     putJsonArray("devices") {
         addJsonObject {
-            put("deviceID", DEVICE_ID)
+            put("deviceID", Device.qualifiedID)
             put("profileID", profileId)
             putJsonArray("functions") { catalog.names.forEach { add(it) } }
             putJsonArray("serviceKinds") { add("web") }

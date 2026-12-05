@@ -1,6 +1,7 @@
 package ai.openox.ox.runtime.rpc
 
 import ai.openox.ox.BuildConfig
+import ai.openox.ox.platform.Device
 import ai.openox.ox.android.remote.HostError
 import ai.openox.ox.diagnostics.OxLog
 import ai.openox.ox.runtime.LocalHost
@@ -20,7 +21,6 @@ import ai.openox.ox.runtime.conversations.setModel
 import ai.openox.ox.runtime.conversations.stop
 import ai.openox.ox.runtime.services.Services
 import android.content.Context
-import android.os.Build
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -92,7 +92,7 @@ internal fun LocalHost.describe() = buildJsonObject {
         put("version", BuildConfig.VERSION_NAME)
         put("build", BuildConfig.VERSION_CODE.toString())
     }
-    putJsonObject("device") { put("name", Build.MODEL) }
+    putJsonObject("device") { put("name", Device.name) }
     putJsonObject("profile") {
         put("id", profileId)
         put("name", profile().name)

@@ -39,13 +39,13 @@ import ai.openox.ox.runtime.services.string
 import ai.openox.ox.runtime.services.web.BrowserPages
 import ai.openox.ox.runtime.services.web.publicweb.WebFetch
 import ai.openox.ox.runtime.skills.Skills
+import ai.openox.ox.platform.models.AppStateStore
+import ai.openox.ox.platform.models.ConnectionAccess
 import ai.openox.ox.runtime.storage.AppStoragePaths
 import ai.openox.ox.runtime.storage.ProfileMigrator
 import ai.openox.ox.runtime.storage.StorageMigrator
 import ai.openox.ox.runtime.vm.ToolCatalog
 import android.content.Context
-import android.os.Build
-import androidx.core.content.edit
 import java.io.File
 import java.time.Instant
 import java.util.UUID
@@ -106,9 +106,6 @@ class LocalHost(context: Context) : HostLink {
     }
     internal val application = context.applicationContext
     internal val preferences = application.getSharedPreferences("agent", Context.MODE_PRIVATE)
-    internal val profileId = preferences.getString(PROFILE_KEY, null) ?: UUID.randomUUID().toString().uppercase().also { id ->
-        preferences.edit { putString(PROFILE_KEY, id) }
-    }
     internal val serial = Dispatchers.Default.limitedParallelism(1)
     internal val scope = CoroutineScope(SupervisorJob() + serial)
     internal val sessions = mutableMapOf<Int, Session>()
@@ -117,8 +114,13 @@ class LocalHost(context: Context) : HostLink {
     internal val transports by lazy { ModelTransports(providers.http) }
     internal val paths = AppStoragePaths(application).also {
         LogFile.activate(it.logs)
-        StorageMigrator.migrateApp(it)
+        StorageMigrator.migrateApp(it, preferences)
     }
+    internal val appState = AppStateStore(paths)
+    internal val profileId: String = appState.value.activeProfileID ?: UUID.randomUUID().toString().uppercase().also { id ->
+        appState.update { it.copy(activeProfileID = id) }
+    }
+    internal val connectionAccess = ConnectionAccess(paths, profileId)
     internal val activeProfile: Profile = ProfileIO.profiles(paths).firstOrNull { it.id == profileId } ?: ProfileIO.create(paths, profileId)
     internal val profileRoot: File get() = activeProfile.root
     internal val fileStore = DurableFileStore(activeProfile.root, activeProfile.stateRoot, paths.trash)
@@ -187,14 +189,13 @@ class LocalHost(context: Context) : HostLink {
     }
     override val generation = 1
     internal val server = ProfileServer(this, loopback = BuildConfig.DEBUG).apply {
-        allowsConnections = preferences.getBoolean(ALLOW_CONNECTIONS_KEY, false)
+        allowsConnections = connectionAccess.allowsConnections
+        connectionAccess.onChange = { allowsConnections = connectionAccess.allowsConnections }
     }
     var allowsConnections: Boolean
-        get() = preferences.getBoolean(ALLOW_CONNECTIONS_KEY, false)
+        get() = connectionAccess.allowsConnections
         set(value) {
-            preferences.edit { putBoolean(ALLOW_CONNECTIONS_KEY, value) }
-            server.allowsConnections = value
-            OxLog.info("localHost.allowConnections", "value" to value)
+            connectionAccess.allowsConnections = value
         }
     override suspend fun request(method: String, params: JsonObject, timeout: Duration): JsonElement {
         val result = serve(method, params)
@@ -216,8 +217,6 @@ class LocalHost(context: Context) : HostLink {
     internal fun JsonObject?.text(): String =
         (this?.get("content") as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.takeIf { block -> block.text("type") == "text" }?.text("text") }.joinToString("")
     internal companion object {
-        const val PROFILE_KEY = "profileId"
-        const val ALLOW_CONNECTIONS_KEY = "allowConnections"
         val MOCK = Choice(MockModel.ID, MockModel.ID)
         const val RPC_VERSION = 5
         const val LIST_PAGE = 100
@@ -225,7 +224,6 @@ class LocalHost(context: Context) : HostLink {
         const val MOCK_TOKENS = 32_768
         const val TITLE_LENGTH = 60
         const val FAILURE_LENGTH = 200
-        const val DEVICE_ID = "android"
         val FILE_ROOTS = listOf("MEMORY.md", "artifacts", "skills", "repositories", "conversations", "tmp", "mounts")
         const val ALLOW = "Allow"
         const val DENY = "Deny"
