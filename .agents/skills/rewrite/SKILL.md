@@ -80,5 +80,3 @@ and `service list`. Change the protocol only through `packages/protocol` and
   from both kept outside the repository.
 - `port-status.ts <target>` shows the new files as ported; report its totals.
 - Setup instructions for the target live in the `setup` skill, not here.
-
-Keep screenshots, recordings, logs and scratch scripts outside the repository.

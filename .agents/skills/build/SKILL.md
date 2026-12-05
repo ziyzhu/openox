@@ -85,6 +85,5 @@ All hosts share one core prompt. Put presentation facts in current turn context 
 Run `bun run ci` after maintenance. `.bun-version` and `.github/ci.json` own shared
 CI toolchain and platform requirements; applicable versions are checked before installation.
 `scripts/ci.sh` owns credential-free orchestration. Build-only checks live in `checks/`.
-Do not add general agent unit tests. Simulator provisioning belongs to `setup`;
-publication belongs to `release`. Individual checks may be invoked directly for debugging.
-Keep screenshots, traces, credentials, and diagnostics outside the repository.
+Simulator provisioning belongs to `setup`; publication belongs to `release`.
+Individual checks may be invoked directly for debugging.

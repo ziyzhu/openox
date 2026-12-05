@@ -33,12 +33,10 @@ the same preflight, frozen install, agent generation, and unsigned build setting
 These modes are mutually exclusive with other CI modes; `--out` remains standalone-only.
 The macOS-only mode does not create or modify iOS configuration.
 
-The GitHub CI workflow runs `--ios-only` and `--macos-only` in parallel matrix jobs.
-Relevant initial pushes to `main` prepare
-the signed IPA alongside validation; TestFlight upload waits for both targets,
-portable checks, and IPA preparation to pass. Main CI and manual iOS releases share
-a serialization group to protect build-number selection. The four-platform CLI
-matrix runs separately. Native builds do not launch or exercise either app.
+The GitHub CI workflow runs `--ios-only` and `--macos-only` in parallel matrix jobs;
+the four-platform CLI matrix runs separately. iOS upload is described in
+[release's iOS CI](../release/references/ios-ci.md). Native builds do not launch or
+exercise either app.
 
 Standalone mode additionally needs platform installation tools such as curl and tar.
 It installs the current platform's CLI archive and exercises fixtures without Bun or

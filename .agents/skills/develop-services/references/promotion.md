@@ -12,9 +12,7 @@ Require all of the following before changing built-in service source:
 - The current Local service source is verified and its complete export preserves unrelated work.
 - The user explicitly requested promotion into the official built-in repository.
 
-If any precondition is missing, return to Ox on the requested simulator. Do not substitute terminal Chrome, mitmproxy exploration, direct source editing, or inferred endpoint behavior.
-
-When returning work to Ox for authoring or repair, follow the `ox-cli` skill's service-authoring guidance: use observed friction and failures to improve the harness, fix underlying issues, and verify the affected flow through Ox so future authoring is faster and more reliable.
+If any precondition is missing, return to Ox on the requested simulator through the development loop in `../SKILL.md`. Do not substitute terminal Chrome, mitmproxy exploration, direct source editing, or inferred endpoint behavior.
 
 ## Export the Local source
 
@@ -33,7 +31,6 @@ Verify the promoted service through Ox on a reserved simulator. Verification may
 - Ask the user to perform login, challenges, and account selection.
 - Require explicit approval before any live mutation.
 - Exercise success, empty, terminal pagination, safe error, and authentication behavior where available without inventing data or success.
-- Keep screenshots, logs, and authenticated diagnostics in a private temporary directory outside the repository.
 - Sanitize identities, account identifiers, user-authored content, cookies, authorization values, CSRF values, and signed URLs before sharing evidence.
 - Preserve the authoring app's Local source, credentials, and other data.
 
@@ -57,5 +54,3 @@ bun run lint
 ```
 
 Verify the canonical `apps/shared/Resources/OxServices.bundle` diff contains only the promoted service and expected index changes. Report the promoted files, live verification, authentication boundaries, icon evidence, checks run, and any remaining limitation.
-
-Do not commit repository changes unless the user separately requests it.

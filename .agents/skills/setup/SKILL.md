@@ -5,7 +5,7 @@ description: Set up OpenOx for CLI, macOS app, or iOS development. Use for depen
 
 # Setup
 
-Read the repository [AGENTS.md](../../../AGENTS.md) and [README.md](../../../README.md). Install [Bun](https://bun.sh/) 1.3 or newer. Clone the repository if needed and run commands from its root:
+Read the repository [README.md](../../../README.md). Install [Bun](https://bun.sh/) 1.3 or newer. Clone the repository if needed and run commands from its root:
 
 ```sh
 git clone https://github.com/ziyzhu/openox.git

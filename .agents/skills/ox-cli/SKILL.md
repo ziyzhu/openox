@@ -45,8 +45,8 @@ For conversation hydration, pending prompts, and app configuration, follow [conv
 ## Inspect resources and invoke services
 
 - [Profiles, repositories, and files](references/profiles-repositories-files.md): read or administer Profiles, validate service sources, download files, and connect repositories through the device’s Files picker.
-- [Live services](references/live-services.md): inspect contracts, invoke actions, choose sessions, and use stdio MCP. Ox owns service routing and rendering. An invocation can access authenticated data or change external state; only pass `--approve` when the user has authorized that effect.
+- [Live services](references/live-services.md): inspect contracts, invoke actions, choose sessions, and use stdio MCP.
 
 ## Diagnose a Profile
 
-Start with `ox --profile "$ENDPOINT" profile describe` or `vm inspect`. Read `profile logs --summary --since <ISO-8601>` and narrow with `--level warning` or `--conversation <full-id> conversation logs`. See [diagnostics](references/diagnostics.md) for log interpretation, latency metrics, and connection or service failures. Report the exact target and failure without credentials.
+Start with `ox --profile "$ENDPOINT" profile describe` or `vm inspect`, then follow [diagnostics](references/diagnostics.md) for logs, latency metrics, and connection or service failures.
