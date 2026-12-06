@@ -21,6 +21,8 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.booleanOrNull
@@ -85,21 +87,22 @@ internal fun LocalHost.status(session: Session?, unread: Boolean): String = when
     else -> "read"
 }
 
-internal suspend fun LocalHost.create(params: JsonObject): JsonElement {
+internal suspend fun LocalHost.create(params: JsonObject, parent: Int? = null): JsonElement {
     val choice = chosen(params) ?: defaultChoice(providers.entries.value.filter { it.ready && it.definition.models.isNotEmpty() })
     if (providers.defaultModel == null && choice != MOCK) providers.defaultModel = choice.providerId to choice.modelId
     val created = runtime.command(buildJsonObject {
         put("action", "conversationCreate")
-        putJsonObject("metadata") {}
+        putJsonObject("metadata") { parent?.let { put("parentConversationID", identifier(it)) } }
     }) as JsonObject
     val number = ((created["reference"] as? JsonObject)?.get("conversationID") as? JsonPrimitive)?.intOrNull
         ?: throw HostError.Invalid("Conversation creation did not return its identity")
     remember(Session(number).apply {
         loaded = true
+        this.parent = parent
         this.choice = choice
         sessions[number] = this
     })
-    active = number
+    if (parent == null) active = number
     OxLog.info("localHost.conversation.new", "conversation" to number, "provider" to choice.providerId, "model" to choice.modelId)
     return buildJsonObject {
         put("conversationId", identifier(number))
@@ -127,6 +130,11 @@ internal suspend fun LocalHost.save(session: Session, change: kotlinx.serializat
     runtime.command(buildJsonObject {
         put("action", "applicationSave")
         put("reference", reference(session.number))
+        putJsonObject("metadata") {
+            put("nativeProviderID", session.choice.providerId)
+            session.parent?.let { put("parentConversationID", identifier(it)) }
+            if (session.children.isNotEmpty()) putJsonArray("childConversationIDs") { session.children.forEach { add(identifier(it)) } }
+        }
         change()
     })
     return JsonObject(emptyMap())
@@ -152,6 +160,9 @@ internal suspend fun LocalHost.load(session: Session) {
         providers.entry(keptProvider)?.definition?.let { provider -> provider.models.firstOrNull { it.id == keptModel }?.let { effort in efforts(provider, it) } } == true
     })
     else if (modelId != null && providerId != null) session.choice = Choice(providerId, modelId)
+    val metadata = item?.get("metadata") as? JsonObject
+    session.parent = metadata?.text("parentConversationID")?.let(::number)
+    session.children = (metadata?.get("childConversationIDs") as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.let(::number) }
     session.loaded = true
 }
 

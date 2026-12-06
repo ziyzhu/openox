@@ -94,7 +94,7 @@ internal suspend fun LocalHost.start(session: Session, text: String?, attachment
     session.interrupted = null
     session.streamed = null
     val title = text?.lineSequence()?.firstOrNull()?.takeIf { it.isNotBlank() } ?: attachments.firstOrNull()?.substringAfterLast('/')
-    if (session.messages.isEmpty() && title != null) save(session) { put("title", title.take(TITLE_LENGTH)) }
+    if (session.messages.isEmpty() && !session.titled && title != null) save(session) { put("title", title.take(TITLE_LENGTH)) }
     session.run = Run.Active(scope.launch { run(session, text, attachments) })
 }
 
