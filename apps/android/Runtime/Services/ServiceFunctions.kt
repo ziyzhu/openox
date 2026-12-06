@@ -5,6 +5,7 @@ import ai.openox.ox.runtime.services.repository.Repository
 import ai.openox.ox.runtime.services.mcp.McpServices
 import ai.openox.ox.runtime.services.web.browserCall
 import ai.openox.ox.runtime.services.web.WebSessionContract
+import ai.openox.ox.runtime.services.web.WebConversationContract
 import ai.openox.ox.runtime.services.web.BrowserPages
 import ai.openox.ox.runtime.vm.ExecutionBudget
 import ai.openox.ox.runtime.vm.Actions
@@ -53,6 +54,7 @@ class ServiceTools(
     private val saveFiles: suspend (conversation: Int, files: List<ai.openox.ox.runtime.services.mcp.RemoteMCPFile>) -> List<String> = { _, _ -> emptyList() },
 ) {
     private val trusted = ConcurrentHashMap<Int, MutableSet<String>>()
+    private val webConversations = ai.openox.ox.runtime.services.web.WebConversation.WebConversations()
     private val debugPages = ConcurrentHashMap<String, String>()
 
     suspend fun resolveExisting(domain: String): ServiceDefinition = services.resolve(domain).also {
@@ -82,6 +84,7 @@ class ServiceTools(
     }
 
     suspend fun forget(conversation: Int) {
+        webConversations.close(ai.openox.ox.runtime.services.web.WebConversation.Owner.Conversation(conversation))
         trusted.remove(conversation)
         preferences.edit { remove(key(conversation)) }
         pages.release(conversation)
@@ -328,6 +331,13 @@ class ServiceTools(
         if (actionId == ServiceDefinition.LOGIN) {
             throw OxFunctionError("unavailable", "Login requires a user interaction. Invoke the service login action through a conversation VM so Ox can present and await its live page")
         }
+        if (actionId == WebConversationContract.ACTION_ID && service.supportsConversation) {
+            if (WebConversationContract.requiresApproval(input) && action.flag("requireApproval") && approve != true) {
+                throw OxFunctionError("permission_denied", "Submitting to ${service.name} requires approve=true")
+            }
+            if (service.repository == Repository.LOCAL_ID) authorizeFromClient(conversation, service.domain, approve)
+            return webConversations.invoke(service, input, ai.openox.ox.runtime.services.web.WebConversation.Owner.Client, conversationPages(conversation), session = session)
+        }
         val frame = debugFrame(conversation, service, service.resolvedBaseUrl(action, input))
         if (service.repository == Repository.LOCAL_ID) authorizeFromClient(conversation, frame.host, approve)
         return perform(conversation, service, actionId, frame, input, session) { _, required -> !required || approve == true }
@@ -389,7 +399,32 @@ class ServiceTools(
 
     fun forgetDebugPages() = debugPages.clear()
 
+    /** Service pages for website conversations, owned by [conversation]'s page set. */
+    private fun conversationPages(conversation: Int) = object : ai.openox.ox.runtime.services.web.WebConversation.Pages {
+        override val pageOwner = conversation
+
+        override suspend fun open(service: ServiceDefinition, url: String): Pair<String, String> {
+            val opened = pages.open(conversation, url)
+            return (opened.getValue("pageId") as JsonPrimitive).content to (opened.getValue("mainFrameId") as JsonPrimitive).content
+        }
+
+        override suspend fun generation(pageId: String): Int? = pages.generation(conversation, pageId)
+
+        override suspend fun run(service: ServiceDefinition, frameId: String, action: String, input: JsonObject): JsonElement {
+            val frame = pages.frame(conversation, frameId)
+            if (!service.owns(frame.host)) throw OxFunctionError("off_domain", "The website conversation page left ${service.domain}")
+            return run(conversation, service, frame, action, input)
+        }
+
+        override suspend fun evaluate(frameId: String, script: String): JsonElement = pages.evaluate(conversation, frameId, script)
+
+        override suspend fun close(pageId: String) {
+            runCatching { pages.close(conversation, pageId) }
+        }
+    }
+
     private fun authorizeFromClient(conversation: Int, host: String, approve: Boolean?) {
+        if (trusted[conversation]?.contains(host) == true) return
         if (approve != true) throw OxFunctionError("permission_denied", "Running scripts on $host requires approve=true")
         trusted.getOrPut(conversation) { ConcurrentHashMap.newKeySet() } += host
     }
@@ -411,7 +446,8 @@ class ServiceTools(
         }
         attach(conversation, service.domain)
         if (service.repository == Repository.LOCAL_ID) authorize(conversation, frame.host, null)
-        if (!approve(action.string("label") ?: actionId, action.flag("requireApproval"))) {
+        val approvalNeeded = actionId != WebConversationContract.ACTION_ID || WebConversationContract.requiresApproval(input)
+        if (approvalNeeded && !approve(action.string("label") ?: actionId, action.flag("requireApproval"))) {
             throw OxFunctionError("permission_denied", "The user did not allow $name, or its Action policy blocks it. No action was executed. Stop and do not retry unless the user asks")
         }
         val standard = actionId == WebSessionContract.LIST_ACTION || actionId == WebSessionContract.LOGIN_ACTION
