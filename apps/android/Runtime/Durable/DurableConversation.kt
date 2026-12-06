@@ -64,8 +64,18 @@ internal suspend fun LocalHost.native(method: String, params: JsonObject, stream
             JsonNull
         }
         "nativeTool" -> {
-            if (params.text("name") != ToolCatalog.EXECUTE) throw AgentRuntimeException("Unknown tool ${params.text("name")}")
-            tools.await().execute(number, params["arguments"] as? JsonObject ?: JsonObject(emptyMap()))
+            val catalog = catalog.await()
+            val oxTools = tools.await()
+            val execute = object : ai.openox.ox.runtime.agent.tools.AgentTool {
+                override val name = ToolCatalog.EXECUTE
+                override val description = catalog.tool.text("description").orEmpty()
+                override val parameters = catalog.tool["parameters"] as? JsonObject ?: JsonObject(emptyMap())
+                override suspend fun execute(toolCallId: String, args: JsonObject) = oxTools.execute(number, args)
+            }
+            ai.openox.ox.runtime.agent.tools.AgentToolExecutor.execute(
+                execute.takeIf { params.text("name") == it.name }, params.text("callID").orEmpty(), params.text("name").orEmpty(),
+                params["arguments"] as? JsonObject ?: JsonObject(emptyMap()),
+            )
         }
         else -> throw AgentRuntimeException("Unavailable native capability $method")
     }
