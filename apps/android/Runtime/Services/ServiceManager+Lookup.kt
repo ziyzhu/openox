@@ -1,6 +1,10 @@
-package ai.openox.ox.runtime.services.api
+package ai.openox.ox.runtime.services
 
 import ai.openox.ox.runtime.credentials.ProviderKeys
+import ai.openox.ox.runtime.services.api.APIService
+import ai.openox.ox.runtime.services.api.APIServiceAuth
+import ai.openox.ox.runtime.services.api.APIServiceAuthorization
+import ai.openox.ox.runtime.services.api.APIServiceCredential
 import ai.openox.ox.runtime.services.repository.Repository
 import ai.openox.ox.runtime.vm.OxFunctionError
 import java.io.File
