@@ -143,6 +143,7 @@ internal suspend fun LocalHost.run(session: Session, text: String?, attachments:
         session.interrupted = (session.live ?: session.streamed)?.takeIf { session.ending is Ending.Stopped && it.text().isNotEmpty() }
         session.live = null
         session.run = Run.Idle
+        settleModelSelectionChange(session, succeeded = session.ending == null)
         OxLog.info("localHost.run.finished", "conversation" to session.number, "outcome" to outcome, "durationMs" to (System.nanoTime() - started) / 1_000_000)
     }
     val next = session.queue.firstOrNull() ?: return

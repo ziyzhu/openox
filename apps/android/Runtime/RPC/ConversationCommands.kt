@@ -43,6 +43,7 @@ internal suspend fun LocalHost.listProviders(): JsonElement {
             }
             providerRow(MockModel.ID, MockModel.NAME, null) {
                 modelRow(MockModel.ID, MockModel.ID, MockModel.NAME, MOCK_TOKENS, MOCK_TOKENS, emptyList(), null)
+                modelRow(MockModel.TEXT_ONLY_ID, MockModel.TEXT_ONLY_ID, MockModel.TEXT_ONLY_NAME, MOCK_TOKENS, MOCK_TOKENS, emptyList(), null)
             }
         }
         putJsonObject("defaultModel") {

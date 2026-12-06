@@ -145,7 +145,10 @@ class LocalHost private constructor(context: Context) : HostLink {
         }
     }
     internal data class FollowIntent(val label: String, val message: String)
-    internal data class Choice(val providerId: String, val modelId: String, val effort: String? = null)
+    internal data class Choice(val providerId: String, val modelId: String, val effort: String? = null) {
+        /** Either Mock model, which runs on device without a provider entry. */
+        val isMock: Boolean get() = providerId == MockModel.ID
+    }
     internal class Session(val number: Int) {
         var messages: List<JsonObject> = emptyList()
         var live: JsonObject? = null
@@ -163,6 +166,8 @@ class LocalHost private constructor(context: Context) : HostLink {
         var loaded = false
         var choice = MOCK
         var remoteAgent: ai.openox.ox.runtime.agent.connection.RemoteAgentBinding? = null
+        /** A model change requested during a reply, applied when it settles, as iOS ModelSelectionChange. */
+        var modelChange: ai.openox.ox.runtime.conversations.ModelSelectionChange? = null
         val running: Boolean get() = run is Run.Active
     }
     internal val application = context.applicationContext

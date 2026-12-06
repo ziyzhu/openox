@@ -96,7 +96,7 @@ internal suspend fun LocalHost.create(params: JsonObject, parent: Int? = null): 
     }
     val remote = agentEndpoint?.let { remoteBindingFor(it, params.text("providerId"), params.text("modelId")) }
     val choice = (if (remote == null) chosen(params) else null) ?: defaultChoice(providers.entries.value.filter { it.ready && it.definition.models.isNotEmpty() })
-    if (providers.defaultModel == null && choice != MOCK) providers.defaultModel = choice.providerId to choice.modelId
+    if (providers.defaultModel == null && !choice.isMock) providers.defaultModel = choice.providerId to choice.modelId
     val creation = runtime.command(buildJsonObject {
         put("action", "conversationCreate")
         putJsonObject("metadata") { parent?.let { put("parentConversationID", identifier(it)) } }
