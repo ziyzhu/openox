@@ -130,7 +130,7 @@ internal class OxTools(
         const val MAX_TITLE = 50
         val FILE_OPERATIONS = mapOf(
             "ox.fs.stat" to "stat", "ox.fs.ls" to "list", "ox.fs.read" to "read", "ox.fs.write" to "write", "ox.fs.edit" to "edit",
-            "ox.fs.mkdir" to "mkdir", "ox.fs.move" to "move", "ox.fs.copy" to "copy", "ox.fs.find" to "glob", "ox.fs.grep" to "grep",
+            "ox.fs.mkdir" to "mkdir", "ox.fs.rm" to "rm", "ox.fs.move" to "move", "ox.fs.copy" to "copy", "ox.fs.find" to "glob", "ox.fs.grep" to "grep",
         )
     }
 }

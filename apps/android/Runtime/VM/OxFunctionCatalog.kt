@@ -50,7 +50,7 @@ class ToolCatalog private constructor(
         private val MARKERS = Regex(listOf(PATH_MARKER, SAVE_ERROR_MARKER, HEAD_MARKER, TAIL_MARKER, ORIGINAL_TOKENS_MARKER, TOTAL_LINES_MARKER, TRUNCATED_TOKENS_MARKER).joinToString("|"))
         private const val MEMORY_BYTES = 64L * 1024 * 1024
         private val FUNCTIONS = listOf(
-            "ox.fs.stat", "ox.fs.ls", "ox.fs.read", "ox.fs.write", "ox.fs.edit", "ox.fs.mkdir", "ox.fs.move", "ox.fs.copy", "ox.fs.find", "ox.fs.grep",
+            "ox.fs.stat", "ox.fs.ls", "ox.fs.read", "ox.fs.write", "ox.fs.edit", "ox.fs.mkdir", "ox.fs.rm", "ox.fs.move", "ox.fs.copy", "ox.fs.find", "ox.fs.grep",
             "ox.web.fetch", "ox.conversation.rename",
             "ox.web.browser.newPage", "ox.web.browser.goto", "ox.web.browser.reload", "ox.web.browser.goBack", "ox.web.browser.goForward",
             "ox.web.browser.waitForURL", "ox.web.browser.frames", "ox.web.browser.evaluate", "ox.web.browser.snapshot", "ox.web.browser.showPage",
