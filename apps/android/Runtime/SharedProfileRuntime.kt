@@ -162,6 +162,7 @@ class LocalHost private constructor(context: Context) : HostLink {
         var children: List<Int> = emptyList()
         var loaded = false
         var choice = MOCK
+        var remoteAgent: ai.openox.ox.runtime.agent.connection.RemoteAgentBinding? = null
         val running: Boolean get() = run is Run.Active
     }
     internal val application = context.applicationContext
@@ -172,6 +173,7 @@ class LocalHost private constructor(context: Context) : HostLink {
     internal var active: Int? = null
     internal val providers by lazy { ModelProviders.get(application).also { it.catalogFile = File(activeProfile.stateRoot, "providers.json") } }
     internal val transports by lazy { ModelTransports(providers.http) }
+    internal val remoteAgents by lazy { ai.openox.ox.runtime.agent.connection.RemoteAgentDirectory(File(activeProfile.stateRoot, "remote-agents.json"), providers.http) }
     internal val paths = AppStoragePaths(application).also {
         LogFile.activate(it.logs)
         L10n.install(context)
@@ -453,6 +455,7 @@ class LocalHost private constructor(context: Context) : HostLink {
             "conversations.get", "conversations.open", "profile.inspect", "profile.update", "logs.list", "skills.list", "repositories.list", "repositories.connectFolder", "repositories.disconnectFolder",
             "conversations.branch", "conversations.retry", "conversations.edit", "conversations.retryFailed", "conversations.cancelQueued", "files.download", "files.list", "files.mount", "files.assign", "files.unmount",
             "services.invoke", "services.evaluate", "services.refreshAuth", "services.sync", "vm.inspect", "vm.functions", "vm.call", "vm.eval",
+            "agents.list", "agents.add", "agents.remove", "agents.conversations",
         )
     }
 }
