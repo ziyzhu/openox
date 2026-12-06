@@ -10,12 +10,11 @@ import { AgentServer } from "./agent-serve.ts";
 import { ensurePortFree, publish, tailnetIdentity, tailscaleBinary, type Tailnet } from "./agent-tailscale.ts";
 import { fail, type SubCommand } from "./lib.ts";
 
-const SERVE_USAGE = `Usage: ox agent serve [--port ${AGENT_DEFAULT_PORT}] [--local] [--allow-sleep] [--approve | --no-approve]
+const SERVE_USAGE = `Usage: ox agent serve [--port ${AGENT_DEFAULT_PORT}] [--local] [--approve | --no-approve]
 
 Publishes wss://<this machine>.ts.net:<port> through Tailscale Serve to this machine's owner by default.
 Conversations start in your home folder unless Ox names another folder.
-  --local               Loopback only at ws://127.0.0.1:<port>; do not publish through Tailscale
-  --allow-sleep         Let macOS idle-sleep while serving`;
+  --local               Loopback only at ws://127.0.0.1:<port>; do not publish through Tailscale`;
 const LOGIN_USAGE = `Usage: ox agent login <provider> [--api-key] [--no-browser]
 
 Signs pi on this machine in to a model provider for ox agent serve.`;
@@ -37,7 +36,6 @@ async function serve(args: string[]): Promise<void> {
   const { values } = parse(args, {
     port: { type: "string" },
     local: { type: "boolean" },
-    "allow-sleep": { type: "boolean" },
     approve: { type: "boolean" },
     "no-approve": { type: "boolean" },
     help: { type: "boolean", short: "h" },
@@ -53,7 +51,7 @@ async function serve(args: string[]): Promise<void> {
   const approval: Approval = values.approve ? "approve" : values["no-approve"] ? "no-approve" : "default";
   const pi = resolvedPi();
   const publication = await preparePublication(values.local === true, port);
-  const awake = values["allow-sleep"] ? undefined : keepAwake();
+  const awake = keepAwake();
   const server = await AgentServer.start({
     approval,
     pi,
