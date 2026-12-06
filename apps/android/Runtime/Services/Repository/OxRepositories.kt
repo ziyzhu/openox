@@ -3,10 +3,7 @@ package ai.openox.ox.runtime.services.repository
 import ai.openox.ox.diagnostics.OxLog
 import ai.openox.ox.runtime.services.repository.Repository.Provenance
 import ai.openox.ox.runtime.vm.OxFunctionError
-import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -257,16 +254,11 @@ internal class OxRepositories(
             throw OxFunctionError("invalid_arguments", "ox.repository.export: pass a name and at least one distinct Local service ID or skill name")
         }
         val (manifest, files) = withContext(Dispatchers.IO) { repository.exportLocalPackage(name, services, skills) }
-        val archive = ByteArrayOutputStream().also { bytes ->
-            ZipOutputStream(bytes).use { zip ->
-                files.forEach { (path, data) ->
-                    zip.putNextEntry(ZipEntry(path))
-                    zip.write(data)
-                    zip.closeEntry()
-                }
-            }
-        }.toByteArray()
-        if (archive.size > MAX_ARCHIVE) throw OxFunctionError("invalid_arguments", "ox.repository.export: the archive exceeds the file size limit")
+        val archive = try {
+            ai.openox.ox.runtime.files.ZipArchiveCodec.encode(files.map { (path, data) -> ai.openox.ox.runtime.files.ZipArchiveCodec.Entry(path, data) }, MAX_ARCHIVE)
+        } catch (_: ai.openox.ox.runtime.files.ZipArchiveError) {
+            throw OxFunctionError("invalid_arguments", "ox.repository.export: the archive exceeds the file size limit")
+        }
         val path = writeExport(conversation, "$name.zip", archive)
         OxLog.info("repository.export", "services" to manifest.services.size, "skills" to manifest.skills.size, "files" to files.size, "bytes" to archive.size)
         return buildJsonObject {
