@@ -30,6 +30,7 @@ struct ConversationSidebar: View {
     @State private var titleDraft = ""
     @State private var searchQuery = ""
     @State private var searchPresented = false
+    @FocusState private var searchFocused: Bool
     @State private var visibleCount = 20
 
     private let pageSize = 20
@@ -58,7 +59,11 @@ struct ConversationSidebar: View {
             prompt: Text(A11yLabel.searchConversations),
             accessibilityIdentifier: A11yID.Sidebar.search
         )
+        .searchFocused($searchFocused)
         .onChange(of: searchQuery) { _, _ in visibleCount = pageSize }
+        .onChange(of: searchPresented) { _, presented in
+            if !presented { searchQuery = "" }
+        }
         .task(id: searchPresented) {
             guard searchPresented else { return }
             await onSearch()
@@ -208,7 +213,7 @@ struct ConversationSidebar: View {
             edgeInset: edgeInset
         ) {
             Haptics.impact(.conversationOpened)
-            searchPresented = false
+            searchFocused = false
             onOpen(meta)
         }
             .listRowBackground(Color.clear)
