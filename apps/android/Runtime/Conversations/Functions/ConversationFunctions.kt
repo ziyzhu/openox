@@ -2,13 +2,12 @@ package ai.openox.ox.runtime.conversations
 
 import ai.openox.ox.diagnostics.OxLog
 import ai.openox.ox.runtime.LocalHost
-import ai.openox.ox.runtime.LocalHost.Companion.ALLOW
-import ai.openox.ox.runtime.LocalHost.Companion.DENY
 import ai.openox.ox.runtime.LocalHost.Companion.MOCK
 import ai.openox.ox.runtime.agent.llm.providers.MockModel
 import ai.openox.ox.runtime.LocalHost.Companion.TITLE_LENGTH
 import ai.openox.ox.runtime.LocalHost.Ending
 import ai.openox.ox.runtime.LocalHost.Session
+import ai.openox.ox.runtime.vm.Actions
 import ai.openox.ox.runtime.vm.OxFunctionError
 import java.time.Instant
 import kotlinx.coroutines.delay
@@ -130,7 +129,7 @@ private suspend fun LocalHost.childValue(child: Session): JsonObject {
         put("title", (item?.get("presentation") as? JsonObject)?.text("title").orEmpty())
         put("state", state)
         put("updatedAt", at)
-        if (state == "needsUser") put("blocked", if (child.prompt?.options == listOf(ALLOW, DENY)) "approval" else "reply")
+        if (state == "needsUser") put("blocked", if (child.prompt?.approval == true) "approval" else "reply")
         (child.ending as? Ending.Failed)?.message?.takeIf { it.isNotEmpty() }?.let { put("error", it.take(200)) }
     }
 }
@@ -253,7 +252,7 @@ internal suspend fun LocalHost.conversationModelFunction(conversation: Int, name
                 put("reference", reference(target))
             }) as? JsonObject)?.get("item") as? JsonObject)?.let { (it["presentation"] as? JsonObject)?.text("title") }
                 ?: throw OxFunctionError("invalid_arguments", "ox.conversation.delete: choose another existing conversation in the active Profile.")
-            if (!confirm(conversation, "Delete the conversation “${title.ifEmpty { "Untitled" }}”? This removes the conversation from your history. This can't be undone.")) {
+            if (!approves(conversation, Actions.conversationDelete, "Delete the conversation “${title.ifEmpty { "Untitled" }}”? This removes the conversation from your history. This can't be undone.")) {
                 throw OxFunctionError("permission_denied", "The user did not allow deleting this conversation. Stop and do not retry unless the user asks")
             }
             withContext(serial) {

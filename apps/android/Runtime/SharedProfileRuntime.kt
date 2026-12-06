@@ -20,7 +20,8 @@ import ai.openox.ox.runtime.conversations.UserInputForm
 import ai.openox.ox.runtime.conversations.ask
 import ai.openox.ox.runtime.conversations.identifier
 import ai.openox.ox.runtime.conversations.conversationFunction
-import ai.openox.ox.runtime.conversations.confirm
+import ai.openox.ox.runtime.conversations.approves
+import ai.openox.ox.runtime.conversations.requireApproval
 import ai.openox.ox.runtime.conversations.create
 import ai.openox.ox.runtime.conversations.load
 import ai.openox.ox.runtime.conversations.save
@@ -51,9 +52,13 @@ import ai.openox.ox.runtime.services.web.BrowserPages
 import ai.openox.ox.runtime.services.web.WebSearch
 import ai.openox.ox.runtime.services.web.publicweb.WebFetch
 import ai.openox.ox.runtime.skills.SkillsMount
+import ai.openox.ox.runtime.services.ActionApproval
+import ai.openox.ox.runtime.services.ActionPolicies
+import ai.openox.ox.runtime.vm.Actions
 import ai.openox.ox.runtime.skills.Skills
 import ai.openox.ox.platform.Device
 import ai.openox.ox.platform.models.AppLocale
+import ai.openox.ox.platform.models.L10n
 import ai.openox.ox.platform.models.AppRegion
 import ai.openox.ox.platform.models.AppStateStore
 import ai.openox.ox.platform.models.ConnectionAccess
@@ -109,9 +114,10 @@ class LocalHost private constructor(context: Context) : HostLink {
         val id: String,
         val text: String,
         val answer: CompletableDeferred<String>,
-        val options: List<String> = listOf(ALLOW, DENY),
+        val options: List<String>,
         val allowsCustomAnswer: Boolean = false,
         val form: UserInputForm? = null,
+        val approval: Boolean = false,
     ) {
         fun accepts(value: String): Boolean = when (form) {
             null -> value in options || (allowsCustomAnswer && value.isNotBlank() && value.length <= MAX_ANSWER)
@@ -148,6 +154,7 @@ class LocalHost private constructor(context: Context) : HostLink {
     internal val transports by lazy { ModelTransports(providers.http) }
     internal val paths = AppStoragePaths(application).also {
         LogFile.activate(it.logs)
+        L10n.install(context)
         StorageMigrator.migrateApp(it, preferences)
     }
     internal val appState = AppStateStore.get(paths)
@@ -165,6 +172,8 @@ class LocalHost private constructor(context: Context) : HostLink {
     internal val bundle by lazy { ServiceBundle.install(application) }
     internal val skills by lazy { Skills(File(bundle, "skills"), File(profileRoot, "skills")) }
     internal val downloads = java.util.concurrent.ConcurrentHashMap<String, FileDownload>()
+    internal val actionPolicies by lazy { ActionPolicies(File(activeProfile.stateRoot, "policy.json")) }
+    internal val approvals by lazy { ActionApproval(actionPolicies) }
 
     internal fun profile(): Profile {
         val pending = File(paths.pendingRenames, activeProfile.id).takeIf { it.isFile }?.readText()?.trim()
@@ -184,7 +193,7 @@ class LocalHost private constructor(context: Context) : HostLink {
             services = Services(bundle, File(profileRoot, AppStoragePaths.LOCAL_REPOSITORY), { AppLocale.get(application).serviceLocale(AppRegion.get(application).region.value) }) { asset("service-validation.js") },
             preferences = preferences,
             runtime = { asset("service-runtime.js") },
-            approver = { conversation, prompt -> confirm(conversation, prompt) },
+            approver = { conversation, action, prompt, defaultPolicy, args -> approves(conversation, action, prompt, args, defaultPolicy) },
         )
     }
     internal val secrets by lazy { Secret(application, File(paths.profileConfiguration(profileId), "secrets.json")) }
@@ -236,14 +245,15 @@ class LocalHost private constructor(context: Context) : HostLink {
             ),
             redactions = redactions,
             conversations = { conversation, name, arguments -> conversationFunction(conversation, name, arguments) },
-            providerFunctions = ProviderFunctions(providers) { conversation, prompt -> confirm(conversation, prompt) },
+            providerFunctions = ProviderFunctions(providers) { conversation, prompt -> approves(conversation, Actions.providerDeauthenticate, prompt) },
             scheduleFunctions = ScheduleFunctions(
                 schedules = schedules,
                 conversationID = { identifier(it) },
-                approve = { conversation, prompt -> confirm(conversation, prompt) },
+                approve = { conversation, action, prompt -> approves(conversation, action, prompt) },
                 runNow = { id -> scheduler.runNow(id) },
                 requireServices = { domains -> domains.forEach { services.resolveExisting(it) } },
             ),
+            requireApproval = { conversation, action, args, purpose -> requireApproval(conversation, action, args, purpose) },
             search = WebSearch { conversation, domain, query, limit, cursor -> services.searchPage(conversation, domain, query, limit, cursor) },
             user = UserFunctions(
                 ask = { conversation, body, options -> ask(conversation, body, options, allowsCustomAnswer = true) },
@@ -333,10 +343,8 @@ class LocalHost private constructor(context: Context) : HostLink {
         const val TITLE_LENGTH = 60
         const val FAILURE_LENGTH = 200
         val FILE_ROOTS = listOf("MEMORY.md", "artifacts", "skills", "repositories", "conversations", "tmp", "mounts")
-        const val ALLOW = "Allow"
         const val MAX_ANSWER = 2_000
         const val CANCELLED = "Cancelled"
-        const val DENY = "Deny"
         const val METHOD_NOT_FOUND = -32601
         const val INVALID_PARAMS = -32602
         const val INTERNAL_ERROR = -32603

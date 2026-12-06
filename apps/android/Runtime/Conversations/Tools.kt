@@ -14,6 +14,7 @@ import ai.openox.ox.runtime.services.web.publicweb.WebFetch
 import ai.openox.ox.runtime.vm.ExecutionBudget
 import ai.openox.ox.runtime.vm.ExecutionOutput
 import ai.openox.ox.runtime.vm.ExecutionVm
+import ai.openox.ox.runtime.vm.Actions
 import ai.openox.ox.runtime.vm.OxFunctionError
 import ai.openox.ox.runtime.vm.ToolCatalog
 import java.util.concurrent.atomic.AtomicInteger
@@ -43,6 +44,7 @@ internal class OxTools(
     private val conversations: suspend (conversation: Int, name: String, arguments: JsonObject) -> JsonElement,
     private val providerFunctions: ProviderFunctions,
     private val scheduleFunctions: ScheduleFunctions,
+    private val requireApproval: suspend (conversation: Int, action: String, args: JsonElement, purpose: String?) -> Unit,
 ) {
     private val vm = ExecutionVm(catalog)
 
@@ -74,7 +76,17 @@ internal class OxTools(
         return vm.run(source) { name, values, budget -> call(conversation, name, values, fetches, budget) }
     }
 
-    private suspend fun call(conversation: Int, name: String, arguments: JsonObject, fetches: AtomicInteger, budget: ExecutionBudget): JsonElement = when (name) {
+    private suspend fun call(conversation: Int, name: String, arguments: JsonObject, fetches: AtomicInteger, budget: ExecutionBudget): JsonElement {
+        val action = TRACKED_AS[name] ?: name
+        if (action in Actions.builtIn && action !in GATED_INSIDE) {
+            val purpose = (arguments["purpose"] as? JsonPrimitive)?.contentOrNull
+            val recorded = JsonObject(arguments - "purpose" - "content" - "base64" - "value")
+            budget.exempt { requireApproval(conversation, action, recorded, purpose) }
+        }
+        return dispatch(conversation, name, arguments, fetches, budget)
+    }
+
+    private suspend fun dispatch(conversation: Int, name: String, arguments: JsonObject, fetches: AtomicInteger, budget: ExecutionBudget): JsonElement = when (name) {
         "ox.web.search" -> budget.exempt { search.search(conversation, arguments) }
         "ox.schedule.list", "ox.schedule.create", "ox.schedule.delete", "ox.schedule.enable", "ox.schedule.run", "ox.schedule.complete" ->
             budget.exempt { scheduleFunctions.call(conversation, name, arguments) }
@@ -148,6 +160,16 @@ internal class OxTools(
     private fun tokens(characters: Int) = (characters + ToolCatalog.CHARACTERS_PER_TOKEN - 1) / ToolCatalog.CHARACTERS_PER_TOKEN
 
     private companion object {
+        /** Functions that apply their Action policy themselves, with a specific prompt. */
+        val GATED_INSIDE = setOf(
+            Actions.conversationDelete, Actions.providerDeauthenticate,
+            Actions.scheduleCreate, Actions.scheduleDelete, Actions.scheduleEnable, Actions.scheduleRun,
+        )
+        /** Functions iOS tracks under a different Action name; ls and find keep their iOS list and glob names. */
+        val TRACKED_AS = mapOf(
+            "ox.conversation.model" to Actions.appModel, "ox.conversation.setModel" to Actions.appSetModel,
+            "ox.conversation.rename" to Actions.appRenameConversation, "ox.fs.ls" to Actions.fsList, "ox.fs.find" to Actions.fsGlob,
+        )
         const val MAX_TITLE = 50
         val FILE_OPERATIONS = mapOf(
             "ox.fs.stat" to "stat", "ox.fs.ls" to "list", "ox.fs.read" to "read", "ox.fs.write" to "write", "ox.fs.edit" to "edit",

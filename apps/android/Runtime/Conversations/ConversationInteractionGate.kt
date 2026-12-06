@@ -3,11 +3,11 @@ package ai.openox.ox.runtime.conversations
 import ai.openox.ox.android.remote.HostError
 import ai.openox.ox.diagnostics.OxLog
 import ai.openox.ox.runtime.LocalHost
-import ai.openox.ox.runtime.LocalHost.Companion.ALLOW
-import ai.openox.ox.runtime.LocalHost.Companion.DENY
 import ai.openox.ox.runtime.LocalHost.Companion.INVALID_PARAMS
 import ai.openox.ox.runtime.LocalHost.Prompt
 import ai.openox.ox.runtime.LocalHost.Session
+import ai.openox.ox.runtime.services.ActionApproval
+import ai.openox.ox.runtime.services.ActionPolicy
 import android.content.Context
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
@@ -25,17 +25,32 @@ internal suspend fun LocalHost.respond(session: Session, params: JsonObject, fro
     if (prompt.form?.isSensitive == true && !fromApp) throw HostError.Rpc(INVALID_PARAMS, "enter credentials in Ox, not through conversation responses")
     if (!prompt.accepts(answer)) throw HostError.Rpc(INVALID_PARAMS, "provide one of the prompt options or an allowed custom answer")
     prompt.answer.complete(answer)
-    OxLog.info("localHost.prompt.answered", "conversation" to session.number, "allowed" to (answer == ALLOW))
+    OxLog.info("localHost.prompt.answered", "conversation" to session.number, "option" to prompt.options.indexOf(answer))
     return buildJsonObject {
         put("conversationId", identifier(session.number))
         put("promptId", prompt.id)
     }
 }
 
-internal suspend fun LocalHost.confirm(conversation: Int, text: String): Boolean = ask(conversation, text, listOf(ALLOW, DENY), allowsCustomAnswer = false) == ALLOW
+/** Applies the Action's policy and, when it asks, presents Approve, Always allow and Deny, like iOS ConversationInteractionGate.requireApproval. */
+internal suspend fun LocalHost.requireApproval(
+    conversation: Int,
+    action: String,
+    args: JsonElement? = null,
+    purpose: String? = null,
+    prompt: String? = null,
+    defaultPolicy: ActionPolicy? = null,
+) = approvals.require(action, defaultPolicy, args, purpose, prompt) { request ->
+    ask(conversation, request.prompt, request.options, allowsCustomAnswer = false, approval = true)
+}
 
-internal suspend fun LocalHost.ask(conversation: Int, text: String, options: List<String>, allowsCustomAnswer: Boolean, form: UserInputForm? = null): String? {
-    val prompt = Prompt(UUID.randomUUID().toString().uppercase(), text, CompletableDeferred(), options, allowsCustomAnswer, form)
+/** Boolean form for callers that report their own denial. Blocked and stopped answers count as denied. */
+internal suspend fun LocalHost.approves(conversation: Int, action: String, prompt: String? = null, args: JsonElement? = null, defaultPolicy: ActionPolicy? = null): Boolean =
+    approvals.request(action, defaultPolicy, args, prompt = prompt) { request -> ask(conversation, request.prompt, request.options, allowsCustomAnswer = false, approval = true) } ==
+        ActionApproval.Outcome.Approved
+
+internal suspend fun LocalHost.ask(conversation: Int, text: String, options: List<String>, allowsCustomAnswer: Boolean, form: UserInputForm? = null, approval: Boolean = false): String? {
+    val prompt = Prompt(UUID.randomUUID().toString().uppercase(), text, CompletableDeferred(), options, allowsCustomAnswer, form, approval)
     withContext(serial) {
         val session = sessions[conversation] ?: return@withContext null
         session.prompt = prompt

@@ -1,6 +1,7 @@
 package ai.openox.ox.runtime.schedules
 
 import ai.openox.ox.diagnostics.OxLog
+import ai.openox.ox.runtime.vm.Actions
 import ai.openox.ox.runtime.vm.OxFunctionError
 import java.time.Instant
 import java.time.ZoneId
@@ -18,7 +19,7 @@ import kotlinx.serialization.json.put
 internal class ScheduleFunctions(
     private val schedules: Schedules,
     private val conversationID: (Int) -> String,
-    private val approve: suspend (conversation: Int, prompt: String) -> Boolean,
+    private val approve: suspend (conversation: Int, action: String, prompt: String) -> Boolean,
     private val runNow: suspend (id: String) -> Unit,
     private val requireServices: suspend (List<String>) -> Unit,
 ) {
@@ -28,7 +29,7 @@ internal class ScheduleFunctions(
             "ox.schedule.create" -> create(conversation, arguments)
             "ox.schedule.delete" -> {
                 val schedule = owned(arguments)
-                authorize(conversation, "Delete the schedule “${schedule.name}”? This can't be undone.")
+                authorize(conversation, Actions.scheduleDelete, "Delete the schedule “${schedule.name}”? This can't be undone.")
                 schedules.delete(schedule.id)
                 OxLog.info("schedule.delete", "id" to schedule.id)
                 buildJsonObject {
@@ -39,14 +40,14 @@ internal class ScheduleFunctions(
             "ox.schedule.enable" -> {
                 val schedule = owned(arguments)
                 val enabled = (arguments["enabled"] as? JsonPrimitive)?.booleanOrNull ?: throw ScheduleError("Provide enabled.")
-                authorize(conversation, if (enabled) "Turn on the schedule “${schedule.name}”?" else "Pause the schedule “${schedule.name}”?")
+                authorize(conversation, Actions.scheduleEnable, if (enabled) "Turn on the schedule “${schedule.name}”?" else "Pause the schedule “${schedule.name}”?")
                 if (enabled) requireServices(schedule.services)
                 schedules.setEnabled(schedule.id, enabled)
                 schedules.all.first { it.id == schedule.id }.result()
             }
             "ox.schedule.run" -> {
                 val schedule = owned(arguments)
-                authorize(conversation, "Run the schedule “${schedule.name}” now?")
+                authorize(conversation, Actions.scheduleRun, "Run the schedule “${schedule.name}” now?")
                 requireServices(schedule.services)
                 runNow(schedule.id)
                 buildJsonObject {
@@ -95,7 +96,7 @@ internal class ScheduleFunctions(
         val deadline = arguments.text("deadline")?.let(::parseDate)
         val services = (arguments["services"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
         requireServices(services)
-        authorize(conversation, "Create the schedule “${name.trim()}” (${recurrence.summary})?")
+        authorize(conversation, Actions.scheduleCreate, "Create the schedule “${name.trim()}” (${recurrence.summary})?")
         schedules.load()
         val schedule = schedules.create(
             name, prompt, services, arguments.text("condition")?.takeIf { it.isNotBlank() }, deadline,
@@ -111,8 +112,8 @@ internal class ScheduleFunctions(
         return schedules.all.firstOrNull { it.id == id } ?: throw ScheduleError("No schedule with id '${arguments.text("id")}' exists in this Profile.")
     }
 
-    private suspend fun authorize(conversation: Int, prompt: String) {
-        if (!approve(conversation, prompt)) throw OxFunctionError("permission_denied", "The user did not allow this schedule change. Stop and do not retry unless the user asks")
+    private suspend fun authorize(conversation: Int, action: String, prompt: String) {
+        if (!approve(conversation, action, prompt)) throw OxFunctionError("permission_denied", "The user did not allow this schedule change. Stop and do not retry unless the user asks")
     }
 
     private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
