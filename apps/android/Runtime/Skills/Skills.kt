@@ -33,28 +33,22 @@ object SkillFiles {
         return "---\nname: ${skill.name}\ndescription: $description$services\n---\n\n${skill.instructions.trim()}\n"
     }
 
-    fun validated(name: String, description: String, instructions: String, services: List<String>): Skill {
-        val trimmedDescription = description.trim().ifEmpty { throw SkillError("Skill description cannot be empty.") }
-        val trimmedInstructions = instructions.trim().ifEmpty { throw SkillError("Skill instructions cannot be empty.") }
-        val cleanServices = services.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct()
-        val skill = Skill(name, trimmedDescription, trimmedInstructions, cleanServices, SkillOwner.User)
-        if (parse(serialize(skill), name, SkillOwner.User) == null || serialize(skill).toByteArray().size > MAXIMUM_BYTES) throw SkillError("The skill package is invalid or too large.")
-        return skill
-    }
     private val localName = Regex("^[a-z0-9]+(?:-[a-z0-9]+)*$")
     private val serviceName = Regex("^[a-z0-9]+(?:[.:-][a-z0-9]+)*$")
 
-    fun parse(text: String, directoryName: String, owner: SkillOwner): Skill? {
+    fun parse(text: String, directoryName: String, owner: SkillOwner): Skill? = runCatching { parsed(text, directoryName, owner) }.getOrNull()
+
+    fun parsed(text: String, directoryName: String, owner: SkillOwner = SkillOwner.User): Skill {
         val normalized = text.replace("\r\n", "\n")
-        if (!normalized.startsWith("---\n")) return null
         val content = normalized.removePrefix("---\n")
-        val closing = content.indexOf("\n---\n").takeIf { it >= 0 } ?: return null
-        val fields = parseFields(content.substring(0, closing)) ?: return null
-        val instructions = content.substring(closing + 5).trim()
-        val description = fields["description"]?.trim()
-        if (!localName.matches(directoryName) || directoryName.length > 100 || fields["name"] != directoryName || description.isNullOrEmpty() || instructions.isEmpty()) return null
-        val services = fields["services"]?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
-        if (!services.all(serviceName::matches)) return null
+        val closing = content.indexOf("\n---\n").takeIf { normalized.startsWith("---\n") && it >= 0 } ?: throw SkillError("SKILL.md must start with frontmatter between two --- lines.")
+        val fields = parseFields(content.substring(0, closing)).orEmpty()
+        if (!localName.matches(directoryName) || directoryName.length > 100) throw SkillError("User skill names must use lowercase kebab-case.")
+        if (fields["name"] != directoryName) throw SkillError("The frontmatter name must be $directoryName, matching the skill's folder.")
+        val description = fields["description"]?.trim()?.takeIf { it.isNotEmpty() } ?: throw SkillError("Skill description cannot be empty.")
+        val instructions = content.substring(closing + 5).trim().ifEmpty { throw SkillError("Skill instructions cannot be empty.") }
+        val services = fields["services"]?.split(',')?.map { it.trim().lowercase() }?.filter { it.isNotEmpty() }.orEmpty()
+        if (!services.all(serviceName::matches)) throw SkillError("Skill services must be a comma-separated list of service domains.")
         return Skill(directoryName, description, instructions, services.distinct(), owner)
     }
 
@@ -93,6 +87,8 @@ class Skills(private val system: File, private val profile: File) {
     }
 
     fun exists(name: String): Boolean = File(profile, name).exists()
+
+    fun text(name: String): String? = File(profile, "$name/${SkillFiles.FILE_NAME}").takeIf { it.isFile }?.readText()
 
     private fun list(root: File, owner: SkillOwner): List<Skill> =
         root.listFiles().orEmpty().filter { it.isDirectory }.sortedBy { it.name }.mapNotNull { directory ->

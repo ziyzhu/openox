@@ -52,7 +52,7 @@ class ToolCatalog private constructor(
         private val FUNCTIONS = listOf(
             "ox.fs.stat", "ox.fs.ls", "ox.fs.read", "ox.fs.write", "ox.fs.edit", "ox.fs.mkdir", "ox.fs.rm", "ox.fs.move", "ox.fs.copy", "ox.fs.find", "ox.fs.grep",
             "ox.web.search", "ox.web.fetch", "ox.conversation.rename",
-            "ox.conversation.start", "ox.conversation.send", "ox.conversation.wait", "ox.conversation.read", "ox.conversation.stop", "ox.conversation.children",
+            "ox.conversation.start", "ox.conversation.send", "ox.conversation.wait", "ox.conversation.search", "ox.conversation.stop", "ox.conversation.children",
             "ox.conversation.model", "ox.conversation.setModel", "ox.conversation.delete",
             "ox.provider.list", "ox.provider.default", "ox.provider.get", "ox.provider.models", "ox.provider.deauthenticate",
             "ox.schedule.list", "ox.schedule.create", "ox.schedule.delete", "ox.schedule.enable", "ox.schedule.run", "ox.schedule.complete",
@@ -62,7 +62,7 @@ class ToolCatalog private constructor(
             "ox.service.list", "ox.service.inspect", "ox.service.validate", "ox.service.attach", "ox.service.detach", "ox.service.listAttached",
             "ox.service.invoke", "ox.repository.list",
             "ox.user.choose", "ox.user.input", "ox.user.follow", "ox.user.progress",
-            "ox.skill.create", "ox.skill.copy", "ox.skill.delete", "ox.skill.run",
+            "ox.skill.run",
             "ox.secret.list", "ox.secret.add", "ox.secret.delete",
         )
         private val CONTRACT_FILES = listOf("fs", "web", "conversation", "service", "repository", "user", "skill", "secret", "provider", "schedule")
