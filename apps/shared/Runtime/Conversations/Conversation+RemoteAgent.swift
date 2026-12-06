@@ -460,7 +460,7 @@ extension Conversation {
             guard let started = invocations.removeValue(forKey: call.id) else { return }
             let text = result.content.compactMap { if case .text(let text) = $0 { text.text } else { nil } }.joined(separator: "\n")
             Execution.$currentID.withValue(started.execution) {
-                for case .attachment(let file) in result.content { embedFile(file) }
+                for case .attachment(let file) in result.content { attachMedia(file) }
                 resolveInvocation(invocationID: started.invocation, outcome: result.isError ? .failed(text) : .succeeded(.string(text)))
             }
             finishExecution(started.execution, output: text, isError: result.isError)

@@ -1098,7 +1098,7 @@ final class Conversation: Identifiable {
         Log.session.info("Conversation.embedSkill name=\(skill.name)")
     }
 
-    private func attachMedia(_ file: FileItem) {
+    func attachMedia(_ file: FileItem) {
         let execution = ensureExecutionContext()
         appendExecutionFile(file, to: execution.id)
         document.apply(.execution(execution.id, .embed(.media(file))))
