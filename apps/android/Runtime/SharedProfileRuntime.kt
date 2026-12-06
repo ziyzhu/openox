@@ -15,6 +15,7 @@ import ai.openox.ox.runtime.credentials.SecretFunctions
 import ai.openox.ox.runtime.conversations.UserFunctions
 import ai.openox.ox.runtime.conversations.UserInputForm
 import ai.openox.ox.runtime.conversations.ask
+import ai.openox.ox.runtime.conversations.conversationFunction
 import ai.openox.ox.runtime.conversations.confirm
 import ai.openox.ox.runtime.conversations.create
 import ai.openox.ox.runtime.conversations.load
@@ -124,6 +125,9 @@ class LocalHost(context: Context) : HostLink {
         var prompt: Prompt? = null
         var followIntents: List<FollowIntent> = emptyList()
         var progress: List<Pair<Int, String>> = emptyList()
+        var parent: Int? = null
+        var titled = false
+        var children: List<Int> = emptyList()
         var loaded = false
         var choice = MOCK
         val running: Boolean get() = run is Run.Active
@@ -224,6 +228,7 @@ class LocalHost(context: Context) : HostLink {
                 redact = { conversation, values -> redactions.getOrPut(conversation) { java.util.concurrent.ConcurrentHashMap.newKeySet() } += values.filter { it.length >= 4 } },
             ),
             redactions = redactions,
+            conversations = { conversation, name, arguments -> conversationFunction(conversation, name, arguments) },
             search = WebSearch { conversation, domain, query, limit, cursor -> services.searchPage(conversation, domain, query, limit, cursor) },
             user = UserFunctions(
                 ask = { conversation, body, options -> ask(conversation, body, options, allowsCustomAnswer = true) },
