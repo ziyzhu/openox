@@ -143,6 +143,11 @@ class BrowserPages private constructor(private val application: Context) {
         listOfNotNull(page.frame)
     }
 
+    /** The page's navigation generation once loaded, or null when it is closed, loading or owned elsewhere, as iOS isReady/navigationGeneration. */
+    suspend fun generation(owner: Int, pageId: String): Int? = withContext(Dispatchers.Main.immediate) {
+        pages[pageId]?.takeIf { it.owner == owner && !it.loading && it.failure == null }?.generation
+    }
+
     suspend fun frame(owner: Int, frameId: String): Frame = withContext(Dispatchers.Main.immediate) { target(owner, frameId).frame ?: throw stale() }
 
     suspend fun evaluate(owner: Int, frameId: String, script: String, timeoutMs: Long = EVALUATE_MS): JsonElement = withContext(Dispatchers.Main.immediate) {

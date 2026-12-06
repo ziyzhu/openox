@@ -170,7 +170,9 @@ class LocalHost private constructor(context: Context) : HostLink {
         var modelChange: ai.openox.ox.runtime.conversations.ModelSelectionChange? = null
         val running: Boolean get() = run is Run.Active
     }
-    internal val application = context.applicationContext
+    internal val application = context.applicationContext.also {
+        ai.openox.ox.runtime.services.web.ModelServiceContract.install(it.assets.open("agent/standard-service-actions.json").bufferedReader().use { reader -> reader.readText() })
+    }
     internal val preferences = application.getSharedPreferences("agent", Context.MODE_PRIVATE)
     internal val serial = Dispatchers.Default.limitedParallelism(1)
     internal val scope = CoroutineScope(SupervisorJob() + serial)

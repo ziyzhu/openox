@@ -16,7 +16,36 @@ class ServiceDefinition(val domain: String, val manifest: JsonObject, val source
     val revision: String = MessageDigest.getInstance("SHA-256").digest(source.toByteArray()).take(8).joinToString("") { "%02x".format(it) }
     val actions: List<JsonObject> = (manifest["actions"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
     val sessions: Boolean = action(LIST_SESSIONS) != null && action(LOGIN) != null
-    val standard: List<String> = STANDARD.filter { id -> action(id) != null && (id == SEARCH || sessions) }
+    val standard: List<String> by lazy { standardActionIds() }
+
+    /** Whether the website exposes the standard conversation action, as iOS supportsConversation. */
+    val supportsConversation: Boolean get() = action(ai.openox.ox.runtime.services.web.WebConversationContract.ACTION_ID) != null
+
+    /**
+     * Standard action IDs as iOS standardServiceActions: sessions need both listSessions and login; listModels and
+     * conversation must match the shared contracts exactly after normalization.
+     */
+    private fun standardActionIds(): List<String> {
+        val contracts = ai.openox.ox.runtime.services.web.ModelServiceContract.standardWebActions
+        val definitions = (manifest["\$defs"] as? JsonObject).orEmpty()
+        if (contracts.isEmpty()) return STANDARD.filter { id -> action(id) != null && (id == SEARCH || sessions) }
+        return contracts.mapNotNull { expected ->
+            val id = expected.string("id") ?: return@mapNotNull null
+            val action = action(id) ?: return@mapNotNull null
+            when (id) {
+                LIST_SESSIONS, LOGIN -> id.takeIf { sessions }
+                SEARCH -> id
+                else -> id.takeIf {
+                    val normalize = { value: kotlinx.serialization.json.JsonElement?, defs: Map<String, kotlinx.serialization.json.JsonElement> ->
+                        value?.let { runCatching { ai.openox.ox.runtime.services.web.ModelServiceContract.normalized(it, defs) }.getOrNull() }
+                    }
+                    val input = normalize(action["inputSchema"], definitions)
+                    val output = normalize(action["outputSchema"], definitions)
+                    input != null && output != null && input == normalize(expected["inputSchema"], emptyMap()) && output == normalize(expected["outputSchema"], emptyMap())
+                }
+            }
+        }
+    }
 
     fun action(id: String): JsonObject? = actions.firstOrNull { it.string("id") == id }
 
