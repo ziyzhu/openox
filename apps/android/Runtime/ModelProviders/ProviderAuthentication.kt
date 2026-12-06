@@ -124,9 +124,14 @@ class ProviderOAuthAccount(private val definition: ProviderDefinition, private v
     private suspend fun poll(grant: DeviceGrant): Boolean {
         while (System.currentTimeMillis() < grant.expiresAt) {
             delay(grant.interval)
-            val response = post(definition.auth.tokenURL!!, mapOf(
-                "client_id" to definition.auth.clientID!!, "device_code" to grant.deviceCode, "grant_type" to "urn:ietf:params:oauth:grant-type:device_code",
-            ), allowOAuthError = true)
+            // The user is in the browser, and Android blocks background network access; retry until Ox returns.
+            val response = try {
+                post(definition.auth.tokenURL!!, mapOf(
+                    "client_id" to definition.auth.clientID!!, "device_code" to grant.deviceCode, "grant_type" to "urn:ietf:params:oauth:grant-type:device_code",
+                ), allowOAuthError = true)
+            } catch (_: IOException) {
+                continue
+            }
             when (response.text("error")) {
                 "authorization_pending" -> continue
                 "slow_down" -> grant.interval += 5_000

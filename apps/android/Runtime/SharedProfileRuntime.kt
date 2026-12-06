@@ -64,6 +64,7 @@ import ai.openox.ox.runtime.services.repository.OxRepositories
 import ai.openox.ox.runtime.services.mcp.McpServices
 import ai.openox.ox.runtime.services.ApiServices
 import ai.openox.ox.runtime.conversations.apiCredential
+import ai.openox.ox.runtime.conversations.providerChoosesAccount
 import ai.openox.ox.runtime.conversations.providerSignIn
 import ai.openox.ox.runtime.services.mcp.RemoteMCPOAuth
 import ai.openox.ox.runtime.services.ServicePreferences
@@ -339,6 +340,7 @@ class LocalHost private constructor(context: Context) : HostLink {
                 approve = { conversation, prompt -> approves(conversation, Actions.providerDeauthenticate, prompt) },
                 credential = { conversation, entry -> providerCredential(conversation, entry) },
                 signIn = { conversation, entry -> providerSignIn(conversation, entry) },
+                chooseAccount = { conversation, entry -> providerChoosesAccount(conversation, entry) },
             ),
             scheduleFunctions = ScheduleFunctions(
                 schedules = schedules,

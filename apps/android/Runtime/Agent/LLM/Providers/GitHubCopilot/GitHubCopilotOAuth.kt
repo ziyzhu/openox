@@ -56,9 +56,15 @@ object GitHubCopilotOAuth {
     suspend fun poll(http: OkHttpClient, grant: GitHubCopilotDeviceGrant): GitHubCopilotTokens {
         var interval = grant.interval
         while (System.currentTimeMillis() < grant.expiresAt) {
-            val fields = post(http, ACCESS_TOKEN_URL, mapOf(
-                "client_id" to CLIENT_ID, "device_code" to grant.deviceCode, "grant_type" to "urn:ietf:params:oauth:grant-type:device_code",
-            ))
+            // The user is in the browser, and Android blocks background network access; retry until Ox returns.
+            val fields = try {
+                post(http, ACCESS_TOKEN_URL, mapOf(
+                    "client_id" to CLIENT_ID, "device_code" to grant.deviceCode, "grant_type" to "urn:ietf:params:oauth:grant-type:device_code",
+                ))
+            } catch (_: IOException) {
+                delay(interval)
+                continue
+            }
             fields.text("access_token")?.takeIf { it.isNotEmpty() }?.let { token ->
                 val available = try {
                     availableModelIDs(http, token)

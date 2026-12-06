@@ -628,8 +628,8 @@ class ModelTransports(private val http: OkHttpClient) {
         const val CLAUDE_SUBSCRIPTION_IDENTITY = "You are Claude Code, Anthropic's official CLI for Claude."
         val JSON_MEDIA = "application/json".toMediaType()
         val ADAPTER_HEADERS = mapOf(
-            "openrouter" to mapOf("HTTP-Referer" to "https://github.com/ziyzhu/openox", "X-OpenRouter-Title" to "Ox"),
-            "xai" to mapOf("User-Agent" to "Ox/Android"),
+            "openrouter" to ai.openox.ox.runtime.agent.llm.providers.openrouter.OpenRouterProvider.headers,
+            "xai" to ai.openox.ox.runtime.agent.llm.providers.xai.XAIProvider.headers,
             "github-copilot" to ai.openox.ox.runtime.agent.llm.providers.githubcopilot.GitHubCopilotProvider.headers,
         )
         val KEYED_ADAPTERS = setOf("openrouter", "xai")
