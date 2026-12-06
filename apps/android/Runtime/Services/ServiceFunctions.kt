@@ -45,6 +45,7 @@ class ServiceTools(
     internal val scratch: (conversation: Int) -> java.io.File = { java.io.File(System.getProperty("java.io.tmpdir") ?: "/tmp") },
     private val mcp: McpServices? = null,
     private val apis: ApiServices? = null,
+    private val natives: ai.openox.ox.runtime.services.native.NativeServiceOperations? = null,
     /** Reads a Profile or granted-folder file for MCP file inputs. */
     private val readFile: suspend (conversation: Int, path: String) -> ByteArray = { _, _ -> throw OxFunctionError("unavailable", "File transfers are not available") },
     /** Saves MCP result files in the conversation folder, returning their paths. */
@@ -98,6 +99,7 @@ class ServiceTools(
             buildJsonArray {
                 if (kind == null || kind == "mcp") mcp?.definitions()?.forEach { add(mcp.summary(it, it.domain in attached)) }
                 if (kind == null || kind == "api") apis?.services()?.forEach { add(apis.summary(it, it.domain in attached)) }
+                if (kind == null || kind == "ios") natives?.services()?.forEach { add(natives.summary(it, it.domain in attached)) }
                 if (kind == null || kind == "web") services.entries().forEach { entry ->
                     add(entry.definition?.summary(entry.domain in attached) ?: buildJsonObject {
                         put("domain", entry.domain)
@@ -114,6 +116,7 @@ class ServiceTools(
         }
         "ox.service.inspect" -> mcpDefinition(arguments.required("domain"))?.let { mcp!!.inspect(it, it.domain in attached(conversation), arguments.string("cursor")) }
             ?: apis?.find(arguments.required("domain"))?.let { apis.inspect(it, it.domain in attached(conversation), arguments.string("cursor")) }
+            ?: arguments.required("domain").takeIf { it.startsWith("ios:") }?.let { natives?.find(it) }?.let { natives!!.inspect(it, it.domain in attached(conversation)) }
             ?: inspect(conversation, arguments)
         "ox.service.validate" -> services.validate(arguments.required("domain"))
         "ox.service.update" -> update(conversation, arguments)
@@ -133,13 +136,18 @@ class ServiceTools(
         } ?: apis?.find(arguments.required("domain"))?.let { service ->
             attach(conversation, service.domain)
             apis.summary(service, attached = true)
+        } ?: arguments.required("domain").takeIf { it.startsWith("ios:") }?.let { natives?.find(it) }?.let { service ->
+            attach(conversation, service.domain)
+            natives!!.summary(service, attached = true)
         } ?: run {
             val service = services.resolve(arguments.required("domain"))
             attach(conversation, service.domain)
             service.summary(attached = true)
         }
         "ox.service.detach" -> {
-            val domain = mcpDefinition(arguments.required("domain"))?.domain ?: services.resolve(arguments.required("domain")).domain
+            val requested = arguments.required("domain")
+            val domain = mcpDefinition(requested)?.domain ?: apis?.find(requested)?.domain
+                ?: requested.takeIf { it.startsWith("ios:") }?.let { natives?.find(it)?.domain } ?: services.resolve(requested).domain
             preferences.edit { putStringSet(key(conversation), attached(conversation) - domain) }
             buildJsonObject {
                 put("domain", domain)
@@ -149,6 +157,7 @@ class ServiceTools(
         "ox.service.listAttached" -> buildJsonArray {
             attachedMcp(conversation).forEach { add(mcp!!.summary(it, attached = true)) }
             apis?.services()?.filter { it.domain in attached(conversation) }?.forEach { add(apis.summary(it, attached = true)) }
+            natives?.services()?.filter { it.domain in attached(conversation) }?.forEach { add(natives.summary(it, attached = true)) }
             attachedServices(conversation).forEach { add(it.summary(attached = true)) }
         }
         "ox.service.invoke" -> budget.exempt { invoke(conversation, arguments) }
@@ -261,6 +270,24 @@ class ServiceTools(
             return service.invoke(parts[2], input) { label, required ->
                 approver.allows(conversation, "api:${service.domain}:${parts[2]}", "${apis.name(service)} - $label", if (required) ActionPolicy.Ask else ActionPolicy.Allow, input)
             }
+        }
+        if (parts.size == 3 && parts[0] == "ios" && natives != null) {
+            val service = natives.find("ios:${parts[1]}") ?: throw OxFunctionError("service_not_found", "No native service is defined for ios:${parts[1]}")
+            attach(conversation, service.domain)
+            if (parts[2] == "permissionStatus" || parts[2] == "requestPermission") {
+                if (parts[2] == "requestPermission" && !approver.allows(conversation, Actions.serviceLogin, null, null, buildJsonObject { put("domain", service.domain) })) {
+                    throw OxFunctionError("permission_denied", "The user did not allow requesting ${service.name} access. Stop and do not retry unless the user asks")
+                }
+                return natives.standard(service, parts[2])
+            }
+            val action = service.action(parts[2]) ?: throw OxFunctionError("unknown_action", "${service.domain}:${parts[2]} is not an action of this service")
+            val input = arguments["input"] as? JsonObject ?: JsonObject(emptyMap())
+            val label = (action["label"] as? JsonPrimitive)?.contentOrNull ?: parts[2]
+            val required = (action["requireApproval"] as? JsonPrimitive)?.content == "true"
+            if (!approver.allows(conversation, "${service.domain}:${parts[2]}", "${service.name} - $label", if (required) ActionPolicy.Ask else ActionPolicy.Allow, input)) {
+                throw OxFunctionError("permission_denied", "The user did not allow ${service.name} - $label. Stop and do not retry unless the user asks")
+            }
+            return natives.invoke(conversation, service, parts[2], input)
         }
         if (parts.size != 3 || parts[0] != "web") {
             throw OxFunctionError("unavailable", "Only web service actions named web:<domain>:<action> are available on this device yet")
