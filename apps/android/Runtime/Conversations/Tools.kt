@@ -72,7 +72,8 @@ internal class OxTools(
 
     private suspend fun call(conversation: Int, name: String, arguments: JsonObject, fetches: AtomicInteger, budget: ExecutionBudget): JsonElement = when (name) {
         "ox.web.search" -> budget.exempt { search.search(conversation, arguments) }
-        "ox.conversation.start", "ox.conversation.send", "ox.conversation.wait", "ox.conversation.read", "ox.conversation.stop", "ox.conversation.children" ->
+        "ox.conversation.start", "ox.conversation.send", "ox.conversation.wait", "ox.conversation.read", "ox.conversation.stop", "ox.conversation.children",
+        "ox.conversation.model", "ox.conversation.setModel", "ox.conversation.delete" ->
             budget.exempt { conversations(conversation, name, arguments) }
         "ox.web.fetch" -> {
             if (fetches.incrementAndGet() > ToolCatalog.MAX_FETCHES) throw OxFunctionError("limit_exceeded", "This execution already fetched ${ToolCatalog.MAX_FETCHES} resources")
