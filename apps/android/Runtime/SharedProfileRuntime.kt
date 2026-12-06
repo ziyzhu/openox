@@ -21,6 +21,7 @@ import ai.openox.ox.runtime.conversations.ask
 import ai.openox.ox.runtime.conversations.identifier
 import ai.openox.ox.runtime.conversations.conversationFunction
 import ai.openox.ox.runtime.conversations.approves
+import ai.openox.ox.runtime.conversations.providerCredential
 import ai.openox.ox.runtime.conversations.requireApproval
 import ai.openox.ox.runtime.conversations.create
 import ai.openox.ox.runtime.conversations.load
@@ -150,7 +151,7 @@ class LocalHost private constructor(context: Context) : HostLink {
     internal val scope = CoroutineScope(SupervisorJob() + serial)
     internal val sessions = mutableMapOf<Int, Session>()
     internal var active: Int? = null
-    internal val providers by lazy { ModelProviders.get(application) }
+    internal val providers by lazy { ModelProviders.get(application).also { it.catalogFile = File(activeProfile.stateRoot, "providers.json") } }
     internal val transports by lazy { ModelTransports(providers.http) }
     internal val paths = AppStoragePaths(application).also {
         LogFile.activate(it.logs)
@@ -245,7 +246,13 @@ class LocalHost private constructor(context: Context) : HostLink {
             ),
             redactions = redactions,
             conversations = { conversation, name, arguments -> conversationFunction(conversation, name, arguments) },
-            providerFunctions = ProviderFunctions(providers) { conversation, prompt -> approves(conversation, Actions.providerDeauthenticate, prompt) },
+            providerFunctions = ProviderFunctions(
+                providers = providers,
+                transports = transports,
+                approve = { conversation, prompt -> approves(conversation, Actions.providerDeauthenticate, prompt) },
+                credential = { conversation, entry -> providerCredential(conversation, entry) },
+                signIn = { _, _ -> false },
+            ),
             scheduleFunctions = ScheduleFunctions(
                 schedules = schedules,
                 conversationID = { identifier(it) },

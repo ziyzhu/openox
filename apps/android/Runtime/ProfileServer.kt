@@ -183,7 +183,13 @@ class ProfileServer(private val host: LocalHost, private val loopback: Boolean, 
                     if (pending.incrementAndGet() > MAX_PENDING) throw IllegalStateException("Profile request limit exceeded")
                     scope.launch {
                         try {
-                            respond(data)?.let { frames.send(OPCODE_TEXT, it.toByteArray()) }
+                            respond(data)?.let { reply ->
+                                try {
+                                    frames.send(OPCODE_TEXT, reply.toByteArray())
+                                } catch (error: java.io.IOException) {
+                                    OxLog.info("profileServer.reply.dropped", "reason" to "disconnected", "bytes" to reply.length)
+                                }
+                            }
                         } finally {
                             pending.decrementAndGet()
                         }

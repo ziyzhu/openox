@@ -19,6 +19,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import ai.openox.ox.runtime.modelproviders.ProviderDocuments
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -64,6 +65,7 @@ class ExecutionVm(private val catalog: ToolCatalog) {
                 }
                 engine.function("__oxNames") { Json.encodeToString(catalog.names) }
                 engine.function("__oxHelp") { catalog.help.toString() }
+                engine.function("__oxProviderSchema") { ProviderDocuments.schema.toString() }
                 engine.asyncFunction("__oxCall") { args ->
                     val name = args[0].toString()
                     try {
@@ -162,6 +164,12 @@ class ExecutionVm(private val catalog: ToolCatalog) {
                 };
                 invoke.help = () => help[name];
                 owner[parts.at(-1)] = invoke;
+              }
+              if (ox.provider) {
+                const schema = JSON.parse(__oxProviderSchema());
+                const help = ox.provider.schema?.help;
+                ox.provider.schema = () => JSON.parse(JSON.stringify(schema));
+                if (help) ox.provider.schema.help = help;
               }
               if (ox.skill?.run) {
                 const help = ox.skill.run.help;

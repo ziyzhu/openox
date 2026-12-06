@@ -6,6 +6,9 @@ import ai.openox.ox.runtime.LocalHost
 import ai.openox.ox.runtime.LocalHost.Companion.INVALID_PARAMS
 import ai.openox.ox.runtime.LocalHost.Prompt
 import ai.openox.ox.runtime.LocalHost.Session
+import ai.openox.ox.platform.models.L10n
+import ai.openox.ox.runtime.LocalHost.Companion.CANCELLED
+import ai.openox.ox.runtime.modelproviders.ProviderEntry
 import ai.openox.ox.runtime.services.ActionApproval
 import ai.openox.ox.runtime.services.ActionPolicy
 import android.content.Context
@@ -62,4 +65,17 @@ internal suspend fun LocalHost.ask(conversation: Int, text: String, options: Lis
     } finally {
         withContext(NonCancellable + serial) { sessions[conversation]?.let { if (it.prompt === prompt) it.prompt = null } }
     }
+}
+
+/** Presents the provider key form iOS shows from ProviderAuthenticationView and returns the entered key, or null when cancelled. */
+internal suspend fun LocalHost.providerCredential(conversation: Int, entry: ProviderEntry): String? {
+    val name = entry.definition.name.removeSuffix(" API").replace(" API ·", " ·")
+    val label = L10n.string(if (entry.custom) "Bearer token" else "API key")
+    val form = UserInputForm(
+        entry.definition.name,
+        listOf(UserInputField("key", "$name ${label.lowercase()}", null, UserInputField.Storage.Credential)),
+        entry.website?.let { it to L10n.string("Get API Key") },
+    )
+    val answer = ask(conversation, form.body, listOf(CANCELLED), allowsCustomAnswer = false, form = form)?.takeIf { it != CANCELLED } ?: return null
+    return form.values(answer)?.get("key")
 }

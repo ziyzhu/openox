@@ -19,6 +19,8 @@ class UserInputField(val name: String, val label: String, val prefill: String?, 
         data object Plain : Storage
         data class OneTime(val serviceID: String) : Storage
         data class Saved(val key: String, val serviceID: String) : Storage
+        /** A credential the Host keeps for its own use, such as a model provider key; never returned to JavaScript. */
+        data object Credential : Storage
     }
 }
 
@@ -54,6 +56,7 @@ class UserInputForm(val body: String, val fields: List<UserInputField>, val link
                         put("field", field.name)
                     })
                     is UserInputField.Storage.OneTime -> throw OxFunctionError("unavailable", "Sensitive one-time fields are not available on this device yet")
+                    UserInputField.Storage.Credential -> throw OxFunctionError("invalid_arguments", "Credential fields are resolved by the Host")
                 }
             }
         }

@@ -37,8 +37,39 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import okhttp3.OkHttpClient
 import okhttp3.Request
+
+@Serializable
+data class ModelSelection(val providerID: String, val modelID: String, val reasoningEffort: String? = null)
+
+/** The Profile's providers.json (format 2): saved provider definitions and the default model, as iOS ProviderCatalog. */
+@Serializable
+data class ProviderCatalog(val format: Int = 2, val providers: List<JsonObject> = emptyList(), val defaultModel: ModelSelection? = null) {
+    fun validate() {
+        val ids = providers.map { (it["id"] as? JsonPrimitive)?.contentOrNull }
+        if (format != 2 || ids.any { it == null } || ids.toSet().size != ids.size) throw IllegalStateException("Invalid or unsupported provider catalog")
+        providers.forEach { ProviderDocuments.decode(it, null) }
+    }
+
+    fun save(file: File) {
+        validate()
+        file.parentFile?.mkdirs()
+        val staged = File(file.parentFile, ".${file.name}.tmp")
+        staged.writeText(ProviderDocuments.pretty.encodeToString(serializer(), this) + "\n")
+        Files.move(staged.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+    }
+
+    companion object {
+        fun load(file: File): ProviderCatalog {
+            if (!file.isFile) return ProviderCatalog()
+            return ProviderDocuments.lenient.decodeFromString(serializer(), file.readText()).also { it.validate() }
+        }
+    }
+}
 
 class ModelProviders private constructor(context: Context) {
     private val application = context.applicationContext
@@ -50,10 +81,25 @@ class ModelProviders private constructor(context: Context) {
     private val bundledDiscovered: MutableMap<String, DiscoveredModels> =
         runCatching { json.decodeFromString(MapSerializer(String.serializer(), DiscoveredModels.serializer()), paths.discoveredModels.readText()) }.getOrNull().orEmpty().toMutableMap()
     private var modelCatalog: ProviderModelCatalog? = ProviderModelCatalog.load(paths.providerModelCatalog)
+
+    /** The active Profile's providers.json; LocalHost points this at the Profile's .ox folder. */
+    @Volatile
+    var catalogFile: File? = null
+        set(value) {
+            field = value
+            reloadCatalog()
+        }
+    private var catalog = ProviderCatalog()
+    private var catalogAvailable = true
     private val catalogLock = Mutex()
 
     @Serializable
     data class DiscoveredModels(val fetchedAtMs: Long, val models: List<ModelDefinition>)
+    init {
+        runCatching { ProviderDocuments.install(application.assets.open("agent/provider-definition.schema.json").bufferedReader().use { it.readText() }) }
+            .onFailure { OxLog.error("providers.schema.unavailable", "message" to it.message) }
+    }
+
     internal val bundled: List<BundledProvider> by lazy {
         val text = application.assets.open("agent/providers.json").bufferedReader().use { it.readText() }
         json.decodeFromString(ListSerializer(BundledProvider.serializer()), text)
@@ -90,14 +136,43 @@ class ModelProviders private constructor(context: Context) {
             OxLog.info("providers.default", "provider" to value?.first, "model" to value?.second)
         }
 
+    fun reloadCatalog() {
+        val file = catalogFile
+        try {
+            catalog = file?.let(ProviderCatalog::load) ?: ProviderCatalog()
+            catalogAvailable = true
+        } catch (error: Exception) {
+            catalog = ProviderCatalog()
+            catalogAvailable = false
+            OxLog.error("providers.catalog.unavailable", "message" to error.message)
+        }
+        refresh()
+    }
+
+    private fun saved(): Map<String, ProviderDefinition> = catalog.providers.mapNotNull { document ->
+        runCatching { ProviderDocuments.decode(document) }.onFailure { OxLog.error("providers.catalog.invalid", "message" to it.message) }.getOrNull()
+    }.associateBy { it.id }
+
+    fun source(providerId: String): String = when {
+        catalog.providers.any { (it["id"] as? JsonPrimitive)?.contentOrNull == providerId } -> if (bundled.any { it.definition.id == providerId }) "override" else "added"
+        customProviders().any { it.id == providerId } -> "added"
+        else -> "bundled"
+    }
+
     fun refresh() {
         val region = region
+        val replacements = saved()
         val catalog = bundled.filter { region in it.presentation.regions }.map {
             val signedIn = it.definition.id == ChatGptAccount.PROVIDER_ID && chatGpt.state.value is ChatGptAccount.State.SignedIn
+            val definition = replacements[it.definition.id]?.let { saved -> saved.copy(options = merged(saved.options, it.definition.options)) } ?: it.definition
             ProviderEntry(
-                withDiscoveredModels(resolved(it.definition), it), it.presentation.website, it.presentation.authNotice, custom = false, hasKey = signedIn || keys.has(it.definition.id),
+                withDiscoveredModels(resolved(definition), it), it.presentation.website, it.presentation.authNotice, custom = false, hasKey = signedIn || keys.has(it.definition.id),
                 iconUrl = it.presentation.iconURL, offer = it.presentation.offer,
             )
+        }
+        val bundledIds = bundled.map { it.definition.id }.toSet()
+        val added = replacements.values.filter { it.id !in bundledIds }.map { definition ->
+            ProviderEntry(resolved(definition), website = null, notice = null, custom = true, hasKey = keys.has(definition.id))
         }
         val custom = customProviders().map { provider ->
             val definition = ProviderDefinition(
@@ -106,7 +181,53 @@ class ModelProviders private constructor(context: Context) {
             )
             ProviderEntry(definition, website = null, notice = null, custom = true, hasKey = keys.has(provider.id))
         }
-        _entries.value = custom + catalog
+        _entries.value = custom + added + catalog
+    }
+
+    /** Saved options keep bundled defaults for fields they omit, like iOS withBundledOptions. */
+    private fun merged(saved: ProviderOptions, defaults: ProviderOptions): ProviderOptions = ProviderOptions(
+        headers = saved.headers.ifEmpty { defaults.headers }, extraBody = saved.extraBody.ifEmpty { defaults.extraBody },
+        maxTokensField = saved.maxTokensField ?: defaults.maxTokensField, reasoningFormat = saved.reasoningFormat ?: defaults.reasoningFormat,
+        reasoningEffort = saved.reasoningEffort ?: defaults.reasoningEffort, version = saved.version ?: defaults.version,
+        beta = saved.beta.ifEmpty { defaults.beta }, sessionHeader = saved.sessionHeader ?: defaults.sessionHeader,
+        cachesSystemPrompt = saved.cachesSystemPrompt ?: defaults.cachesSystemPrompt, cacheRouting = saved.cacheRouting ?: defaults.cacheRouting,
+        streaming = saved.streaming ?: defaults.streaming, accountHeader = saved.accountHeader ?: defaults.accountHeader,
+    )
+
+    /** Saves a provider definition as an override or a new provider, as iOS ProviderRegistry.save. */
+    @Synchronized
+    fun save(document: JsonObject): ProviderDefinition {
+        val definition = ProviderDocuments.decode(document)
+        if (definition.api !in SUPPORTED_PROTOCOLS) throw IllegalStateException("${definition.api.name} providers are not available on this device yet")
+        val stored = if (canDiscoverModels(definition.id)) definition.copy(models = emptyList()) else definition
+        val encoded = ProviderDocuments.encode(stored)
+        val providers = catalog.providers.filterNot { (it["id"] as? JsonPrimitive)?.contentOrNull == definition.id }
+        val index = catalog.providers.indexOfFirst { (it["id"] as? JsonPrimitive)?.contentOrNull == definition.id }
+        persist(catalog.copy(providers = if (index < 0) providers + encoded else providers.toMutableList().apply { add(index, encoded) }))
+        OxLog.info("providers.save", "provider" to definition.id, "models" to stored.models.size)
+        return definition
+    }
+
+    /** Removes a saved override or added provider and its credential, as iOS ProviderRegistry.delete. */
+    @Synchronized
+    fun delete(providerId: String) {
+        if (catalog.providers.none { (it["id"] as? JsonPrimitive)?.contentOrNull == providerId }) throw IllegalStateException("Provider has no saved override: $providerId")
+        val next = catalog.copy(
+            providers = catalog.providers.filterNot { (it["id"] as? JsonPrimitive)?.contentOrNull == providerId },
+            defaultModel = catalog.defaultModel?.takeIf { it.providerID != providerId },
+        )
+        persist(next)
+        keys.remove(providerId)
+        OxLog.info("providers.delete", "provider" to providerId)
+    }
+
+    private fun persist(next: ProviderCatalog) {
+        val file = catalogFile ?: throw IllegalStateException("No Profile is open")
+        if (!catalogAvailable) throw IllegalStateException("Provider catalog is unavailable. Open a compatible Ox version before making changes.")
+        if (ProviderCatalog.load(file) != catalog) throw IllegalStateException("provider configuration changed externally")
+        next.save(file)
+        catalog = next
+        refresh()
     }
 
     fun entry(providerId: String): ProviderEntry? = _entries.value.firstOrNull { it.definition.id == providerId }
