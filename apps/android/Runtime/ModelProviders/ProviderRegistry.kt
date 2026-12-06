@@ -380,7 +380,7 @@ class ModelProviders private constructor(context: Context) {
         private const val DEFAULT_MODEL_KEY = "defaultModel"
         private const val STREAM_IDLE_SECONDS = 120L
         private const val DISCOVERY_INTERVAL_MS = 12L * 60 * 60 * 1000
-        private val SUPPORTED_PROTOCOLS = setOf(WireProtocol.ChatCompletions, WireProtocol.Responses, WireProtocol.AnthropicMessages)
+        private val SUPPORTED_PROTOCOLS = setOf(WireProtocol.ChatCompletions, WireProtocol.Responses, WireProtocol.AnthropicMessages, WireProtocol.Gemini)
         private val SUPPORTED_AUTH = setOf(AuthKind.Bearer, AuthKind.ApiKey)
         private val KEYED_ADAPTERS = setOf("openrouter", "xai")
 

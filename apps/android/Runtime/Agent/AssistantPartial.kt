@@ -14,9 +14,9 @@ import okhttp3.Call
 
 class AssistantAssembler(private val request: ModelRequest, private val emit: (JsonElement) -> Unit) {
     private sealed interface Block {
-        class Text(val text: StringBuilder = StringBuilder()) : Block
+        class Text(val text: StringBuilder = StringBuilder(), var signature: String? = null) : Block
         class Thinking(val text: StringBuilder = StringBuilder(), var signature: String? = null) : Block
-        class Call(val id: String, val name: String, val arguments: StringBuilder = StringBuilder()) : Block
+        class Call(val id: String, val name: String, val arguments: StringBuilder = StringBuilder(), var signature: String? = null) : Block
     }
 
     private val blocks = mutableListOf<Block>()
@@ -42,6 +42,17 @@ class AssistantAssembler(private val request: ModelRequest, private val emit: (J
 
     fun signature(value: String) {
         (blocks.lastOrNull() as? Block.Thinking)?.signature = value
+    }
+
+    /** A complete Gemini part: signed text or thinking becomes its own block so the signature replays with it. */
+    fun signedPart(text: String, thinking: Boolean, signature: String) {
+        val block = if (thinking) Block.Thinking(StringBuilder(text), signature) else Block.Text(StringBuilder(text), signature)
+        open(block)
+        if (text.isNotEmpty()) delta(if (thinking) "thinking_delta" else "text_delta", text)
+    }
+
+    fun callSignature(key: String, value: String) {
+        calls[key]?.signature = value
     }
 
     fun call(key: String, id: String, name: String) {
@@ -131,6 +142,7 @@ class AssistantAssembler(private val request: ModelRequest, private val emit: (J
             is Block.Text -> {
                 put("type", "text")
                 put("text", block.text.toString())
+                block.signature?.let { put("textSignature", it) }
             }
             is Block.Thinking -> {
                 put("type", "thinking")
@@ -142,6 +154,7 @@ class AssistantAssembler(private val request: ModelRequest, private val emit: (J
                 put("id", block.id)
                 put("name", block.name)
                 put("arguments", arguments(block) ?: JsonObject(emptyMap()))
+                block.signature?.let { put("thoughtSignature", it) }
             }
         }
     }
