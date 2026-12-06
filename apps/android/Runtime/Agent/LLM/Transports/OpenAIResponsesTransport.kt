@@ -75,9 +75,30 @@ internal suspend fun ModelTransports.responses(request: ModelRequest, assembler:
         (request.effort ?: request.provider.options.reasoningEffort)?.let { effort -> putJsonObject("reasoning") { put("effort", effort) } }
         request.provider.options.extraBody.forEach { (key, value) -> put(key, value) }
     }
+    val handler = ResponsesEvents(assembler)
+    if (request.provider.options.streaming == "websocket-with-sse-fallback") {
+        OpenAIResponsesWebSocketPool.stream(this, request, body, handler)?.let { return it }
+    }
+    events(request, "${request.provider.url.trimEnd('/')}/responses", body) { _, event -> handler.handle(event) }
+    return handler.reason
+}
+
+/** Applies Responses stream events to the assistant, shared by SSE and WebSocket, as iOS OpenAIResponsesTransport.consume. */
+internal class ResponsesEvents(private val assembler: AssistantAssembler) {
     var reason = "stop"
-    events(request, "${request.provider.url.trimEnd('/')}/responses", body) { _, event ->
+        private set
+    var responseId: String? = null
+        private set
+    var output: kotlinx.serialization.json.JsonArray? = null
+        private set
+    var received = false
+        private set
+
+    /** Handles one event; true when the response reached a terminal event. */
+    fun handle(event: JsonObject): Boolean {
+        received = true
         when (event.string("type")) {
+            "response.created" -> responseId = (event["response"] as? JsonObject)?.string("id")
             "response.output_text.delta" -> event.string("delta")?.let(assembler::text)
             "response.output_item.done" -> (event["item"] as? JsonObject)?.takeIf { it.string("type") == "function_call" }?.let { item ->
                 val id = item.string("call_id") ?: "call_${UUID.randomUUID()}"
@@ -88,14 +109,17 @@ internal suspend fun ModelTransports.responses(request: ModelRequest, assembler:
             "response.completed", "response.incomplete" -> {
                 val response = event["response"] as? JsonObject
                 if (event.string("type") == "response.incomplete") reason = "length"
+                response?.string("id")?.let { responseId = it }
+                output = response?.get("output") as? kotlinx.serialization.json.JsonArray
                 (response?.get("usage") as? JsonObject)?.let { usage ->
                     assembler.usage(usage.int("input_tokens"), usage.int("output_tokens"), (usage["input_tokens_details"] as? JsonObject)?.int("cached_tokens"))
                 }
+                return true
             }
             "response.failed" -> throw ModelFailure((((event["response"] as? JsonObject)?.get("error")) as? JsonObject)?.string("message") ?: "The response failed")
             "error" -> throw ModelFailure(event.string("message") ?: (event["error"] as? JsonObject)?.string("message") ?: "stream error")
             else -> Unit
         }
+        return false
     }
-    return reason
 }

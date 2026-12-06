@@ -293,7 +293,10 @@ class LocalHost private constructor(context: Context) : HostLink {
     internal val redactions = java.util.concurrent.ConcurrentHashMap<Int, MutableSet<String>>()
     internal val schedules by lazy { Schedules(runtime, profileId) }
     internal val scheduler by lazy { ScheduleScheduler(this) }
-    internal val catalog = scope.async(start = CoroutineStart.LAZY) { ToolCatalog.load(application.assets) }
+    internal val catalog = scope.async(start = CoroutineStart.LAZY) {
+        ai.openox.ox.runtime.agent.ModelPromptRenderer.install(application.assets)
+        ToolCatalog.load(application.assets)
+    }
     internal val tools = scope.async(start = CoroutineStart.LAZY) {
         OxTools(
             catalog = catalog.await(),

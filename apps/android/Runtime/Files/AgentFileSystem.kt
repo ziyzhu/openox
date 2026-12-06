@@ -122,7 +122,16 @@ class ProfileFiles(
             return@withContext app(capability.conversation, operation, path, params, capability.operation, capability.path)
         }
         try {
-            buildJsonObject { put("value", perform(capability, operation, path, params)) }
+            val value = perform(capability, operation, path, params)
+            val unsupported = (value as? JsonObject)?.string("unsupported")
+            if (operation == "read" && unsupported == NOT_TEXT && IMAGE_EXTENSIONS.any { path.lowercase().endsWith(it) }) {
+                // Images read as text get iOS's guidance toward ox.vision.analyze and ox.fs.attach.
+                val guidance = ai.openox.ox.runtime.agent.ModelPromptRenderer.render(
+                    ai.openox.ox.runtime.agent.ModelPromptRenderer.Method.ImageReadGuidance, buildJsonObject { put("path", path) },
+                )
+                return@withContext buildJsonObject { put("value", JsonObject(value + ("unsupported" to kotlinx.serialization.json.JsonPrimitive(guidance)))) }
+            }
+            buildJsonObject { put("value", value) }
         } catch (refusal: Refusal) {
             buildJsonObject {
                 putJsonObject("error") {
@@ -335,7 +344,7 @@ class ProfileFiles(
         }
         return buildJsonObject {
             put("text", text)
-            put("unsupported", if (text == null) "This file is not UTF-8 text and cannot be read on this device yet." else null)
+            put("unsupported", if (text == null) NOT_TEXT else null)
             put("truncated", false)
         }
     }
@@ -375,6 +384,8 @@ class ProfileFiles(
         private val PRIVATE_ROOTS = setOf(".ox", "profile.json")
         private const val MOUNTS = "mounts"
         private const val APP = "app"
+        private const val NOT_TEXT = "This file is not UTF-8 text."
+        private val IMAGE_EXTENSIONS = listOf(".png", ".jpg", ".jpeg", ".gif", ".webp", ".heic", ".heif", ".bmp")
         private const val TEMPORARY = "tmp"
         private const val SKILLS = "skills"
         const val REPOSITORIES = "repositories"

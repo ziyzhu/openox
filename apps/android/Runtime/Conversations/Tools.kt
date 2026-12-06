@@ -1,6 +1,7 @@
 package ai.openox.ox.runtime.conversations
 
 import ai.openox.ox.diagnostics.OxLog
+import ai.openox.ox.runtime.agent.analyzeVision
 import ai.openox.ox.runtime.durable.AgentRuntimeException
 import ai.openox.ox.runtime.files.ProfileFiles
 import ai.openox.ox.runtime.modelproviders.ProviderFunctions
@@ -52,7 +53,7 @@ internal class OxTools(
     private val requireApproval: suspend (conversation: Int, action: String, args: JsonElement, purpose: String?) -> Unit,
     private val repositories: OxRepositories,
     /** Reads a Profile, conversation or granted-folder file's bytes, returning its filename and MIME type. */
-    private val media: suspend (conversation: Int, path: String) -> Triple<String, String, ByteArray>,
+    internal val media: suspend (conversation: Int, path: String) -> Triple<String, String, ByteArray>,
     /** Copies a resolved skill into the Local repository for sharing, returning the saved skill. */
     private val shareSkill: suspend (name: String) -> ai.openox.ox.runtime.skills.Skill,
 ) {
@@ -142,16 +143,7 @@ internal class OxTools(
 
     private suspend fun dispatch(conversation: Int, name: String, arguments: JsonObject, fetches: AtomicInteger, budget: ExecutionBudget): JsonElement = when (name) {
         "ox.fs.attach" -> budget.exempt { attach(conversation, arguments, fetches) }
-        "ox.vision.analyze" -> budget.exempt {
-            val raw = (arguments["source"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty().ifEmpty { throw OxFunctionError("invalid_arguments", "Provide source") }
-            val source = (resolvedFiles(conversation, "read", buildJsonObject { put("path", raw); arguments["purpose"]?.let { put("purpose", it) } })["path"] as? JsonPrimitive)?.contentOrNull ?: raw
-            val (filename, mimeType, data) = media(conversation, source)
-            if (!mimeType.startsWith("image/")) throw OxFunctionError("invalid_arguments", "ox.vision.analyze: file is not an image: $source")
-            runCatching { ai.openox.ox.runtime.files.ImagePreparer.inspect(data) }.getOrElse { throw OxFunctionError("invalid_image", it.message ?: "The image is invalid") }
-            val analysis = ai.openox.ox.runtime.agent.modeladapters.OnDeviceVisionAnalyzer.analyze(data)
-                ?: throw OxFunctionError("analysis_failed", "ox.vision.analyze: image could not be analyzed: $source")
-            analysis.json(filename, mimeType)
-        }
+        "ox.vision.analyze" -> budget.exempt { analyzeVision(conversation, arguments) }
         "ox.skill.share" -> budget.exempt {
             val skill = try {
                 shareSkill((arguments["name"] as? JsonPrimitive)?.contentOrNull.orEmpty())
@@ -230,7 +222,7 @@ internal class OxTools(
     }
 
     /** Sends a file or public URL to the model, as iOS attachFileSystem: images are downsampled, text inlined, PDFs and files attached. */
-    private suspend fun resolvedFiles(conversation: Int, operation: String, arguments: JsonObject): JsonObject = try {
+    internal suspend fun resolvedFiles(conversation: Int, operation: String, arguments: JsonObject): JsonObject = try {
         val purpose = arguments["purpose"]
         val validated = validateFiles(conversation, operation, arguments)
         JsonObject(arguments + validated.filterKeys { it in setOf("path", "from", "to") } + listOfNotNull(purpose?.let { "purpose" to it }))

@@ -81,7 +81,7 @@ internal fun JsonObject.blocks(type: String, field: String): String =
     (this["content"] as? JsonArray).orEmpty().mapNotNull { block -> (block as? JsonObject)?.takeIf { it.string("type") == type }?.string(field) }.joinToString("")
 
 /** The identity Anthropic requires first for Claude Pro/Max OAuth tokens, as iOS AnthropicProvider.subscriptionSystemIdentity. */
-internal const val CLAUDE_SUBSCRIPTION_IDENTITY = "You are Claude Code, Anthropic's official CLI for Claude."
+internal const val CLAUDE_SUBSCRIPTION_IDENTITY = ai.openox.ox.runtime.agent.llm.providers.AnthropicProvider.SUBSCRIPTION_SYSTEM_IDENTITY
 internal val JSON_MEDIA = "application/json".toMediaType()
 internal val ADAPTER_HEADERS = mapOf(
     "openrouter" to ai.openox.ox.runtime.agent.llm.providers.openrouter.OpenRouterProvider.headers,
