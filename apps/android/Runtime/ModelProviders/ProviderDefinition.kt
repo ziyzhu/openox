@@ -121,7 +121,7 @@ data class ProviderEntry(
     val offer: ProviderOffer? = null,
 ) {
     val ready: Boolean get() = hasKey || !definition.needsKey
-    val account: Boolean get() = definition.id == ChatGptAccount.PROVIDER_ID
+    val account: Boolean get() = definition.id == ChatGptAccount.PROVIDER_ID || definition.auth.kind == AuthKind.OAuth
 }
 
 /** Provider document schema validation and safety rules, as iOS ProviderDefinition.decode/validate. */
@@ -204,7 +204,8 @@ object ProviderDocuments {
     private fun validateUrl(url: String, field: String, allowHttp: Boolean) {
         val uri = runCatching { URI(url) }.getOrNull()
         val scheme = uri?.scheme
-        if (uri == null || !(scheme == "https" || (allowHttp && scheme == "http")) || uri.host.isNullOrEmpty() || uri.userInfo != null || uri.query != null || uri.fragment != null) {
+        val development = ai.openox.ox.BuildConfig.DEBUG && uri?.host in setOf("127.0.0.1", "localhost")
+        if (uri == null || !(scheme == "https" || ((allowHttp || development) && scheme == "http")) || uri.host.isNullOrEmpty() || uri.userInfo != null || uri.query != null || uri.fragment != null) {
             throw invalid("Invalid provider: $field must be a public endpoint without credentials, query, or fragment")
         }
     }

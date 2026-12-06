@@ -111,6 +111,12 @@ class ModelProviders private constructor(context: Context) {
 
     val chatGpt = ChatGptAccount(keys, preferences, http)
 
+    private val oauthAccounts = java.util.concurrent.ConcurrentHashMap<String, ProviderOAuthAccount>()
+
+    /** The OAuth account for a provider whose auth kind is oauth (Claude Pro/Max, Kimi For Coding), as iOS ProviderOAuthAccount. */
+    fun oauth(definition: ProviderDefinition): ProviderOAuthAccount? =
+        if (definition.auth.kind == AuthKind.OAuth) oauthAccounts.getOrPut(definition.id) { ProviderOAuthAccount(definition, keys, http) } else null
+
     private val _entries = MutableStateFlow<List<ProviderEntry>>(emptyList())
     val entries: StateFlow<List<ProviderEntry>> = _entries.asStateFlow()
 
@@ -163,7 +169,7 @@ class ModelProviders private constructor(context: Context) {
         val region = region
         val replacements = saved()
         val catalog = bundled.filter { region in it.presentation.regions }.map {
-            val signedIn = it.definition.id == ChatGptAccount.PROVIDER_ID && chatGpt.state.value is ChatGptAccount.State.SignedIn
+            val signedIn = (it.definition.id == ChatGptAccount.PROVIDER_ID && chatGpt.state.value is ChatGptAccount.State.SignedIn) || oauth(it.definition)?.isSignedIn == true
             val definition = replacements[it.definition.id]?.let { saved -> saved.copy(options = merged(saved.options, it.definition.options)) } ?: it.definition
             ProviderEntry(
                 withDiscoveredModels(resolved(definition), it), it.presentation.website, it.presentation.authNotice, custom = false, hasKey = signedIn || keys.has(it.definition.id),
@@ -172,7 +178,7 @@ class ModelProviders private constructor(context: Context) {
         }
         val bundledIds = bundled.map { it.definition.id }.toSet()
         val added = replacements.values.filter { it.id !in bundledIds }.map { definition ->
-            ProviderEntry(resolved(definition), website = null, notice = null, custom = true, hasKey = keys.has(definition.id))
+            ProviderEntry(resolved(definition), website = null, notice = null, custom = true, hasKey = keys.has(definition.id) || oauth(definition)?.isSignedIn == true)
         }
         val custom = customProviders().map { provider ->
             val definition = ProviderDefinition(
@@ -218,6 +224,8 @@ class ModelProviders private constructor(context: Context) {
         )
         persist(next)
         keys.remove(providerId)
+        keys.remove("oauth:$providerId")
+        oauthAccounts.remove(providerId)
         OxLog.info("providers.delete", "provider" to providerId)
     }
 
@@ -232,7 +240,10 @@ class ModelProviders private constructor(context: Context) {
 
     fun entry(providerId: String): ProviderEntry? = _entries.value.firstOrNull { it.definition.id == providerId }
 
-    suspend fun credential(providerId: String): String? = if (providerId == ChatGptAccount.PROVIDER_ID) chatGpt.accessToken() else keys.read(providerId)
+    suspend fun credential(providerId: String): String? = when {
+        providerId == ChatGptAccount.PROVIDER_ID -> chatGpt.accessToken()
+        else -> entry(providerId)?.definition?.let(::oauth)?.takeIf { it.isSignedIn }?.accessToken() ?: keys.read(providerId)
+    }
 
     fun setKey(providerId: String, value: String) {
         if (value.isBlank()) keys.remove(providerId) else keys.write(providerId, value.trim())
@@ -381,7 +392,7 @@ class ModelProviders private constructor(context: Context) {
         private const val STREAM_IDLE_SECONDS = 120L
         private const val DISCOVERY_INTERVAL_MS = 12L * 60 * 60 * 1000
         private val SUPPORTED_PROTOCOLS = setOf(WireProtocol.ChatCompletions, WireProtocol.Responses, WireProtocol.AnthropicMessages, WireProtocol.Gemini)
-        private val SUPPORTED_AUTH = setOf(AuthKind.Bearer, AuthKind.ApiKey)
+        private val SUPPORTED_AUTH = setOf(AuthKind.Bearer, AuthKind.ApiKey, AuthKind.OAuth)
         private val KEYED_ADAPTERS = setOf("openrouter", "xai")
 
         @Volatile

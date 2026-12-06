@@ -209,8 +209,21 @@ class ModelTransports(private val http: OkHttpClient) {
         val body = buildJsonObject {
             put("model", request.model.wire)
             put("max_tokens", request.maxTokens ?: request.model.outputTokens)
-            if (request.systemPrompt.isNotEmpty()) put("system", request.systemPrompt)
+            val identity = if (request.provider.id == "claude-subscription") CLAUDE_SUBSCRIPTION_IDENTITY else null
+            val systems = listOfNotNull(identity, request.systemPrompt.takeIf { it.isNotEmpty() })
+            if (identity != null) putJsonArray("system") {
+                systems.forEach { prompt ->
+                    addJsonObject {
+                        put("type", "text")
+                        put("text", prompt)
+                    }
+                }
+            } else if (request.systemPrompt.isNotEmpty()) put("system", request.systemPrompt)
             put("messages", turns(request.messages))
+            if (request.model.options.adaptiveThinking) {
+                putJsonObject("thinking") { put("type", "adaptive") }
+                putJsonObject("output_config") { put("effort", request.effort ?: "low") }
+            }
             if (request.tools.isNotEmpty()) putJsonArray("tools") {
                 request.tools.forEach { tool ->
                     addJsonObject {
@@ -611,6 +624,8 @@ class ModelTransports(private val http: OkHttpClient) {
         (this["content"] as? JsonArray).orEmpty().mapNotNull { block -> (block as? JsonObject)?.takeIf { it.string("type") == type }?.string(field) }.joinToString("")
 
     private companion object {
+        /** The identity Anthropic requires first for Claude Pro/Max OAuth tokens, as iOS AnthropicProvider.subscriptionSystemIdentity. */
+        const val CLAUDE_SUBSCRIPTION_IDENTITY = "You are Claude Code, Anthropic's official CLI for Claude."
         val JSON_MEDIA = "application/json".toMediaType()
         val ADAPTER_HEADERS = mapOf(
             "openrouter" to mapOf("HTTP-Referer" to "https://github.com/ziyzhu/openox", "X-OpenRouter-Title" to "Ox"),
