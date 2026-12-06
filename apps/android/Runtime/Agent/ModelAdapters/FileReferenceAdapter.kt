@@ -18,27 +18,38 @@ class FileReferenceAdapter(private val wireProtocol: WireProtocol? = null) : Mod
     override val id = "lazy-file-reference"
 
     override fun transform(messages: List<JsonObject>, model: ModelDefinition): List<JsonObject>? {
-        if (supportsImages(model)) return null
-        var changed = false
+        val omitted = mutableSetOf<Kind>()
         val out = messages.map { message ->
             val content = message["content"] as? JsonArray ?: return@map message
-            if (content.none { (it as? JsonObject)?.text("type") == "image" }) return@map message
-            changed = true
+            val kinds = content.mapNotNull { block -> (block as? JsonObject)?.let { kind(it, model) } }
+            if (kinds.isEmpty()) return@map message
+            omitted += kinds
             JsonObject(message + ("content" to JsonArray(content.map { block ->
                 val fields = block as? JsonObject
-                if (fields?.text("type") != "image") block
+                val kind = fields?.let { kind(it, model) }
+                if (kind == null) block
                 else buildJsonObject {
                     put("type", "text")
-                    put("text", recovery(Kind.Image, "Source attachment: \"${fields.text("mimeType") ?: "image"}\". Use the source path or URL from the tool call."))
+                    put("text", recovery(kind, "Source attachment: \"${fields.text("mimeType") ?: "image"}\". Use the source path or URL from the tool call."))
                 }
             })))
         }
-        if (!changed) return null
-        OxLog.info("fileReferenceAdapter.omitted", "kind" to "image", "model" to model.id, "protocol" to wireProtocol?.name)
+        if (omitted.isEmpty()) return null
+        omitted.forEach { OxLog.info("fileReferenceAdapter.omitted", "kind" to it.name.lowercase(), "model" to model.id, "protocol" to wireProtocol?.name) }
         return out
     }
 
-    private fun supportsImages(model: ModelDefinition): Boolean = model.input?.contains("image") ?: true
+    /** The kind of a media block this model cannot read, as iOS needsRecovery, or null when it can be sent. */
+    private fun kind(block: JsonObject, model: ModelDefinition): Kind? {
+        if (block.text("type") != "image") return null
+        val pdf = block.text("mimeType") == "application/pdf"
+        val input = model.input ?: return null
+        return when {
+            pdf && "pdf" !in input -> Kind.Pdf
+            !pdf && "image" !in input -> Kind.Image
+            else -> null
+        }
+    }
 
     enum class Kind { Image, Pdf, Text, File }
 

@@ -196,16 +196,14 @@ internal suspend fun LocalHost.attach(session: Session, name: String, bytes: Byt
     return path
 }
 
-/** Saves [bytes] as a conversation file when [filename] is set, otherwise sends an image to the running execution's result. */
+/** Saves [bytes] as a conversation file when [filename] is set, otherwise sends the image or PDF to the running execution's result. */
 internal suspend fun LocalHost.exportFile(conversation: Int, filename: String?, mimeType: String, bytes: ByteArray): String? {
     if (filename != null) {
         if ('/' in filename || '\\' in filename || filename.startsWith(".")) throw ai.openox.ox.runtime.vm.OxFunctionError("invalid_arguments", "filename must be a basename, never a path")
         return attach(sessions.getOrPut(conversation) { Session(conversation) }, filename, bytes).substringAfterLast('/')
     }
-    if (!mimeType.startsWith("image/")) {
-        throw ai.openox.ox.runtime.vm.OxFunctionError("unsupported_attachment", "PDF attachments are not available to models on this device yet; pass filename to save the PDF instead")
-    }
-    tools.await().attachImage(conversation, mimeType, bytes)
+    val data = if (mimeType == "application/pdf") ai.openox.ox.runtime.files.PDFPreparer.prepareFile(bytes).data else bytes
+    tools.await().attachImage(conversation, mimeType, data)
     return null
 }
 

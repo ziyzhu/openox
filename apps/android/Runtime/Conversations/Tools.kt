@@ -245,7 +245,7 @@ internal class OxTools(
                 val prepared = ai.openox.ox.runtime.files.ImagePreparer.prepare(raw)
                 Triple("image", prepared.mimeType, prepared.data)
             }
-            declared == "application/pdf" || raw.take(5).toByteArray().contentEquals("%PDF-".toByteArray()) -> Triple("pdf", "application/pdf", raw)
+            declared == "application/pdf" || raw.take(5).toByteArray().contentEquals("%PDF-".toByteArray()) -> Triple("pdf", "application/pdf", ai.openox.ox.runtime.files.PDFPreparer.prepareFile(raw).data)
             declared.startsWith("text/") || declared in TEXT_TYPES -> {
                 if (runCatching { Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(raw)) }.isFailure) throw OxFunctionError("invalid_text", "ox.fs.attach: the text file is not UTF-8")
                 Triple("text", declared, raw)
@@ -255,11 +255,11 @@ internal class OxTools(
         val media = transient[conversation] ?: throw OxFunctionError("unavailable", "Attachments are only available inside an execution")
         val encoded = java.util.Base64.getEncoder().encodeToString(data)
         when (kind) {
-            "image" -> media.add(mimeType, encoded)
+            "image", "pdf" -> media.add(mimeType, encoded)
             "text" -> media.addText("``` filename=$filename\n${String(data, Charsets.UTF_8)}\n```", data.size)
             else -> throw OxFunctionError(
                 "unsupported_attachment",
-                "ox.fs.attach: $kind attachments are not available to models on this device yet. Read text with ox.fs.read, or convert to an image.",
+                "ox.fs.attach: this binary format is not available to models on this device. Read text with ox.fs.read, or convert to an image or PDF.",
             )
         }
         OxLog.info("fs.attach", "conversation" to conversation, "kind" to kind, "bytes" to data.size)

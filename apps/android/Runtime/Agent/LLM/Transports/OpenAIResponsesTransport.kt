@@ -30,8 +30,14 @@ internal suspend fun ModelTransports.responses(request: ModelRequest, assembler:
                         }
                         images.forEach { image ->
                             addJsonObject {
-                                put("type", "input_image")
-                                put("image_url", "data:${image.string("mimeType")};base64,${image.string("data")}")
+                                if (image.isPdf) {
+                                    put("type", "input_file")
+                                    put("filename", "attachment.pdf")
+                                    put("file_data", "data:application/pdf;base64,${image.string("data")}")
+                                } else {
+                                    put("type", "input_image")
+                                    put("image_url", "data:${image.string("mimeType")};base64,${image.string("data")}")
+                                }
                             }
                         }
                     }
