@@ -1,5 +1,6 @@
 package ai.openox.ox.runtime.files
 
+import ai.openox.ox.diagnostics.OxLog
 import androidx.core.net.toUri
 import ai.openox.ox.runtime.durable.AgentRuntimeException
 import ai.openox.ox.runtime.services.native.DeviceFolderStore
@@ -170,7 +171,14 @@ class ProfileFiles(
                 if (operation == "move") Files.move(target.toPath(), destination.toPath()) else target.copyRecursively(destination)
                 JsonNull
             }
-            "rm" -> throw Refusal("permission_denied", "Deleting files is not available on this device yet")
+            "rm" -> {
+                if (!target.exists()) throw Refusal("not_found", "File not found")
+                val recursive = (params["recursive"] as? JsonPrimitive)?.booleanOrNull == true
+                if (target.isDirectory && !recursive && !target.list().isNullOrEmpty()) throw Refusal("not_empty", "Directory is not empty")
+                if (!target.deleteRecursively()) throw Refusal("invalid", "Could not delete the file")
+                OxLog.info("fs.rm", "path" to path, "recursive" to recursive)
+                JsonNull
+            }
             "activate" -> JsonNull
             else -> throw AgentRuntimeException("Unsupported filesystem operation $operation")
         }
@@ -257,6 +265,16 @@ class ProfileFiles(
                         val next = folders.resolve(grant, components.take(index + 1))
                         parent = next ?: if (recursive || index == components.lastIndex) folders.mkdir(tree, parent, name) else throw Refusal("not_found", "Parent directory not found")
                     }
+                    JsonNull
+                }
+                "rm" -> {
+                    if (components.isEmpty()) throw Refusal("permission_denied", "Remove the folder in Settings › Profile › Files instead")
+                    val document = folders.resolve(grant, components) ?: throw Refusal("not_found", "File not found")
+                    val entry = folders.entry(tree, document) ?: throw Refusal("not_found", "File not found")
+                    val recursive = (params["recursive"] as? JsonPrimitive)?.booleanOrNull == true
+                    if (entry.directory && !recursive && folders.children(tree, document).isNotEmpty()) throw Refusal("not_empty", "Directory is not empty")
+                    folders.delete(tree, document)
+                    OxLog.info("fs.rm", "mount" to grant.id, "recursive" to recursive)
                     JsonNull
                 }
                 "activate" -> JsonNull

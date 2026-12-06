@@ -106,6 +106,10 @@ class DeviceFolderStore(private val context: Context, private val file: File) {
         return document
     }
 
+    fun delete(tree: Uri, documentId: String) {
+        if (!DocumentsContract.deleteDocument(context.contentResolver, DocumentsContract.buildDocumentUriUsingTree(tree, documentId))) throw StoreError("Could not delete the file")
+    }
+
     fun mkdir(tree: Uri, parent: String, name: String): String =
         DocumentsContract.createDocument(context.contentResolver, DocumentsContract.buildDocumentUriUsingTree(tree, parent), DocumentsContract.Document.MIME_TYPE_DIR, name)
             ?.let(DocumentsContract::getDocumentId) ?: throw StoreError("Could not create $name")
