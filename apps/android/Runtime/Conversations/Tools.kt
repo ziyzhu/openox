@@ -7,6 +7,7 @@ import ai.openox.ox.runtime.credentials.Secret
 import ai.openox.ox.runtime.credentials.SecretFunctions
 import ai.openox.ox.runtime.services.ServiceTools
 import ai.openox.ox.runtime.skills.SkillFunctions
+import ai.openox.ox.runtime.services.web.WebSearch
 import ai.openox.ox.runtime.services.web.publicweb.WebFetch
 import ai.openox.ox.runtime.vm.ExecutionBudget
 import ai.openox.ox.runtime.vm.ExecutionOutput
@@ -36,6 +37,7 @@ internal class OxTools(
     private val skills: SkillFunctions,
     private val secrets: SecretFunctions,
     private val redactions: java.util.concurrent.ConcurrentHashMap<Int, MutableSet<String>>,
+    private val search: WebSearch,
 ) {
     private val vm = ExecutionVm(catalog)
 
@@ -68,6 +70,7 @@ internal class OxTools(
     }
 
     private suspend fun call(conversation: Int, name: String, arguments: JsonObject, fetches: AtomicInteger, budget: ExecutionBudget): JsonElement = when (name) {
+        "ox.web.search" -> budget.exempt { search.search(conversation, arguments) }
         "ox.web.fetch" -> {
             if (fetches.incrementAndGet() > ToolCatalog.MAX_FETCHES) throw OxFunctionError("limit_exceeded", "This execution already fetched ${ToolCatalog.MAX_FETCHES} resources")
             web.fetch(arguments)
