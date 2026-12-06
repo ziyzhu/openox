@@ -171,22 +171,17 @@ internal class OxTools(
             JsonNull
         }
         "ox.web.search" -> budget.exempt { search.search(conversation, arguments) }
-        "ox.schedule.list", "ox.schedule.create", "ox.schedule.delete", "ox.schedule.enable", "ox.schedule.run", "ox.schedule.complete" ->
-            budget.exempt { scheduleFunctions.call(conversation, name, arguments) }
-        "ox.provider.list", "ox.provider.default", "ox.provider.get", "ox.provider.models", "ox.provider.generate", "ox.provider.validate", "ox.provider.save",
-        "ox.provider.delete", "ox.provider.authenticate", "ox.provider.deauthenticate" -> budget.exempt { providerFunctions.call(conversation, name, arguments) }
-        "ox.conversation.start", "ox.conversation.send", "ox.conversation.wait", "ox.conversation.search", "ox.conversation.stop", "ox.conversation.children",
-        "ox.conversation.model", "ox.conversation.setModel", "ox.conversation.delete" ->
-            budget.exempt { conversations(conversation, name, arguments) }
+        in ai.openox.ox.runtime.schedules.OxSchedules -> budget.exempt { scheduleFunctions.call(conversation, name, arguments) }
+        in ai.openox.ox.runtime.modelproviders.OxProviders -> budget.exempt { providerFunctions.call(conversation, name, arguments) }
         "ox.web.fetch" -> {
             if (fetches.incrementAndGet() > ToolCatalog.MAX_FETCHES) throw OxFunctionError("limit_exceeded", "This execution already fetched ${ToolCatalog.MAX_FETCHES} resources")
             web.fetch(arguments)
         }
-        "ox.user.choose", "ox.user.input", "ox.user.follow", "ox.user.progress" -> budget.exempt { user.call(conversation, name, arguments) }
-        "ox.secret.list", "ox.secret.add", "ox.secret.delete" -> budget.exempt { secrets.call(conversation, name, arguments) }
+        in ai.openox.ox.runtime.conversations.functions.OxUser -> budget.exempt { user.call(conversation, name, arguments) }
+        in ai.openox.ox.runtime.credentials.OxSecret -> budget.exempt { secrets.call(conversation, name, arguments) }
         "ox.repository.list", "ox.repository.conflicts", "ox.repository.resolve", "ox.repository.connect", "ox.repository.sync", "ox.repository.enable",
         "ox.repository.disconnect", "ox.repository.export" -> budget.exempt { repositories.call(conversation, name, arguments) }
-        "ox.conversation.rename" -> {
+        in ai.openox.ox.runtime.conversations.functions.OxConversations -> if (name != "ox.conversation.rename") budget.exempt { conversations(conversation, name, arguments) } else {
             val title = (arguments["title"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
             if (title.isEmpty() || title.length > MAX_TITLE) throw OxFunctionError("invalid_arguments", "Provide a title of at most $MAX_TITLE characters")
             buildJsonObject {
@@ -319,9 +314,6 @@ internal class OxTools(
         const val MAX_IMAGE_SOURCE = 10 * 1024 * 1024
         const val MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024
         val TEXT_TYPES = setOf("application/json", "application/xml", "application/javascript", "application/x-yaml", "application/yaml")
-        val FILE_OPERATIONS = mapOf(
-            "ox.fs.stat" to "stat", "ox.fs.ls" to "list", "ox.fs.read" to "read", "ox.fs.write" to "write", "ox.fs.edit" to "edit",
-            "ox.fs.mkdir" to "mkdir", "ox.fs.rm" to "rm", "ox.fs.move" to "move", "ox.fs.copy" to "copy", "ox.fs.find" to "glob", "ox.fs.grep" to "grep",
-        )
+        val FILE_OPERATIONS = ai.openox.ox.runtime.files.OxFileSystem.operations
     }
 }
