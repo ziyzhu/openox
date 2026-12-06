@@ -14,6 +14,7 @@ import ai.openox.ox.runtime.services.ActionPolicy
 import android.content.Context
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -90,4 +91,53 @@ internal suspend fun LocalHost.apiCredential(conversation: Int, title: String, n
     val answer = ask(conversation, form.body, listOf(CANCELLED), allowsCustomAnswer = false, form = form)?.takeIf { it != CANCELLED } ?: return null
     val values = form.values(answer) ?: return null
     return values.getValue("secret") to values["username"]
+}
+
+/**
+ * Account sign-in for ox.provider.authenticate: ChatGPT and authorization-code providers open the browser; device-code
+ * providers show the code as a prompt while polling, as iOS ProviderAuthenticationSheet.
+ */
+internal suspend fun LocalHost.providerSignIn(conversation: Int, entry: ProviderEntry): Boolean {
+    val definition = entry.definition
+    if (definition.id == ai.openox.ox.runtime.agent.llm.providers.chatgpt.ChatGptAccount.PROVIDER_ID) {
+        return try {
+            providers.chatGpt.signIn(
+                open = { address -> androidx.browser.customtabs.CustomTabsIntent.Builder().build().apply { intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK) }.launchUrl(application, address) },
+                returned = {
+                    application.startActivity(android.content.Intent(application, ai.openox.ox.android.MainActivity::class.java)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP))
+                },
+            ).also { providers.refresh() }
+        } catch (error: ai.openox.ox.runtime.agent.llm.providers.chatgpt.ChatGptFailure) {
+            throw ai.openox.ox.runtime.vm.OxFunctionError("authentication_failed", error.message ?: "ChatGPT sign-in failed")
+        }
+    }
+    val account = providers.oauth(definition) ?: return false
+    val presenter = object : ai.openox.ox.runtime.modelproviders.ProviderOAuthAccount.Presenter {
+        override suspend fun oauth(authorize: android.net.Uri, redirect: String) = ai.openox.ox.android.OAuthWebLogin.present(application, authorize, redirect)
+
+        override suspend fun device(verification: android.net.Uri, userCode: String, poll: suspend () -> Boolean): Boolean = kotlinx.coroutines.coroutineScope {
+            val polling = async { runCatching { poll() }.getOrDefault(false) }
+            val open = L10n.string("Continue")
+            val body = "${definition.name}\n${L10n.string("Enter this code on the authorization page:")}\n\n$userCode"
+            val answer = async { ask(conversation, body, listOf(open, CANCELLED), allowsCustomAnswer = false) }
+            kotlinx.coroutines.selects.select {
+                polling.onAwait { done -> answer.cancel(); done }
+                answer.onAwait { choice ->
+                    if (choice != open) {
+                        polling.cancel()
+                        false
+                    } else {
+                        androidx.browser.customtabs.CustomTabsIntent.Builder().build().apply { intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK) }.launchUrl(application, verification)
+                        polling.await()
+                    }
+                }
+            }
+        }
+    }
+    return try {
+        account.login(presenter).also { providers.refresh() }
+    } catch (error: IllegalStateException) {
+        throw ai.openox.ox.runtime.vm.OxFunctionError("authentication_failed", error.message ?: "Sign-in failed")
+    }
 }

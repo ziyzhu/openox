@@ -66,7 +66,11 @@ internal class ProviderFunctions(
             if (!approve(conversation, "Sign out of ${entry.definition.name} on this device? Ox will stop using its saved credential.")) {
                 throw OxFunctionError("permission_denied", "The user did not allow signing out. Stop and do not retry unless the user asks")
             }
-            if (entry.definition.id == ChatGptAccount.PROVIDER_ID) providers.chatGpt.signOut() else providers.setKey(entry.definition.id, "")
+            when {
+                entry.definition.id == ChatGptAccount.PROVIDER_ID -> providers.chatGpt.signOut()
+                entry.definition.auth.kind == AuthKind.OAuth -> providers.oauth(entry.definition)?.signOut().also { providers.refresh() }
+                else -> providers.setKey(entry.definition.id, "")
+            }
             OxLog.info("provider.deauthenticate", "provider" to entry.definition.id)
             buildJsonObject {
                 put("id", entry.definition.id)
