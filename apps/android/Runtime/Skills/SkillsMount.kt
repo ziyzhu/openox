@@ -1,7 +1,9 @@
 package ai.openox.ox.runtime.skills
 
 import ai.openox.ox.diagnostics.OxLog
+import ai.openox.ox.runtime.services.repository.shareSkill
 import ai.openox.ox.runtime.vm.OxFunctionError
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -75,4 +77,14 @@ internal class SkillsMount(
         fun skillFileName(path: String) = SKILL_FILE.find(normalized(path))?.groupValues?.get(1)
         fun skillDirectoryName(path: String) = SKILL_DIRECTORY.find(normalized(path))?.groupValues?.get(1)
     }
+}
+
+/** ox.skill.share: the resolved skill becomes a Local repository skill. */
+internal suspend fun ai.openox.ox.runtime.LocalHost.shareSkillToLocal(name: String): Skill {
+    val skill = skills.named(name)
+    val resources = skills.resources(skill)
+    repository.lock.withLock { repository.shareSkill(skill.copy(owner = SkillOwner.User, repository = null, directory = null), resources) }
+    repository.monoRepository()
+    return skills.all.firstOrNull { it.name == skill.name && it.repository?.first == ai.openox.ox.runtime.services.repository.Repository.LOCAL_ID }
+        ?: repository.catalog.skills.first { it.name == skill.name && it.repository?.first == ai.openox.ox.runtime.services.repository.Repository.LOCAL_ID }
 }

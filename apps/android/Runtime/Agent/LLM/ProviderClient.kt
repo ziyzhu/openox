@@ -86,9 +86,26 @@ class ModelTransports(private val http: OkHttpClient) {
 
     private suspend fun chatCompletions(request: ModelRequest, assembler: AssistantAssembler): String {
         val options = request.provider.options
+        val pendingMedia = mutableListOf<JsonObject>()
         val body = buildJsonObject {
             put("model", request.model.wire)
             putJsonArray("messages") {
+                /** Images from tool results follow as one user message, as iOS OpenAIChatTransport.flushToolMedia. */
+                fun flushMedia() {
+                    if (pendingMedia.isEmpty()) return
+                    addJsonObject {
+                        put("role", "user")
+                        putJsonArray("content") {
+                            pendingMedia.forEach { image ->
+                                addJsonObject {
+                                    put("type", "image_url")
+                                    putJsonObject("image_url") { put("url", "data:${image.string("mimeType")};base64,${image.string("data")}") }
+                                }
+                            }
+                        }
+                    }
+                    pendingMedia.clear()
+                }
                 if (request.systemPrompt.isNotEmpty()) addJsonObject {
                     put("role", "system")
                     put("content", request.systemPrompt)
@@ -122,14 +139,19 @@ class ModelTransports(private val http: OkHttpClient) {
                                 }
                             }
                         }
-                        "toolResult" -> addJsonObject {
-                            put("role", "tool")
-                            put("tool_call_id", message.string("toolCallId"))
-                            put("content", text)
+                        "toolResult" -> {
+                            addJsonObject {
+                                put("role", "tool")
+                                put("tool_call_id", message.string("toolCallId"))
+                                put("content", text)
+                            }
+                            pendingMedia += message.images()
                         }
                         else -> Unit
                     }
+                    if (role != "toolResult" && pendingMedia.isNotEmpty()) flushMedia()
                 }
+                flushMedia()
             }
             if (request.tools.isNotEmpty()) putJsonArray("tools") {
                 request.tools.forEach { tool ->
@@ -240,7 +262,19 @@ class ModelTransports(private val http: OkHttpClient) {
                     if (role == "toolResult") addJsonObject {
                         put("type", "function_call_output")
                         put("call_id", message.string("toolCallId"))
-                        put("output", text)
+                        val images = message.images()
+                        if (images.isEmpty()) put("output", text) else putJsonArray("output") {
+                            if (text.isNotEmpty()) addJsonObject {
+                                put("type", "input_text")
+                                put("text", text)
+                            }
+                            images.forEach { image ->
+                                addJsonObject {
+                                    put("type", "input_image")
+                                    put("image_url", "data:${image.string("mimeType")};base64,${image.string("data")}")
+                                }
+                            }
+                        }
                     }
                     if (role !in CONVERSATION_ROLES) return@forEach
                     if (text.isNotEmpty()) addJsonObject {
@@ -318,7 +352,23 @@ class ModelTransports(private val http: OkHttpClient) {
             if (role == "toolResult") append("user", buildJsonObject {
                 put("type", "tool_result")
                 put("tool_use_id", message.string("toolCallId"))
-                put("content", text)
+                val images = message.images()
+                if (images.isEmpty()) put("content", text) else putJsonArray("content") {
+                    if (text.isNotEmpty()) addJsonObject {
+                        put("type", "text")
+                        put("text", text)
+                    }
+                    images.forEach { image ->
+                        addJsonObject {
+                            put("type", "image")
+                            putJsonObject("source") {
+                                put("type", "base64")
+                                put("media_type", image.string("mimeType"))
+                                put("data", image.string("data"))
+                            }
+                        }
+                    }
+                }
                 put("is_error", (message["isError"] as? JsonPrimitive)?.booleanOrNull == true)
             })
             if (role !in CONVERSATION_ROLES) return@forEach
@@ -401,6 +451,9 @@ class ModelTransports(private val http: OkHttpClient) {
     private fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
 
     private fun JsonObject.int(key: String): Int? = (this[key] as? JsonPrimitive)?.intOrNull
+
+    private fun JsonObject.images(): List<JsonObject> =
+        (this["content"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().filter { it.string("type") == "image" && it.string("data") != null && it.string("mimeType") != null }
 
     private fun JsonObject.calls(): List<JsonObject> =
         (this["content"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().filter { it.string("type") == "toolCall" }

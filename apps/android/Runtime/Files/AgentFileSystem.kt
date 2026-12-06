@@ -84,6 +84,22 @@ class ProfileFiles(
         return target.takeIf { it.isFile && it.canonicalPath.startsWith(files.canonicalPath + File.separator) }
     }
 
+    /** A conversation's scratch folder under the Profile's private tmp. */
+    fun scratchFolder(conversation: Int): File = scratch(conversation).apply { mkdirs() }
+
+    /** Bytes of a file inside a folder granted to this Profile, for ox.fs.attach and ox.vision.analyze. */
+    suspend fun mountedBytes(path: String): Pair<String, ByteArray> = withContext(Dispatchers.IO) {
+        val parts = path.split('/')
+        if (parts.size < 3 || parts[0] != MOUNTS || parts.any { it.isEmpty() || it == "." || it == ".." }) throw AgentRuntimeException("Use mounts/<folder-id>/<file>")
+        val grant = folders.requireGrant(parts[1], profileId)
+        val tree = grant.uri.toUri()
+        val document = folders.resolve(grant, parts.drop(2)) ?: throw AgentRuntimeException("File not found: $path")
+        val entry = folders.entry(tree, document) ?: throw AgentRuntimeException("File not found: $path")
+        if (entry.directory) throw AgentRuntimeException("Path is a directory: $path")
+        if (entry.size > MAX_FILE_BYTES) throw AgentRuntimeException("File exceeds the 32 MiB limit")
+        entry.name to folders.read(tree, document)
+    }
+
     suspend fun keep(conversation: Int, output: String): String = withContext(Dispatchers.IO) {
         val name = "output-${UUID.randomUUID().toString().take(8)}.txt"
         scratch(conversation).apply { mkdirs() }.resolve(name).writeText(output)

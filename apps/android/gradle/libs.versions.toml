@@ -16,6 +16,8 @@ browser = "1.9.0"
 sqlite = "2.7.1"
 work = "2.12.0"
 jgit = "5.13.3.202401111512-r"
+mlkitText = "16.0.1"
+mlkitLabels = "17.0.9"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
@@ -39,6 +41,8 @@ browser = { module = "androidx.browser:browser", version.ref = "browser" }
 androidx-sqlite-bundled = { module = "androidx.sqlite:sqlite-bundled", version.ref = "sqlite" }
 androidx-work-runtime = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
 jgit = { module = "org.eclipse.jgit:org.eclipse.jgit", version.ref = "jgit" }
+mlkit-text = { module = "com.google.mlkit:text-recognition", version.ref = "mlkitText" }
+mlkit-labels = { module = "com.google.mlkit:image-labeling", version.ref = "mlkitLabels" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

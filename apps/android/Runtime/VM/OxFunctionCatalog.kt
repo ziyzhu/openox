@@ -50,7 +50,7 @@ class ToolCatalog private constructor(
         private val MARKERS = Regex(listOf(PATH_MARKER, SAVE_ERROR_MARKER, HEAD_MARKER, TAIL_MARKER, ORIGINAL_TOKENS_MARKER, TOTAL_LINES_MARKER, TRUNCATED_TOKENS_MARKER).joinToString("|"))
         private const val MEMORY_BYTES = 64L * 1024 * 1024
         private val FUNCTIONS = listOf(
-            "ox.fs.stat", "ox.fs.ls", "ox.fs.read", "ox.fs.write", "ox.fs.edit", "ox.fs.mkdir", "ox.fs.rm", "ox.fs.move", "ox.fs.copy", "ox.fs.find", "ox.fs.grep",
+            "ox.fs.stat", "ox.fs.ls", "ox.fs.read", "ox.fs.attach", "ox.fs.write", "ox.fs.edit", "ox.fs.mkdir", "ox.fs.rm", "ox.fs.move", "ox.fs.copy", "ox.fs.find", "ox.fs.grep",
             "ox.web.search", "ox.web.fetch", "ox.conversation.rename",
             "ox.conversation.start", "ox.conversation.send", "ox.conversation.wait", "ox.conversation.search", "ox.conversation.stop", "ox.conversation.children",
             "ox.conversation.model", "ox.conversation.setModel", "ox.conversation.delete",
@@ -59,15 +59,16 @@ class ToolCatalog private constructor(
             "ox.schedule.list", "ox.schedule.create", "ox.schedule.delete", "ox.schedule.enable", "ox.schedule.run", "ox.schedule.complete",
             "ox.web.browser.newPage", "ox.web.browser.goto", "ox.web.browser.reload", "ox.web.browser.goBack", "ox.web.browser.goForward",
             "ox.web.browser.waitForURL", "ox.web.browser.frames", "ox.web.browser.evaluate", "ox.web.browser.snapshot", "ox.web.browser.showPage",
-            "ox.web.browser.close", "ox.web.browser.pages",
+            "ox.web.browser.close", "ox.web.browser.pages", "ox.web.browser.screenshot", "ox.web.browser.pdf", "ox.web.browser.events",
+            "ox.web.browser.waitForEvent", "ox.web.browser.readEventBody", "ox.web.browser.addInitScript",
             "ox.service.list", "ox.service.inspect", "ox.service.validate", "ox.service.create", "ox.service.update", "ox.service.delete", "ox.service.attach", "ox.service.detach", "ox.service.listAttached",
             "ox.service.invoke", "ox.repository.list", "ox.repository.conflicts", "ox.repository.resolve", "ox.repository.connect",
             "ox.repository.sync", "ox.repository.enable", "ox.repository.disconnect", "ox.repository.export",
             "ox.user.choose", "ox.user.input", "ox.user.follow", "ox.user.progress",
-            "ox.skill.run",
+            "ox.skill.share", "ox.skill.run", "ox.vision.analyze",
             "ox.secret.list", "ox.secret.add", "ox.secret.delete",
         )
-        private val CONTRACT_FILES = listOf("fs", "web", "conversation", "service", "repository", "user", "skill", "secret", "provider", "schedule")
+        private val CONTRACT_FILES = listOf("fs", "web", "conversation", "service", "repository", "user", "skill", "secret", "provider", "schedule", "vision")
 
         suspend fun load(assets: AssetManager): ToolCatalog {
             val started = System.nanoTime()
