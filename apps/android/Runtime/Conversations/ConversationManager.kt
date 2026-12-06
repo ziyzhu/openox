@@ -135,6 +135,7 @@ internal suspend fun LocalHost.save(session: Session, change: kotlinx.serializat
             put("nativeProviderID", session.choice.providerId)
             session.parent?.let { put("parentConversationID", identifier(it)) }
             if (session.children.isNotEmpty()) putJsonArray("childConversationIDs") { session.children.forEach { add(identifier(it)) } }
+            session.remoteAgent?.let { put("remoteAgent", REMOTE_JSON.encodeToJsonElement(ai.openox.ox.runtime.agent.connection.RemoteAgentBinding.serializer(), it)) }
         }
         change()
     })
@@ -164,6 +165,7 @@ internal suspend fun LocalHost.load(session: Session) {
     val metadata = item?.get("metadata") as? JsonObject
     session.parent = metadata?.text("parentConversationID")?.let(::number)
     session.children = (metadata?.get("childConversationIDs") as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.let(::number) }
+    session.remoteAgent = remoteBinding(metadata)
     session.loaded = true
 }
 
@@ -190,4 +192,30 @@ internal fun LocalHost.number(identifier: String): Int? {
     val compact = identifier.replace("-", "")
     if (compact.length != 32 || !compact.take(16).equals(profileId.replace("-", "").take(16), ignoreCase = true)) return null
     return compact.takeLast(16).toLongOrNull(16)?.takeIf { it in 0..Int.MAX_VALUE }?.toInt()
+}
+
+private val REMOTE_JSON = Json { ignoreUnknownKeys = true; explicitNulls = false }
+
+internal fun remoteBinding(metadata: JsonObject?): ai.openox.ox.runtime.agent.connection.RemoteAgentBinding? =
+    (metadata?.get("remoteAgent") as? JsonObject)?.let { runCatching { REMOTE_JSON.decodeFromJsonElement(ai.openox.ox.runtime.agent.connection.RemoteAgentBinding.serializer(), it) }.getOrNull() }
+
+/** Host conversation IDs for an agent's conversations, from each conversation's remoteAgent metadata, as iOS summaries. */
+internal suspend fun LocalHost.remoteConversations(endpoint: String): Map<String, String> {
+    val known = mutableMapOf<String, String>()
+    var cursor: JsonElement = JsonNull
+    do {
+        val page = runtime.command(buildJsonObject {
+            put("action", "applicationList")
+            put("limit", LIST_PAGE)
+            put("listCursor", cursor)
+        }) as JsonObject
+        (page["items"] as? JsonArray).orEmpty().forEach { item ->
+            val fields = item as? JsonObject ?: return@forEach
+            val number = ((fields["reference"] as? JsonObject)?.get("conversationID") as? JsonPrimitive)?.intOrNull ?: return@forEach
+            val binding = remoteBinding(fields["metadata"] as? JsonObject) ?: return@forEach
+            if (binding.endpoint == endpoint) binding.conversationID?.let { known.putIfAbsent(it, identifier(number)) }
+        }
+        cursor = page["next"] ?: JsonNull
+    } while (cursor !is JsonNull)
+    return known
 }
