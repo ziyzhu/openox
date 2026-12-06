@@ -199,7 +199,22 @@ class ExecutionVm(private val catalog: ToolCatalog) {
                 ox.skill.run.help = help;
               }
               globalThis.ox = ox;
-              globalThis.image = async () => { throw new Error('image() is not available on this device yet'); };
+              Object.defineProperty(globalThis, 'image', {
+                value: async value => {
+                  if (value && typeof value === 'object' && typeof value.image_url === 'string') value = value.image_url;
+                  if (typeof value === 'string') {
+                    const prefix = /^data:(image\/[a-z0-9.+-]+);base64,/i.exec(value);
+                    if (prefix) value = { type: 'image', mimeType: prefix[1], data: value.slice(prefix[0].length) };
+                  }
+                  const { type, mimeType, data } = value ?? {};
+                  if (type !== 'image' || typeof mimeType !== 'string' || !/^image\/[a-z0-9.+-]+$/i.test(mimeType) || typeof data !== 'string') {
+                    throw new TypeError('image() expects an image block or a Base64 image data URL');
+                  }
+                  const reply = JSON.parse(await __oxCall('__image', JSON.stringify({ mimeType: mimeType.toLowerCase(), data })));
+                  if (reply.error) { const error = new Error(reply.error.message); error.code = reply.error.code; throw error; }
+                },
+                writable: false, configurable: false,
+              });
               globalThis.__oxRun = async body => {
                 try {
                   const value = await body();

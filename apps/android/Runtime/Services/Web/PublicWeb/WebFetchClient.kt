@@ -123,6 +123,32 @@ class WebFetch(http: OkHttpClient, private val extractionBundle: () -> String) {
         }
     }
 
+    /** Downloads a public resource's bytes with the same credential-free policy as [fetch], for ox.fs.attach. */
+    suspend fun download(url: String, maximum: Int): Triple<String, String, ByteArray> {
+        val address = url.toHttpUrlOrNull() ?: throw OxFunctionError("invalid_arguments", "Provide an absolute public HTTP or HTTPS URL")
+        var hops = 0
+        var response = request(address)
+        while (response.isRedirect) {
+            val next = response.header("Location")?.let { response.request.url.resolve(it) }
+            response.close()
+            hops += 1
+            if (next == null || hops > MAX_REDIRECTS) throw OxFunctionError("fetch_failed", "Could not fetch ${address.host}: too many redirects")
+            response = request(next)
+        }
+        return withContext(Dispatchers.IO) {
+            response.use {
+                if (!response.isSuccessful) throw OxFunctionError("fetch_failed", "ox.fs.attach: HTTP ${response.code}")
+                val type = response.header("Content-Type").orEmpty().substringBefore(';').trim().lowercase().ifEmpty { "application/octet-stream" }
+                val body = Buffer()
+                val source = response.body.source()
+                var more = true
+                while (more && body.size <= maximum) more = source.read(body, 64 * 1024) != -1L
+                if (body.size > maximum) throw OxFunctionError("too_large", "The resource exceeds the ${maximum / (1024 * 1024)} MiB attachment limit")
+                Triple(response.request.url.pathSegments.lastOrNull { it.isNotEmpty() } ?: response.request.url.host, type, body.readByteArray())
+            }
+        }
+    }
+
     private suspend fun request(address: HttpUrl): Response {
         try {
             if (LITERAL.matches(address.host)) PublicAddress.require(address.host)

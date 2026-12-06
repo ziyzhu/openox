@@ -56,6 +56,11 @@ class BrowserPages private constructor(private val application: Context) {
     }
 
     private class Page(val id: String, val owner: Int, val context: MutableContextWrapper, val view: WebView) {
+        val events = BrowserEventLog(id)
+        var eventScript: androidx.webkit.ScriptHandler? = null
+        var initScript: Pair<List<String>, String>? = null
+        var initHandle: androidx.webkit.ScriptHandler? = null
+        val trustedSites = mutableSetOf<String>()
         var generation = 0
         var lastActive = System.currentTimeMillis()
         var busy = 0
@@ -72,7 +77,7 @@ class BrowserPages private constructor(private val application: Context) {
 
     val presentation: StateFlow<Presentation?> = shown
 
-    suspend fun open(owner: Int, url: String): JsonObject {
+    suspend fun open(owner: Int, url: String, networkContent: BrowserEventLog.NetworkContent = BrowserEventLog.NetworkContent.Omit): JsonObject {
         val address = destination(url)
         return withContext(Dispatchers.Main.immediate) {
             if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
@@ -83,7 +88,7 @@ class BrowserPages private constructor(private val application: Context) {
                     ?: throw OxFunctionError("limit_exceeded", "All $LIMIT pages are busy; wait or close a page")
                 destroy(idle)
             }
-            val page = create(owner)
+            val page = create(owner, networkContent)
             pages[page.id] = page
             load(page) { page.view.loadUrl(address.toString()) }
             OxLog.info("browser.page.opened", "page" to page.id, "host" to address.host, "pages" to pages.size)
@@ -178,6 +183,11 @@ class BrowserPages private constructor(private val application: Context) {
         val page = owned(owner, pageId)
         if (shown.value != null) throw OxFunctionError("busy", "Another page is already being shown to the user")
         val outcome = CompletableDeferred<Boolean>()
+        page.events.setPaused(true)
+        page.view.evaluateJavascript("(() => { ${BrowserEventLog.pauseScript(true)} })()", null)
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) page.initHandle?.remove()
+        page.initHandle = null
+        page.initScript = null
         page.presented = true
         shown.value = Presentation(page.id, page.view, page.context, page.view.url?.toHttpUrlOrNull()?.host.orEmpty(), outcome)
         OxLog.info("browser.page.presented", "page" to page.id)
@@ -189,9 +199,69 @@ class BrowserPages private constructor(private val application: Context) {
             (page.view.parent as? ViewGroup)?.removeView(page.view)
             page.context.baseContext = application
             page.frame = null
+            page.events.setPaused(false)
+            page.view.evaluateJavascript("(() => { ${BrowserEventLog.pauseScript(false)} })()", null)
             page.lastActive = System.currentTimeMillis()
             OxLog.info("browser.page.returned", "page" to page.id)
         }
+    }
+
+    /** The registrable site of the page's current document, for site authorization. */
+    suspend fun pageSite(owner: Int, pageId: String): String? = withContext(Dispatchers.Main.immediate) {
+        owned(owner, pageId).view.url?.toHttpUrlOrNull()?.host?.let(::site)
+    }
+
+    suspend fun events(owner: Int, pageId: String, after: String?, names: Set<String>?, limit: Int): JsonObject =
+        withContext(Dispatchers.Main.immediate) { owned(owner, pageId).events.read(after, names, limit) }
+
+    suspend fun waitForEvent(owner: Int, pageId: String, names: Set<String>, timeoutMs: Long): JsonElement {
+        val log = withContext(Dispatchers.Main.immediate) { owned(owner, pageId).events }
+        return withContext(Dispatchers.Main.immediate) { log.next(names, timeoutMs) }
+    }
+
+    suspend fun eventRecord(owner: Int, pageId: String, id: String): JsonObject? = withContext(Dispatchers.Main.immediate) { owned(owner, pageId).events.record(id) }
+
+    /** Replaces the page's document-start script for [domains] and reloads, as iOS ServiceBrowserActionSession.addInitScript. */
+    suspend fun addInitScript(owner: Int, pageId: String, source: String, domains: List<String>): JsonObject = withContext(Dispatchers.Main.immediate) {
+        val page = owned(owner, pageId)
+        val rules = domains.flatMap { listOf("https://$it", "https://*.$it") }.toSet()
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            page.initHandle?.remove()
+            page.initHandle = WebViewCompat.addDocumentStartJavaScript(page.view, source, rules)
+        } else {
+            throw OxFunctionError("unavailable", "This device's WebView cannot run document-start scripts; update Android System WebView")
+        }
+        page.initScript = domains to source
+        OxLog.info("browser.addInitScript", "page" to page.id, "domains" to domains.size, "bytes" to source.length)
+        load(page) { page.view.reload() }
+        located(page)
+    }
+
+    /** Renders the page's full content to a bitmap, as iOS screenshot of .contents. */
+    suspend fun screenshot(owner: Int, pageId: String): Pair<String?, android.graphics.Bitmap> = withContext(Dispatchers.Main.immediate) {
+        val page = owned(owner, pageId)
+        if (page.presented) throw OxFunctionError("busy", "The page is waiting for the user; wait for showPage to return")
+        val view = page.view
+        val contentHeight = (view.contentHeight * view.resources.displayMetrics.density).toInt().coerceIn(1, MAX_CAPTURE_HEIGHT)
+        val width = view.width.coerceAtLeast(1)
+        view.measure(android.view.View.MeasureSpec.makeMeasureSpec(width, android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(contentHeight, android.view.View.MeasureSpec.EXACTLY))
+        view.layout(0, 0, width, contentHeight)
+        val bitmap = androidx.core.graphics.createBitmap(width, contentHeight)
+        view.draw(android.graphics.Canvas(bitmap))
+        view.layout(0, 0, VIEW_WIDTH, VIEW_HEIGHT)
+        page.lastActive = System.currentTimeMillis()
+        view.url to bitmap
+    }
+
+    /** Prints the page to a PDF file, as iOS exportPDF. */
+    suspend fun pdf(owner: Int, pageId: String, target: java.io.File): Pair<String?, Int> {
+        val (url, adapter) = withContext(Dispatchers.Main.immediate) {
+            val page = owned(owner, pageId)
+            if (page.presented) throw OxFunctionError("busy", "The page is waiting for the user; wait for showPage to return")
+            page.view.url to page.view.createPrintDocumentAdapter("Browser Page")
+        }
+        val pages = android.print.PdfPrinter.print(adapter, target)
+        return url to pages
     }
 
     suspend fun close(owner: Int, pageId: String): Boolean = withContext(Dispatchers.Main.immediate) {
@@ -290,6 +360,7 @@ class BrowserPages private constructor(private val application: Context) {
 
     private fun destroy(page: Page) {
         pages.remove(page.id)
+        page.events.close()
         invalidate(page)
         page.navigation?.complete(Unit)
         (page.view.parent as? ViewGroup)?.removeView(page.view)
@@ -299,10 +370,12 @@ class BrowserPages private constructor(private val application: Context) {
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun create(owner: Int): Page {
+    private fun create(owner: Int, networkContent: BrowserEventLog.NetworkContent = BrowserEventLog.NetworkContent.Omit): Page {
         val context = MutableContextWrapper(application)
         val view = WebView(context)
         val page = Page(UUID.randomUUID().toString().uppercase(), owner, context, view)
+        page.events.networkContent = networkContent
+        page.events.enabled = true
         view.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
@@ -327,6 +400,13 @@ class BrowserPages private constructor(private val application: Context) {
                 page.navigation?.complete(Unit)
             }
 
+            override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: android.webkit.WebResourceResponse) {
+                if (request.isForMainFrame) page.events.append("response", mapOf(
+                    "resourceType" to JsonPrimitive("document"), "method" to JsonPrimitive(request.method), "url" to JsonPrimitive(request.url.toString()),
+                    "status" to JsonPrimitive(errorResponse.statusCode),
+                ))
+            }
+
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                 if (!request.isForMainFrame) return
                 page.failure = error.description?.toString() ?: "network error"
@@ -341,24 +421,45 @@ class BrowserPages private constructor(private val application: Context) {
 
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
                 OxLog.warning("browser.renderer.gone", "page" to page.id, "crashed" to detail.didCrash())
+                page.events.append("crash")
                 destroy(page)
                 return true
             }
         }
         view.webChromeClient = object : WebChromeClient() {
-            override fun onJsAlert(view: WebView, url: String?, message: String?, result: JsResult): Boolean = dismissed(result)
+            override fun onJsAlert(view: WebView, url: String?, message: String?, result: JsResult): Boolean = dismissed(result, "alert", message)
 
-            override fun onJsConfirm(view: WebView, url: String?, message: String?, result: JsResult): Boolean = dismissed(result)
+            override fun onJsConfirm(view: WebView, url: String?, message: String?, result: JsResult): Boolean = dismissed(result, "confirm", message)
 
-            override fun onJsPrompt(view: WebView, url: String?, message: String?, defaultValue: String?, result: JsPromptResult): Boolean = dismissed(result)
+            override fun onJsPrompt(view: WebView, url: String?, message: String?, defaultValue: String?, result: JsPromptResult): Boolean = dismissed(result, "prompt", message, defaultValue)
 
-            private fun dismissed(result: JsResult): Boolean {
+            private fun dismissed(result: JsResult, type: String = "alert", message: String? = null, defaultValue: String? = null): Boolean {
                 if (page.presented) return false
+                page.events.append("dialog", buildMap {
+                    put("type", JsonPrimitive(type))
+                    put("message", JsonPrimitive(message.orEmpty().take(2_000)))
+                    put("defaultValue", defaultValue?.let(::JsonPrimitive) ?: JsonNull)
+                    put("disposition", JsonPrimitive("dismissed"))
+                })
                 result.cancel()
+                return true
+            }
+
+            override fun onShowFileChooser(view: WebView, callback: android.webkit.ValueCallback<Array<android.net.Uri>>, params: FileChooserParams): Boolean {
+                if (page.presented) return false
+                page.events.append("filechooser", mapOf("isMultiple" to JsonPrimitive(params.mode == FileChooserParams.MODE_OPEN_MULTIPLE), "disposition" to JsonPrimitive("dismissed")))
+                callback.onReceiveValue(null)
                 return true
             }
         }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            WebViewCompat.addWebMessageListener(view, BrowserEventLog.CHANNEL, setOf("*")) { _, message, origin, _, _ ->
+                val host = origin.host.orEmpty()
+                page.events.receive(message.data.orEmpty(), origin.takeIf { host.isNotEmpty() }?.let { "${it.scheme}://$host${if (it.port > 0) ":${it.port}" else ""}" }, host.ifEmpty { null }?.let(::site))
+            }
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                page.eventScript = WebViewCompat.addDocumentStartJavaScript(view, page.events.script, setOf("*"))
+            }
             WebViewCompat.addWebMessageListener(view, CHANNEL, setOf("*")) { _, message, _, isMainFrame, _ ->
                 val answer = message.data?.takeIf { isMainFrame }?.let { runCatching { Json.parseToJsonElement(it) }.getOrNull() } as? JsonObject
                 val id = (answer?.get("id") as? JsonPrimitive)?.contentOrNull
@@ -369,7 +470,15 @@ class BrowserPages private constructor(private val application: Context) {
     }
 
     companion object {
+        /** The registrable site for a host, as iOS ServiceWebsiteDataCoordinator.site. */
+        fun site(host: String): String {
+            val normalized = host.lowercase().trim('.')
+            if (normalized.all { it.isDigit() || it == '.' } || ':' in normalized) return normalized
+            return "https://$normalized/".toHttpUrlOrNull()?.topPrivateDomain() ?: normalized
+        }
+
         private const val LIMIT = 8
+        private const val MAX_CAPTURE_HEIGHT = 16_384
         private const val VIEW_WIDTH = 1080
         private const val VIEW_HEIGHT = 2160
         private const val NAVIGATION_MS = 30_000L

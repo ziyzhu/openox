@@ -103,6 +103,8 @@ dependencies {
     implementation(libs.androidx.sqlite.bundled)
     implementation(libs.androidx.work.runtime)
     implementation(libs.jgit)
+    implementation(libs.mlkit.text)
+    implementation(libs.mlkit.labels)
     debugImplementation(libs.compose.ui.tooling)
 }
 
@@ -170,7 +172,7 @@ val agentBundle = tasks.register<AgentBundleTask>("agentBundle") {
     serviceBundle.set(rootProject.layout.projectDirectory.dir("../shared/Resources/OxServices.bundle"))
     localizations.set(rootProject.layout.projectDirectory.file("../shared/Resources/Localizations/Localizable.xcstrings"))
     providerSchema.set(rootProject.layout.projectDirectory.file("../shared/Runtime/ModelProviders/provider-definition.schema.json"))
-    contracts.from(listOf("fs", "web", "conversation", "service", "repository", "user", "skill", "secret", "provider", "schedule").map { rootProject.layout.projectDirectory.file("../../packages/agent/src/functions/$it/contracts.json") })
+    contracts.from(listOf("fs", "web", "conversation", "service", "repository", "user", "skill", "secret", "provider", "schedule", "vision").map { rootProject.layout.projectDirectory.file("../../packages/agent/src/functions/$it/contracts.json") })
 }
 
 androidComponents {

@@ -19,9 +19,13 @@ import ai.openox.ox.runtime.conversations.UserFunctions
 import ai.openox.ox.runtime.conversations.UserInputForm
 import ai.openox.ox.runtime.conversations.ask
 import ai.openox.ox.runtime.conversations.identifier
+import ai.openox.ox.runtime.conversations.reference
 import ai.openox.ox.runtime.conversations.conversationFunction
 import ai.openox.ox.runtime.conversations.approves
 import ai.openox.ox.runtime.conversations.attach
+import ai.openox.ox.runtime.conversations.exportFile
+import ai.openox.ox.runtime.conversations.fileMedia
+import ai.openox.ox.runtime.skills.shareSkillToLocal
 import ai.openox.ox.runtime.conversations.providerCredential
 import ai.openox.ox.runtime.conversations.requireApproval
 import ai.openox.ox.runtime.conversations.create
@@ -223,6 +227,8 @@ class LocalHost private constructor(context: Context) : HostLink {
             preferences = preferences,
             runtime = { asset("service-runtime.js") },
             approver = { conversation, action, prompt, defaultPolicy, args -> approves(conversation, action, prompt, args, defaultPolicy) },
+            exportFile = { conversation, filename, mimeType, bytes -> exportFile(conversation, filename, mimeType, bytes) },
+            scratch = { conversation -> files.scratchFolder(conversation) },
         )
     }
     internal val secrets by lazy { Secret(application, File(paths.profileConfiguration(profileId), "secrets.json")) }
@@ -244,6 +250,15 @@ class LocalHost private constructor(context: Context) : HostLink {
                     put("arguments", arguments)
                     put("fileMounts", files.mounts)
                 })
+            },
+            validateFiles = { conversation, operation, arguments ->
+                runtime.command(buildJsonObject {
+                    put("action", "filesystemValidate")
+                    put("profileID", profileId)
+                    put("reference", reference(conversation))
+                    put("operation", operation)
+                    put("arguments", arguments)
+                }) as? JsonObject ?: arguments
             },
             rename = { conversation, title ->
                 withContext(serial) { save(sessions.getOrPut(conversation) { Session(conversation) }) { put("title", title) } }
@@ -290,6 +305,8 @@ class LocalHost private constructor(context: Context) : HostLink {
             ),
             requireApproval = { conversation, action, args, purpose -> requireApproval(conversation, action, args, purpose) },
             repositories = repositoryFunctions,
+            media = { conversation, path -> fileMedia(conversation, path) },
+            shareSkill = { name -> shareSkillToLocal(name) },
             search = WebSearch { conversation, domain, query, limit, cursor -> services.searchPage(conversation, domain, query, limit, cursor) },
             user = UserFunctions(
                 ask = { conversation, body, options -> ask(conversation, body, options, allowsCustomAnswer = true) },

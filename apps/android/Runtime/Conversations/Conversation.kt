@@ -27,6 +27,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 
@@ -188,4 +189,46 @@ internal suspend fun LocalHost.attach(session: Session, name: String, bytes: Byt
         put("base64", java.util.Base64.getEncoder().encodeToString(bytes))
     })
     return path
+}
+
+/** Saves [bytes] as a conversation file when [filename] is set, otherwise sends an image to the running execution's result. */
+internal suspend fun LocalHost.exportFile(conversation: Int, filename: String?, mimeType: String, bytes: ByteArray): String? {
+    if (filename != null) {
+        if ('/' in filename || '\\' in filename || filename.startsWith(".")) throw ai.openox.ox.runtime.vm.OxFunctionError("invalid_arguments", "filename must be a basename, never a path")
+        return attach(sessions.getOrPut(conversation) { Session(conversation) }, filename, bytes).substringAfterLast('/')
+    }
+    if (!mimeType.startsWith("image/")) {
+        throw ai.openox.ox.runtime.vm.OxFunctionError("unsupported_attachment", "PDF attachments are not available to models on this device yet; pass filename to save the PDF instead")
+    }
+    tools.await().attachImage(conversation, mimeType, bytes)
+    return null
+}
+
+/** Reads a Profile, conversation or granted-folder file for media functions, with its MIME type from the extension. */
+internal suspend fun LocalHost.fileMedia(conversation: Int, path: String): Triple<String, String, ByteArray> {
+    val name = path.substringAfterLast('/')
+    val bytes = if (path.startsWith("mounts/")) {
+        try {
+            files.mountedBytes(path).second
+        } catch (error: Exception) {
+            throw ai.openox.ox.runtime.vm.OxFunctionError("not_found", error.message ?: "File not found: $path")
+        }
+    } else {
+        val resolved = path.trimStart('/')
+        val read = try {
+            runtime.command(buildJsonObject {
+                put("action", "fileRead")
+                put("path", resolved)
+            }) as? JsonObject
+        } catch (error: Exception) {
+            ai.openox.ox.diagnostics.OxLog.warning("fileMedia.read.failed", "path" to resolved, "message" to error.message?.take(200))
+            throw ai.openox.ox.runtime.vm.OxFunctionError("not_found", "File not found: $path")
+        }
+        (read?.get("base64") as? JsonPrimitive)?.contentOrNull?.let { java.util.Base64.getDecoder().decode(it) }
+            ?: (read?.get("content") as? JsonPrimitive)?.contentOrNull?.toByteArray()
+            ?: throw ai.openox.ox.runtime.vm.OxFunctionError("not_found", "File not found: $path")
+    }
+    if (bytes.size > 32 * 1024 * 1024) throw ai.openox.ox.runtime.vm.OxFunctionError("too_large", "File exceeds the 32 MiB limit")
+    val mimeType = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase()) ?: "application/octet-stream"
+    return Triple(name, mimeType, bytes)
 }

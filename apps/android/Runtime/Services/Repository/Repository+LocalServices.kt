@@ -35,3 +35,23 @@ internal fun Repository.deleteLocalService(id: String): Repository.ServiceKind {
     OxLog.info("repository.local.delete", "id" to id, "kind" to service.kind.raw)
     return service.kind
 }
+
+/** Copies a skill into Local and registers it, failing if Local already has the name, as iOS saveSkill(createOnly: true). */
+internal fun Repository.shareSkill(skill: ai.openox.ox.runtime.skills.Skill, resources: Map<String, String>) {
+    materializeLocalRepository()
+    if (!configuration.localEnabled) throw Repository.Failure("The Local repository is disabled. Enable it before sharing skills.")
+    if (skill.name in ai.openox.ox.runtime.skills.SkillFiles.reservedNames) throw Repository.Failure("The name /${skill.name} is reserved for a bundled System skill.")
+    val pkg = Repository.loadPackage(localRoot, Repository.Provenance.Local)
+    val destination = File(localRoot, "skills/${skill.name}")
+    if (skill.name in pkg.skills || destination.exists()) throw Repository.Failure("A skill named /${skill.name} already exists in Local.")
+    try {
+        destination.mkdirs()
+        File(destination, ai.openox.ox.runtime.skills.SkillFiles.FILE_NAME).writeText(ai.openox.ox.runtime.skills.SkillFiles.serialize(skill))
+        resources.forEach { (path, text) -> File(destination, path).apply { parentFile?.mkdirs() }.writeText(text) }
+        Repository.writePackage(pkg.copy(skills = (pkg.skills + skill.name).sorted()), localRoot)
+    } catch (error: Exception) {
+        destination.deleteRecursively()
+        throw error
+    }
+    OxLog.info("repository.skill.share", "name" to skill.name, "resources" to resources.size)
+}
