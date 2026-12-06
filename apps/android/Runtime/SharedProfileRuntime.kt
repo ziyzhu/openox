@@ -31,6 +31,7 @@ import ai.openox.ox.runtime.modelproviders.ModelDefinition
 import ai.openox.ox.runtime.modelproviders.ModelProviders
 import ai.openox.ox.runtime.modelproviders.ProviderDefinition
 import ai.openox.ox.runtime.modelproviders.ProviderEntry
+import ai.openox.ox.runtime.modelproviders.ProviderFunctions
 import ai.openox.ox.runtime.modelproviders.WireProtocol
 import ai.openox.ox.runtime.profile.Profile
 import ai.openox.ox.runtime.profile.ProfileIO
@@ -229,6 +230,7 @@ class LocalHost(context: Context) : HostLink {
             ),
             redactions = redactions,
             conversations = { conversation, name, arguments -> conversationFunction(conversation, name, arguments) },
+            providerFunctions = ProviderFunctions(providers) { conversation, prompt -> confirm(conversation, prompt) },
             search = WebSearch { conversation, domain, query, limit, cursor -> services.searchPage(conversation, domain, query, limit, cursor) },
             user = UserFunctions(
                 ask = { conversation, body, options -> ask(conversation, body, options, allowsCustomAnswer = true) },
