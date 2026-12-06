@@ -41,22 +41,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 
-class ChatGptFailure(message: String, val expired: Boolean = false) : Exception(message)
-
-@Serializable
-data class ChatGptTokens(
-    val accessToken: String,
-    val refreshToken: String,
-    val idToken: String,
-    val clientId: String,
-    val subject: String,
-    val email: String? = null,
-    val scopes: Set<String> = emptySet(),
-    val expiresAtMs: Long = 0,
-) {
-    val usable: Boolean get() = accessToken.isNotEmpty() && "chatgpt.tokens.use.direct" in scopes && "resource.invoke" in scopes
-}
-
 class ChatGptAccount(private val keys: ProviderKeys, private val preferences: SharedPreferences, private val http: OkHttpClient) {
     sealed interface State {
         data object SignedOut : State
@@ -172,20 +156,8 @@ class ChatGptAccount(private val keys: ProviderKeys, private val preferences: Sh
 
     private fun signedOut(tokens: ChatGptTokens) = tokens.copy(accessToken = "", refreshToken = "", idToken = "", scopes = emptySet())
 
-    private fun authorizeUrl(challenge: String, state: String, nonce: String, hostId: String, registration: ChatGptTokens?): Uri {
-        val parameters = sortedMapOf(
-            "client_id" to (registration?.clientId ?: DYNAMIC_CLIENT), "ext_agent_host_id" to hostId, "response_type" to "code", "redirect_uri" to REDIRECT,
-            "scope" to SCOPE, "resource" to RESOURCE, "state" to state, "nonce" to nonce, "code_challenge_method" to "S256", "code_challenge" to challenge,
-        )
-        if (registration != null) {
-            if (registration.idToken.isNotEmpty()) parameters["id_token_hint"] = registration.idToken
-            registration.email?.let { parameters["login_hint"] = it }
-            if (registration.accessToken.isNotEmpty() && !registration.usable) parameters["prompt"] = "consent"
-        } else {
-            parameters["agent_name_hint"] = "OpenOx"
-        }
-        return AUTHORIZE.toUri().buildUpon().apply { parameters.forEach { (name, value) -> appendQueryParameter(name, value) } }.build()
-    }
+    private fun authorizeUrl(challenge: String, state: String, nonce: String, hostId: String, registration: ChatGptTokens?): Uri =
+        ChatGPTOAuth.authorizeURL(challenge, state, nonce, hostId, registration)
 
     private suspend fun awaitCallback(start: () -> Unit): Uri? = withContext(Dispatchers.IO) {
         val server = try {
@@ -248,55 +220,11 @@ class ChatGptAccount(private val keys: ProviderKeys, private val preferences: Sh
         }
     }
 
-    private fun tokens(response: JsonObject, clientId: String, subject: String, email: String?, previous: ChatGptTokens?): ChatGptTokens {
-        val access = response.string("access_token")
-        val lifetime = (response["expires_in"] as? JsonPrimitive)?.doubleOrNull
-        if (access.isNullOrEmpty() || lifetime == null || lifetime <= 0 || response.string("token_type")?.lowercase() != "bearer") {
-            throw ChatGptFailure("ChatGPT returned invalid token credentials")
-        }
-        return ChatGptTokens(
-            accessToken = access,
-            refreshToken = response.string("refresh_token") ?: previous?.refreshToken.orEmpty(),
-            idToken = response.string("id_token") ?: previous?.idToken.orEmpty(),
-            clientId = clientId,
-            subject = subject,
-            email = email,
-            scopes = response.string("scope")?.split(' ')?.filter { it.isNotEmpty() }?.toSet() ?: previous?.scopes.orEmpty(),
-            expiresAtMs = System.currentTimeMillis() + (lifetime * 1000).toLong(),
-        )
-    }
+    private fun tokens(response: JsonObject, clientId: String, subject: String, email: String?, previous: ChatGptTokens?): ChatGptTokens =
+        ChatGPTOAuth.tokens(response, clientId, subject, email, previous)
 
-    private suspend fun identity(idToken: String, clientId: String, nonce: String?): Pair<String, String?> {
-        val parts = idToken.split('.')
-        val header = parts.getOrNull(0)?.let(::decoded)?.let { runCatching { json.parseToJsonElement(String(it)) }.getOrNull() } as? JsonObject
-        val claims = parts.getOrNull(1)?.let(::decoded)?.let { runCatching { json.parseToJsonElement(String(it)) }.getOrNull() } as? JsonObject
-        val signature = parts.getOrNull(2)?.let(::decoded)
-        val keyId = header?.string("kid")
-        if (parts.size != 3 || claims == null || signature == null || keyId == null || header.string("alg") != "RS256") throw ChatGptFailure("ChatGPT returned an invalid ID token")
-        val metadata = document(CONFIGURATION)
-        val keysUrl = metadata.string("jwks_uri")?.takeIf { it.startsWith("https://auth.openai.com/") }
-        if (metadata.string("issuer") != ISSUER || keysUrl == null) throw ChatGptFailure("ChatGPT identity configuration is invalid")
-        val key = (document(keysUrl)["keys"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().firstOrNull {
-            it.string("kid") == keyId && it.string("kty") == "RSA" && (it.string("use") ?: "sig") == "sig" && (it.string("alg") ?: "RS256") == "RS256"
-        }
-        val modulus = key?.string("n")?.let(::decoded)
-        val exponent = key?.string("e")?.let(::decoded)
-        if (modulus == null || exponent == null) throw ChatGptFailure("ChatGPT ID-token signing key is unavailable")
-        val public = KeyFactory.getInstance("RSA").generatePublic(RSAPublicKeySpec(BigInteger(1, modulus), BigInteger(1, exponent)))
-        val verified = Signature.getInstance("SHA256withRSA").run {
-            initVerify(public)
-            update("${parts[0]}.${parts[1]}".toByteArray())
-            verify(signature)
-        }
-        if (!verified) throw ChatGptFailure("ChatGPT ID-token signature could not be verified")
-        val audiences = (claims["aud"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: listOfNotNull(claims.string("aud"))
-        val expiry = (claims["exp"] as? JsonPrimitive)?.doubleOrNull
-        val subject = claims.string("sub")
-        if (claims.string("iss") != ISSUER || clientId !in audiences || (audiences.size != 1 && claims.string("azp") != clientId) ||
-            expiry == null || expiry * 1000 <= System.currentTimeMillis() || subject.isNullOrEmpty() || (nonce != null && claims.string("nonce") != nonce)
-        ) throw ChatGptFailure("ChatGPT ID-token identity, expiry, or nonce is invalid")
-        return subject to claims.string("email")
-    }
+    private suspend fun identity(idToken: String, clientId: String, nonce: String?): Pair<String, String?> =
+        ChatGPTIDToken.validate(idToken, clientId, nonce, ::document, ::decoded)
 
     private suspend fun document(url: String): JsonObject = withContext(Dispatchers.IO) {
         send(Request.Builder().url(url).build()).use { response ->
@@ -315,17 +243,17 @@ class ChatGptAccount(private val keys: ProviderKeys, private val preferences: Sh
         const val PROVIDER_ID = "chatgpt"
         private const val STORE_KEY = "chatgpt:siwc"
         private const val HOST_ID_KEY = "chatgpt.hostId"
-        private const val DYNAMIC_CLIENT = "dynamic_agent_client"
-        private const val CALLBACK_HOST = "127.0.0.1"
-        private const val CALLBACK_PORT = 1455
-        private const val CALLBACK_PATH = "/auth/callback"
-        private const val REDIRECT = "http://$CALLBACK_HOST:$CALLBACK_PORT$CALLBACK_PATH"
-        private const val ISSUER = "https://auth.openai.com"
-        private const val AUTHORIZE = "$ISSUER/api/accounts/authorize"
-        private const val TOKEN = "$ISSUER/api/accounts/oauth/token"
-        private const val CONFIGURATION = "$ISSUER/.well-known/openid-configuration"
-        private const val RESOURCE = "https://api.openai.com/v1"
-        private const val SCOPE = "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct"
+        internal const val DYNAMIC_CLIENT = "dynamic_agent_client"
+        internal const val CALLBACK_HOST = "127.0.0.1"
+        internal const val CALLBACK_PORT = 1455
+        internal const val CALLBACK_PATH = "/auth/callback"
+        internal const val REDIRECT = "http://$CALLBACK_HOST:$CALLBACK_PORT$CALLBACK_PATH"
+        internal const val ISSUER = "https://auth.openai.com"
+        internal const val AUTHORIZE = "$ISSUER/api/accounts/authorize"
+        internal const val TOKEN = "$ISSUER/api/accounts/oauth/token"
+        internal const val CONFIGURATION = "$ISSUER/.well-known/openid-configuration"
+        internal const val RESOURCE = "https://api.openai.com/v1"
+        internal const val SCOPE = "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct"
         private const val REFRESH_MARGIN_MS = 300_000L
         private const val SIGN_IN_MS = 600_000L
         private const val REQUEST_MS = 5_000

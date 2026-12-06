@@ -49,7 +49,10 @@ internal suspend fun ModelTransports.events(request: ModelRequest, url: String, 
     }
     withContext(Dispatchers.IO) {
         response.use {
-            if (!response.isSuccessful) throw ModelFailure(failure(provider, response.code, response.body.string()))
+            if (!response.isSuccessful) {
+                val body = response.body.string()
+                throw ModelFailure(failure(provider, response.code, body), llmFailureKind(response.code, body))
+            }
             val source = response.body.source()
             var event: String? = null
             while (true) {

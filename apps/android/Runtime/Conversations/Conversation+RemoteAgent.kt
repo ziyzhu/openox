@@ -168,7 +168,7 @@ private suspend fun LocalHost.openRemote(session: Session, client: RemoteAgentCl
 /** Applies pi events to the session until the agent settles, reattaching after a dropped connection, as iOS consumeRemote. */
 private suspend fun LocalHost.consumeRemote(session: Session, client: RemoteAgentClient, id: String, inbound: Flow<RemoteAgentInbound>, context: JsonObject, tools: JsonArray): String {
     val reply = mutableListOf<JsonObject>()
-    var lastAssistant: JsonObject? = null
+    val events = ai.openox.ox.runtime.agent.connection.RemoteAgentEvents()
     var lastSeq = client.latestSeq(id)
     val answered = mutableSetOf<String>()
     var result: String? = null
@@ -178,29 +178,26 @@ private suspend fun LocalHost.consumeRemote(session: Session, client: RemoteAgen
                 val seq = message.seq
                 if (seq != null && seq <= (lastSeq ?: 0)) return@first false
                 if (seq != null) lastSeq = seq
-                val event = message.event as? JsonObject ?: return@first false
-                when (event.text("type")) {
-                    "message_start" -> (event["message"] as? JsonObject)?.takeIf { it.text("role") == "assistant" }?.let { withContext(serial) { session.live = it } }
-                    "message_update" -> ((event["assistantMessageEvent"] as? JsonObject)?.get("partial") as? JsonObject ?: event["message"] as? JsonObject)?.let { withContext(serial) { session.live = it } }
-                    "message_end" -> (event["message"] as? JsonObject)?.takeIf { it.text("role") in setOf("assistant", "toolResult") }?.let { finished ->
-                        val portable = portable(finished)
-                        reply += portable
-                        if (finished.text("role") == "assistant") lastAssistant = finished
-                        withContext(serial) {
-                            session.messages += portable
-                            if (finished.text("role") == "assistant") {
-                                session.streamed = session.live
-                                session.live = null
-                            }
+                val change = events.receive(message.event as? JsonObject ?: return@first false)
+                change.live?.let { withContext(serial) { session.live = it } }
+                change.finished?.let { finished ->
+                    reply += finished
+                    withContext(serial) {
+                        session.messages += finished
+                        if (finished.text("role") == "assistant") {
+                            session.streamed = session.live
+                            session.live = null
                         }
                     }
-                    "agent_settled" -> {
-                        val aborted = (event["aborted"] as? JsonPrimitive)?.booleanOrNull == true
-                        result = when {
-                            aborted -> "aborted"
-                            lastAssistant?.text("stopReason") == "error" -> lastAssistant?.text("errorMessage") ?: "The model request failed"
-                            else -> "done"
-                        }
+                }
+                (change.progress as? ai.openox.ox.runtime.agent.connection.RemoteAgentEvents.Progress.Settled)?.let { settled ->
+                    val failed = events.lastAssistant?.takeIf { it.text("stopReason") == "error" }
+                    result = when {
+                        settled.aborted -> "aborted"
+                        failed != null -> ai.openox.ox.runtime.agent.connection.RemoteAgentEvents.modelFailure(
+                            failed, remoteAgents.displayName(client.endpoint), session.remoteAgent?.model?.provider,
+                        )
+                        else -> "done"
                     }
                 }
                 result != null
@@ -316,20 +313,6 @@ private suspend fun LocalHost.recordRemoteTurn(session: Session, messages: List<
             }
         })
     }.onFailure { OxLog.error("conversation.remote.recordFailed", "conversation" to session.number, "message" to it.message?.take(200)) }
-}
-
-/** Drops pi details and images the host cannot store, as iOS RemoteAgentEvents.portable. */
-private fun portable(message: JsonObject): JsonObject {
-    fun JsonObject.text(key: String) = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
-    val content = (message["content"] as? JsonArray)?.mapNotNull { block ->
-        val fields = block as? JsonObject ?: return@mapNotNull null
-        when (fields.text("type")) {
-            "text", "thinking", "toolCall" -> fields
-            "image" -> buildJsonObject { put("type", "text"); put("text", "[image]") }
-            else -> null
-        }
-    }
-    return JsonObject(message - "details" + (content?.let { mapOf("content" to JsonArray(it)) } ?: emptyMap()))
 }
 
 /** Creates the binding for a new conversation on a remote agent, as iOS Conversation.selectAgent. */

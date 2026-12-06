@@ -1,24 +1,27 @@
 package ai.openox.ox.runtime.agent.llm.providers.githubcopilot
 
 import ai.openox.ox.diagnostics.OxLog
+import ai.openox.ox.runtime.agent.llm.auth.SubscriptionAccount
+import ai.openox.ox.runtime.agent.llm.auth.SubscriptionTokenStore
 import ai.openox.ox.runtime.credentials.ProviderKeys
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 
 /** The GitHub Copilot subscription sign-in and the models it unlocks, as iOS GitHubCopilotSubscriptionAccount. */
-class GitHubCopilotSubscriptionAccount(private val keys: ProviderKeys, private val http: OkHttpClient) {
+class GitHubCopilotSubscriptionAccount(keys: ProviderKeys, private val http: OkHttpClient) : SubscriptionAccount {
+    private val store = SubscriptionTokenStore(keys, KEY, GitHubCopilotTokens.serializer())
+    override val providerName = "GitHub Copilot"
+    override val planLabel: String? get() = if (isSignedIn) "Subscription" else null
     private val refreshing = Mutex()
-    private val json = Json { ignoreUnknownKeys = true }
 
-    val isSignedIn: Boolean get() = current() != null
-    val accountLabel: String? get() = current()?.accountLabel
+    override val isSignedIn: Boolean get() = current() != null
+    override val accountLabel: String? get() = current()?.accountLabel
     val cachedAvailableModelIDs: Set<String>? get() = current()?.availableModelIDs?.toSet()
 
-    private fun current(): GitHubCopilotTokens? = keys.read(KEY)?.let { runCatching { json.decodeFromString(GitHubCopilotTokens.serializer(), it) }.getOrNull() }
+    private fun current(): GitHubCopilotTokens? = store.current()
 
-    private fun persist(tokens: GitHubCopilotTokens?) = if (tokens == null) keys.remove(KEY) else keys.write(KEY, json.encodeToString(GitHubCopilotTokens.serializer(), tokens))
+    private fun persist(tokens: GitHubCopilotTokens?) = store.persist(tokens)
 
     fun accessToken(): String = current()?.accessToken?.takeIf { it.isNotEmpty() } ?: throw GitHubCopilotError("Not logged in to GitHub Copilot")
 

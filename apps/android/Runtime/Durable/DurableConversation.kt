@@ -44,6 +44,8 @@ internal suspend fun LocalHost.native(method: String, params: JsonObject, stream
                 } else {
                     val entry = providers.entry(choice.providerId) ?: throw AgentRuntimeException("${choice.providerId} is no longer configured")
                     val model = definition(choice) ?: throw AgentRuntimeException("${choice.modelId} is no longer available")
+                    @Suppress("NAME_SHADOWING")
+                    val messages = ai.openox.ox.runtime.agent.modeladapters.ModelAdapterPipeline.transform(messages, model, entry.definition.api)
                     val credential = try {
                         providers.credential(choice.providerId)
                     } catch (error: ChatGptFailure) {
