@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!-- JGit ships an opt-in trust-all manager used only when http.sslVerify=false; Ox never sets it. App code stays checked. -->
+    <issue id="TrustAllX509TrustManager">
+        <ignore path="**/org.eclipse.jgit-*.jar" />
+    </issue>
+</lint>

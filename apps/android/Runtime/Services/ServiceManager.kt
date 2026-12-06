@@ -4,7 +4,9 @@ import ai.openox.ox.diagnostics.OxLog
 import ai.openox.ox.runtime.RuntimeProtocols
 import ai.openox.ox.runtime.repository
 import kotlinx.serialization.json.intOrNull
-import ai.openox.ox.runtime.files.ProfileFiles
+import ai.openox.ox.runtime.services.repository.Repository
+import ai.openox.ox.runtime.services.repository.deleteLocalService
+import kotlinx.coroutines.sync.withLock
 import ai.openox.ox.runtime.vm.JavaScript
 import ai.openox.ox.runtime.vm.OxFunctionError
 import com.dokar.quickjs.binding.function
@@ -23,14 +25,36 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.put
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
-class Services(private val builtin: File, private val local: File, private val locale: () -> String? = { null }, private val validator: () -> String) {
+class Services(
+    private val repository: Repository,
+    private val locale: () -> String? = { null },
+    private val preferencesFile: File? = null,
+    private val validator: () -> String,
+) {
+    @Volatile
+    private var preferences: ServicePreferences = preferencesFile?.let { runCatching { ServicePreferences.load(it) }.getOrNull() } ?: ServicePreferences()
+
+    /** Sets a Local display name for [domain], refusing to overwrite external edits, as iOS ServiceManager.renameService. */
+    @Synchronized
+    fun rename(domain: String, name: String) {
+        val file = preferencesFile ?: throw IllegalStateException("No Profile is open")
+        if (ServicePreferences.load(file) != preferences) throw IllegalStateException("service preferences changed externally")
+        val next = preferences.copy(names = preferences.names + (domain to name))
+        next.save(file)
+        preferences = next
+    }
+
+    suspend fun deleteLocal(domain: String): Repository.ServiceKind = repository.lock.withLock { repository.deleteLocalService(domain) }
+
+    val repositoryCatalog: Repository get() = repository
+
     private val verdicts = ConcurrentHashMap<String, List<String>>()
 
+    /** Web services selected across enabled repositories, one per domain after conflicts and resolutions, as iOS ServiceManager. */
     suspend fun entries(): List<ServiceEntry> = withContext(Dispatchers.IO) {
-        val drafts = registered(local).map { domain -> entry(local, ProfileFiles.LOCAL, domain, validate = true) }
-        val shadowed = drafts.filter { it.definition != null }.map { it.domain }.toSet()
-        val bundled = registered(builtin).filter { it !in shadowed }.map { domain -> entry(builtin, ProfileFiles.BUILTIN, domain, validate = false) }
-        (drafts + bundled).sortedBy { it.domain }
+        repository.monoRepository().active.filterValues { it.kind == Repository.ServiceKind.Web }.map { (domain, source) ->
+            entry(source.root, source.repositoryID, domain, validate = source.provenance != Repository.Provenance.Bundled, provenance = source.provenance.raw)
+        }.sortedBy { it.domain }
     }
 
     suspend fun resolve(reference: String): ServiceDefinition {
@@ -45,9 +69,10 @@ class Services(private val builtin: File, private val local: File, private val l
 
     suspend fun validate(domain: String): JsonObject = withContext(Dispatchers.IO) {
         val clean = domain.trim().removePrefix("web:").lowercase()
+        val local = repository.localRoot
         val directory = File(File(local, "web"), clean)
         if (!SAFE_DOMAIN.matches(clean) || !File(directory, MANIFEST).isFile) throw OxFunctionError("service_not_found", "No Local draft exists at repositories/local/web/$clean/service.json")
-        val entry = entry(local, ProfileFiles.LOCAL, clean, validate = true)
+        val entry = entry(directory, Repository.LOCAL_ID, clean, validate = true)
         entry.error?.let { throw OxFunctionError("invalid_service", it) }
         if (clean !in registered(local)) throw OxFunctionError("invalid_service", "Register \"web:$clean\" in repositories/local/repository.json so the service can be selected")
         buildJsonObject {
@@ -67,14 +92,13 @@ class Services(private val builtin: File, private val local: File, private val l
             .filter { it.startsWith("web:") }.map { it.removePrefix("web:") }.filter { SAFE_DOMAIN.matches(it) }.distinct()
     }
 
-    private suspend fun entry(root: File, repository: String, domain: String, validate: Boolean): ServiceEntry {
-        val directory = File(File(root, "web"), domain)
-        val path = "${ProfileFiles.REPOSITORIES}/$repository/web/$domain/$MANIFEST"
+    private suspend fun entry(directory: File, repository: String, domain: String, validate: Boolean, provenance: String = "local"): ServiceEntry {
+        val path = "repositories/$repository/web/$domain/$MANIFEST"
         val manifest = runCatching { Json.parseToJsonElement(File(directory, MANIFEST).readText()) }.getOrNull() as? JsonObject
             ?: return ServiceEntry(domain, repository, null, path, "service.json is missing or is not a JSON object")
         val source = runCatching { File(directory, ACTIONS).readText() }.getOrNull() ?: return ServiceEntry(domain, repository, null, path, "actions.js is missing")
         if (source.length > MAX_SOURCE_CHARS) return ServiceEntry(domain, repository, null, path, "actions.js exceeds $MAX_SOURCE_CHARS characters")
-        val definition = ServiceDefinition(domain, ServiceManifest.localized(manifest, locale()), source, repository)
+        val definition = ServiceDefinition(domain, ServiceManifest.localized(manifest, locale()).let { localized -> preferences.names[domain]?.let { JsonObject(localized + ("name" to JsonPrimitive(it))) } ?: localized }, source, repository, provenance)
         val problems = if (validate) verdicts.getOrPut("${manifest.hashCode()}:${definition.revision}") { check(manifest, source) } else emptyList()
         val mismatch = manifest.string("domain")?.takeIf { it != domain }?.let { "manifest domain $it does not match its directory $domain" }
         val error = (listOfNotNull(mismatch) + problems).joinToString("; ").ifEmpty { null }

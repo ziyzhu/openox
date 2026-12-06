@@ -34,6 +34,8 @@ class ProfileFiles(
     private val temporary: File,
     private val bundle: File,
     private val local: File,
+    /** Readable roots of connected and mounted repositories by ID, from the Profile's repository catalog. */
+    private val repositoryRoots: () -> Map<String, File> = { emptyMap() },
     private val skills: File,
     private val folders: DeviceFolderStore,
     private val profileId: String,
@@ -111,13 +113,14 @@ class ProfileFiles(
             "list" -> buildJsonArray {
                 add(item("$REPOSITORIES/$BUILTIN", bundle))
                 add(item("$REPOSITORIES/$LOCAL", local))
+                repositoryRoots().filterKeys { it != BUILTIN && it != LOCAL }.toSortedMap().forEach { (id, root) -> add(item("$REPOSITORIES/$id", root)) }
             }
             else -> throw Refusal("permission_denied", "This location is read-only")
         }
         val location = locate(capability, path)
         val target = location.file
         if (operation in MUTATIONS) {
-            if (!location.writable) throw Refusal("permission_denied", "This location is read-only")
+            if (!location.writable && operation != "copy") throw Refusal("permission_denied", "This location is read-only")
             val allowed = if (operation == "write") capability.operation in WRITERS else capability.operation == operation
             if (!allowed) throw AgentRuntimeException("Filesystem capability cannot $operation")
         }
@@ -326,6 +329,7 @@ class ProfileFiles(
             parts.first() == TEMPORARY -> Triple(scratch(capability.conversation), 1, false)
             parts.first() == REPOSITORIES && repository == BUILTIN -> Triple(bundle, 2, false)
             parts.first() == REPOSITORIES && repository == LOCAL -> Triple(local, 2, parts.size > 2)
+            parts.first() == REPOSITORIES && repository != null && repository in repositoryRoots() -> Triple(repositoryRoots().getValue(repository), 2, false)
             parts.first() in PRIVATE_ROOTS -> throw Refusal("not_found", "No mount owns this path")
             else -> Triple(files, 0, false)
         }
@@ -346,7 +350,7 @@ class ProfileFiles(
         private const val TEMPORARY = "tmp"
         private const val SKILLS = "skills"
         const val REPOSITORIES = "repositories"
-        const val BUILTIN = "builtin"
+        const val BUILTIN = "bundled"
         const val LOCAL = "local"
         private const val MAX_ENTRIES = 10_000
         private const val MAX_FILE_BYTES = 32 * 1024 * 1024

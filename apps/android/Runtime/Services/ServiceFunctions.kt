@@ -1,7 +1,7 @@
 package ai.openox.ox.runtime.services
 
 import ai.openox.ox.diagnostics.OxLog
-import ai.openox.ox.runtime.files.ProfileFiles
+import ai.openox.ox.runtime.services.repository.Repository
 import ai.openox.ox.runtime.services.web.BrowserPages
 import ai.openox.ox.runtime.vm.ExecutionBudget
 import ai.openox.ox.runtime.vm.Actions
@@ -126,6 +126,12 @@ class ServiceTools(
         }
         "ox.service.inspect" -> inspect(conversation, arguments)
         "ox.service.validate" -> services.validate(arguments.required("domain"))
+        "ox.service.update" -> update(conversation, arguments)
+        "ox.service.delete" -> delete(conversation, arguments)
+        "ox.service.create" -> throw OxFunctionError(
+            "unavailable",
+            "ox.service.create saves remote MCP connections, which are not available on this device yet. Create web or API source with ox.fs under repositories/local/.",
+        )
         "ox.service.attach" -> {
             val service = services.resolve(arguments.required("domain"))
             attach(conversation, service.domain)
@@ -141,26 +147,47 @@ class ServiceTools(
         }
         "ox.service.listAttached" -> buildJsonArray { attachedServices(conversation).forEach { add(it.summary(attached = true)) } }
         "ox.service.invoke" -> budget.exempt { invoke(conversation, arguments) }
-        "ox.repository.list" -> buildJsonObject {
-            val entries = services.entries()
-            put("status", "ready")
-            putJsonArray("repositories") {
-                listOf(Triple(ProfileFiles.BUILTIN, "Built-in", "bundled"), Triple(ProfileFiles.LOCAL, "Local", "local")).forEach { (id, title, provenance) ->
-                    addJsonObject {
-                        put("id", id)
-                        put("path", "${ProfileFiles.REPOSITORIES}/$id")
-                        put("name", title)
-                        put("provenance", provenance)
-                        put("enabled", true)
-                        put("state", "ready")
-                        put("serviceCount", entries.count { it.repository == id })
-                        put("skillCount", 0)
-                    }
-                }
-            }
-            put("truncated", false)
-        }
         else -> null
+    }
+
+    /** Renames any service; other fields belong to MCP connections, as iOS ServiceOperations.updateService. */
+    private suspend fun update(conversation: Int, arguments: JsonObject): JsonObject {
+        val identifier = arguments.required("domain").trim().lowercase()
+        val service = runCatching { services.resolve(identifier) }.getOrNull()?.takeIf { it.domain == identifier }
+            ?: throw OxFunctionError("not_found", "ox.service.update: service '$identifier' does not exist; use ox.service.create for a new service.")
+        val unsupported = (arguments.keys - setOf("purpose", "domain", "name")).sorted()
+        if (unsupported.isNotEmpty()) throw OxFunctionError("invalid_arguments", "ox.service.update: unsupported fields for web: ${unsupported.joinToString(", ")}; supported fields: name.")
+        val name = arguments["name"]?.let { (it as? JsonPrimitive)?.takeIf { value -> value.isString }?.contentOrNull?.trim()?.takeIf { text -> text.isNotEmpty() } }
+            ?: throw OxFunctionError("invalid_arguments", if ("name" in arguments) "ox.service.update: name must be a nonempty string." else "ox.service.update: provide a name, or edit Local source with ox.fs under repositories/local/.")
+        try {
+            services.rename(service.domain, name)
+        } catch (error: IllegalStateException) {
+            throw OxFunctionError("conflict", error.message ?: "Service preferences changed externally")
+        }
+        OxLog.info("service.rename", "domain" to service.domain)
+        return services.resolve(service.domain).summary(service.domain in attached(conversation))
+    }
+
+    /** Deletes a Local web service; another repository's candidate may become active, as iOS ServiceOperations.deleteService. */
+    private suspend fun delete(conversation: Int, arguments: JsonObject): JsonObject {
+        val domain = arguments.required("domain").trim().lowercase()
+        val kind = try {
+            services.deleteLocal(domain)
+        } catch (error: Repository.Failure) {
+            throw OxFunctionError("not_found", error.message ?: "No Local service exists for $domain.")
+        }
+        val replacement = runCatching { services.resolve(domain) }.getOrNull()?.takeIf { it.domain == domain }
+        if (replacement == null) preferences.edit { putStringSet(key(conversation), attached(conversation) - domain) }
+        return buildJsonObject {
+            put("domain", domain)
+            put("kind", kind.raw)
+            put("deleted", true)
+            put("source", "local")
+            replacement?.let {
+                put("replacementRepository", it.repository)
+                put("replacementProvenance", it.provenance)
+            }
+        }
     }
 
     private suspend fun inspect(conversation: Int, arguments: JsonObject): JsonObject {
@@ -203,7 +230,7 @@ class ServiceTools(
             throw OxFunctionError("unavailable", "Login requires a user interaction. Invoke the service login action through a conversation VM so Ox can present and await its live page")
         }
         val frame = debugFrame(conversation, service, service.resolvedBaseUrl(action, input))
-        if (service.repository == ProfileFiles.LOCAL) authorizeFromClient(conversation, frame.host, approve)
+        if (service.repository == Repository.LOCAL_ID) authorizeFromClient(conversation, frame.host, approve)
         return perform(conversation, service, actionId, frame, input, session) { _, required -> !required || approve == true }
     }
 
@@ -222,7 +249,7 @@ class ServiceTools(
         }
         val frame = debugFrame(conversation, service, service.resolvedBaseUrl(action, input))
         attach(conversation, service.domain)
-        if (service.repository == ProfileFiles.LOCAL) authorize(conversation, frame.host, null)
+        if (service.repository == Repository.LOCAL_ID) authorize(conversation, frame.host, null)
         val page = run(conversation, service, frame, ServiceDefinition.SEARCH, input) as? JsonObject
             ?: throw OxFunctionError("invalid_output", "Search returned invalid results, too many items, or inconsistent coverage")
         val items = page["items"] as? JsonArray
@@ -284,7 +311,7 @@ class ServiceTools(
             throw OxFunctionError("off_domain", "The frame is on ${frame.host}, outside ${service.domain}. Navigate the page to the action's baseUrl and use its fresh frameId")
         }
         attach(conversation, service.domain)
-        if (service.repository == ProfileFiles.LOCAL) authorize(conversation, frame.host, null)
+        if (service.repository == Repository.LOCAL_ID) authorize(conversation, frame.host, null)
         if (!approve(action.string("label") ?: actionId, action.flag("requireApproval"))) {
             throw OxFunctionError("permission_denied", "The user did not allow $name, or its Action policy blocks it. No action was executed. Stop and do not retry unless the user asks")
         }
