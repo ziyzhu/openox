@@ -61,6 +61,10 @@ import ai.openox.ox.runtime.skills.SkillsMount
 import ai.openox.ox.runtime.services.ActionApproval
 import ai.openox.ox.runtime.services.repository.MountedRepositoryStore
 import ai.openox.ox.runtime.services.repository.OxRepositories
+import ai.openox.ox.runtime.services.mcp.McpServices
+import ai.openox.ox.runtime.services.mcp.RemoteMCPOAuth
+import ai.openox.ox.runtime.services.ServicePreferences
+import ai.openox.ox.runtime.credentials.ProviderKeys
 import ai.openox.ox.runtime.services.repository.Repository
 import ai.openox.ox.runtime.credentials.RepositoryTokenStore
 import ai.openox.ox.runtime.credentials.SecretInputs
@@ -229,6 +233,30 @@ class LocalHost private constructor(context: Context) : HostLink {
             approver = { conversation, action, prompt, defaultPolicy, args -> approves(conversation, action, prompt, args, defaultPolicy) },
             exportFile = { conversation, filename, mimeType, bytes -> exportFile(conversation, filename, mimeType, bytes) },
             scratch = { conversation -> files.scratchFolder(conversation) },
+            mcp = McpServices(
+                repository = repository,
+                oauth = RemoteMCPOAuth(ProviderKeys(application, "mcp-oauth"), providers.http) { authorize, redirect ->
+                    ai.openox.ox.android.OAuthWebLogin.present(application, authorize, redirect)
+                },
+                http = providers.http,
+                names = { runCatching { ServicePreferences.load(File(activeProfile.stateRoot, "services.json")).names }.getOrDefault(emptyMap()) },
+            ),
+            readFile = { conversation, path ->
+                val resolved = (runtime.command(buildJsonObject {
+                    put("action", "filesystemValidate")
+                    put("profileID", profileId)
+                    put("reference", reference(conversation))
+                    put("operation", "read")
+                    put("arguments", buildJsonObject {
+                        put("path", path)
+                        put("purpose", "Read MCP input")
+                    })
+                }) as? JsonObject)?.get("path")?.let { (it as? JsonPrimitive)?.contentOrNull } ?: path
+                fileMedia(conversation, resolved).third
+            },
+            saveFiles = { conversation, outputs ->
+                outputs.map { file -> exportFile(conversation, file.suggestedFilename, file.mimeType, file.data) ?: file.suggestedFilename }
+            },
         )
     }
     internal val secrets by lazy { Secret(application, File(paths.profileConfiguration(profileId), "secrets.json")) }

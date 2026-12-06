@@ -55,3 +55,31 @@ internal fun Repository.shareSkill(skill: ai.openox.ox.runtime.skills.Skill, res
     }
     OxLog.info("repository.skill.share", "name" to skill.name, "resources" to resources.size)
 }
+
+/** Writes a Local MCP connection and registers it, selecting Local for its domain, as iOS saveMCPService. */
+internal fun Repository.saveMCPService(domain: String, manifest: kotlinx.serialization.json.JsonObject, creating: Boolean) {
+    materializeLocalRepository()
+    if (!configuration.localEnabled) throw Repository.Failure("The Local repository is disabled.")
+    if (!Regex("^[a-z0-9]+(?:[.-][a-z0-9]+)*$").matches(domain)) throw Repository.Failure("Invalid MCP manifest.")
+    val pkg = Repository.loadPackage(localRoot, Repository.Provenance.Local)
+    val service = Repository.ServiceID.of(Repository.ServiceKind.Mcp, domain)
+    val root = File(localRoot, service.path)
+    val exists = pkg.services.any { it == service }
+    if (exists == creating || (creating && root.exists())) throw Repository.Failure(if (creating) "A Local service already exists for $domain." else "No Local MCP service exists for $domain.")
+    try {
+        root.mkdirs()
+        Repository.atomicWrite(File(root, "service.json"), MANIFEST_JSON.encodeToString(kotlinx.serialization.json.JsonObject.serializer(), kotlinx.serialization.json.JsonObject(manifest.toSortedMap())) + "\n")
+        if (creating) Repository.writePackage(pkg.copy(services = (pkg.services + service).sortedBy { it.rawValue }), localRoot)
+    } catch (error: Exception) {
+        if (creating) root.deleteRecursively()
+        throw error
+    }
+    if (creating) {
+        val next = configuration.copy(resolutions = configuration.resolutions + (domain to Repository.LOCAL_ID))
+        Repository.writeConfiguration(next, configurationFile)
+        configuration = next
+    }
+    OxLog.info("repository.local.saveMCP", "id" to domain, "created" to creating)
+}
+
+private val MANIFEST_JSON = kotlinx.serialization.json.Json { prettyPrint = true }
