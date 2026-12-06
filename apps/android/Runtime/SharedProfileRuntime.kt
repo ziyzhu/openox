@@ -62,7 +62,7 @@ import ai.openox.ox.runtime.services.ActionApproval
 import ai.openox.ox.runtime.services.repository.MountedRepositoryStore
 import ai.openox.ox.runtime.services.repository.OxRepositories
 import ai.openox.ox.runtime.services.mcp.McpServices
-import ai.openox.ox.runtime.services.api.ApiServices
+import ai.openox.ox.runtime.services.ApiServices
 import ai.openox.ox.runtime.conversations.apiCredential
 import ai.openox.ox.runtime.services.mcp.RemoteMCPOAuth
 import ai.openox.ox.runtime.services.ServicePreferences
