@@ -60,7 +60,6 @@ struct ThinkingRow: View {
 
     private var targetLabel: String { isLive ? liveTargetLabel : settledTargetLabel }
     private var sources: [InvocationFormat.Source] {
-        guard !isLive else { return [] }
         var seen: Set<String> = []
         let changedSkillNames = Set(changes.skills.map { $0.name.lowercased() })
         return sourceInvocations.flatMap {
@@ -71,15 +70,14 @@ struct ThinkingRow: View {
     }
 
     private var changes: (conversations: [(id: UUID, title: String)], skills: [Skill]) {
-        guard !isLive else { return ([], []) }
-        return (
+        (
             sourceInvocations.compactMap { ConversationBlock.startedConversation($0) },
             changedSkills.filter { $0.owner != .system }
         )
     }
 
     private var repositories: [RemoteGitRepository] {
-        guard !isLive, let conversationRepositories else { return [] }
+        guard let conversationRepositories else { return [] }
         return conversationRepositories.used(by: sourceInvocations)
     }
 

@@ -274,18 +274,14 @@ extension ConversationBlock {
 
         let blocks = projectedTurns.flatMap { turn in
             var turnBlocks = turn.blocks
-            var invocations: [Invocation] = []
             for index in turnBlocks.indices {
                 guard case .thinking(let trace) = turnBlocks[index].kind else { continue }
-                let stepInvocations = trace.entries.compactMap { entry -> Invocation? in
+                turnBlocks[index].sourceInvocations = trace.entries.compactMap { entry -> Invocation? in
                     guard case .invocation(let invocation) = entry else { return nil }
                     return invocation
                 }
-                turnBlocks[index].sourceInvocations = stepInvocations
-                invocations.append(contentsOf: stepInvocations)
             }
             if let lastThinking = turnBlocks.lastIndex(where: \.isThinking) {
-                turnBlocks[lastThinking].sourceInvocations = invocations
                 turnBlocks[lastThinking].isLiveThinking = thinkingActivity?.turnID == turn.id
                 turnBlocks[lastThinking].changedSkills = turnBlocks.compactMap(\.changedSkill)
                 turnBlocks.removeAll { $0.changedSkill != nil }
