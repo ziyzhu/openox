@@ -77,13 +77,14 @@ internal class OxTools(
         } finally {
             transient.remove(conversation)
         }
-        val raw = (output.lines + listOfNotNull(output.failure?.let { "[error] $it" })).joinToString("\n").ifEmpty { "(no output)" }
-        val text = redactions.remove(conversation)?.let { Secret.redact(raw, it) } ?: raw
-        val shown = truncated(conversation, text)
+        val secrets = redactions.remove(conversation)
+        val wallTimeMs = (System.nanoTime() - started) / 1_000_000
+        val text = ConversationTool.output(output, wallTimeMs) { line -> secrets?.let { Secret.redact(line, it) } ?: line }
+        val shown = ConversationTool.header(output.failure != null, wallTimeMs) + truncated(conversation, text)
         OxLog.info(
             "tool.execute", "conversation" to conversation, "purpose" to (arguments["purpose"] as? JsonPrimitive)?.contentOrNull?.take(80),
             "sourceChars" to source.length, "calls" to calls.get(), "failed" to (output.failure != null), "outputBytes" to text.length,
-            "truncated" to (shown != text), "durationMs" to (System.nanoTime() - started) / 1_000_000,
+            "truncated" to (text.length > JavaScriptOutputLimits.MAX_OUTPUT_TOKENS * JavaScriptOutputLimits.CHARACTERS_PER_TOKEN), "durationMs" to (System.nanoTime() - started) / 1_000_000,
         )
         return result(shown, failed = output.failure != null, media.items)
     }

@@ -106,10 +106,11 @@ class ProfileFiles(
         entry.name to folders.read(tree, document)
     }
 
+    private val outputs = java.util.concurrent.ConcurrentHashMap<Int, ai.openox.ox.runtime.conversations.JavaScriptOutputStore>()
+
+    /** Saves a truncated execution's full output under the conversation's tmp/, as iOS JavaScriptOutputStore. */
     suspend fun keep(conversation: Int, output: String): String = withContext(Dispatchers.IO) {
-        val name = "output-${UUID.randomUUID().toString().take(8)}.txt"
-        scratch(conversation).apply { mkdirs() }.resolve(name).writeText(output)
-        "$TEMPORARY/$name"
+        outputs.getOrPut(conversation) { ai.openox.ox.runtime.conversations.JavaScriptOutputStore(scratch(conversation)) }.save(output)
     }
 
     suspend fun perform(params: JsonObject): JsonElement = withContext(Dispatchers.IO) {
