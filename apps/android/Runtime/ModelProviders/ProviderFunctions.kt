@@ -1,6 +1,7 @@
 package ai.openox.ox.runtime.modelproviders
 
 import ai.openox.ox.diagnostics.OxLog
+import ai.openox.ox.runtime.agent.llm.ModelTransports
 import ai.openox.ox.runtime.agent.llm.providers.chatgpt.ChatGptAccount
 import ai.openox.ox.runtime.vm.OxFunctionError
 import kotlinx.serialization.json.Json
@@ -16,30 +17,50 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
-internal class ProviderFunctions(private val providers: ModelProviders, private val approve: suspend (conversation: Int, prompt: String) -> Boolean) {
+internal class ProviderFunctions(
+    private val providers: ModelProviders,
+    private val transports: ModelTransports,
+    private val approve: suspend (conversation: Int, prompt: String) -> Boolean,
+    /** Presents a native credential form for [entry] and returns the entered key, or null when cancelled. */
+    private val credential: suspend (conversation: Int, entry: ProviderEntry) -> String?,
+    /** Runs the provider's account sign-in and returns whether it completed. */
+    private val signIn: suspend (conversation: Int, entry: ProviderEntry) -> Boolean,
+) {
     private val json = Json { encodeDefaults = false; explicitNulls = false }
 
     suspend fun call(conversation: Int, name: String, arguments: JsonObject): JsonElement = when (name) {
         "ox.provider.list" -> buildJsonArray { providers.entries.value.forEach { add(summary(it)) } }
         "ox.provider.default" -> buildJsonArray { providers.bundled.forEach { add(json.encodeToJsonElement(ProviderDefinition.serializer(), it.definition)) } }
         "ox.provider.get" -> json.encodeToJsonElement(ProviderDefinition.serializer(), entry(arguments).definition)
-        "ox.provider.models" -> {
-            val entry = entry(arguments)
-            buildJsonArray {
-                entry.definition.models.forEach { model ->
-                    addJsonObject {
-                        put("id", model.id)
-                        put("name", model.name)
-                        put("available", entry.ready)
-                        put("contextTokens", model.contextTokens)
-                        put("outputTokens", model.outputTokens)
-                        putJsonArray("input") { add("text") }
-                        putJsonArray("output") { add("text") }
-                        putJsonArray("reasoningEfforts") { model.reasoningEfforts.forEach { add(it) } }
-                    }
-                }
+        "ox.provider.models" -> ProviderGeneration.models(entry(arguments))
+        "ox.provider.schema" -> ProviderDocuments.schema
+        "ox.provider.validate" -> {
+            val definition = ProviderDocuments.decode(document(arguments))
+            buildJsonObject {
+                put("id", definition.id)
+                put("valid", true)
             }
         }
+        "ox.provider.save" -> {
+            val definition = failing { providers.save(document(arguments)) }
+            buildJsonObject {
+                put("id", definition.id)
+                put("saved", true)
+            }
+        }
+        "ox.provider.delete" -> {
+            val entry = entry(arguments)
+            failing { providers.delete(entry.definition.id) }
+            buildJsonObject {
+                put("id", entry.definition.id)
+                put("deleted", true)
+            }
+        }
+        "ox.provider.generate" -> {
+            val entry = entry(arguments)
+            ProviderGeneration.generate(JsonObject(arguments - "purpose"), entry, providers.credential(entry.definition.id), transports)
+        }
+        "ox.provider.authenticate" -> authenticate(conversation, entry(arguments))
         "ox.provider.deauthenticate" -> {
             val entry = entry(arguments)
             if (!approve(conversation, "Sign out of ${entry.definition.name} on this device? Ox will stop using its saved credential.")) {
@@ -53,6 +74,35 @@ internal class ProviderFunctions(private val providers: ModelProviders, private 
             }
         }
         else -> throw OxFunctionError("unavailable", "$name is not available on this device yet")
+    }
+
+    private suspend fun authenticate(conversation: Int, entry: ProviderEntry): JsonElement {
+        val id = entry.definition.id
+        val status = when {
+            entry.definition.auth.kind == AuthKind.None -> "not-required"
+            entry.account -> if (signIn(conversation, entry)) "authenticated" else throw cancelled()
+            else -> {
+                val key = credential(conversation, entry)?.trim()?.takeIf { it.isNotEmpty() } ?: throw cancelled()
+                providers.setKey(id, key)
+                "credential-stored"
+            }
+        }
+        OxLog.info("provider.authenticate", "provider" to id, "status" to status)
+        return buildJsonObject {
+            put("id", id)
+            put("status", status)
+        }
+    }
+
+    private fun cancelled() = OxFunctionError("cancelled", "Provider authentication was cancelled. Stop. Do not reopen authentication unless the user asks.")
+
+    private fun document(arguments: JsonObject): JsonObject =
+        arguments["provider"] as? JsonObject ?: throw OxFunctionError("invalid_arguments", "A provider document is required")
+
+    private inline fun <T> failing(body: () -> T): T = try {
+        body()
+    } catch (error: IllegalStateException) {
+        throw OxFunctionError("invalid_arguments", error.message ?: "The provider change failed")
     }
 
     private fun entry(arguments: JsonObject): ProviderEntry {
@@ -74,7 +124,7 @@ internal class ProviderFunctions(private val providers: ModelProviders, private 
         return buildJsonObject {
             put("id", definition.id)
             put("name", definition.name)
-            put("source", if (entry.custom) "added" else "bundled")
+            put("source", providers.source(definition.id))
             put("api", API_NAMES.getValue(definition.api))
             put("url", definition.url)
             put("website", entry.website)

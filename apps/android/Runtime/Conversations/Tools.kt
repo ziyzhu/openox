@@ -90,7 +90,8 @@ internal class OxTools(
         "ox.web.search" -> budget.exempt { search.search(conversation, arguments) }
         "ox.schedule.list", "ox.schedule.create", "ox.schedule.delete", "ox.schedule.enable", "ox.schedule.run", "ox.schedule.complete" ->
             budget.exempt { scheduleFunctions.call(conversation, name, arguments) }
-        "ox.provider.list", "ox.provider.default", "ox.provider.get", "ox.provider.models", "ox.provider.deauthenticate" -> budget.exempt { providerFunctions.call(conversation, name, arguments) }
+        "ox.provider.list", "ox.provider.default", "ox.provider.get", "ox.provider.models", "ox.provider.generate", "ox.provider.validate", "ox.provider.save",
+        "ox.provider.delete", "ox.provider.authenticate", "ox.provider.deauthenticate" -> budget.exempt { providerFunctions.call(conversation, name, arguments) }
         "ox.conversation.start", "ox.conversation.send", "ox.conversation.wait", "ox.conversation.search", "ox.conversation.stop", "ox.conversation.children",
         "ox.conversation.model", "ox.conversation.setModel", "ox.conversation.delete" ->
             budget.exempt { conversations(conversation, name, arguments) }
