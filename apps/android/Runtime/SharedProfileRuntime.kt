@@ -276,6 +276,12 @@ class LocalHost private constructor(context: Context) : HostLink {
                 },
                 validate = { manifest, source -> serviceCatalog.check(manifest, source) },
             ),
+            natives = ai.openox.ox.runtime.services.native.NativeServiceOperations(
+                context = application,
+                repository = repository,
+                locale = { AppLocale.get(application).serviceLocale(AppRegion.get(application).region.value) },
+                choose = { conversation, body, options -> ask(conversation, body, options, allowsCustomAnswer = false) },
+            ),
             readFile = { conversation, path ->
                 val resolved = (runtime.command(buildJsonObject {
                     put("action", "filesystemValidate")

@@ -28,6 +28,8 @@ class MainActivity : ComponentActivity() {
     private val shared = MutableStateFlow<SharedContent?>(null)
     private val folders = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { FolderPicker.deliver(it) }
     private val chooseFolder: () -> Unit = { folders.launch(null) }
+    private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { ai.openox.ox.runtime.services.native.NativePermission.deliver(it) }
+    private val requestPermissions: (Array<String>) -> Unit = { permissions.launch(it) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -40,6 +42,7 @@ class MainActivity : ComponentActivity() {
         AppLocale.get(this).applyToInterface()
         lifecycle.addObserver(LogFile.flushObserver)
         FolderPicker.attach(chooseFolder)
+        ai.openox.ox.runtime.services.native.NativePermission.attach(requestPermissions)
         if (savedInstanceState == null) receive(intent)
         probe(intent)
         overrideEndpoints(intent)
@@ -50,6 +53,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         FolderPicker.detach(chooseFolder)
+        ai.openox.ox.runtime.services.native.NativePermission.detach(requestPermissions)
         super.onDestroy()
     }
 
