@@ -53,6 +53,7 @@ class ToolCatalog private constructor(
             "ox.fs.stat", "ox.fs.ls", "ox.fs.read", "ox.fs.write", "ox.fs.edit", "ox.fs.mkdir", "ox.fs.rm", "ox.fs.move", "ox.fs.copy", "ox.fs.find", "ox.fs.grep",
             "ox.web.search", "ox.web.fetch", "ox.conversation.rename",
             "ox.conversation.start", "ox.conversation.send", "ox.conversation.wait", "ox.conversation.read", "ox.conversation.stop", "ox.conversation.children",
+            "ox.conversation.model", "ox.conversation.setModel", "ox.conversation.delete",
             "ox.web.browser.newPage", "ox.web.browser.goto", "ox.web.browser.reload", "ox.web.browser.goBack", "ox.web.browser.goForward",
             "ox.web.browser.waitForURL", "ox.web.browser.frames", "ox.web.browser.evaluate", "ox.web.browser.snapshot", "ox.web.browser.showPage",
             "ox.web.browser.close", "ox.web.browser.pages",
