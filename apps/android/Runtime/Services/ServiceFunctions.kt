@@ -38,6 +38,10 @@ class ServiceTools(
     private val trusted = ConcurrentHashMap<Int, MutableSet<String>>()
     private val debugPages = ConcurrentHashMap<String, String>()
 
+    suspend fun resolveExisting(domain: String): ServiceDefinition = services.resolve(domain).also {
+        if (it.domain != domain.removePrefix("web:")) throw OxFunctionError("service_not_found", "No service is defined for $domain")
+    }
+
     fun attached(conversation: Int): Set<String> = preferences.getStringSet(key(conversation), emptySet()).orEmpty()
 
     suspend fun attachedServices(conversation: Int): List<ServiceDefinition> {

@@ -1,6 +1,9 @@
 package ai.openox.ox.runtime
 
 import ai.openox.ox.BuildConfig
+import ai.openox.ox.runtime.conversations.ScheduleScheduler
+import ai.openox.ox.runtime.schedules.ScheduleFunctions
+import ai.openox.ox.runtime.schedules.Schedules
 import ai.openox.ox.android.remote.HostError
 import ai.openox.ox.android.remote.HostLink
 import ai.openox.ox.diagnostics.LogFile
@@ -15,6 +18,7 @@ import ai.openox.ox.runtime.credentials.SecretFunctions
 import ai.openox.ox.runtime.conversations.UserFunctions
 import ai.openox.ox.runtime.conversations.UserInputForm
 import ai.openox.ox.runtime.conversations.ask
+import ai.openox.ox.runtime.conversations.identifier
 import ai.openox.ox.runtime.conversations.conversationFunction
 import ai.openox.ox.runtime.conversations.confirm
 import ai.openox.ox.runtime.conversations.create
@@ -48,6 +52,7 @@ import ai.openox.ox.runtime.services.web.WebSearch
 import ai.openox.ox.runtime.services.web.publicweb.WebFetch
 import ai.openox.ox.runtime.skills.SkillFunctions
 import ai.openox.ox.runtime.skills.Skills
+import ai.openox.ox.platform.Device
 import ai.openox.ox.platform.models.AppLocale
 import ai.openox.ox.platform.models.AppRegion
 import ai.openox.ox.platform.models.AppStateStore
@@ -90,7 +95,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
-class LocalHost(context: Context) : HostLink {
+class LocalHost private constructor(context: Context) : HostLink {
     internal sealed interface Run {
         data object Idle : Run
         class Active(val job: Job) : Run
@@ -184,6 +189,8 @@ class LocalHost(context: Context) : HostLink {
     }
     internal val secrets by lazy { Secret(application, File(paths.profileConfiguration(profileId), "secrets.json")) }
     internal val redactions = java.util.concurrent.ConcurrentHashMap<Int, MutableSet<String>>()
+    internal val schedules by lazy { Schedules(runtime, profileId) }
+    internal val scheduler by lazy { ScheduleScheduler(this) }
     internal val catalog = scope.async(start = CoroutineStart.LAZY) { ToolCatalog.load(application.assets) }
     internal val tools = scope.async(start = CoroutineStart.LAZY) {
         OxTools(
@@ -231,6 +238,13 @@ class LocalHost(context: Context) : HostLink {
             redactions = redactions,
             conversations = { conversation, name, arguments -> conversationFunction(conversation, name, arguments) },
             providerFunctions = ProviderFunctions(providers) { conversation, prompt -> confirm(conversation, prompt) },
+            scheduleFunctions = ScheduleFunctions(
+                schedules = schedules,
+                conversationID = { identifier(it) },
+                approve = { conversation, prompt -> confirm(conversation, prompt) },
+                runNow = { id -> scheduler.runNow(id) },
+                requireServices = { domains -> domains.forEach { services.resolveExisting(it) } },
+            ),
             search = WebSearch { conversation, domain, query, limit, cursor -> services.searchPage(conversation, domain, query, limit, cursor) },
             user = UserFunctions(
                 ask = { conversation, body, options -> ask(conversation, body, options, allowsCustomAnswer = true) },
@@ -274,6 +288,10 @@ class LocalHost(context: Context) : HostLink {
         return if (wait) settle(result as JsonObject) else result
     }
     override fun close() {
+        OxLog.info("localHost.detached")
+    }
+
+    internal fun shutdown() {
         server.close()
         scope.launch {
             sessions.values.forEach { (it.run as? Run.Active)?.job?.cancel() }
@@ -288,6 +306,25 @@ class LocalHost(context: Context) : HostLink {
     internal fun JsonObject?.text(): String =
         (this?.get("content") as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.takeIf { block -> block.text("type") == "text" }?.text("text") }.joinToString("")
     internal companion object {
+        @Volatile
+        private var instance: LocalHost? = null
+
+        fun get(context: Context): LocalHost = instance ?: synchronized(this) {
+            instance ?: LocalHost(context.applicationContext.also(Device::attach)).also {
+                instance = it
+                it.scope.launch {
+                    it.profile.await()
+                    it.schedules.onChange = { it.scheduler.refresh() }
+                    it.scheduler.refresh()
+                }
+            }
+        }
+
+        fun shared(context: Context): LocalHost? {
+            val endpoint = context.getSharedPreferences("host", Context.MODE_PRIVATE).getString("endpoint", null)
+            return if (endpoint == "ox-local://device") get(context) else null
+        }
+
         val MOCK = Choice(MockModel.ID, MockModel.ID)
         const val RPC_VERSION = 5
         const val LIST_PAGE = 100

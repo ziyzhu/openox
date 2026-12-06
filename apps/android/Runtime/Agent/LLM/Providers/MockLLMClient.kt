@@ -34,7 +34,7 @@ object MockModel {
                 put("name", ToolCatalog.EXECUTE)
                 putJsonObject("arguments") {
                     put("purpose", "Run the mock script")
-                    put("source", prompt.removePrefix(SCRIPT_PREFIX))
+                    put("source", prompt.removePrefix(SCRIPT_PREFIX).substringBefore("\n\n"))
                 }
             }
             delay(SCRIPT_DELAY_MS)
