@@ -241,6 +241,18 @@ class ModelProviders private constructor(context: Context) {
         OxLog.info("providers.delete", "provider" to providerId)
     }
 
+    /** The saved catalog, for app/providers.json, as iOS ProviderCatalog.load. */
+    val savedCatalog: ProviderCatalog get() = catalog
+
+    /** Replaces the whole catalog from app/providers.json after validation, as iOS ProviderRegistry.replaceConfiguration. */
+    fun replaceCatalog(next: ProviderCatalog, expected: ProviderCatalog) {
+        if (catalog != expected) throw IllegalStateException("provider configuration changed externally")
+        next.validate()
+        persist(next)
+        next.defaultModel?.let { defaultModel = it.providerID to it.modelID }
+        OxLog.info("providers.replace", "providers" to next.providers.size)
+    }
+
     private fun persist(next: ProviderCatalog) {
         val file = catalogFile ?: throw IllegalStateException("No Profile is open")
         if (!catalogAvailable) throw IllegalStateException("Provider catalog is unavailable. Open a compatible Ox version before making changes.")

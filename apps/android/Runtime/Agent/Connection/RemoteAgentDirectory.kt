@@ -80,6 +80,14 @@ class RemoteAgentDirectory(private val file: File, private val http: OkHttpClien
         configuration = next
     }
 
+    /** Replaces the whole configuration from app/agents.json, as iOS RemoteAgentDirectory.replace. */
+    fun replace(next: RemoteAgentConfiguration) {
+        val kept = next.agents.map { it.endpoint }.toSet()
+        configuration.agents.map { it.endpoint }.filter { it !in kept }.forEach(::forget)
+        save(next)
+        OxLog.info("remoteAgentDirectory.replace", "count" to next.agents.size, "default" to (next.defaultEndpoint ?: "local"))
+    }
+
     fun reloadConfiguration() {
         val next = load()
         if (next == configuration) return

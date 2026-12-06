@@ -40,7 +40,13 @@ class ProfileFiles(
     private val folders: DeviceFolderStore,
     private val profileId: String,
 ) {
-    private class Capability(val conversation: Int, val operation: String)
+    private class Capability(val conversation: Int, val operation: String, val path: String)
+
+    /** The app/ mount handler, as iOS Conversation.appFileBackend; set by LocalHost. */
+    var appFiles: (suspend (conversation: Int, operation: String, path: String, params: JsonObject, requestedOperation: String, requestedPath: String) -> JsonElement)? = null
+
+    /** The app/ mount exists unless the Profile holds a real app folder, as iOS appFilesAvailable. */
+    private val appFilesAvailable: Boolean get() = !File(files, APP).exists()
 
     private class Refusal(val code: String, message: String) : Exception(message)
 
@@ -48,8 +54,8 @@ class ProfileFiles(
 
     private val capabilities = ConcurrentHashMap<String, Capability>()
 
-    val mounts: JsonArray = buildJsonArray {
-        listOf(TEMPORARY to "readOnly", REPOSITORIES to "readWrite", MOUNTS to "readWrite", "" to "readOnly").forEach { (path, access) ->
+    val mounts: JsonArray get() = buildJsonArray {
+        (listOf(TEMPORARY to "readOnly", REPOSITORIES to "readWrite", MOUNTS to "readWrite") + listOfNotNull((APP to "readWrite").takeIf { appFilesAvailable }) + listOf("" to "readOnly")).forEach { (path, access) ->
             addJsonObject {
                 put("path", path)
                 put("access", access)
@@ -66,8 +72,8 @@ class ProfileFiles(
     }
 
 
-    fun grant(conversation: Int, operation: String): String =
-        UUID.randomUUID().toString().also { capabilities[it] = Capability(conversation, operation) }
+    fun grant(conversation: Int, operation: String, path: String = ""): String =
+        UUID.randomUUID().toString().also { capabilities[it] = Capability(conversation, operation, path.trim('/')) }
 
     fun revoke(token: String) {
         capabilities.remove(token)
@@ -110,6 +116,11 @@ class ProfileFiles(
         val capability = params.string("capability")?.let(capabilities::get) ?: throw AgentRuntimeException("Filesystem backend capability is expired or outside its scope")
         val operation = params.string("op") ?: throw AgentRuntimeException("Missing filesystem operation")
         val path = params.string("path") ?: throw AgentRuntimeException("Missing filesystem path")
+        val app = appFiles
+        if (app != null && appFilesAvailable && (path == APP || path.startsWith("$APP/"))) {
+            if (operation == "write" && capability.operation !in WRITERS) throw AgentRuntimeException("Filesystem capability cannot write")
+            return@withContext app(capability.conversation, operation, path, params, capability.operation, capability.path)
+        }
         try {
             buildJsonObject { put("value", perform(capability, operation, path, params)) }
         } catch (refusal: Refusal) {
@@ -363,6 +374,7 @@ class ProfileFiles(
     companion object {
         private val PRIVATE_ROOTS = setOf(".ox", "profile.json")
         private const val MOUNTS = "mounts"
+        private const val APP = "app"
         private const val TEMPORARY = "tmp"
         private const val SKILLS = "skills"
         const val REPOSITORIES = "repositories"

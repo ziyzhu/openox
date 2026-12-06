@@ -36,6 +36,14 @@ class Services(
 
     /** Sets a Local display name for [domain], refusing to overwrite external edits, as iOS ServiceManager.renameService. */
     @Synchronized
+    /** Replaces every saved service name from app/services.json, as iOS ServiceManager.replaceServicePreferences. */
+    fun replacePreferences(next: ServicePreferences) {
+        val file = preferencesFile ?: throw IllegalStateException("No Profile is open")
+        if (ServicePreferences.load(file) != preferences) throw IllegalStateException("service preferences changed externally")
+        next.save(file)
+        preferences = next
+    }
+
     fun rename(domain: String, name: String) {
         val file = preferencesFile ?: throw IllegalStateException("No Profile is open")
         if (ServicePreferences.load(file) != preferences) throw IllegalStateException("service preferences changed externally")

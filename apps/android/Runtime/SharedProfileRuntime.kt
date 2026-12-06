@@ -227,7 +227,18 @@ class LocalHost private constructor(context: Context) : HostLink {
         ProfileFiles(
             profileRoot, File(application.cacheDir, "agent-tmp"),
             bundle, File(profileRoot, AppStoragePaths.LOCAL_REPOSITORY), { repository.fileRoots }, File(profileRoot, "skills"), folders, profileId,
-        )
+        ).also { files ->
+            val app = ai.openox.ox.runtime.files.AppFiles(this)
+            files.appFiles = { conversation, operation, path, params, requestedOperation, requestedPath ->
+                try {
+                    app.perform(conversation, operation, path, params, requestedOperation, requestedPath)
+                } catch (error: ai.openox.ox.runtime.vm.OxFunctionError) {
+                    buildJsonObject { putJsonObject("error") { put("code", if (error.code == "permission_denied") "permission_denied" else "invalid"); put("message", error.message) } }
+                } catch (error: IllegalStateException) {
+                    buildJsonObject { putJsonObject("error") { put("code", "invalid"); put("message", error.message ?: "App file operation failed") } }
+                }
+            }
+        }
     }
     internal val icons by lazy { ServiceIcons(File(application.cacheDir, "service-icons"), providers.http) }
     internal val serviceCatalog by lazy {
@@ -443,7 +454,7 @@ class LocalHost private constructor(context: Context) : HostLink {
         const val MOCK_TOKENS = 32_768
         const val TITLE_LENGTH = 60
         const val FAILURE_LENGTH = 200
-        val FILE_ROOTS = listOf("MEMORY.md", "artifacts", "skills", "repositories", "conversations", "tmp", "mounts")
+        val FILE_ROOTS = listOf("MEMORY.md", "artifacts", "skills", "repositories", "conversations", "tmp", "mounts", "app")
         const val MAX_ANSWER = 2_000
         const val CANCELLED = "Cancelled"
         const val METHOD_NOT_FOUND = -32601

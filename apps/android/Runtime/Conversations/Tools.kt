@@ -214,7 +214,7 @@ internal class OxTools(
                 skills.copy(from, to)?.let { return it }
             }
             val previous = if (operation == "edit") skills.previousText(path) else null
-            val capability = files.grant(conversation, operation)
+            val capability = files.grant(conversation, operation, path)
             try {
                 filesystem(capability, operation, arguments).also { if (operation == "edit") skills.requireValidEdit(path, previous) }
             } catch (error: AgentRuntimeException) {
