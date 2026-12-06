@@ -1,17 +1,13 @@
 package ai.openox.ox.runtime.services.web.publicweb
 
 import ai.openox.ox.diagnostics.OxLog
-import ai.openox.ox.runtime.vm.JavaScript
 import ai.openox.ox.runtime.vm.OxFunctionError
-import com.dokar.quickjs.binding.function
 import java.io.IOException
 import java.net.InetAddress
 import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
-import kotlin.time.Duration.Companion.seconds
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -88,8 +84,11 @@ class WebFetch(http: OkHttpClient, private val extractionBundle: () -> String) {
                 }
                 val bytes = if (kind in READABLE) body.size else response.body.contentLength().coerceAtLeast(0)
                 val raw = if (kind in READABLE) body.readUtf8(minOf(body.size, MAX_BODY_BYTES.toLong())) else null
+                val feed = if (raw != null && complete) {
+                    WebFeed.parse(raw, response.request.url.toString(), ((arguments["options"] as? JsonObject)?.get("maxBytes") as? JsonPrimitive)?.intOrNull?.coerceIn(1, MAX_BODY_BYTES) ?: FEED_BYTES)
+                } else null
                 val readable = when {
-                    raw == null -> null
+                    raw == null || feed != null -> null
                     kind == "html" && complete -> markdown(raw, response.request.url.toString()) ?: raw
                     else -> raw
                 }
@@ -107,13 +106,14 @@ class WebFetch(http: OkHttpClient, private val extractionBundle: () -> String) {
                     putJsonObject("headers") {
                         response.headers.names().filterNot { it.lowercase() in PRIVATE_HEADERS }.forEach { name -> put(name.lowercase(), response.headers.values(name).joinToString(", ")) }
                     }
-                    put("kind", kind)
+                    put("kind", if (feed != null) "feed" else kind)
+                    feed?.let { put("feed", it.value) }
                     put("filename", response.request.url.pathSegments.lastOrNull { it.isNotEmpty() } ?: response.request.url.host)
                     put("bytes", bytes)
                     put("text", text)
-                    put("truncated", !complete || (readable != null && text != readable))
+                    put("truncated", feed?.truncated ?: (!complete || (readable != null && text != readable)))
                     put("attached", false)
-                    put("unsupported", when (kind) {
+                    put("unsupported", if (feed != null) null else when (kind) {
                         "pdf" -> "PDF text extraction is not available on this device yet."
                         "image", "file" -> "Only metadata is available for this file type on this device."
                         else -> null
@@ -165,20 +165,7 @@ class WebFetch(http: OkHttpClient, private val extractionBundle: () -> String) {
         }
     }
 
-    private suspend fun markdown(html: String, url: String): String? = try {
-        JavaScript.run("ox-extract-js", 20.seconds, MEMORY_BYTES) { engine ->
-            engine.function("__oxHtml") { html }
-            engine.function("__oxUrl") { url }
-            engine.evaluate<Any?>(PRELUDE, "ox-trusted://extract-prelude.js")
-            engine.evaluate<Any?>(extractionBundle(), "ox-trusted://web-extraction.js")
-            engine.evaluate<String?>(EXTRACT, "ox-trusted://extract.js")?.takeIf { it.isNotBlank() }
-        }
-    } catch (error: CancellationException) {
-        throw error
-    } catch (error: Exception) {
-        OxLog.warning("web.extract.failed", "message" to error.message?.lineSequence()?.firstOrNull())
-        null
-    }
+    private suspend fun markdown(html: String, url: String): String? = Defuddle.markdown(html, url, extractionBundle)
 
     private fun clipped(text: String, limit: Int): String {
         val bytes = text.toByteArray()
@@ -202,40 +189,11 @@ class WebFetch(http: OkHttpClient, private val extractionBundle: () -> String) {
         val PRIVATE_HEADERS = setOf("set-cookie", "set-cookie2")
         val LITERAL = Regex("""[0-9.]+|.*:.*""")
         const val DEFAULT_TEXT_BYTES = 256 * 1024
-        const val MEMORY_BYTES = 256L * 1024 * 1024
+        const val FEED_BYTES = 65_536
         const val ACCEPT = "text/html,application/xhtml+xml,application/json,text/plain,*/*;q=0.8"
         const val USER_AGENT = "Mozilla/5.0 (Linux; Android) Ox"
         val READABLE = setOf("html", "text")
         val TEXT_TYPES = setOf("application/json", "application/xml", "application/javascript", "application/x-ndjson", "application/rss+xml", "application/atom+xml")
 
-        val PRELUDE = """
-            globalThis.setTimeout = globalThis.setInterval = () => { throw new Error('Timers unavailable during HTML extraction'); };
-            globalThis.clearTimeout = globalThis.clearInterval = () => {};
-            globalThis.atob = value => {
-              const table = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-              let output = '', bits = 0, count = 0;
-              for (const character of String(value).replace(/=+${'$'}/, '')) {
-                const index = table.indexOf(character);
-                if (index < 0) continue;
-                bits = (bits << 6) | index;
-                count += 6;
-                if (count >= 8) {
-                  count -= 8;
-                  output += String.fromCharCode((bits >> count) & 255);
-                }
-              }
-              return output;
-            };
-            globalThis.console = { log() {}, warn() {}, error() {}, debug() {}, info() {} };
-            globalThis.Intl = { NumberFormat: function () { return { format: value => String(Number(Number(value).toFixed(6))) }; } };
-        """.trimIndent()
-
-        val EXTRACT = """
-            await (async () => {
-              const result = OxWebExtraction.extract(__oxHtml(), __oxUrl());
-              for (let turn = 0; turn < 1000 && !result.settled; turn++) await null;
-              return result.settled && !result.error ? result.content : null;
-            })()
-        """.trimIndent()
     }
 }
