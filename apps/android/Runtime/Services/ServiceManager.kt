@@ -105,7 +105,7 @@ class Services(
         return ServiceEntry(domain, repository, definition.takeIf { error == null }, path, error)
     }
 
-    private suspend fun check(manifest: JsonObject, source: String): List<String> = try {
+    internal suspend fun check(manifest: JsonObject, source: String): List<String> = try {
         JavaScript.run("ox-validate-js", 20.seconds, MEMORY_BYTES) { engine ->
             engine.function("__oxManifest") { manifest.toString() }
             engine.function("__oxSource") { source }

@@ -3,6 +3,7 @@ package ai.openox.ox.runtime.services
 import ai.openox.ox.diagnostics.OxLog
 import ai.openox.ox.runtime.services.repository.Repository
 import ai.openox.ox.runtime.services.mcp.McpServices
+import ai.openox.ox.runtime.services.api.ApiServices
 import ai.openox.ox.runtime.services.web.BrowserEventLog
 import ai.openox.ox.runtime.services.web.BrowserPages
 import ai.openox.ox.runtime.vm.ExecutionBudget
@@ -44,6 +45,7 @@ class ServiceTools(
     private val exportFile: suspend (conversation: Int, filename: String?, mimeType: String, bytes: ByteArray) -> String? = { _, _, _, _ -> null },
     private val scratch: (conversation: Int) -> java.io.File = { java.io.File(System.getProperty("java.io.tmpdir") ?: "/tmp") },
     private val mcp: McpServices? = null,
+    private val apis: ApiServices? = null,
     /** Reads a Profile or granted-folder file for MCP file inputs. */
     private val readFile: suspend (conversation: Int, path: String) -> ByteArray = { _, _ -> throw OxFunctionError("unavailable", "File transfers are not available") },
     /** Saves MCP result files in the conversation folder, returning their paths. */
@@ -193,6 +195,7 @@ class ServiceTools(
             if (kind != null && kind !in setOf("web", "api", "ios", "mcp")) throw OxFunctionError("invalid_arguments", "ox.service.list: kind must be 'web', 'api', 'ios', or 'mcp'")
             buildJsonArray {
                 if (kind == null || kind == "mcp") mcp?.definitions()?.forEach { add(mcp.summary(it, it.domain in attached)) }
+                if (kind == null || kind == "api") apis?.services()?.forEach { add(apis.summary(it, it.domain in attached)) }
                 if (kind == null || kind == "web") services.entries().forEach { entry ->
                     add(entry.definition?.summary(entry.domain in attached) ?: buildJsonObject {
                         put("domain", entry.domain)
@@ -208,6 +211,7 @@ class ServiceTools(
             }
         }
         "ox.service.inspect" -> mcpDefinition(arguments.required("domain"))?.let { mcp!!.inspect(it, it.domain in attached(conversation), arguments.string("cursor")) }
+            ?: apis?.find(arguments.required("domain"))?.let { apis.inspect(it, it.domain in attached(conversation), arguments.string("cursor")) }
             ?: inspect(conversation, arguments)
         "ox.service.validate" -> services.validate(arguments.required("domain"))
         "ox.service.update" -> update(conversation, arguments)
@@ -224,6 +228,9 @@ class ServiceTools(
         "ox.service.attach" -> mcpDefinition(arguments.required("domain"))?.let { definition ->
             attach(conversation, definition.domain)
             mcp!!.summary(definition, attached = true)
+        } ?: apis?.find(arguments.required("domain"))?.let { service ->
+            attach(conversation, service.domain)
+            apis.summary(service, attached = true)
         } ?: run {
             val service = services.resolve(arguments.required("domain"))
             attach(conversation, service.domain)
@@ -239,6 +246,7 @@ class ServiceTools(
         }
         "ox.service.listAttached" -> buildJsonArray {
             attachedMcp(conversation).forEach { add(mcp!!.summary(it, attached = true)) }
+            apis?.services()?.filter { it.domain in attached(conversation) }?.forEach { add(apis.summary(it, attached = true)) }
             attachedServices(conversation).forEach { add(it.summary(attached = true)) }
         }
         "ox.service.invoke" -> budget.exempt { invoke(conversation, arguments) }
@@ -337,6 +345,21 @@ class ServiceTools(
         val name = arguments.required("name")
         val parts = name.split(':')
         if (parts.size == 3 && parts[0] == "mcp") return invokeMcp(conversation, parts[1], parts[2], arguments["input"] as? JsonObject ?: JsonObject(emptyMap()))
+        if (parts.size == 3 && parts[0] == "api") {
+            val service = apis?.find(parts[1]) ?: throw OxFunctionError("service_not_found", "No API service is defined for ${parts[1]}")
+            attach(conversation, service.domain)
+            val input = arguments["input"] as? JsonObject ?: JsonObject(emptyMap())
+            if (parts[2] == "credentialStatus" || parts[2] == "configureCredentials") {
+                return apis.standard(conversation, service, parts[2]) {
+                    if (!approver.allows(conversation, Actions.serviceLogin, null, null, buildJsonObject { put("domain", service.domain) })) {
+                        throw OxFunctionError("permission_denied", "The user did not allow setting up ${service.domain}. Stop and do not retry unless the user asks")
+                    }
+                }
+            }
+            return service.invoke(parts[2], input) { label, required ->
+                approver.allows(conversation, "api:${service.domain}:${parts[2]}", "${apis.name(service)} - $label", if (required) ActionPolicy.Ask else ActionPolicy.Allow, input)
+            }
+        }
         if (parts.size != 3 || parts[0] != "web") {
             throw OxFunctionError("unavailable", "Only web service actions named web:<domain>:<action> are available on this device yet")
         }
