@@ -40,6 +40,9 @@ nonisolated final class DurableRuntime: @unchecked Sendable {
     }
 
     private static let counters = Mutex(Load())
+    private static let background = Mutex(false)
+    static func setBackground(_ value: Bool) { background.withLock { $0 = value } }
+    private static let releaseDelay = DispatchTimeInterval.seconds(1)
     private let active = Mutex<[Int: String]>([:])
     static func drainLoad() -> Load {
         counters.withLock { load in
@@ -86,6 +89,7 @@ nonisolated final class DurableRuntime: @unchecked Sendable {
                     calls[nextID] = Call(id: nextID, continuation: continuation, action: action, conversation: conversation,
                                          queuedAt: queuedAt, startedAt: .now, ahead: ahead)
                     active.withLock { $0[nextID] = "\(nextID):\(action):\(conversation)" }
+                    SuspensionGuard.enter()
                     context?.objectForKeyedSubscript("__oxDurableCommand")?.call(withArguments: [entry, json, nextID])
                 } catch { continuation.resume(throwing: error) }
             }
@@ -98,6 +102,10 @@ nonisolated final class DurableRuntime: @unchecked Sendable {
         let runMs = Int(TurnLatencyTrace.milliseconds(call.startedAt.duration(to: now)))
         let slow = waitMs >= Self.slowCommandMs || (runMs >= Self.slowCommandMs && !Self.turnActions.contains(call.action))
         active.withLock { $0[call.id] = nil }
+        nativeQueue.asyncAfter(deadline: .now() + Self.releaseDelay) { [self] in
+            releaseIdleConnection()
+            SuspensionGuard.leave()
+        }
         Self.counters.withLock { load in
             load.inFlight -= 1
             if slow { load.slow += 1 }
@@ -264,6 +272,15 @@ nonisolated final class DurableRuntime: @unchecked Sendable {
         }
     }
 
+    func releaseIdleConnectionWhenBackgrounded() {
+        nativeQueue.async { [self] in releaseIdleConnection() }
+    }
+
+    private func releaseIdleConnection() {
+        guard Self.background.withLock({ $0 }), active.withLock({ $0.isEmpty }), database.releaseIdleConnection() else { return }
+        Log.agent.info("DurableRuntime.connectionReleased")
+    }
+
     func readFile(descriptor: JSONValue) async throws -> Data { try await readFile(descriptor) }
 
     func dispose() async {
@@ -397,6 +414,7 @@ nonisolated final class DurableRuntime: @unchecked Sendable {
                 deliver(id, value: try database.perform(op, sql: sql, params: bindings) {
                     self.active.withLock { $0.sorted { $0.key < $1.key }.prefix(4).map(\.value).joined(separator: ",") }
                 })
+                releaseIdleConnection()
             case "uuid": deliver(id, value: UUID().uuidString)
             case "report":
                 Log.agent.warning("PiDurable report: \(params["message"] as? String ?? "unknown")")
@@ -443,5 +461,47 @@ nonisolated final class DurableRuntime: @unchecked Sendable {
     }
     private func failure(_ message: String) -> NSError {
         NSError(domain: "OxDurableRuntime", code: 1, userInfo: [NSLocalizedDescriptionKey: message])
+    }
+}
+
+private nonisolated enum SuspensionGuard {
+    private struct State {
+        var holders = 0
+        var release: DispatchSemaphore?
+    }
+    private static let state = Mutex(State())
+
+    static func enter() {
+        #if os(iOS)
+        let release: DispatchSemaphore? = state.withLock { state in
+            state.holders += 1
+            guard state.release == nil else { return nil }
+            let semaphore = DispatchSemaphore(value: 0)
+            state.release = semaphore
+            return semaphore
+        }
+        guard let release else { return }
+        ProcessInfo.processInfo.performExpiringActivity(withReason: "DurableRuntime") { expired in
+            guard expired else { return release.wait() }
+            let holders = state.withLock { state in
+                if state.release === release { state.release = nil }
+                return state.holders
+            }
+            if holders > 0 { Log.agent.warning("DurableRuntime.suspensionGuardExpired holders=\(holders)") }
+            release.signal()
+        }
+        #endif
+    }
+
+    static func leave() {
+        #if os(iOS)
+        let release: DispatchSemaphore? = state.withLock { state in
+            state.holders -= 1
+            guard state.holders == 0 else { return nil }
+            defer { state.release = nil }
+            return state.release
+        }
+        release?.signal()
+        #endif
     }
 }

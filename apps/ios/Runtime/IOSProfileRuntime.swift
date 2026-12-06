@@ -36,9 +36,12 @@ final class IOSProfileRuntime: ProfileRuntime {
         )
         recoveryObservers = [
             NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+                DurableRuntime.setBackground(false)
                 MainActor.assumeIsolated { self?.executionAvailabilityChanged() }
             },
             NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+                DurableRuntime.setBackground(true)
+                Task { await DurableProfileStore.shared.releaseIdleConnections() }
                 MainActor.assumeIsolated {
                     self?.executionAvailabilityChanged()
                     self?.conversations.notifyPendingInteractions()

@@ -79,6 +79,10 @@ actor DurableProfileStore {
         catch { sessions[root] = nil; throw error }
     }
 
+    func releaseIdleConnections() async {
+        for opening in sessions.values { (try? await opening.value)?.runtime.releaseIdleConnectionWhenBackgrounded() }
+    }
+
     func command(scope: ProfileScope, value: JSONValue) async throws -> JSONValue {
         try await session(in: scope).runtime.command(value)
     }

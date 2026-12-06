@@ -68,6 +68,12 @@ nonisolated final class DurableDatabase {
         return op == "all" ? rows : NSNull()
     }
 
+    func releaseIdleConnection() -> Bool {
+        guard let connection, sqlite3_get_autocommit(connection) != 0, sqlite3_close(connection) == SQLITE_OK else { return false }
+        self.connection = nil
+        return true
+    }
+
     private func open() throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let code = sqlite3_open_v2(url.path, &connection, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_NOMUTEX, nil)
