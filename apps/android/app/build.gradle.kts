@@ -96,6 +96,7 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.okhttp)
+    implementation(libs.play.review)
     implementation(libs.markdown.m3)
     implementation(libs.quickjs)
     implementation(libs.webkit)

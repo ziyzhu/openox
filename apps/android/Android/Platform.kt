@@ -89,7 +89,15 @@ class Platform(
 
     fun takePhoto() = launchCamera()
 
-    fun listen() = launchSpeech()
+    private val speechSession = java.util.UUID.randomUUID()
+
+    /** Starts dictation with exclusive audio focus, as iOS SpeechRecording with AppAudioSession. */
+    fun listen() {
+        ai.openox.ox.platform.AppAudioSession.activateRecording(context, speechSession)
+        launchSpeech()
+    }
+
+    internal fun speechEnded() = ai.openox.ox.platform.AppAudioSession.deactivate(context, speechSession, "speechCaptureStopped")
 
     fun openFile(name: String, bytes: ByteArray) {
         scope.launch {
@@ -160,6 +168,7 @@ fun rememberPlatform(toasts: ToastState): Platform {
     val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { platform.import(it) }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { platform.importPhoto(it) }
     val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        platform.speechEnded()
         result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let(platform.onSpeech)
     }
     platform.launchPhotos = { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }

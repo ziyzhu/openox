@@ -115,6 +115,7 @@ fun OxApp(shared: StateFlow<SharedContent?>, onShareConsumed: () -> Unit, hostMo
 
         Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
             BrowserOverlay()
+            ai.openox.ox.platform.UserInputModal.Host()
             NavHost(
                 navController = navigation,
                 startDestination = start,

@@ -174,6 +174,8 @@
     <string name="provider_get_key">Get an API Key</string>
     <string name="provider_key_remove">Remove Saved Key</string>
     <string name="provider_sign_in">Sign in with your ChatGPT plan</string>
+    <string name="provider_sign_in_account">Sign in with your %1$s account</string>
+    <string name="provider_account_in_conversation">Ask Ox in a conversation to sign in to %1$s.</string>
     <string name="provider_signing_in">Waiting for sign-in to finish in your browser. Tap to cancel.</string>
     <string name="provider_signed_in">Signed in</string>
     <string name="provider_signed_in_as">Signed in as %1$s</string>
