@@ -8,7 +8,7 @@ import { AgentDoc, defineExtension, defineTool, type EntryDraft, type UserInput,
 import { openProfileRuntime, type ProfileRuntime, type ConversationReference, type ConversationHistoryCursor,
   type ConversationListCursor, type ConversationIndexCursor, type PresentationChange, installOxProfile, type NormalizedProfileDraft,
   ApplicationPresentation, type ApplicationPresentationChange, type ApplicationHistoryRequest, LegacyProfileFile, ProfileFile, ProfileIndex, canonical, type TextFileMount,
-  ConversationApplicationMetadata, ConversationPresentation, type FilePayloadStore, type FileRecord } from "../../index";
+  ConversationApplicationMetadata, ConversationPresentation, type ConversationSearchQuery, type FilePayloadStore, type FileRecord } from "../../index";
 import type { CompactionCheckpoint, ConversationId, EntryId, GenerationCheckpoint, HarnessInspection, SubmissionId, TaskId, ToolExecutionApi, ToolTaskInput } from "@earendil-works/pi-durable";
 import { legacyFilePath, validateFileRecord } from "../../profile/file-payloads";
 import { publicDocument, type ProfileFileRecord } from "../../profile/file-store";
@@ -39,7 +39,7 @@ type Command = CommandScope & (
   | { action: "composePrompt"; promptState: SystemPromptInput }
   | { action: "composeContext"; promptState: SystemPromptInput; turnState: TurnState }
   | { action: "installProfile"; draft: NormalizedProfileDraft; conversationCount?: number }
-  | { action: "open"; profileID: string; mounts?: TextFileMount[]; fileBacked?: boolean; physicalFiles?: boolean; prepareFiles?: boolean; publicFiles?: boolean }
+  | { action: "open"; profileID: string; mounts?: TextFileMount[]; fileBacked?: boolean; physicalFiles?: boolean; prepareFiles?: boolean; publicFiles?: boolean; conversationSearch?: boolean }
   | { action: "attach"; config: Config }
   | { action: "filesystemValidate"; operation: FileOperation; arguments: FileRequest }
   | { action: "filesystemAbort"; capability: string }
@@ -59,6 +59,9 @@ type Command = CommandScope & (
   | { action: "conversationHistory"; limit?: number; historyCursor?: ConversationHistoryCursor | null }
   | { action: "conversationPresent"; presentation?: PresentationChange | null }
   | { action: "conversationRead"; lastReadEntryID?: EntryId | null }
+  | ({ action: "conversationSearch" } & ConversationSearchQuery)
+  | { action: "conversationMessages"; after?: EntryId; around?: EntryId }
+  | { action: "conversationVisible" }
   | { action: "run" | "continue"; content?: UserInput; turnState?: TurnState; requestID?: string }
   | { action: "resumeExisting"; submissionID?: SubmissionId; requestID?: string }
   | { action: "fileList"; prefix?: string; limit?: number; fileCursor?: string | null }
@@ -164,6 +167,7 @@ export class IOSAgentAdapter {
       });
       try {
         this.opened = { session, application: new ApplicationPresentation(session), filePayloads, preparingFiles, publicFiles: args.publicFiles === true };
+        if (args.conversationSearch) session.search.start();
         return { opened: true };
       } catch (error) { await session.close(); throw error; }
     }
@@ -237,6 +241,9 @@ export class IOSAgentAdapter {
       case "conversationHistory": return session.conversations.history(required(), args.limit, args.historyCursor ?? undefined);
       case "conversationPresent": await session.conversations.present(required(), args.presentation ?? undefined); return {};
       case "conversationRead": await session.conversations.markRead(required(), args.lastReadEntryID ?? null); return {};
+      case "conversationSearch": return session.search.search(args);
+      case "conversationMessages": return session.search.read(required(), { after: args.after, around: args.around });
+      case "conversationVisible": return { visible: await session.conversations.visible(required()) };
       case "observe": await session.observe(attached()); return {};
       case "recoveryPlan": return this.recoveryPlan();
       case "run":

@@ -3,7 +3,6 @@ import Foundation
 extension Conversation {
     private static let maximumWaitSeconds = 600
     private static let defaultWaitSeconds = 120
-    private static let maximumReadMessages = 20
     private static let maximumMessageCharacters = 4_000
 
     public func deleteConversation(id: String, purpose: String) async throws -> JSONValue? {
@@ -111,17 +110,106 @@ extension Conversation {
         }
     }
 
-    public func readChildConversation(id: String, after: String?, purpose: String) async throws -> JSONValue? {
-        try await tracked(Actions.conversationRead, .object(["id": .string(id), "after": after.map(JSONValue.string) ?? .null]), purpose: purpose) {
-            let child = try await self.loadChild(id)
-            let messages = Self.messages(in: child.transcript)
-            let start = after.flatMap { cursor in messages.firstIndex { $0.id.uuidString == cursor }.map { $0 + 1 } } ?? 0
-            let page = Array(messages[start...].suffix(Self.maximumReadMessages))
-            var value = Self.childValue(child).objectValue ?? [:]
-            value["messages"] = .array(page.map(\.value))
-            value["cursor"] = page.last.map { .string($0.id.uuidString) } ?? after.map(JSONValue.string) ?? .null
+    public func readConversation(id: String, after: String?, around: String?, purpose: String) async throws -> JSONValue? {
+        var args: [String: JSONValue] = ["id": .string(id)]
+        if let after { args["after"] = .string(after) }
+        if let around { args["around"] = .string(around) }
+        return try await tracked(Actions.conversationRead, .object(args), purpose: purpose) {
+            let reference = try self.storedConversation(id, action: Actions.conversationRead)
+            var request: [String: JSONValue] = ["action": .string("conversationMessages"), "reference": reference.value]
+            if let after { request["after"] = .int(try Self.entryID(after, action: Actions.conversationRead)) }
+            if let around { request["around"] = .int(try Self.entryID(around, action: Actions.conversationRead)) }
+            let started = ContinuousClock.now
+            guard try await self.isStoredConversation(reference) else { throw Self.unknownConversation(id, action: Actions.conversationRead) }
+            let page = try await DurableProfileStore.shared.command(scope: self.scope, value: .object(request)).objectValue ?? [:]
+            let targetID = reference.compatibilityID.rawValue
+            let child = self.conversationManager?.children(of: self).first {
+                (try? DurableProfileStore.shared.reference(for: ConversationID($0.id), in: self.scope)) == reference
+            }
+            var value: [String: JSONValue]
+            if let child { value = child.value.objectValue ?? [:] }
+            else { value = ["id": .string(targetID.uuidString), "title": .string(await self.conversationTitle(reference, stored: page["title"]))] }
+            value["path"] = .string("conversations/\(reference.conversationID)")
+            value["messages"] = page["messages"] ?? .array([])
+            value["cursor"] = page["cursor"] ?? .null
+            Log.session.info("bridge.conversation.read caller=\(self.id) target=\(targetID) child=\(child != nil) messages=\(page["messages"]?.arrayValue?.count ?? 0) ms=\(Int(TurnLatencyTrace.milliseconds(started.duration(to: .now))))")
             return .object(value)
         }
+    }
+
+    public func searchConversations(arguments: JSONValue, purpose: String) async throws -> JSONValue? {
+        try await tracked(Actions.conversationSearch, arguments, purpose: purpose) {
+            let fields = arguments.objectValue ?? [:]
+            guard let query = fields["query"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines), !query.isEmpty else {
+                throw OxFunctionError(code: "invalid_arguments", message: "ox.conversation.search: query must not be empty.", recovery: "Pass the words to look for.")
+            }
+            var request: [String: JSONValue] = ["action": .string("conversationSearch"), "query": .string(query)]
+            if let conversation = fields["conversation"]?.stringValue {
+                let reference = try self.storedConversation(conversation, action: Actions.conversationSearch)
+                guard try await self.isStoredConversation(reference) else { throw Self.unknownConversation(conversation, action: Actions.conversationSearch) }
+                request["conversation"] = .int(reference.conversationID)
+            }
+            for key in ["role", "limit"] { if let value = fields[key] { request[key] = value } }
+            for key in ["after", "before"] {
+                guard let text = fields[key]?.stringValue else { continue }
+                guard let date = ISODate.parse(text) else {
+                    throw OxFunctionError(code: "invalid_arguments", message: "ox.conversation.search: \(key) must be an ISO 8601 time.", recovery: "Use a time such as 2026-01-31T00:00:00Z.")
+                }
+                request[key] = .double(date.timeIntervalSince1970 * 1000)
+            }
+            guard let profileID = self.scope.profileID else { throw Self.noProfile(Actions.conversationSearch) }
+            let started = ContinuousClock.now
+            let found = try await DurableProfileStore.shared.command(scope: self.scope, value: .object(request)).objectValue?["results"]?.arrayValue ?? []
+            var titles: [Int: String] = [:]
+            var results: [JSONValue] = []
+            for item in found {
+                guard var fields = item.objectValue, let number = fields.removeValue(forKey: "conversationID")?.intValue else { continue }
+                let reference = DurableConversationReference(profileID: profileID, conversationID: number)
+                if titles[number] == nil { titles[number] = await self.conversationTitle(reference, stored: fields["title"]) }
+                fields["id"] = .string(reference.compatibilityID.description)
+                fields["path"] = .string("conversations/\(number)")
+                fields["title"] = .string(titles[number] ?? "")
+                results.append(.object(fields))
+            }
+            Log.session.info("bridge.conversation.search caller=\(self.id) results=\(results.count) scoped=\(request["conversation"] != nil) ms=\(Int(TurnLatencyTrace.milliseconds(started.duration(to: .now))))")
+            return .object(["results": .array(results)])
+        }
+    }
+
+    private static func noProfile(_ action: String) -> OxFunctionError {
+        OxFunctionError(code: "profile_required", message: "\(action): no Profile is open.", recovery: "Ask the user to open a Profile.")
+    }
+
+    private static func entryID(_ text: String, action: String) throws -> Int {
+        guard let id = Int(text), id >= 0 else {
+            throw OxFunctionError(code: "invalid_arguments", message: "\(action): \(text) is not a message position.", recovery: "Use an entryId from ox.conversation.search or the cursor from a previous read.")
+        }
+        return id
+    }
+
+    private func storedConversation(_ id: String, action: String) throws -> DurableConversationReference {
+        guard let profileID = scope.profileID, StorageRoot.currentScope == scope else { throw Self.noProfile(action) }
+        if let number = Int(id), (0...9_007_199_254_740_991).contains(number) { return DurableConversationReference(profileID: profileID, conversationID: number) }
+        guard let rawID = UUID(uuidString: id), let reference = try? DurableProfileStore.shared.reference(for: ConversationID(rawID), in: scope) else {
+            throw Self.unknownConversation(id, action: action)
+        }
+        return reference
+    }
+
+    private func isStoredConversation(_ reference: DurableConversationReference) async throws -> Bool {
+        let found = try await DurableProfileStore.shared.command(scope: scope, value: .object(["action": .string("conversationVisible"), "reference": reference.value]))
+        return found.objectValue?["visible"]?.boolValue == true
+    }
+
+    private func conversationTitle(_ reference: DurableConversationReference, stored: JSONValue?) async -> String {
+        if let title = stored?.stringValue, !title.isEmpty { return title }
+        let id = reference.compatibilityID
+        if let held = conversationManager?.summary(id.rawValue) { return held.displayTitle }
+        return await repository.conversationSummary(id, in: scope)?.displayTitle ?? ""
+    }
+
+    private static func unknownConversation(_ id: String, action: String) -> OxFunctionError {
+        OxFunctionError(code: "not_found", message: "\(action): \(id) is not a saved conversation in this Profile.", recovery: "Use an id from ox.conversation.search or ox.conversation.children, or a number listed under conversations/.")
     }
 
     public func stopChildConversation(id: String, purpose: String) async throws -> JSONValue? {
@@ -153,39 +241,18 @@ extension Conversation {
             state: ChildConversationState(child), updatedAt: child.metadata.activityDate).value
     }
 
-    private struct ChildMessage {
-        let id: UUID
-        let role: String
-        let text: String
-        let at: Date
-
-        var value: JSONValue {
-            .object(["id": .string(id.uuidString), "role": .string(role), "text": .string(text), "at": .string(ISODate.string(from: at))])
-        }
-    }
-
-    private static func messages(in transcript: [Block]) -> [ChildMessage] {
-        transcript.compactMap { block in
-            let role: String
-            let text: String
-            switch block.kind {
-            case .userText(let value, _):
-                role = "user"; text = value
-            case .agentContent(let items):
-                role = "assistant"
-                text = items.compactMap { if case .text(let value) = $0 { value } else { nil } }.joined(separator: "\n")
-            default:
-                return nil
-            }
-            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else { return nil }
-            return ChildMessage(id: block.id, role: role, text: String(trimmed.prefix(maximumMessageCharacters)), at: block.createdAt)
+    private static func replyTexts(in transcript: [Block]) -> [String] {
+        transcript.reversed().prefix {
+            if case .userText(let text, _) = $0.kind { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } else { true }
+        }.reversed().compactMap { block in
+            guard case .agentContent(let items) = block.kind else { return nil }
+            let text = items.compactMap { if case .text(let value) = $0 { value } else { nil } }.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+            return text.isEmpty ? nil : String(text.prefix(maximumMessageCharacters))
         }
     }
 
     private static func latestReply(in transcript: [Block]) -> String? {
-        let replies = messages(in: transcript).reversed().prefix { $0.role == "assistant" }
-        let text = replies.reversed().map(\.text).joined(separator: "\n\n")
+        let text = replyTexts(in: transcript).joined(separator: "\n\n")
         return text.isEmpty ? nil : String(text.prefix(maximumMessageCharacters))
     }
 }

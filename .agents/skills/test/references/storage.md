@@ -218,6 +218,13 @@ progress is held in memory for up to one second before storage publication.
 Pi Durable 1.8.0 upgrades SQLite schema 2 to 3, storing task kinds, request IDs
 and document kinds/keys as plain text instead of JSON string literals; earlier
 runtimes reject the upgraded database, so downgrade needs a predecessor snapshot.
+`ox_conversation_search` is an Ox-owned FTS5 table (trigram, `detail=none`) in
+the same `state.sqlite`, created on first Profile open by a build that has it and
+holding one row per entry with message text, capped at 32 KiB. It is derived from
+Pi entries with no version: older builds ignore it, dropping it triggers a rebuild
+on the next open, and a format change renames it. Progress is the highest indexed
+entry per conversation; deleting a conversation deletes its rows. Temporary
+Sessions never create it.
 Pi's nine tables own history, documents and execution. `ox.profile` v1 provides
 an index/integrity binding, not a competing manifest. `ox.file` v1 holds UTF-8
 memory/skill documents. `ox.filesystem` v1 binds the backend as

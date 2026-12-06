@@ -59,13 +59,32 @@ nonisolated enum OxConversations {
                 ])),
                 ("ox.conversation.read", .object([
                     "description": .string(ModelGuidance.text("ox.conversation.read")),
-                    "inputSchema": object(["id": uuid, "after": string], required: ["id"]),
-                    "outputSchema": childWith([
+                    "inputSchema": object([
+                        "id": boundedString(maximum: 36, description: "Conversation id from ox.conversation.search or ox.conversation.children, or its number under conversations/."),
+                        "after": boundedString(maximum: 20, description: "Cursor from the previous read; returns the messages after it."),
+                        "around": boundedString(maximum: 20, description: "entryId from ox.conversation.search; returns the messages before and after it."),
+                    ], required: ["id"]),
+                    "outputSchema": object(childFields.merging([
+                        "path": string,
                         "messages": .object(["type": .string("array"), "items": object([
-                            "id": string, "role": enumeration(["user", "assistant"]), "text": string, "at": string,
+                            "id": string, "role": roles, "text": string, "at": nullable(string),
                         ], required: ["id", "role", "text", "at"])]),
                         "cursor": nullable(string),
-                    ], required: ["messages", "cursor"]),
+                    ]) { $1 }, required: ["id", "title", "path", "messages", "cursor"]),
+                ])),
+                ("ox.conversation.search", .object([
+                    "description": .string(ModelGuidance.text("ox.conversation.search")),
+                    "inputSchema": object([
+                        "query": boundedString(maximum: 200, description: "Words or phrases that all appear in one message; case-insensitive substrings."),
+                        "conversation": boundedString(maximum: 36, description: "Limit the search to one conversation id or number."),
+                        "role": roles,
+                        "after": boundedString(maximum: 40, description: "ISO 8601 time; only messages at or after it."),
+                        "before": boundedString(maximum: 40, description: "ISO 8601 time; only messages before it."),
+                        "limit": .object(["type": .string("integer"), "minimum": .int(1), "maximum": .int(20)]),
+                    ], required: ["query"]),
+                    "outputSchema": object(["results": .object(["type": .string("array"), "items": object([
+                        "id": string, "path": string, "title": string, "entryId": string, "role": roles, "at": nullable(string), "snippet": string,
+                    ], required: ["id", "path", "title", "entryId", "role", "at", "snippet"])])], required: ["results"]),
                 ])),
                 ("ox.conversation.stop", .object([
                     "description": .string(ModelGuidance.text("ox.conversation.stop")),
@@ -127,11 +146,17 @@ nonisolated enum OxConversations {
                 return environment.call(suspendingTimeout: true) { try await $0.waitChildConversation(id: id, timeoutSeconds: seconds, purpose: purpose) }
             }
             context.setObject(wait, forKeyedSubscript: "__nativeConversationWait" as NSString)
-            let read: @convention(block) (String, JSValue, String) -> JSValue = { id, after, purpose in
+            let read: @convention(block) (String, JSValue, JSValue, String) -> JSValue = { id, after, around, purpose in
                 let cursor = after.isString ? after.toString() : nil
-                return environment.call { try await $0.readChildConversation(id: id, after: cursor, purpose: purpose) }
+                let entry = around.isString ? around.toString() : nil
+                return environment.call { try await $0.readConversation(id: id, after: cursor, around: entry, purpose: purpose) }
             }
             context.setObject(read, forKeyedSubscript: "__nativeConversationRead" as NSString)
+            let search: @convention(block) (JSValue, String) -> JSValue = { options, purpose in
+                let value = jsValueToJSON(options) ?? .object([:])
+                return environment.call { try await $0.searchConversations(arguments: value, purpose: purpose) }
+            }
+            context.setObject(search, forKeyedSubscript: "__nativeConversationSearch" as NSString)
             let stop: @convention(block) (String, String) -> JSValue = { id, purpose in
                 environment.call { try await $0.stopChildConversation(id: id, purpose: purpose) }
             }
@@ -149,7 +174,8 @@ nonisolated enum OxConversations {
         start: value => { const { purpose, ...options } = __oxOptions(value, 'ox.conversation.start'); return __nativeConversationStart(options, String(purpose)); },
         send: value => { const options = __oxOptions(value, 'ox.conversation.send'); return __nativeConversationSend(String(options.id), String(options.text), String(options.purpose)); },
         wait: value => { const options = __oxOptions(value, 'ox.conversation.wait'); return __nativeConversationWait(String(options.id), options.timeoutSeconds ?? null, String(options.purpose)); },
-        read: value => { const options = __oxOptions(value, 'ox.conversation.read'); return __nativeConversationRead(String(options.id), options.after ?? null, String(options.purpose)); },
+        read: value => { const options = __oxOptions(value, 'ox.conversation.read'); return __nativeConversationRead(String(options.id), options.after ?? null, options.around ?? null, String(options.purpose)); },
+        search: value => { const { purpose, ...options } = __oxOptions(value, 'ox.conversation.search'); return __nativeConversationSearch(options, String(purpose)); },
         stop: value => { const options = __oxOptions(value, 'ox.conversation.stop'); return __nativeConversationStop(String(options.id), String(options.purpose)); },
         children: value => { const options = __oxOptions(value, 'ox.conversation.children'); return __nativeConversationChildren(String(options.purpose)); }
         """
@@ -157,6 +183,7 @@ nonisolated enum OxConversations {
 
     private static let string = JSONValue.object(["type": .string("string")])
     private static let uuid = JSONValue.object(["type": .string("string"), "format": .string("uuid")])
+    private static let roles = enumeration(["user", "assistant", "tool"])
     private static let childFields: [String: JSONValue] = [
         "id": string,
         "title": string,

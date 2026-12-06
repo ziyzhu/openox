@@ -6,6 +6,7 @@ nonisolated enum Actions {
     static let conversationSend = "ox.conversation.send"
     static let conversationWait = "ox.conversation.wait"
     static let conversationRead = "ox.conversation.read"
+    static let conversationSearch = "ox.conversation.search"
     static let conversationStop = "ox.conversation.stop"
     static let conversationChildren = "ox.conversation.children"
     static let providerDefault = "ox.provider.default"
@@ -98,7 +99,7 @@ nonisolated enum Actions {
     static let userProgress = "ox.user.progress"
 
     static let builtIn = [
-        conversationStart, conversationSend, conversationWait, conversationRead, conversationStop, conversationChildren,
+        conversationStart, conversationSend, conversationWait, conversationRead, conversationSearch, conversationStop, conversationChildren,
         conversationDelete, providerDefault, providerList, providerGet, providerModels, providerGenerate, providerValidate, providerSave, providerDelete,
         providerAuthenticate, providerDeauthenticate, secretList, secretAdd, secretDelete,
         appInfo, appProfile, appProfiles, appNotifications, appLanguage, appSetLanguage,
@@ -144,6 +145,7 @@ nonisolated enum Actions {
         case conversationDelete: L10n.string("Delete Conversation")
         case conversationSend: L10n.string("Message a conversation")
         case conversationWait, conversationRead, conversationChildren: L10n.string("Check a conversation")
+        case conversationSearch: L10n.string("Search conversations")
         case conversationStop: L10n.string("Stop a conversation")
         case providerDefault: L10n.string("Default model")
         case providerList: L10n.string("List model providers")

@@ -6,7 +6,8 @@ public protocol OxFunctionBridge: AnyObject {
     func startChildConversation(options: JSONValue, purpose: String) async throws -> JSONValue?
     func sendChildConversation(id: String, text: String, purpose: String) async throws -> JSONValue?
     func waitChildConversation(id: String, timeoutSeconds: Int?, purpose: String) async throws -> JSONValue?
-    func readChildConversation(id: String, after: String?, purpose: String) async throws -> JSONValue?
+    func readConversation(id: String, after: String?, around: String?, purpose: String) async throws -> JSONValue?
+    func searchConversations(arguments: JSONValue, purpose: String) async throws -> JSONValue?
     func stopChildConversation(id: String, purpose: String) async throws -> JSONValue?
     func listChildConversations(purpose: String) async throws -> JSONValue?
     func providerOperation(name: String, arguments: JSONValue, purpose: String) async throws -> JSONValue?

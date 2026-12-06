@@ -354,5 +354,6 @@ export class ApplicationPresentation {
     }, context);
     await conversation.abort(context);
     await this.runtime.files.deleteConversation(id);
+    await this.runtime.search.remove(id);
   }
 }
