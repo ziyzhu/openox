@@ -40,7 +40,7 @@ internal suspend fun LocalHost.native(method: String, params: JsonObject, stream
                     val system = params.text("systemPrompt").orEmpty()
                     val messageText = messages.joinToString("") { it.toString() }
                     OxLog.info("mock.prompt", "conversation" to number, "systemChars" to system.length, "pinnedLanguage" to ("Always reply in " in system || "Always reply in " in messageText))
-                    MockModel.stream(number, messages, stream)
+                    MockModel.stream(number, messages, stream, system)
                 } else {
                     val entry = providers.entry(choice.providerId) ?: throw AgentRuntimeException("${choice.providerId} is no longer configured")
                     val model = definition(choice) ?: throw AgentRuntimeException("${choice.modelId} is no longer available")
