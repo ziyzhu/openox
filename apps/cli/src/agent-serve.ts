@@ -429,7 +429,7 @@ export class AgentServer {
 
   private context(conversation: Conversation): AgentContext {
     const workspace = [
-      `Working folder on ${hostname()}: ${conversation.cwd}. Create files here unless the user names another place.`,
+      `Working folder on ${hostname()}: ${conversation.cwd}. Create files here unless the user names another place. To show the user a file on this Mac, link its absolute or working-folder path in your reply with ![title](path) or [title](path); Ox downloads it into the conversation.`,
       "Desktop, Documents, Downloads, Movies, Music, Pictures, iCloud Drive and cloud storage folders on this Mac are off-limits unless they contain the working folder; access there fails with \"Operation not permitted\". Search with mdfind or a named folder rather than walking the home folder. If the user needs one of those folders, ask them to start a conversation in it.",
     ].join("\n\n");
     return { sections: { ...conversation.context.sections, ox_agent_workspace: workspace } };
