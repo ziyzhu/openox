@@ -140,6 +140,9 @@ abstract class AgentBundleTask : DefaultTask() {
     @get:InputFile
     abstract val providerSchema: RegularFileProperty
 
+    @get:InputFile
+    abstract val publicSuffixList: RegularFileProperty
+
     @get:OutputDirectory
     abstract val output: DirectoryProperty
 
@@ -148,6 +151,7 @@ abstract class AgentBundleTask : DefaultTask() {
         val target = output.get().asFile.resolve("agent").apply { mkdirs() }
         localizations.get().asFile.copyTo(target.resolve("Localizable.xcstrings"), overwrite = true)
         providerSchema.get().asFile.copyTo(target.resolve("provider-definition.schema.json"), overwrite = true)
+        publicSuffixList.get().asFile.copyTo(target.resolve("public_suffix_list.dat"), overwrite = true)
         harness.get().asFile.copyTo(target.resolve("harness.js"), overwrite = true)
         prompts.get().asFile.copyTo(target.resolve("prompts.js"), overwrite = true)
         extraction.get().asFile.copyTo(target.resolve("web-extraction.js"), overwrite = true)
@@ -173,6 +177,7 @@ val agentBundle = tasks.register<AgentBundleTask>("agentBundle") {
     serviceBundle.set(rootProject.layout.projectDirectory.dir("../shared/Resources/OxServices.bundle"))
     localizations.set(rootProject.layout.projectDirectory.file("../shared/Resources/Localizations/Localizable.xcstrings"))
     providerSchema.set(rootProject.layout.projectDirectory.file("../shared/Runtime/ModelProviders/provider-definition.schema.json"))
+    publicSuffixList.set(rootProject.layout.projectDirectory.file("../shared/Resources/PublicSuffixList.bundle/public_suffix_list.dat"))
     contracts.from(listOf("fs", "web", "conversation", "service", "repository", "user", "skill", "secret", "provider", "schedule", "vision").map { rootProject.layout.projectDirectory.file("../../packages/agent/src/functions/$it/contracts.json") })
 }
 

@@ -99,56 +99,7 @@ internal class WebSearch(private val page: suspend (conversation: Int, domain: S
         put("recovery", recovery)
     }
 
-    private data class Source(val service: String, val rank: Int, val title: String, val url: String?, val snippet: String?) : Comparable<Source> {
-        override fun compareTo(other: Source): Int = compareValuesBy(this, other, { it.rank }, { it.service }, { it.url.orEmpty() }, { it.title }, { it.snippet.orEmpty() })
-    }
-
-    private fun merge(pages: List<JsonObject>): JsonArray {
-        val canonical = mutableMapOf<String, MutableList<Source>>()
-        val groups = mutableListOf<List<Source>>()
-        pages.forEach { page ->
-            val service = page.text("service") ?: return@forEach
-            (page["items"] as? JsonArray).orEmpty().forEachIndexed { index, item ->
-                val fields = item as? JsonObject ?: return@forEachIndexed
-                val source = Source(service, index + 1, fields.text("title").orEmpty(), fields.text("url"), fields.text("snippet"))
-                val key = canonicalUrl(source.url)
-                if (key == null) groups += listOf(source) else canonical.getOrPut(key) { mutableListOf() } += source
-            }
-        }
-        groups += canonical.values
-        val ranked = groups.map { group ->
-            val sorted = group.sorted()
-            val best = sorted.groupBy { it.service }.mapValues { (_, sources) -> sources.minOf { it.rank } }
-            val score = best.toSortedMap().values.sumOf { 1.0 / (60 + it) }
-            Triple(score, sorted.first(), sorted)
-        }.sortedWith(compareByDescending<Triple<Double, Source, List<Source>>> { it.first }.thenBy { it.second })
-        return buildJsonArray {
-            ranked.forEach { (score, _, sources) ->
-                addJsonObject {
-                    put("score", score)
-                    putJsonArray("sources") {
-                        sources.forEach { source ->
-                            addJsonObject {
-                                put("service", source.service)
-                                put("rank", source.rank)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private fun canonicalUrl(value: String?): String? {
-        val url = value?.toHttpUrlOrNull() ?: return null
-        val builder = url.newBuilder().query(null)
-        for (index in 0 until url.querySize) {
-            val name = url.queryParameterName(index)
-            if (name.lowercase().startsWith("utm_") || name.lowercase() in TRACKERS) continue
-            builder.addQueryParameter(name, url.queryParameterValue(index))
-        }
-        return builder.build().toString()
-    }
+    private fun merge(pages: List<JsonObject>): JsonArray = WebSearchMerge.merge(pages)
 
     private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
 
@@ -156,7 +107,6 @@ internal class WebSearch(private val page: suspend (conversation: Int, domain: S
         val DEFAULT_DOMAINS = listOf("duckduckgo.com", "google.com", "reddit.com", "x.com", "en.wikipedia.org")
         val DOMAIN = Regex("^[a-z0-9.-]+$")
         val FATAL = setOf("cancelled", "permission_denied", "handoff_incomplete")
-        val TRACKERS = setOf("gclid", "dclid", "fbclid", "msclkid")
         const val DEFAULT_LIMIT = 10
         const val GRACE_MS = 4_000L
     }

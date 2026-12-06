@@ -4,6 +4,7 @@ import ai.openox.ox.diagnostics.OxLog
 import ai.openox.ox.runtime.services.repository.Repository
 import ai.openox.ox.runtime.services.mcp.McpServices
 import ai.openox.ox.runtime.services.web.browserCall
+import ai.openox.ox.runtime.services.web.WebSessionContract
 import ai.openox.ox.runtime.services.web.BrowserPages
 import ai.openox.ox.runtime.vm.ExecutionBudget
 import ai.openox.ox.runtime.vm.Actions
@@ -413,10 +414,11 @@ class ServiceTools(
         if (!approve(action.string("label") ?: actionId, action.flag("requireApproval"))) {
             throw OxFunctionError("permission_denied", "The user did not allow $name, or its Action policy blocks it. No action was executed. Stop and do not retry unless the user asks")
         }
-        val standard = actionId == ServiceDefinition.LIST_SESSIONS || actionId == ServiceDefinition.LOGIN
+        val standard = actionId == WebSessionContract.LIST_ACTION || actionId == WebSessionContract.LOGIN_ACTION
+        session?.let { WebSessionContract.destination(it, service.domain) }
         if (!standard && (action.flag("requireAuth") || session != null)) {
-            if (!service.sessions) throw OxFunctionError("authentication_required", "$name requires authentication, but the service defines no listSessions and login actions")
-            val known = run(conversation, service, frame, ServiceDefinition.LIST_SESSIONS, JsonObject(emptyMap())) as? JsonArray
+            if (!WebSessionContract.isEnabled(service)) throw OxFunctionError("authentication_required", "$name requires authentication, but the service defines no listSessions and login actions")
+            val known = run(conversation, service, frame, WebSessionContract.LIST_ACTION, JsonObject(emptyMap())).also { WebSessionContract.validateSessions(it, service.domain) } as? JsonArray
             if (known.isNullOrEmpty() || (session != null && session !in known)) {
                 throw OxFunctionError(
                     "authentication_required",
@@ -426,7 +428,7 @@ class ServiceTools(
         }
         val started = System.nanoTime()
         try {
-            return run(conversation, service, frame, actionId, input)
+            return run(conversation, service, frame, actionId, input).also { if (actionId == WebSessionContract.LIST_ACTION) WebSessionContract.validateSessions(it, service.domain) }
         } finally {
             OxLog.info(
                 "service.invoke", "service" to service.domain, "action" to actionId, "repository" to service.repository,
