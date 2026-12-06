@@ -99,7 +99,7 @@ nonisolated enum Actions {
     static let userProgress = "ox.user.progress"
 
     static let builtIn = [
-        conversationStart, conversationSend, conversationWait, conversationRead, conversationSearch, conversationStop, conversationChildren,
+        conversationStart, conversationSend, conversationWait, conversationSearch, conversationStop, conversationChildren,
         conversationDelete, providerDefault, providerList, providerGet, providerModels, providerGenerate, providerValidate, providerSave, providerDelete,
         providerAuthenticate, providerDeauthenticate, secretList, secretAdd, secretDelete,
         appInfo, appProfile, appProfiles, appNotifications, appLanguage, appSetLanguage,
@@ -112,12 +112,12 @@ nonisolated enum Actions {
         serviceUpdate, serviceCopy, serviceDelete, repositoryConnect, repositorySync, repositoryEnable, repositoryDisconnect,
         repositoryConflicts, repositoryResolve, repositoryExport,
         serviceShowPage, serviceLogin,
-        skillCreate, skillCopy, skillDelete, skillShare,
+        skillShare,
         scheduleCreate, scheduleList, scheduleDelete, scheduleEnable, scheduleRun, scheduleComplete,
         memoryRead, memoryWrite, memoryReplaceText,
         userChoose, userInput, userFollow, userProgress,
     ]
-    static let retired = [widgetShoveler, widgetVideo, widgetImage]
+    static let retired = [widgetShoveler, widgetVideo, widgetImage, conversationRead, skillCreate, skillCopy, skillDelete]
 
     static func browserSite(_ site: String) -> String { "\(BrowserFunctionCatalog.publicNamespace):\(site)" }
 

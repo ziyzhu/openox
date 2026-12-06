@@ -92,7 +92,7 @@ nonisolated struct OxFunctionError: LocalizedError, Sendable {
             case .reserved: ("permission_denied", "Bundled System names are reserved. Copy the skill to a distinct name to customize it.")
             case .conflict: ("source_conflict", "Ask the user to choose the skill's source in Skills before using it.")
             case .exists: ("already_exists", "Use ox.fs.ls on skills and choose a distinct name; do not overwrite another skill.")
-            default: ("invalid_argument", "Inspect the skill operation's help and correct the reported input. For edits, read the file again and build a unique replacement.")
+            default: ("invalid_argument", "Write skills/<name>/SKILL.md starting with ---, then name matching the folder, description, and optional services lines, then ---, then the instructions. For edits, read the file again and build a unique replacement.")
             }
             return Self(code: guidance.0, message: error.localizedDescription, recovery: guidance.1)
         }

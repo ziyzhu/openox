@@ -85,6 +85,15 @@ struct SkillsMount {
         return saved
     }
 
+    func copy(from source: String, to name: String) async throws -> Skill {
+        guard name != source else { throw SkillError.exists(name) }
+        var skill = try await entry(named: source).skill
+        guard try await catalog().skills.contains(where: { $0.name == name }) == false else { throw SkillError.exists(name) }
+        skill.name = name
+        skill.source = nil
+        return try await save(skill)
+    }
+
     func delete(name: String) async throws {
         try await requireWritable(name: name, path: "skills/\(name)")
         let selected = try await catalog().skill(named: name)

@@ -2,7 +2,7 @@ import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { Message } from "@earendil-works/pi-ai";
 import type { ConversationId, Cursor, EntryId, EntryQuery, EntryRecord, Harness } from "@earendil-works/pi-durable";
 import type { SqliteDatabase, SqliteValue } from "@earendil-works/pi-durable/storage/sqlite";
-import { ConversationPresentation, type ConversationReference, type OxConversations } from "./conversations";
+import { ConversationPresentation, type OxConversations } from "./conversations";
 
 const context = BACKGROUND_CONTEXT;
 const table = "ox_conversation_search";
@@ -10,8 +10,8 @@ const blockLimit = 16_384;
 const toolResultLimit = 4_096;
 const toolCallLimit = 1_024;
 const rowLimit = 32_768;
-const messageLimit = 4_000;
-const pageMessages = 20;
+const contextMessages = 3;
+const contextLimit = 1_000;
 const startDelayMs = 3_000;
 const commitDelayMs = 1_000;
 
@@ -24,6 +24,7 @@ export interface ConversationSearchQuery {
   after?: number;
   before?: number;
   limit?: number;
+  context?: boolean;
 }
 
 function clip(text: string, limit: number) {
@@ -131,36 +132,31 @@ export class ConversationSearch {
       const title = titles.get(id);
       if (title === undefined) continue;
       seen.add(row.entry);
-      results.push({ conversationID: id, entryId: String(row.entry), role: row.role, at: isoTime(row.at), title, snippet: row.snippet.replace(/\s+/g, " ").trim() });
+      results.push({ conversationID: id, entryId: String(row.entry), role: row.role, at: isoTime(row.at), title, snippet: row.snippet.replace(/\s+/g, " ").trim(),
+        ...(options.context ? { context: await this.around(id, row.entry as EntryId) } : {}) });
     }
     console.info(`ConversationSearch.search results=${results.length} candidates=${rows.length} terms=${terms.length} scan=${terms.some(term => Array.from(term).length >= 3) ? "index" : "full"} ms=${Date.now() - started}`);
     return { results };
   }
 
-  async read(reference: ConversationReference, options: { after?: EntryId; around?: EntryId }) {
-    const id = this.conversations.id(reference);
-    const conversation = await this.conversations.visible(reference) ? await this.harness.conversation(id, context) : undefined;
-    if (!conversation) throw new Error("Conversation not found");
+  private async around(id: ConversationId, entry: EntryId) {
+    const conversation = await this.harness.conversation(id, context);
+    if (!conversation) return [];
     const collect = async (query: Omit<EntryQuery, "conversationId">, limit: number) => {
-      const found: { id: string; role: MessageRole; text: string; at: string | null }[] = [];
+      const found: { entryId: string; role: MessageRole; text: string; at: string | null }[] = [];
       let cursor: Cursor | undefined;
       do {
         const page = await conversation.entries(query, 16, cursor, context);
-        for (const entry of page.items) {
-          const text = entryText(entry);
-          if (text && found.length < limit) found.push({ id: String(entry.id), role: text.role, text: clip(text.text, messageLimit), at: isoTime(text.at) });
+        for (const item of page.items) {
+          const text = entryText(item);
+          if (text && found.length < limit) found.push({ entryId: String(item.id), role: text.role, text: clip(text.text, contextLimit), at: isoTime(text.at) });
         }
         cursor = found.length < limit ? page.next : undefined;
       } while (cursor);
       return found;
     };
-    const { after, around } = options;
-    const messages = around === undefined
-      ? (await collect({ order: "descending", ...(after === undefined ? {} : { minEntryId: (after + 1) as EntryId }) }, pageMessages)).reverse()
-      : [...(await collect({ order: "descending", maxEntryId: around }, pageMessages / 2)).reverse(),
-        ...await collect({ order: "ascending", minEntryId: (around + 1) as EntryId }, pageMessages / 2)];
-    return { title: (await this.harness.snapshot(ConversationPresentation, id, context))?.title ?? "", messages,
-      cursor: messages.at(-1)?.id ?? (after === undefined ? null : String(after)) };
+    return [...(await collect({ order: "descending", maxEntryId: entry }, contextMessages + 1)).reverse(),
+      ...await collect({ order: "ascending", minEntryId: (entry + 1) as EntryId }, contextMessages)];
   }
 
   private schedule(delay: number) {

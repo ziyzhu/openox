@@ -22,6 +22,9 @@ nonisolated enum SkillError: LocalizedError, Sendable {
     case exists(String)
     case emptyDescription
     case emptyInstructions
+    case nameMismatch(String)
+    case invalidServices
+    case missingFrontmatter
 
     var errorDescription: String? {
         switch self {
@@ -33,6 +36,9 @@ nonisolated enum SkillError: LocalizedError, Sendable {
         case .exists(let name): "A skill named /\(name) already exists."
         case .emptyDescription: "Skill description cannot be empty."
         case .emptyInstructions: "Skill instructions cannot be empty."
+        case .nameMismatch(let name): "The frontmatter name must be \(name), matching the skill's folder."
+        case .invalidServices: "Skill services must be a comma-separated list of service domains."
+        case .missingFrontmatter: "SKILL.md must start with frontmatter between two --- lines."
         }
     }
 }
@@ -75,21 +81,21 @@ nonisolated enum SkillFiles {
     }
 
     static func parse(_ text: String, directoryName: String) -> Skill? {
+        try? parsed(text, directoryName: directoryName)
+    }
+
+    static func parsed(_ text: String, directoryName: String) throws -> Skill {
         let normalized = text.replacingOccurrences(of: "\r\n", with: "\n")
-        guard normalized.hasPrefix("---\n") else { return nil }
-        let content = normalized.dropFirst(4)
-        guard let closing = content.range(of: "\n---\n") else { return nil }
-        let fields = parseFields(String(content[..<closing.lowerBound]))
-        let instructions = String(content[closing.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard isLocalName(directoryName), directoryName.count <= 100, fields["name"] == directoryName,
-              let description = fields["description"]?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !description.isEmpty,
-              !instructions.isEmpty else { return nil }
-        let services = fields["services"]?
-            .split(separator: ",")
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty } ?? []
-        guard services.allSatisfy({ $0.range(of: "^[a-z0-9]+(?:[.:-][a-z0-9]+)*$", options: .regularExpression) != nil }) else { return nil }
+        guard normalized.hasPrefix("---\n"), let closing = normalized.dropFirst(4).range(of: "\n---\n") else { throw SkillError.missingFrontmatter }
+        let fields = parseFields(String(normalized.dropFirst(4)[..<closing.lowerBound]))
+        guard isLocalName(directoryName), directoryName.count <= 100 else { throw SkillError.invalidName }
+        guard fields["name"] == directoryName else { throw SkillError.nameMismatch(directoryName) }
+        guard let description = fields["description"]?.trimmingCharacters(in: .whitespacesAndNewlines), !description.isEmpty else { throw SkillError.emptyDescription }
+        let instructions = String(normalized[closing.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !instructions.isEmpty else { throw SkillError.emptyInstructions }
+        let services = (fields["services"] ?? "").split(separator: ",")
+            .map { $0.trimmingCharacters(in: .whitespaces).lowercased() }.filter { !$0.isEmpty }
+        guard services.allSatisfy({ $0.range(of: "^[a-z0-9]+(?:[.:-][a-z0-9]+)*$", options: .regularExpression) != nil }) else { throw SkillError.invalidServices }
         return Skill(name: directoryName, description: description, instructions: instructions, services: services.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } })
     }
 
@@ -215,22 +221,6 @@ extension ProfileRepository {
         try await commitSkillFiles(writes: writes, removes: removes, in: scope)
         Log.ui.info("ProfileRepository.saveSkill profile=\(scope.profileID?.uuidString ?? "temporary") name=\(name) replacing=\(replacing ?? "-") files=\(writes.count) removed=\(removes.count)")
         return skill
-    }
-
-    func createSkill(
-        name: String,
-        description: String,
-        instructions: String,
-        services: [String],
-        in scope: ProfileScope
-    ) async throws -> Skill {
-        try await saveSkill(
-            name: name,
-            description: description,
-            instructions: instructions,
-            services: services,
-            in: scope
-        )
     }
 
     @discardableResult

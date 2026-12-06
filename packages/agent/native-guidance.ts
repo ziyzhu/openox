@@ -1,7 +1,7 @@
 import { guidanceTexts } from "./src/core/guidance-texts";
 import { executeGuidance, countWords } from "./src/core/tool-prompts";
 import { SYSTEM_SKILL_NAMES, RESERVED_SKILL_NAMES } from "@openox/protocol/skills";
-import { filesystemContract } from "./src/core/filesystem-contract";
+import { filesystemContract, filesystemInputs } from "./src/core/filesystem-contract";
 import { standardServiceActions } from "./src/functions/service/standard-actions";
 
 const swiftString = (text: string) => JSON.stringify(text).replace(/\\u([0-9a-f]{4})/gi, "\\u{$1}");
@@ -29,6 +29,10 @@ nonisolated enum ModelGuidance {
             preconditionFailure("Invalid agent filesystem schemas")
         }
         return schemas.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }
+    }()
+    static let writeToolParameters: JSONValue = {
+        let data = Data(${swiftString(JSON.stringify(filesystemInputs.write))}.utf8)
+        return try! JSONDecoder().decode(JSONValue.self, from: data)
     }()
     private static let texts: [String: String] = [
 ${entries}

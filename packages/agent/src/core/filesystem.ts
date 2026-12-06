@@ -133,7 +133,7 @@ export function validateFileRequest(operation: FileOperation, args: FileRequest)
     limit(args.offset, 1, Number.MAX_SAFE_INTEGER);
     limit(args.limit, 2_000, Number.MAX_SAFE_INTEGER);
   }
-  if (mutations.has(operation)) validateMutation(operation, args, path);
+  if (mutations.has(operation) && operation !== "copy") validateMutation(operation, args, path);
   return { ...args, ...(args.from === undefined ? { path } : { from: path, to: destination }) };
 }
 function toolEnvironment(env: MountedExecutionEnv, args: FileRequest, onRead: (lines: number) => void) {

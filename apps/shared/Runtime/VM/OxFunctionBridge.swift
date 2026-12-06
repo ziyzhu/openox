@@ -6,7 +6,6 @@ public protocol OxFunctionBridge: AnyObject {
     func startChildConversation(options: JSONValue, purpose: String) async throws -> JSONValue?
     func sendChildConversation(id: String, text: String, purpose: String) async throws -> JSONValue?
     func waitChildConversation(id: String, timeoutSeconds: Int?, purpose: String) async throws -> JSONValue?
-    func readConversation(id: String, after: String?, around: String?, purpose: String) async throws -> JSONValue?
     func searchConversations(arguments: JSONValue, purpose: String) async throws -> JSONValue?
     func stopChildConversation(id: String, purpose: String) async throws -> JSONValue?
     func listChildConversations(purpose: String) async throws -> JSONValue?
@@ -41,10 +40,7 @@ public protocol OxFunctionBridge: AnyObject {
     func disconnectRepository(repository: String, purpose: String) async throws -> JSONValue?
     func exportRepository(name: String, services: [String], skills: [String], purpose: String) async throws -> JSONValue?
     func loginService(domain: String, purpose: String) async throws -> JSONValue?
-    func createSkill(name: String, description: String, instructions: String, services: [String], purpose: String) async throws -> JSONValue?
-    func copySkill(source: String, name: String, purpose: String) async throws -> JSONValue?
     func shareSkill(name: String, purpose: String) async throws -> JSONValue?
-    func deleteSkill(name: String, purpose: String) async throws -> JSONValue?
     func createSchedule(options: JSONValue, purpose: String) async throws -> JSONValue?
     func completeSchedule(purpose: String) async throws -> JSONValue?
     func listSchedules(purpose: String) async throws -> JSONValue?

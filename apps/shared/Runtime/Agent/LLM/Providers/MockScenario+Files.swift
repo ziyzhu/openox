@@ -136,9 +136,10 @@ extension Scenario {
         }
         switch ctx.turn {
         case 0:
-            return [execute("""
-            await ox.fs.write({ path: "artifacts/agent-note.md", content: '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="40"><text x="8" y="26">Hello</text></svg>', purpose: "Create agent note" });
-            """)]
+            return [.tool(name: "write", args: .object([
+                "path": .string("artifacts/agent-note.md"), "purpose": .string("Create agent note"),
+                "content": .string(#"<svg xmlns="http://www.w3.org/2000/svg" width="120" height="40"><text x="8" y="26">Hello</text></svg>"#),
+            ]))]
         case 1:
             return [.tool(name: "edit", args: .object([
                 "path": .string("artifacts/agent-note.md"), "purpose": .string("Edit agent note"),

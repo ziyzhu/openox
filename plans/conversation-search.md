@@ -1,12 +1,12 @@
 # Conversation search
 
-Status: search and read shipped; eval, metadata fields and two refactors remain. The agent searches its own past conversations with `ox.conversation.search` and reads the exact messages with `ox.conversation.read` instead of relying on compressed memory.
+Status: search shipped; eval, metadata fields and one refactor remain. The agent searches its own past conversations with `ox.conversation.search`, which can return the messages around each hit, instead of relying on compressed memory.
 
 ## Shipped
 
 - `ox_conversation_search`, one Ox-owned FTS5 table (trigram, `detail=none`) in `state.sqlite`, built by `ConversationSearch` in `packages/agent/src/profile/conversation-search.ts`. Progress is the highest indexed entry per conversation, read once on open.
-- `ox.conversation.search({ purpose, query, conversation?, role?, after?, before?, limit? })` and `ox.conversation.read({ purpose, id, after?, around? })` over any saved conversation; both accept a conversation UUID or its number under `conversations/`.
-- Prompt rule: search, read, name the source; history outranks `MEMORY.md`; `ox.fs.grep` over `turns.jsonl` is the fallback. `MEMORY.md` guidance asks for a source on each fact.
+- `ox.conversation.search({ purpose, query, conversation?, role?, after?, before?, limit?, context? })` over any saved conversation; `conversation` accepts a UUID or the number under `conversations/`, and `context: true` adds up to three messages before and after each hit. `ox.conversation.read` was folded into it; `turns.jsonl` holds the complete record.
+- Prompt rule: search with context, name the source; history outranks `MEMORY.md`; `ox.fs.grep` over `turns.jsonl` is the fallback. `MEMORY.md` guidance asks for a source on each fact.
 - Verified on ox-2 (iOS 26.5) against a 1,205-entry Profile: first build 260 ms, reopen 2 ms, append 2–6 ms per turn, search 3–11 ms, `state.sqlite` 20.4 MB to 27.7 MB. FTS5 with trigram is present on iOS 26.5 and iOS 27.0.
 
 ## Decisions that differ from the first plan

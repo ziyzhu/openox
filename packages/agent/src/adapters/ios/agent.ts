@@ -60,7 +60,6 @@ type Command = CommandScope & (
   | { action: "conversationPresent"; presentation?: PresentationChange | null }
   | { action: "conversationRead"; lastReadEntryID?: EntryId | null }
   | ({ action: "conversationSearch" } & ConversationSearchQuery)
-  | { action: "conversationMessages"; after?: EntryId; around?: EntryId }
   | { action: "conversationVisible" }
   | { action: "run" | "continue"; content?: UserInput; turnState?: TurnState; requestID?: string }
   | { action: "resumeExisting"; submissionID?: SubmissionId; requestID?: string }
@@ -242,7 +241,6 @@ export class IOSAgentAdapter {
       case "conversationPresent": await session.conversations.present(required(), args.presentation ?? undefined); return {};
       case "conversationRead": await session.conversations.markRead(required(), args.lastReadEntryID ?? null); return {};
       case "conversationSearch": return session.search.search(args);
-      case "conversationMessages": return session.search.read(required(), { after: args.after, around: args.around });
       case "conversationVisible": return { visible: await session.conversations.visible(required()) };
       case "observe": await session.observe(attached()); return {};
       case "recoveryPlan": return this.recoveryPlan();

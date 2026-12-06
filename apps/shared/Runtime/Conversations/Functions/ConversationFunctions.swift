@@ -110,33 +110,6 @@ extension Conversation {
         }
     }
 
-    public func readConversation(id: String, after: String?, around: String?, purpose: String) async throws -> JSONValue? {
-        var args: [String: JSONValue] = ["id": .string(id)]
-        if let after { args["after"] = .string(after) }
-        if let around { args["around"] = .string(around) }
-        return try await tracked(Actions.conversationRead, .object(args), purpose: purpose) {
-            let reference = try self.storedConversation(id, action: Actions.conversationRead)
-            var request: [String: JSONValue] = ["action": .string("conversationMessages"), "reference": reference.value]
-            if let after { request["after"] = .int(try Self.entryID(after, action: Actions.conversationRead)) }
-            if let around { request["around"] = .int(try Self.entryID(around, action: Actions.conversationRead)) }
-            let started = ContinuousClock.now
-            guard try await self.isStoredConversation(reference) else { throw Self.unknownConversation(id, action: Actions.conversationRead) }
-            let page = try await DurableProfileStore.shared.command(scope: self.scope, value: .object(request)).objectValue ?? [:]
-            let targetID = reference.compatibilityID.rawValue
-            let child = self.conversationManager?.children(of: self).first {
-                (try? DurableProfileStore.shared.reference(for: ConversationID($0.id), in: self.scope)) == reference
-            }
-            var value: [String: JSONValue]
-            if let child { value = child.value.objectValue ?? [:] }
-            else { value = ["id": .string(targetID.uuidString), "title": .string(await self.conversationTitle(reference, stored: page["title"]))] }
-            value["path"] = .string("conversations/\(reference.conversationID)")
-            value["messages"] = page["messages"] ?? .array([])
-            value["cursor"] = page["cursor"] ?? .null
-            Log.session.info("bridge.conversation.read caller=\(self.id) target=\(targetID) child=\(child != nil) messages=\(page["messages"]?.arrayValue?.count ?? 0) ms=\(Int(TurnLatencyTrace.milliseconds(started.duration(to: .now))))")
-            return .object(value)
-        }
-    }
-
     public func searchConversations(arguments: JSONValue, purpose: String) async throws -> JSONValue? {
         try await tracked(Actions.conversationSearch, arguments, purpose: purpose) {
             let fields = arguments.objectValue ?? [:]
@@ -149,7 +122,7 @@ extension Conversation {
                 guard try await self.isStoredConversation(reference) else { throw Self.unknownConversation(conversation, action: Actions.conversationSearch) }
                 request["conversation"] = .int(reference.conversationID)
             }
-            for key in ["role", "limit"] { if let value = fields[key] { request[key] = value } }
+            for key in ["role", "limit", "context"] { if let value = fields[key] { request[key] = value } }
             for key in ["after", "before"] {
                 guard let text = fields[key]?.stringValue else { continue }
                 guard let date = ISODate.parse(text) else {
@@ -178,13 +151,6 @@ extension Conversation {
 
     private static func noProfile(_ action: String) -> OxFunctionError {
         OxFunctionError(code: "profile_required", message: "\(action): no Profile is open.", recovery: "Ask the user to open a Profile.")
-    }
-
-    private static func entryID(_ text: String, action: String) throws -> Int {
-        guard let id = Int(text), id >= 0 else {
-            throw OxFunctionError(code: "invalid_arguments", message: "\(action): \(text) is not a message position.", recovery: "Use an entryId from ox.conversation.search or the cursor from a previous read.")
-        }
-        return id
     }
 
     private func storedConversation(_ id: String, action: String) throws -> DurableConversationReference {

@@ -617,6 +617,12 @@ extension Conversation {
     private func transferFileBackend(from path: String, to destinationPath: String, copy: Bool) async throws -> JSONValue {
         let source = try await fileSystemLocation(path)
         let destination = try await fileSystemLocation(destinationPath)
+        if copy, case .skill(let from) = source, case .skill(let to) = destination {
+            let saved = try await skillsMount.copy(from: from, to: to)
+            refreshUserSkills()
+            Log.session.info("bridge.fs.skill.copy source=\(from) name=\(saved.name) services=\(saved.services.count) files=\((saved.resources?.count ?? 0) + 1)")
+            return .null
+        }
         if case .repositoryItem(let sourceID, let from) = source, case .repositoryItem(let destinationID, let to) = destination {
             try await requireWritableFileContext(destination, action: copy ? Actions.fsCopy : Actions.fsMove)
             try await fileRepository.transferRepositoryFile(from: sourceID, path: from, to: destinationID, destinationPath: to, copy: copy, profileID: scope.profileID)
@@ -642,6 +648,13 @@ extension Conversation {
         try Task.checkCancellation()
         try await requireWritableFileContext(location, action: Actions.fsRm)
         try await authorizeFileAccess(location, operation: .delete)
+        if case .skill(let name) = location {
+            guard recursive else { throw VirtualFileSystem.Error.notEmpty(location.path) }
+            try await skillsMount.delete(name: name)
+            refreshUserSkills()
+            Log.session.info("bridge.fs.skill.delete name=\(name)")
+            return .object(["path": .string(location.path), "deleted": .bool(true)])
+        }
         if case .repositoryItem(let id, let path) = location {
             try await fileMutationCoordinator.perform(key: fileMutationKey(location)) {
                 try await self.fileRepository.removeRepositoryFile(id, path: path, recursive: recursive)
@@ -921,10 +934,7 @@ extension Conversation {
             return fileSystemItem(path: "artifacts/\(file.fileName)", type: "file", size: file.size ?? data.count)
         case .skillFile(let name):
             try await skillsMount.requireWritable(name: name, path: location.path)
-            guard let skill = SkillFiles.parse(content, directoryName: name) else {
-                throw RuntimeError.bridge("ox.fs.write: skills/\(name)/SKILL.md must contain valid skill frontmatter and non-empty instructions.")
-            }
-            var content = skill
+            var content = try SkillFiles.parsed(content, directoryName: name)
             content.resources = try? await skillsMount.entry(named: name).skill.resources
             let saved = try await skillsMount.save(content)
             refreshUserSkills()

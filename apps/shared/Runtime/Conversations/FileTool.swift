@@ -3,6 +3,7 @@ import Foundation
 nonisolated final class FileTool: AgentTool, @unchecked Sendable {
     enum Operation: String, CaseIterable, Sendable {
         case read
+        case write
         case edit
 
         var functionName: String { "ox.fs.\(rawValue)" }
@@ -23,6 +24,7 @@ nonisolated final class FileTool: AgentTool, @unchecked Sendable {
     var executionMode: AgentToolExecutionMode { operation == .read ? .parallel : .sequential }
 
     private static let parameters: [Operation: JSONValue] = Dictionary(uniqueKeysWithValues: Operation.allCases.map { operation in
+        if operation == .write { return (operation, ModelGuidance.writeToolParameters) }
         guard let schema = ModelGuidance.fileSystemSchemas.first(where: { $0.0 == operation.functionName })?.1.objectValue?["inputSchema"] else {
             preconditionFailure("Missing filesystem schema for \(operation.rawValue)")
         }
@@ -58,6 +60,8 @@ nonisolated final class FileTool: AgentTool, @unchecked Sendable {
         let fields = page.objectValue ?? [:]
         let path = arguments.objectValue?["path"]?.stringValue ?? ""
         switch operation {
+        case .write:
+            return ToolResult(text: "Successfully wrote to \(path).")
         case .edit:
             let count = arguments.objectValue?["edits"]?.arrayValue?.count ?? 0
             return ToolResult(text: "Successfully replaced \(count) block(s) in \(path).")
