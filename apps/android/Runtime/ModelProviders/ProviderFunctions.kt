@@ -68,6 +68,7 @@ internal class ProviderFunctions(
             }
             when {
                 entry.definition.id == ChatGptAccount.PROVIDER_ID -> providers.chatGpt.signOut()
+                entry.definition.auth.adapter == "github-copilot" -> providers.gitHubCopilot.signOut().also { providers.refresh() }
                 entry.definition.auth.kind == AuthKind.OAuth -> providers.oauth(entry.definition)?.signOut().also { providers.refresh() }
                 else -> providers.setKey(entry.definition.id, "")
             }

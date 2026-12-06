@@ -61,7 +61,7 @@ class ModelTransports(private val http: OkHttpClient) {
         val started = System.nanoTime()
         var outcome = "error"
         try {
-            if (request.provider.needsKey && request.key == null) throw ModelFailure(if (request.provider.auth.kind == AuthKind.Custom && request.provider.auth.adapter !in ADAPTER_HEADERS) "Sign in to ${request.provider.name} in Settings" else "Add an API key for ${request.provider.name} in Settings")
+            if (request.provider.needsKey && request.key == null) throw ModelFailure(if (request.provider.auth.kind == AuthKind.OAuth || (request.provider.auth.kind == AuthKind.Custom && request.provider.auth.adapter !in KEYED_ADAPTERS)) "Sign in to ${request.provider.name} in Settings" else "Add an API key for ${request.provider.name} in Settings")
             val reason = when (request.provider.api) {
                 WireProtocol.ChatCompletions -> chatCompletions(request, assembler)
                 WireProtocol.AnthropicMessages -> anthropicMessages(request, assembler)
@@ -630,7 +630,9 @@ class ModelTransports(private val http: OkHttpClient) {
         val ADAPTER_HEADERS = mapOf(
             "openrouter" to mapOf("HTTP-Referer" to "https://github.com/ziyzhu/openox", "X-OpenRouter-Title" to "Ox"),
             "xai" to mapOf("User-Agent" to "Ox/Android"),
+            "github-copilot" to ai.openox.ox.runtime.agent.llm.providers.githubcopilot.GitHubCopilotProvider.headers,
         )
+        val KEYED_ADAPTERS = setOf("openrouter", "xai")
         val CONVERSATION_ROLES = setOf("user", "assistant", "system")
     }
 }
