@@ -2,6 +2,7 @@ package ai.openox.ox.runtime.services
 
 import ai.openox.ox.diagnostics.OxLog
 import ai.openox.ox.runtime.services.repository.Repository
+import ai.openox.ox.runtime.services.mcp.McpServices
 import ai.openox.ox.runtime.services.web.BrowserEventLog
 import ai.openox.ox.runtime.services.web.BrowserPages
 import ai.openox.ox.runtime.vm.ExecutionBudget
@@ -26,6 +27,7 @@ import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 fun interface Approver {
     /** Applies the Action's policy; [prompt] null uses the iOS title and disclosure for [action]. */
@@ -41,6 +43,11 @@ class ServiceTools(
     /** Saves export bytes as a named conversation file and returns its path, or sends them to the model when filename is null. */
     private val exportFile: suspend (conversation: Int, filename: String?, mimeType: String, bytes: ByteArray) -> String? = { _, _, _, _ -> null },
     private val scratch: (conversation: Int) -> java.io.File = { java.io.File(System.getProperty("java.io.tmpdir") ?: "/tmp") },
+    private val mcp: McpServices? = null,
+    /** Reads a Profile or granted-folder file for MCP file inputs. */
+    private val readFile: suspend (conversation: Int, path: String) -> ByteArray = { _, _ -> throw OxFunctionError("unavailable", "File transfers are not available") },
+    /** Saves MCP result files in the conversation folder, returning their paths. */
+    private val saveFiles: suspend (conversation: Int, files: List<ai.openox.ox.runtime.services.mcp.RemoteMCPFile>) -> List<String> = { _, _ -> emptyList() },
 ) {
     private val trusted = ConcurrentHashMap<Int, MutableSet<String>>()
     private val debugPages = ConcurrentHashMap<String, String>()
@@ -50,6 +57,11 @@ class ServiceTools(
     }
 
     fun attached(conversation: Int): Set<String> = preferences.getStringSet(key(conversation), emptySet()).orEmpty()
+
+    suspend fun attachedMcp(conversation: Int): List<McpServices.Definition> {
+        val domains = attached(conversation)
+        return if (domains.isEmpty()) emptyList() else mcp?.definitions().orEmpty().filter { it.domain in domains }
+    }
 
     suspend fun attachedServices(conversation: Int): List<ServiceDefinition> {
         val domains = attached(conversation)
@@ -178,7 +190,9 @@ class ServiceTools(
         "ox.service.list" -> {
             val attached = attached(conversation)
             val kind = arguments.string("kind")
+            if (kind != null && kind !in setOf("web", "api", "ios", "mcp")) throw OxFunctionError("invalid_arguments", "ox.service.list: kind must be 'web', 'api', 'ios', or 'mcp'")
             buildJsonArray {
+                if (kind == null || kind == "mcp") mcp?.definitions()?.forEach { add(mcp.summary(it, it.domain in attached)) }
                 if (kind == null || kind == "web") services.entries().forEach { entry ->
                     add(entry.definition?.summary(entry.domain in attached) ?: buildJsonObject {
                         put("domain", entry.domain)
@@ -193,28 +207,40 @@ class ServiceTools(
                 }
             }
         }
-        "ox.service.inspect" -> inspect(conversation, arguments)
+        "ox.service.inspect" -> mcpDefinition(arguments.required("domain"))?.let { mcp!!.inspect(it, it.domain in attached(conversation), arguments.string("cursor")) }
+            ?: inspect(conversation, arguments)
         "ox.service.validate" -> services.validate(arguments.required("domain"))
         "ox.service.update" -> update(conversation, arguments)
         "ox.service.delete" -> delete(conversation, arguments)
-        "ox.service.create" -> throw OxFunctionError(
-            "unavailable",
-            "ox.service.create saves remote MCP connections, which are not available on this device yet. Create web or API source with ox.fs under repositories/local/.",
-        )
-        "ox.service.attach" -> {
+        "ox.service.create" -> {
+            val name = arguments.string("name")?.trim().orEmpty()
+            val endpoint = arguments.string("endpoint")
+            if (arguments.string("kind") != "mcp" || !arguments.string("domain").isNullOrEmpty() || name.isEmpty() || endpoint == null) {
+                throw OxFunctionError("invalid_arguments", "ox.service.create: MCP requires a nonempty name, endpoint, and no domain. Create web/API source with ox.fs under repositories/local/.")
+            }
+            val saved = (mcp ?: throw OxFunctionError("unavailable", "MCP is unavailable")).save(name, endpoint, arguments.string("transport"), arguments["faviconUrl"], null)
+            mcp.summary(saved, saved.domain in attached(conversation))
+        }
+        "ox.service.attach" -> mcpDefinition(arguments.required("domain"))?.let { definition ->
+            attach(conversation, definition.domain)
+            mcp!!.summary(definition, attached = true)
+        } ?: run {
             val service = services.resolve(arguments.required("domain"))
             attach(conversation, service.domain)
             service.summary(attached = true)
         }
         "ox.service.detach" -> {
-            val service = services.resolve(arguments.required("domain"))
-            preferences.edit { putStringSet(key(conversation), attached(conversation) - service.domain) }
+            val domain = mcpDefinition(arguments.required("domain"))?.domain ?: services.resolve(arguments.required("domain")).domain
+            preferences.edit { putStringSet(key(conversation), attached(conversation) - domain) }
             buildJsonObject {
-                put("domain", service.domain)
+                put("domain", domain)
                 put("detached", true)
             }
         }
-        "ox.service.listAttached" -> buildJsonArray { attachedServices(conversation).forEach { add(it.summary(attached = true)) } }
+        "ox.service.listAttached" -> buildJsonArray {
+            attachedMcp(conversation).forEach { add(mcp!!.summary(it, attached = true)) }
+            attachedServices(conversation).forEach { add(it.summary(attached = true)) }
+        }
         "ox.service.invoke" -> budget.exempt { invoke(conversation, arguments) }
         else -> null
     }
@@ -222,6 +248,25 @@ class ServiceTools(
     /** Renames any service; other fields belong to MCP connections, as iOS ServiceOperations.updateService. */
     private suspend fun update(conversation: Int, arguments: JsonObject): JsonObject {
         val identifier = arguments.required("domain").trim().lowercase()
+        val connection = mcp?.definitions()?.let { all ->
+            all.firstOrNull { it.domain == identifier } ?: all.filter { it.name.lowercase() == identifier || it.endpoint.toHttpUrlOrNull()?.host == identifier }.let { matches ->
+                if (matches.size > 1) throw OxFunctionError("invalid_arguments", "ox.service.update: multiple MCP services match '$identifier'; use the assigned domain from the saved repositories/local/mcp/<domain>/service.json definition.")
+                matches.singleOrNull()
+            }
+        }
+        if (connection != null) {
+            val name = arguments["name"]?.let { (it as? JsonPrimitive)?.takeIf { value -> value.isString }?.contentOrNull?.trim()?.takeIf(String::isNotEmpty) ?: throw OxFunctionError("invalid_arguments", "ox.service.update: name must be a nonempty string.") }
+            val fields = arguments.keys - setOf("purpose", "domain", "name")
+            val unsupported = (fields - setOf("endpoint", "transport", "faviconUrl")).sorted()
+            if (unsupported.isNotEmpty()) throw OxFunctionError("invalid_arguments", "ox.service.update: unsupported fields for mcp: ${unsupported.joinToString(", ")}; supported fields: endpoint, faviconUrl, name, transport.")
+            if (fields.isEmpty()) {
+                services.rename(connection.domain, name ?: throw OxFunctionError("invalid_arguments", "ox.service.update: provide a name or connection fields."))
+            } else {
+                mcp.save(name ?: connection.name, arguments.string("endpoint") ?: connection.endpoint, arguments.string("transport") ?: connection.transport?.raw, arguments["faviconUrl"], connection)
+                name?.let { services.rename(connection.domain, it) }
+            }
+            return mcp.summary(mcp.find(connection.domain) ?: connection, connection.domain in attached(conversation))
+        }
         val service = runCatching { services.resolve(identifier) }.getOrNull()?.takeIf { it.domain == identifier }
             ?: throw OxFunctionError("not_found", "ox.service.update: service '$identifier' does not exist; use ox.service.create for a new service.")
         val unsupported = (arguments.keys - setOf("purpose", "domain", "name")).sorted()
@@ -240,6 +285,17 @@ class ServiceTools(
     /** Deletes a Local web service; another repository's candidate may become active, as iOS ServiceOperations.deleteService. */
     private suspend fun delete(conversation: Int, arguments: JsonObject): JsonObject {
         val domain = arguments.required("domain").trim().lowercase()
+        mcpDefinition(domain)?.let { connection ->
+            if (connection.repository != Repository.LOCAL_ID) throw OxFunctionError("permission_denied", "Only Local MCP connections can be removed; repository definitions are read-only.")
+            services.deleteLocal(connection.domain)
+            mcp!!.forget(connection.domain)
+            preferences.edit { putStringSet(key(conversation), attached(conversation) - connection.domain) }
+            return buildJsonObject {
+                put("domain", connection.domain)
+                put("kind", "mcp")
+                put("deleted", true)
+            }
+        }
         val kind = try {
             services.deleteLocal(domain)
         } catch (error: Repository.Failure) {
@@ -280,6 +336,7 @@ class ServiceTools(
     private suspend fun invoke(conversation: Int, arguments: JsonObject): JsonElement {
         val name = arguments.required("name")
         val parts = name.split(':')
+        if (parts.size == 3 && parts[0] == "mcp") return invokeMcp(conversation, parts[1], parts[2], arguments["input"] as? JsonObject ?: JsonObject(emptyMap()))
         if (parts.size != 3 || parts[0] != "web") {
             throw OxFunctionError("unavailable", "Only web service actions named web:<domain>:<action> are available on this device yet")
         }
@@ -290,6 +347,26 @@ class ServiceTools(
         return perform(conversation, service, parts[2], pages.frame(conversation, frameId), input, arguments["session"] as? JsonObject) { label, required ->
             approver.allows(conversation, service.qualified(parts[2]), "${service.name} - $label", if (required) ActionPolicy.Ask else ActionPolicy.Allow, input)
         }
+    }
+
+    private suspend fun mcpDefinition(domain: String): McpServices.Definition? = mcp?.find(domain.trim().removePrefix("mcp:").lowercase())
+
+    private suspend fun invokeMcp(conversation: Int, domain: String, actionId: String, input: JsonObject): JsonElement {
+        val definition = mcpDefinition(domain) ?: throw OxFunctionError("service_not_found", "No MCP service is defined for $domain")
+        attach(conversation, definition.domain)
+        if (actionId == "connectionStatus" || actionId == "authorize") {
+            return mcp!!.standard(definition, actionId) {
+                if (!approver.allows(conversation, Actions.serviceLogin, null, null, buildJsonObject { put("domain", definition.domain) })) {
+                    throw OxFunctionError("permission_denied", "The user did not allow authorizing ${definition.name}. Stop and do not retry unless the user asks")
+                }
+            }
+        }
+        return mcp!!.invoke(
+            definition, actionId, input,
+            approve = { label -> approver.allows(conversation, "mcp:${definition.domain}:$actionId", "${definition.name} - $label", ActionPolicy.Ask, input) },
+            readFile = { path -> readFile(conversation, path) },
+            receiveFiles = { files -> saveFiles(conversation, files) },
+        )
     }
 
     suspend fun invokeFromClient(conversation: Int, domain: String, actionId: String, input: JsonObject, session: JsonObject?, approve: Boolean?): JsonElement {

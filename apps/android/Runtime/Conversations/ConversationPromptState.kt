@@ -55,6 +55,12 @@ internal suspend fun LocalHost.turnState(conversation: Int, catalog: ToolCatalog
                 service.description?.let { put("description", it) }
             }
         }
+        services.attachedMcp(conversation).forEach { service ->
+            addJsonObject {
+                put("domain", service.domain)
+                put("description", service.description ?: "Remote MCP server ${service.name}")
+            }
+        }
     }
     putJsonArray("filePaths") {}
     putJsonArray("grantedFolders") {
