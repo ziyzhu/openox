@@ -62,6 +62,8 @@ import ai.openox.ox.runtime.services.ActionApproval
 import ai.openox.ox.runtime.services.repository.MountedRepositoryStore
 import ai.openox.ox.runtime.services.repository.OxRepositories
 import ai.openox.ox.runtime.services.mcp.McpServices
+import ai.openox.ox.runtime.services.api.ApiServices
+import ai.openox.ox.runtime.conversations.apiCredential
 import ai.openox.ox.runtime.services.mcp.RemoteMCPOAuth
 import ai.openox.ox.runtime.services.ServicePreferences
 import ai.openox.ox.runtime.credentials.ProviderKeys
@@ -224,10 +226,13 @@ class LocalHost private constructor(context: Context) : HostLink {
         )
     }
     internal val icons by lazy { ServiceIcons(File(application.cacheDir, "service-icons"), providers.http) }
+    internal val serviceCatalog by lazy {
+        Services(repository, { AppLocale.get(application).serviceLocale(AppRegion.get(application).region.value) }, File(activeProfile.stateRoot, "services.json")) { asset("service-validation.js") }
+    }
     internal val services by lazy {
         ServiceTools(
             pages = BrowserPages.get(application),
-            services = Services(repository, { AppLocale.get(application).serviceLocale(AppRegion.get(application).region.value) }, File(activeProfile.stateRoot, "services.json")) { asset("service-validation.js") },
+            services = serviceCatalog,
             preferences = preferences,
             runtime = { asset("service-runtime.js") },
             approver = { conversation, action, prompt, defaultPolicy, args -> approves(conversation, action, prompt, args, defaultPolicy) },
@@ -240,6 +245,16 @@ class LocalHost private constructor(context: Context) : HostLink {
                 },
                 http = providers.http,
                 names = { runCatching { ServicePreferences.load(File(activeProfile.stateRoot, "services.json")).names }.getOrDefault(emptyMap()) },
+            ),
+            apis = ApiServices(
+                repository = repository,
+                keys = ProviderKeys(application, "api-credentials-$profileId"),
+                http = providers.http,
+                names = { runCatching { ServicePreferences.load(File(activeProfile.stateRoot, "services.json")).names }.getOrDefault(emptyMap()) },
+                credential = { conversation, service, needsUsername ->
+                    apiCredential(conversation, (service.manifest["name"] as? JsonPrimitive)?.contentOrNull ?: service.domain, needsUsername)
+                },
+                validate = { manifest, source -> serviceCatalog.check(manifest, source) },
             ),
             readFile = { conversation, path ->
                 val resolved = (runtime.command(buildJsonObject {
