@@ -17,8 +17,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.addJsonObject
-import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
@@ -44,25 +43,7 @@ internal suspend fun LocalHost.conversationFunction(conversation: Int, name: Str
         val value = childValue(child)
         if (state != "running") latestReply(child)?.let { JsonObject(value + ("reply" to JsonPrimitive(it))) } ?: value else value
     }
-    "ox.conversation.read" -> {
-        val child = child(conversation, arguments)
-        val after = arguments.text("after")
-        val messages = childMessages(child)
-        val start = after?.let { cursor -> messages.indexOfFirst { it.first == cursor }.takeIf { it >= 0 }?.plus(1) } ?: 0
-        val page = messages.drop(start).takeLast(MAX_READ_MESSAGES)
-        JsonObject(childValue(child) + mapOf(
-            "messages" to buildJsonArray {
-                page.forEach { (id, role, text) ->
-                    addJsonObject {
-                        put("id", id)
-                        put("role", role)
-                        put("text", text)
-                    }
-                }
-            },
-            "cursor" to (page.lastOrNull()?.first?.let(::JsonPrimitive) ?: after?.let(::JsonPrimitive) ?: JsonPrimitive(null as String?)),
-        ))
-    }
+    "ox.conversation.search" -> searchConversations(conversation, arguments)
     "ox.conversation.stop" -> {
         val child = child(conversation, arguments)
         val wasRunning = child.running
@@ -154,23 +135,78 @@ private suspend fun LocalHost.childValue(child: Session): JsonObject {
     }
 }
 
-private fun LocalHost.childMessages(child: Session): List<Triple<String, String, String>> =
-    child.messages.mapIndexedNotNull { index, message ->
-        val role = message.text("role")?.takeIf { it == "user" || it == "assistant" } ?: return@mapIndexedNotNull null
-        val text = (message["content"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+private fun replyTexts(child: Session): List<String> =
+    child.messages.reversed().takeWhile { message ->
+        message.text("role") != "user" || (message["content"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().all { it.text("text").isNullOrBlank() }
+    }.reversed().mapNotNull { message ->
+        if (message.text("role") != "assistant") return@mapNotNull null
+        (message["content"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
             .filter { it.text("type") == "text" }.mapNotNull { it.text("text") }.joinToString("\n").trim()
-        if (text.isEmpty()) null else Triple("m$index", role, text.take(MAX_MESSAGE_CHARACTERS))
+            .takeIf { it.isNotEmpty() }?.take(MAX_MESSAGE_CHARACTERS)
     }
 
-private fun LocalHost.latestReply(child: Session): String? =
-    childMessages(child).reversed().takeWhile { it.second == "assistant" }.reversed().joinToString("\n\n") { it.third }.takeIf { it.isNotEmpty() }?.take(MAX_MESSAGE_CHARACTERS)
+private fun latestReply(child: Session): String? =
+    replyTexts(child).joinToString("\n\n").takeIf { it.isNotEmpty() }?.take(MAX_MESSAGE_CHARACTERS)
+
+private suspend fun LocalHost.searchConversations(caller: Int, arguments: JsonObject): JsonElement {
+    val query = arguments.text("query")?.trim().orEmpty()
+    if (query.isEmpty()) throw OxFunctionError("invalid_arguments", "ox.conversation.search: query must not be empty. Pass the words to look for.")
+    val request = buildJsonObject {
+        put("action", "conversationSearch")
+        put("query", query)
+        arguments.text("conversation")?.let { id ->
+            val reference = storedConversation(id)
+            val visible = (runtime.command(buildJsonObject {
+                put("action", "conversationVisible")
+                put("reference", reference(reference))
+            }) as? JsonObject)?.get("visible") as? JsonPrimitive
+            if (visible?.booleanOrNull != true) throw unknownConversation(id)
+            put("conversation", reference)
+        }
+        listOf("role", "limit", "context").forEach { key -> arguments[key]?.let { put(key, it) } }
+        listOf("after", "before").forEach { key ->
+            val text = arguments.text(key) ?: return@forEach
+            val at = runCatching { Instant.parse(text) }.getOrNull()
+                ?: runCatching { java.time.OffsetDateTime.parse(text).toInstant() }.getOrNull()
+                ?: throw OxFunctionError("invalid_arguments", "ox.conversation.search: $key must be an ISO 8601 time. Use a time such as 2026-01-31T00:00:00Z.")
+            put(key, at.toEpochMilli().toDouble())
+        }
+    }
+    val started = System.nanoTime()
+    val found = ((runtime.command(request) as? JsonObject)?.get("results") as? JsonArray).orEmpty()
+    val titles = mutableMapOf<Int, String>()
+    val results = found.mapNotNull { item ->
+        val fields = (item as? JsonObject)?.toMutableMap() ?: return@mapNotNull null
+        val number = (fields.remove("conversationID") as? JsonPrimitive)?.intOrNull ?: return@mapNotNull null
+        val title = titles.getOrPut(number) { (fields["title"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotEmpty() } ?: conversationTitle(number) }
+        fields["id"] = JsonPrimitive(identifier(number))
+        fields["path"] = JsonPrimitive("conversations/$number")
+        fields["title"] = JsonPrimitive(title)
+        JsonObject(fields)
+    }
+    OxLog.info("conversation.search", "caller" to caller, "results" to results.size, "scoped" to (request["conversation"] != null), "durationMs" to (System.nanoTime() - started) / 1_000_000)
+    return buildJsonObject { put("results", JsonArray(results)) }
+}
+
+private fun LocalHost.storedConversation(id: String): Int =
+    id.toLongOrNull()?.takeIf { it in 0..Int.MAX_VALUE }?.toInt() ?: number(id) ?: throw unknownConversation(id)
+
+private suspend fun LocalHost.conversationTitle(number: Int): String =
+    (((runtime.command(buildJsonObject {
+        put("action", "applicationSummary")
+        put("reference", reference(number))
+    }) as? JsonObject)?.get("item") as? JsonObject)?.get("presentation") as? JsonObject)?.text("title").orEmpty()
+
+private fun unknownConversation(id: String) = OxFunctionError(
+    "not_found",
+    "ox.conversation.search: $id is not a saved conversation in this Profile. Use an id from ox.conversation.search or ox.conversation.children, or a number listed under conversations/.",
+)
 
 private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
 
 private const val MAX_RUNNING_CHILDREN = 3
 private const val DEFAULT_WAIT_SECONDS = 120
 private const val MAX_WAIT_SECONDS = 600
-private const val MAX_READ_MESSAGES = 20
 private const val MAX_MESSAGE_CHARACTERS = 4_000
 private const val POLL_MS = 100L
 

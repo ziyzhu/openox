@@ -8,7 +8,7 @@ import ai.openox.ox.runtime.schedules.ScheduleFunctions
 import ai.openox.ox.runtime.credentials.Secret
 import ai.openox.ox.runtime.credentials.SecretFunctions
 import ai.openox.ox.runtime.services.ServiceTools
-import ai.openox.ox.runtime.skills.SkillFunctions
+import ai.openox.ox.runtime.skills.SkillsMount
 import ai.openox.ox.runtime.services.web.WebSearch
 import ai.openox.ox.runtime.services.web.publicweb.WebFetch
 import ai.openox.ox.runtime.vm.ExecutionBudget
@@ -36,7 +36,7 @@ internal class OxTools(
     private val rename: suspend (conversation: Int, title: String) -> Boolean,
     private val services: ServiceTools,
     private val user: UserFunctions,
-    private val skills: SkillFunctions,
+    private val skills: SkillsMount,
     private val secrets: SecretFunctions,
     private val redactions: java.util.concurrent.ConcurrentHashMap<Int, MutableSet<String>>,
     private val search: WebSearch,
@@ -79,7 +79,7 @@ internal class OxTools(
         "ox.schedule.list", "ox.schedule.create", "ox.schedule.delete", "ox.schedule.enable", "ox.schedule.run", "ox.schedule.complete" ->
             budget.exempt { scheduleFunctions.call(conversation, name, arguments) }
         "ox.provider.list", "ox.provider.default", "ox.provider.get", "ox.provider.models", "ox.provider.deauthenticate" -> budget.exempt { providerFunctions.call(conversation, name, arguments) }
-        "ox.conversation.start", "ox.conversation.send", "ox.conversation.wait", "ox.conversation.read", "ox.conversation.stop", "ox.conversation.children",
+        "ox.conversation.start", "ox.conversation.send", "ox.conversation.wait", "ox.conversation.search", "ox.conversation.stop", "ox.conversation.children",
         "ox.conversation.model", "ox.conversation.setModel", "ox.conversation.delete" ->
             budget.exempt { conversations(conversation, name, arguments) }
         "ox.web.fetch" -> {
@@ -87,7 +87,6 @@ internal class OxTools(
             web.fetch(arguments)
         }
         "ox.user.choose", "ox.user.input", "ox.user.follow", "ox.user.progress" -> budget.exempt { user.call(conversation, name, arguments) }
-        "ox.skill.create", "ox.skill.copy", "ox.skill.delete" -> budget.exempt { skills.call(conversation, name, arguments) }
         "ox.secret.list", "ox.secret.add", "ox.secret.delete" -> budget.exempt { secrets.call(conversation, name, arguments) }
         "ox.conversation.rename" -> {
             val title = (arguments["title"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
@@ -100,9 +99,17 @@ internal class OxTools(
         else -> {
             val operation = FILE_OPERATIONS[name]
                 ?: return budget.exempt { services.call(conversation, name, arguments, budget) } ?: throw OxFunctionError("unavailable", "$name is not available on this device yet")
+            val path = (arguments["path"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+            if (operation == "write") (arguments["content"] as? JsonPrimitive)?.contentOrNull?.let { skills.requireValid(path, it) }
+            if (operation == "copy") {
+                val from = (arguments["from"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+                val to = (arguments["to"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+                skills.copy(from, to)?.let { return it }
+            }
+            val previous = if (operation == "edit") skills.previousText(path) else null
             val capability = files.grant(conversation, operation)
             try {
-                filesystem(capability, operation, arguments)
+                filesystem(capability, operation, arguments).also { if (operation == "edit") skills.requireValidEdit(path, previous) }
             } catch (error: AgentRuntimeException) {
                 val reported = runCatching { Json.parseToJsonElement(error.message.orEmpty()) }.getOrNull() as? JsonObject ?: throw error
                 throw OxFunctionError(

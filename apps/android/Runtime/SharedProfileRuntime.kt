@@ -50,7 +50,7 @@ import ai.openox.ox.runtime.services.string
 import ai.openox.ox.runtime.services.web.BrowserPages
 import ai.openox.ox.runtime.services.web.WebSearch
 import ai.openox.ox.runtime.services.web.publicweb.WebFetch
-import ai.openox.ox.runtime.skills.SkillFunctions
+import ai.openox.ox.runtime.skills.SkillsMount
 import ai.openox.ox.runtime.skills.Skills
 import ai.openox.ox.platform.Device
 import ai.openox.ox.platform.models.AppLocale
@@ -212,7 +212,7 @@ class LocalHost private constructor(context: Context) : HostLink {
                 true
             },
             services = services,
-            skills = SkillFunctions(
+            skills = SkillsMount(
                 skills = skills,
                 commit = { writes, removes ->
                     runtime.command(buildJsonObject {
@@ -228,7 +228,6 @@ class LocalHost private constructor(context: Context) : HostLink {
                         putJsonArray("removes") { removes.distinct().sorted().forEach { add(it) } }
                     })
                 },
-                approve = { conversation, prompt -> confirm(conversation, prompt) },
             ),
             secrets = SecretFunctions(
                 secrets = secrets,
@@ -265,6 +264,7 @@ class LocalHost private constructor(context: Context) : HostLink {
             put("fileBacked", true)
             put("physicalFiles", true)
             put("publicFiles", true)
+            put("conversationSearch", true)
         })
         OxLog.info("localHost.opened", "profile" to profileId)
     }
