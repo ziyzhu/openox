@@ -254,7 +254,7 @@ class LocalHost private constructor(context: Context) : HostLink {
             pages = BrowserPages.get(application),
             services = serviceCatalog,
             preferences = preferences,
-            runtime = { asset("service-runtime.js") },
+            runtime = { ai.openox.ox.runtime.services.web.ServiceActionRuntime.also { it.install(asset("service-runtime.js")) }.library },
             approver = { conversation, action, prompt, defaultPolicy, args -> approves(conversation, action, prompt, args, defaultPolicy) },
             exportFile = { conversation, filename, mimeType, bytes -> exportFile(conversation, filename, mimeType, bytes) },
             scratch = { conversation -> files.scratchFolder(conversation) },
@@ -306,6 +306,7 @@ class LocalHost private constructor(context: Context) : HostLink {
     internal val scheduler by lazy { ScheduleScheduler(this) }
     internal val catalog = scope.async(start = CoroutineStart.LAZY) {
         ai.openox.ox.runtime.agent.ModelPromptRenderer.install(application.assets)
+        ai.openox.ox.runtime.services.web.WebsitePublicSuffixList.install(application.assets)
         ToolCatalog.load(application.assets)
     }
     internal val tools = scope.async(start = CoroutineStart.LAZY) {
