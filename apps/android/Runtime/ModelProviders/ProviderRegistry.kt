@@ -11,6 +11,7 @@ import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import ai.openox.ox.diagnostics.OxLog
 import ai.openox.ox.runtime.agent.llm.providers.chatgpt.ChatGptAccount
+import ai.openox.ox.runtime.agent.llm.providers.githubcopilot.GitHubCopilotSubscriptionAccount
 import ai.openox.ox.runtime.services.ServiceIcons
 import ai.openox.ox.runtime.services.string
 import android.content.Context
@@ -103,13 +104,15 @@ class ModelProviders private constructor(context: Context) {
     internal val bundled: List<BundledProvider> by lazy {
         val text = application.assets.open("agent/providers.json").bufferedReader().use { it.readText() }
         json.decodeFromString(ListSerializer(BundledProvider.serializer()), text)
-            .filter { it.definition.api in SUPPORTED_PROTOCOLS && (it.definition.auth.kind in SUPPORTED_AUTH || it.definition.auth.adapter in KEYED_ADAPTERS || it.definition.auth.adapter == ChatGptAccount.PROVIDER_ID) }
+            .filter { it.definition.api in SUPPORTED_PROTOCOLS && (it.definition.auth.kind in SUPPORTED_AUTH || it.definition.auth.adapter in KEYED_ADAPTERS || it.definition.auth.adapter in ACCOUNT_ADAPTERS) }
             .sortedByDescending { it.definition.id == ChatGptAccount.PROVIDER_ID }
     }
 
     val http: OkHttpClient = OkHttpClient.Builder().readTimeout(STREAM_IDLE_SECONDS, TimeUnit.SECONDS).build()
 
     val chatGpt = ChatGptAccount(keys, preferences, http)
+
+    val gitHubCopilot = GitHubCopilotSubscriptionAccount(keys, http)
 
     private val oauthAccounts = java.util.concurrent.ConcurrentHashMap<String, ProviderOAuthAccount>()
 
@@ -169,7 +172,8 @@ class ModelProviders private constructor(context: Context) {
         val region = region
         val replacements = saved()
         val catalog = bundled.filter { region in it.presentation.regions }.map {
-            val signedIn = (it.definition.id == ChatGptAccount.PROVIDER_ID && chatGpt.state.value is ChatGptAccount.State.SignedIn) || oauth(it.definition)?.isSignedIn == true
+            val signedIn = (it.definition.id == ChatGptAccount.PROVIDER_ID && chatGpt.state.value is ChatGptAccount.State.SignedIn) ||
+                (it.definition.auth.adapter == GitHubCopilotSubscriptionAccount.PROVIDER_ID && gitHubCopilot.isSignedIn) || oauth(it.definition)?.isSignedIn == true
             val definition = replacements[it.definition.id]?.let { saved -> saved.copy(options = merged(saved.options, it.definition.options)) } ?: it.definition
             ProviderEntry(
                 withDiscoveredModels(resolved(definition), it), it.presentation.website, it.presentation.authNotice, custom = false, hasKey = signedIn || keys.has(it.definition.id),
@@ -242,6 +246,7 @@ class ModelProviders private constructor(context: Context) {
 
     suspend fun credential(providerId: String): String? = when {
         providerId == ChatGptAccount.PROVIDER_ID -> chatGpt.accessToken()
+        providerId == GitHubCopilotSubscriptionAccount.PROVIDER_ID -> gitHubCopilot.accessToken()
         else -> entry(providerId)?.definition?.let(::oauth)?.takeIf { it.isSignedIn }?.accessToken() ?: keys.read(providerId)
     }
 
@@ -312,7 +317,9 @@ class ModelProviders private constructor(context: Context) {
 
     private fun withDiscoveredModels(definition: ProviderDefinition, bundled: BundledProvider): ProviderDefinition {
         if (bundled.discovery == null) return definition
-        return definition.copy(models = synchronized(bundledDiscovered) { bundledDiscovered[definition.id]?.models.orEmpty() })
+        val models = synchronized(bundledDiscovered) { bundledDiscovered[definition.id]?.models.orEmpty() }
+        val available = if (definition.auth.adapter == GitHubCopilotSubscriptionAccount.PROVIDER_ID) gitHubCopilot.cachedAvailableModelIDs else null
+        return definition.copy(models = available?.let { ids -> models.filter { it.wire in ids } } ?: models)
     }
 
     fun canDiscoverModels(providerId: String): Boolean = bundled.any { it.definition.id == providerId && it.discovery != null }
@@ -394,6 +401,7 @@ class ModelProviders private constructor(context: Context) {
         private val SUPPORTED_PROTOCOLS = setOf(WireProtocol.ChatCompletions, WireProtocol.Responses, WireProtocol.AnthropicMessages, WireProtocol.Gemini)
         private val SUPPORTED_AUTH = setOf(AuthKind.Bearer, AuthKind.ApiKey, AuthKind.OAuth)
         private val KEYED_ADAPTERS = setOf("openrouter", "xai")
+        private val ACCOUNT_ADAPTERS = setOf(ChatGptAccount.PROVIDER_ID, GitHubCopilotSubscriptionAccount.PROVIDER_ID)
 
         @Volatile
         private var instance: ModelProviders? = null
