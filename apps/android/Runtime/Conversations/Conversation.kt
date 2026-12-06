@@ -11,7 +11,9 @@ import ai.openox.ox.runtime.LocalHost.Ending
 import ai.openox.ox.runtime.LocalHost.Queued
 import ai.openox.ox.runtime.LocalHost.Run
 import ai.openox.ox.runtime.LocalHost.Session
-import ai.openox.ox.runtime.agent.configuration
+import ai.openox.ox.runtime.durable.abortSubmission
+import ai.openox.ox.runtime.durable.prepareDurableConversation
+import ai.openox.ox.runtime.durable.submit
 import android.content.Context
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -104,29 +106,8 @@ internal suspend fun LocalHost.run(session: Session, text: String?, attachments:
     val started = System.nanoTime()
     var outcome = "failed"
     try {
-        runtime.command(buildJsonObject {
-            put("action", "attach")
-            put("conversationID", session.number)
-            put("config", configuration(session.choice, catalog.await()))
-        })
-        val result = runtime.command(buildJsonObject {
-            put("action", if (text == null) "continue" else "run")
-            put("conversationID", session.number)
-            put("requestID", UUID.randomUUID().toString())
-            put("turnState", turnState(session.number, catalog.await()))
-            if (text != null) putJsonArray("content") {
-                addJsonObject {
-                    put("type", "text")
-                    put("text", text)
-                }
-                attachments.forEach { path ->
-                    addJsonObject {
-                        put("type", "text")
-                        put("text", "[Attachment: /$path]")
-                    }
-                }
-            }
-        }) as JsonObject
+        prepareDurableConversation(session)
+        val result = submit(session, text, attachments)
         val receipt = result["receipt"] as? JsonObject
         session.messages = conversational(result["messages"])
         outcome = receipt?.text("status") ?: "unknown"
@@ -159,10 +140,7 @@ internal suspend fun LocalHost.stop(session: Session): JsonElement {
         stopRemote(session)
     } else if (running) {
         session.queue = emptyList()
-        runtime.command(buildJsonObject {
-            put("action", "abort")
-            put("conversationID", session.number)
-        })
+        abortSubmission(session)
     }
     OxLog.info("localHost.stop", "conversation" to session.number, "wasRunning" to running)
     return buildJsonObject {
