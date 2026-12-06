@@ -4,6 +4,7 @@ import ai.openox.ox.diagnostics.OxLog
 import ai.openox.ox.runtime.durable.AgentRuntimeException
 import ai.openox.ox.runtime.files.ProfileFiles
 import ai.openox.ox.runtime.modelproviders.ProviderFunctions
+import ai.openox.ox.runtime.schedules.ScheduleFunctions
 import ai.openox.ox.runtime.credentials.Secret
 import ai.openox.ox.runtime.credentials.SecretFunctions
 import ai.openox.ox.runtime.services.ServiceTools
@@ -41,6 +42,7 @@ internal class OxTools(
     private val search: WebSearch,
     private val conversations: suspend (conversation: Int, name: String, arguments: JsonObject) -> JsonElement,
     private val providerFunctions: ProviderFunctions,
+    private val scheduleFunctions: ScheduleFunctions,
 ) {
     private val vm = ExecutionVm(catalog)
 
@@ -74,6 +76,8 @@ internal class OxTools(
 
     private suspend fun call(conversation: Int, name: String, arguments: JsonObject, fetches: AtomicInteger, budget: ExecutionBudget): JsonElement = when (name) {
         "ox.web.search" -> budget.exempt { search.search(conversation, arguments) }
+        "ox.schedule.list", "ox.schedule.create", "ox.schedule.delete", "ox.schedule.enable", "ox.schedule.run", "ox.schedule.complete" ->
+            budget.exempt { scheduleFunctions.call(conversation, name, arguments) }
         "ox.provider.list", "ox.provider.default", "ox.provider.get", "ox.provider.models", "ox.provider.deauthenticate" -> budget.exempt { providerFunctions.call(conversation, name, arguments) }
         "ox.conversation.start", "ox.conversation.send", "ox.conversation.wait", "ox.conversation.read", "ox.conversation.stop", "ox.conversation.children",
         "ox.conversation.model", "ox.conversation.setModel", "ox.conversation.delete" ->

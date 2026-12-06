@@ -245,7 +245,7 @@ class HostViewModel(application: Application) : AndroidViewModel(application) {
         lastStatuses = emptyMap()
         val client = HostClient(endpoint, when (endpoint) {
             is HostEndpoint.Remote -> HostConnection(endpoint, http, HostClient.json)
-            HostEndpoint.Local -> LocalHost(getApplication()).also { local = it }
+            HostEndpoint.Local -> LocalHost.get(getApplication()).also { local = it }
         })
         connection = viewModelScope.launch {
             try {
