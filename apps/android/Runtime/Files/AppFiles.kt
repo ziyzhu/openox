@@ -8,6 +8,7 @@ import ai.openox.ox.platform.models.AppRegion
 import ai.openox.ox.platform.models.AppSettings
 import ai.openox.ox.platform.models.ConnectionSettings
 import ai.openox.ox.platform.models.L10n
+import ai.openox.ox.platform.models.jsonString
 import ai.openox.ox.runtime.LocalHost
 import ai.openox.ox.runtime.agent.connection.RemoteAgentConfiguration
 import ai.openox.ox.runtime.agent.connection.RemoteAgentStatus
@@ -366,13 +367,7 @@ internal class AppFiles(private val host: LocalHost) {
         return builder.toString()
     }
 
-    private fun pretty(value: JsonElement): String = PRETTY.encodeToString(JsonElement.serializer(), sorted(value)) + "\n"
-
-    private fun sorted(value: JsonElement): JsonElement = when (value) {
-        is JsonObject -> JsonObject(value.toSortedMap().mapValues { sorted(it.value) })
-        is JsonArray -> JsonArray(value.map(::sorted))
-        else -> value
-    }
+    private fun pretty(value: JsonElement): String = PRETTY.encodeToString(JsonElement.serializer(), Json.parseToJsonElement(value.jsonString())) + "\n"
 
     companion object {
         const val ROOT = "app"

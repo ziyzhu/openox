@@ -144,5 +144,16 @@ object MockModel {
         ```
 
         > A blockquote, for good measure.
+
+        ```diff
+        diff --git a/app.kt b/app.kt
+        --- a/app.kt
+        +++ b/app.kt
+        @@ -1,3 +1,3 @@
+         fun main() {
+        -    println(1)
+        +    println(2)
+         }
+        ```
     """.trimIndent()
 }

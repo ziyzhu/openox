@@ -84,8 +84,29 @@ fun ProvidersSheet(platform: Platform, onChanged: () -> Unit, onDismiss: () -> U
         providers.icons.warm(entries.mapNotNull { it.iconUrl })
         iconsLoaded += 1
     }
+    val keyLabel = stringResource(R.string.provider_api_key)
+    val getKey = stringResource(R.string.provider_get_key)
+    /** Asks for a new key in a form sheet, as iOS ProviderKeyView.enterAPIKey with UserInputModal. */
+    val enterKey = { entry: ProviderEntry ->
+        scope.launch {
+            val name = entry.definition.name.removeSuffix(" API")
+            val values = ai.openox.ox.platform.UserInputModal.present(
+                entry.definition.name,
+                listOf(ai.openox.ox.android.remote.PromptField("key", "$name ${keyLabel.lowercase()}", secure = true)),
+                entry.website?.let { ai.openox.ox.android.remote.PromptLink(it, getKey) },
+                accessibilityIdentifier = "provider.authentication",
+            ) ?: return@launch
+            values["key"]?.trim()?.takeIf { it.isNotEmpty() }?.let { key ->
+                providers.setKey(entry.definition.id, key)
+                onChanged()
+            }
+        }
+        Unit
+    }
     val open = { entry: ProviderEntry ->
-        when (account) {
+        if (entry.definition.id != ChatGptAccount.PROVIDER_ID) {
+            if (entry.hasKey) leaving = entry else platform.toast(platform.string(R.string.provider_account_in_conversation).format(entry.definition.name))
+        } else when (account) {
             is ChatGptAccount.State.SignedIn -> leaving = entry
             ChatGptAccount.State.SigningIn -> signIn?.cancel()
             ChatGptAccount.State.SignedOut -> signIn = scope.launch {
@@ -132,7 +153,9 @@ fun ProvidersSheet(platform: Platform, onChanged: () -> Unit, onDismiss: () -> U
             items(accounts, key = { it.definition.id }) { entry ->
                 ProviderRow(
                     entry, providers, iconsLoaded,
-                    subtitle = when (val state = account) {
+                    subtitle = if (entry.definition.id != ChatGptAccount.PROVIDER_ID) {
+                        if (entry.hasKey) stringResource(R.string.provider_signed_in) else stringResource(R.string.provider_sign_in_account, entry.definition.name)
+                    } else when (val state = account) {
                         is ChatGptAccount.State.SignedIn -> state.email?.let { stringResource(R.string.provider_signed_in_as, it) } ?: stringResource(R.string.provider_signed_in)
                         ChatGptAccount.State.SigningIn -> stringResource(R.string.provider_signing_in)
                         ChatGptAccount.State.SignedOut -> stringResource(R.string.provider_sign_in)
@@ -144,7 +167,7 @@ fun ProvidersSheet(platform: Platform, onChanged: () -> Unit, onDismiss: () -> U
                 ProviderRow(
                     entry, providers, iconsLoaded,
                     subtitle = if (entry.hasKey) stringResource(R.string.provider_key_saved) else entry.offer?.summary ?: stringResource(R.string.provider_api_key),
-                ) { editing = entry }
+                ) { if (entry.hasKey) editing = entry else enterKey(entry) }
             }
             item(key = "custom") { SectionHeader(stringResource(R.string.provider_custom)) }
             items(custom, key = { it.definition.id }) { entry ->
@@ -194,7 +217,12 @@ fun ProvidersSheet(platform: Platform, onChanged: () -> Unit, onDismiss: () -> U
             stringResource(R.string.provider_sign_out), "settings.providerSignOut",
             onConfirm = {
                 scope.launch {
-                    providers.chatGpt.signOut()
+                    when {
+                        entry.definition.id == ChatGptAccount.PROVIDER_ID -> providers.chatGpt.signOut()
+                        entry.definition.auth.adapter == "github-copilot" -> providers.gitHubCopilot.signOut()
+                        entry.accountOrKey -> if (entry.definition.auth.adapter == "xai") providers.xai.signOut() else providers.openRouter.signOut()
+                        else -> providers.oauth(entry.definition)?.signOut()
+                    }
                     providers.refresh()
                     onChanged()
                 }

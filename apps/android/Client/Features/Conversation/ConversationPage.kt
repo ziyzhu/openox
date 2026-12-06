@@ -144,6 +144,29 @@ fun ChatScreen(model: ChatViewModel, environment: ChatEnvironment, platform: Pla
     LaunchedEffect(model, lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { model.observe() } }
     LaunchedEffect(defaultModel) { model.offerDefaultModel(defaultModel) }
     LaunchedEffect(state.conversationId) { environment.onConversationChanged(state.conversationId) }
+    val reviewContext = androidx.compose.ui.platform.LocalContext.current
+    val userTurns = state.items.count { it is TranscriptItem.UserText || it is TranscriptItem.UserSkill }
+    LaunchedEffect(state.conversationId, userTurns) {
+        val id = state.conversationId ?: return@LaunchedEffect
+        if (userTurns >= 1) ai.openox.ox.platform.ConversationReview.recordStart(reviewContext, id)
+    }
+    // Ask for a Play review at conversation milestones once the first reply settles, as iOS ConversationPage.reviewRequestMilestone.
+    val reviewMilestone = if (state.phase.isActive || state.pendingPrompt != null || state.queued.isNotEmpty() || state.notice != null || state.turnEnding != null || state.editing != null) null
+    else ai.openox.ox.platform.ConversationReview.eligibleMilestone(
+        reviewContext, state.conversationId,
+        turns = if (userTurns == 1 && state.items.any { it is TranscriptItem.AgentContent }) 2 else 0,
+        completed = state.items.lastOrNull() is TranscriptItem.AgentContent,
+    )
+    LaunchedEffect(reviewMilestone) {
+        val milestone = reviewMilestone ?: return@LaunchedEffect
+        val activity = reviewContext as? android.app.Activity ?: return@LaunchedEffect
+        if (!ai.openox.ox.platform.ConversationReview.recordAttempt(reviewContext, milestone)) return@LaunchedEffect
+        val manager = com.google.android.play.core.review.ReviewManagerFactory.create(reviewContext)
+        manager.requestReviewFlow().addOnCompleteListener { request ->
+            if (request.isSuccessful) manager.launchReviewFlow(activity, request.result)
+            else OxLog.warning("conversationReview.unavailable", "milestone" to milestone)
+        }
+    }
     LaunchedEffect(model) {
         model.events.collect { event ->
             when (event) {
