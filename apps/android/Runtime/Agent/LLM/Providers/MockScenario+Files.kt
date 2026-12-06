@@ -1,0 +1,117 @@
+package ai.openox.ox.runtime.agent.llm.providers
+
+/** File, embed and handoff scenarios, as iOS MockScenario+Files. */
+private fun s(text: String) = Step.Say(text)
+private val STOP = Step.Stop("stop")
+
+internal val Scenario.Companion.progressReport: Scenario get() = Scenario("progress-report") { ctx ->
+    if (ctx.turn == 0) listOf(
+        Step.Think("Planning the first pass."),
+        Scenario.execute("""
+        await ox.user.progress({ message: "I found the first result. I’m checking the remaining details now.", purpose: "Share progress" });
+        console.log(await ox.fs.ls({ path: "artifacts", purpose: "List files" }));
+        """.trimIndent()),
+    ) else listOf(Step.Wait(2_000), Step.Think("Checking the final details after the progress update."), s("The progress update stayed in order."), STOP)
+}
+
+internal val Scenario.Companion.embeds: Scenario get() = Scenario("embeds") { ctx ->
+    if (ctx.turn == 0) listOf(Scenario.execute("""
+    await ox.fs.write({ path: "weekend-guide.md", content: "# Ocean Beach\n\nA windy, open shoreline on San Francisco's west side.", purpose: "Create weekend guide" });
+    await ox.fs.write({ path: "trail-times.csv", content: "Trail,Miles,Hours\nLands End,3.4,1.5\nMount Sutro,1.2,0.5", purpose: "Create trail times" });
+    await ox.fs.write({ path: "dunes.svg", content: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 160"><rect width="240" height="160" fill="#F6D7A7"/><path d="M0 120 Q60 80 120 120 T240 110 V160 H0Z" fill="#D9A55B"/></svg>', purpose: "Create dunes drawing" });
+    await ox.fs.write({ path: "tide.svg", content: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 240"><rect width="160" height="240" fill="#BFE3F2"/><path d="M0 170 Q40 150 80 170 T160 170 V240 H0Z" fill="#3B6EA5"/></svg>', purpose: "Create tide drawing" });
+    """.trimIndent()))
+    else listOf(s("Two quiet places, ready to browse.\n\n![Weekend guide](weekend-guide.md)\n\n![Trail times](trail-times.csv)\n\n![Valley lake](https://images.unsplash.com/photo-1470770841072-f978cf4d019e?w=960&h=640&fit=crop)\n\n![Dunes](dunes.svg)\n\n![Tide](tide.svg)"), STOP)
+}
+
+internal val Scenario.Companion.diagrams: Scenario get() = Scenario("diagrams") { ctx ->
+    if (ctx.turn == 0) listOf(Scenario.execute("""
+    await ox.fs.write({ path: "sunrise.svg", content: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 120"><rect width="240" height="120" fill="#FFE8C2"/><circle cx="120" cy="96" r="40" fill="#FFA500"/><rect y="96" width="240" height="24" fill="#3B6EA5"/><script>document.body.innerHTML = "script ran"</script></svg>', purpose: "Create sunrise drawing" });
+    """.trimIndent()))
+    else listOf(s("""
+    Here is how a request flows, plus the drawing.
+
+    ```mermaid
+    flowchart LR
+      A[Composer] --> B{Profile}
+      B -->|tools| C[VM]
+      B -->|reply| D[Transcript]
+      C --> B
+    ```
+
+    ```mermaid
+    flowchart TB
+      U[You] <--> O["Ox<br/>Conversation and coordination"]
+      O <--> S["Ox services<br/>APIs, device actions"]
+      O <-->|Delegate and check| M
+      subgraph R[Remote machine or server]
+        M[MCP bridge] <--> P["Pi Durable<br/>Agent execution"]
+        P --> L[Model provider]
+        P <--> F["Remote tools<br/>Files, shell"]
+      end
+    ```
+
+    ![Sunrise](sunrise.svg)
+    """.trimIndent()), STOP)
+}
+
+internal val Scenario.Companion.video: Scenario get() = Scenario("video", listOf(s("The video is ready to play.\n\n![Video](widget-video.mp4)"), STOP))
+
+/** Runs a handoff script once, then reports; a failed tool result stops quietly, as the iOS handoff scenarios. */
+private fun handoff(name: String, intro: String, script: String, after: String) = Scenario(name) { ctx ->
+    when (ctx.lastResultFailed("execute")) {
+        null -> listOf(s(intro), Scenario.execute(script))
+        true -> listOf(STOP)
+        false -> listOf(s(after), STOP)
+    }
+}
+
+internal val Scenario.Companion.login: Scenario get() = handoff(
+    "login", "You'll need to log in first — use the login card in this conversation.\n",
+    "console.log(await ox.service.login({ domain: \"github.com\", purpose: \"Log in to service\" }));",
+    "Use the sign-in page, then choose Done or Cancel. I’ll check your session in the next turn.",
+)
+
+internal val Scenario.Companion.botControl: Scenario get() = handoff(
+    "bot-control", "Complete human verification on the existing capture page.\n",
+    "console.log(await ox.service.showPage({ name: \"web:archive.ph:createCapture\", input: { url: \"https://example.com/\" }, purpose: \"Complete verification\" }));",
+    "The live verification page is above. Choose Done or Cancel to continue in the next turn.",
+)
+
+internal val Scenario.Companion.payment: Scenario get() = handoff(
+    "payment", "Review the prepared checkout page and complete payment yourself.\n",
+    "await ox.service.invoke({ name: \"web:www.doordash.com:prepareCheckout\", input: {}, purpose: \"Prepare checkout\" }); console.log(await ox.service.showPage({ name: \"web:www.doordash.com:prepareCheckout\", input: {}, purpose: \"Review checkout\" }));",
+    "The live checkout page is above. Choose Done or Cancel; I’ll check the order in the next turn.",
+)
+
+internal val Scenario.Companion.recover: Scenario get() = Scenario("recover") { ctx ->
+    when {
+        ctx.turn == 0 -> listOf(s("Trying the primary feed…\n"), Scenario.execute("throw new Error(\"primary feed unavailable\");"))
+        ctx.turn == 1 && ctx.lastResultFailed("execute") == true -> listOf(s("Primary feed failed — falling back to the cached mirror.\n"), Scenario.execute("console.log({ source: \"cache\", items: 7 });"))
+        ctx.turn == 1 -> listOf(s("The failed tool result was not marked as an error."), STOP)
+        else -> listOf(s("Recovered via the cached mirror: ${ctx.resultText("execute") ?: "n/a"}."), STOP)
+    }
+}
+
+/** Write, edit, rename and read a file through ox.fs, as iOS fileWorkflow (which uses pi's file tools). */
+internal val Scenario.Companion.fileWorkflow: Scenario get() = Scenario("files") { ctx ->
+    if (ctx.turn > 0 && ctx.lastResultFailed() != false) return@Scenario listOf(s("The file workflow failed."), STOP)
+    when (ctx.turn) {
+        0 -> listOf(Scenario.execute("await ox.fs.write({ path: \"artifacts/agent-note.md\", content: '<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"120\" height=\"40\"><text x=\"8\" y=\"26\">Hello</text></svg>', purpose: \"Create agent note\" });"))
+        1 -> listOf(Scenario.execute("await ox.fs.edit({ path: \"artifacts/agent-note.md\", edits: [{ oldText: \"Hello\", newText: \"Hello, Ox!\" }], purpose: \"Edit agent note\" });"))
+        2 -> listOf(Scenario.execute("await ox.fs.move({ from: \"artifacts/agent-note.md\", to: \"artifacts/agent-image.svg\", purpose: \"Rename agent note\" });"))
+        3 -> listOf(Scenario.execute("console.log(await ox.fs.read({ path: \"artifacts/agent-image.svg\", purpose: \"Read agent image\" }));"))
+        else -> if (ctx.resultText("execute")?.contains("Hello, Ox!") == true) listOf(s("The finished file contains **Hello, Ox!** in agent-image.svg."), STOP)
+        else listOf(s("The file workflow failed."), STOP)
+    }
+}
+
+private const val REVENUE_DOCUMENT = """<meta name="viewport" content="width=device-width, initial-scale=1"><style>#revenue{padding:8px 0}#revenue .note{color:light-dark(#5b6470,#a3acb8)}#revenue .stage{padding:16px;background:light-dark(#eef3f8,#16202b);border-radius:18px}#revenue .bars{display:flex;align-items:end;gap:12px;height:200px}#revenue .bar{flex:1;min-width:0;background:light-dark(#9fb6cc,#3f5872);border-radius:12px 12px 4px 4px;height:calc(var(--value)*8px)}#revenue .bar.emphasis{background:light-dark(#2f6fb0,#6aa6e6)}#revenue .labels{display:flex;gap:12px;margin-top:8px}#revenue .labels span{flex:1;text-align:center;font-weight:600}#revenue button{margin-top:12px;min-height:44px;padding:8px 16px;border:0;border-radius:999px;background:light-dark(#dfe8f1,#24323f);color:inherit;font-weight:600}</style><div id="revenue"><h1>Quarterly Revenue</h1><p class="note">Revenue in millions of dollars, with Q4 highlighted.</p><div class="stage"><div class="bars" role="img" aria-label="Q1 10, Q2 15, Q3 12, Q4 20"><div class="bar" style="--value:10"></div><div class="bar" style="--value:15"></div><div class="bar" style="--value:12"></div><div class="bar emphasis" id="q4" data-value="20" style="--value:20"></div></div><div class="labels"><span>Q1</span><span>Q2</span><span>Q3</span><span>Q4</span></div></div><button id="toggle" aria-pressed="false">Try a projection</button></div><script>const toggle=document.querySelector('#revenue #toggle');const q4=document.querySelector('#revenue #q4');toggle.onclick=()=>{const value=q4.dataset.value==='20'?'24':'20';q4.dataset.value=value;q4.style.setProperty('--value',value);toggle.setAttribute('aria-pressed',String(value==='24'));toggle.textContent=value==='24'?'Use actuals':'Try a projection'}</script>"""
+
+internal val Scenario.Companion.htmlChart: Scenario get() = Scenario("html-chart") { ctx ->
+    if (ctx.turn == 0) listOf(
+        s("Here's the chart you asked for:\n\n"),
+        Step.Wait(3_000),
+        Scenario.execute("await ox.fs.write({ path: \"artifacts/mock-revenue.html\", content: ${jsonLiteral(REVENUE_DOCUMENT)}, purpose: \"Create interactive HTML file\" });"),
+    ) else listOf(s("![Quarterly Revenue](artifacts/mock-revenue.html)"), STOP)
+}
