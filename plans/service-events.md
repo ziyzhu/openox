@@ -73,7 +73,7 @@ output: {
 - Preserve normal service attachment, authentication, validation, execution, and Action policy checks. If approval or authentication is needed, expose that state rather than repeatedly waking the agent or bypassing checks.
 - Allow pause/resume and inspectable collection status. Disabling collection stops future polls; define pending-event behavior explicitly rather than silently deleting events.
 - Never overlap polls for the same watch. Bound total polling concurrency and retry failures with backoff.
-- Treat iOS background timing as best-effort, consistent with existing schedules; do not promise continuous monitoring or exact intervals.
+- Treat iOS background timing as best-effort; do not promise continuous monitoring or exact intervals.
 
 ## Batching and delivery
 
@@ -108,7 +108,7 @@ Reference inspected: `deepseek-ai/dsh-superagent-prototype`, revision `8c32a9d`.
 
 ## Implementation and verification
 
-- [ ] Inspect existing service Action standards, schedule execution, conversation input queuing, persistence, and approval handling; reproduce current behavior before changing it.
+- [ ] Inspect existing service Action standards, conversation input queuing, persistence, and approval handling; reproduce current behavior before changing it.
 - [ ] Confirm the standard Action name, scope discovery/configuration, baseline/pagination/checkpoint semantics, and event ID namespace.
 - [ ] Confirm batching bounds, wake-up timing, running-conversation input boundary, and handled/recovery semantics.
 - [ ] Implement and verify one service end to end before broad adoption; do not add a router or general workflow engine.

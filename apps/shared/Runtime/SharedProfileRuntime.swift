@@ -14,8 +14,6 @@ final class SharedProfileRuntime {
     var executionAvailable: Bool { executionPolicy() }
 
     private let executionPolicy: @MainActor () -> Bool
-    private let activateSchedules: @MainActor () async throws -> Void
-    private let deactivateSchedules: @MainActor () async -> Void
     private var preparation: Preparation?
     private var profileSummaryLoad: Task<Void, Never>?
 
@@ -24,14 +22,10 @@ final class SharedProfileRuntime {
         presentations: AppPresentations,
         conversationExecution: any ConversationExecution,
         conversationFeedback: any ConversationFeedback,
-        executionPolicy: @escaping @MainActor () -> Bool,
-        activateSchedules: @escaping @MainActor () async throws -> Void,
-        deactivateSchedules: @escaping @MainActor () async -> Void = {}
+        executionPolicy: @escaping @MainActor () -> Bool
     ) {
         services = serviceManager
         self.executionPolicy = executionPolicy
-        self.activateSchedules = activateSchedules
-        self.deactivateSchedules = deactivateSchedules
         conversations = ConversationManager(
             repository: .shared,
             storage: .shared,
@@ -54,7 +48,6 @@ final class SharedProfileRuntime {
                 return false
             }) else { throw RuntimeError.bridge("Stop running conversations before changing Profiles") }
             guard await conversations.flushAllNow() else { throw RuntimeError.bridge("Profile writes could not be flushed") }
-            await deactivateSchedules()
             profileSummaryLoad?.cancel()
             await profileSummaryLoad?.value
             profileSummaryLoad = nil
@@ -101,8 +94,6 @@ final class SharedProfileRuntime {
             Log.app.info("SharedProfileRuntime Profile summaries id=\(scope.profileID?.uuidString ?? "none") durationMs=\(Int(Date().timeIntervalSince(startedAt) * 1_000))")
         }
         await profileSummaryLoad?.value
-        do { try await activateSchedules() }
-        catch { Log.app.warning("SharedProfileRuntime schedules unavailable deferred=nextActivation error=\(error.localizedDescription)") }
         Log.app.info("SharedProfileRuntime Profile changed id=\(StorageRoot.shared.activeId?.uuidString ?? "none") durationMs=\(Int(Date().timeIntervalSince(startedAt) * 1_000))")
     }
 
@@ -179,8 +170,6 @@ final class SharedProfileRuntime {
                 _ = UserMemory.shared
                 try await UserMemory.shared.waitUntilCurrent()
                 await services.refreshServices(locale: AppLocale.shared.serviceLocale(for: AppRegion.shared.region))
-                do { try await activateSchedules() }
-                catch { Log.app.warning("SharedProfileRuntime schedules unavailable deferred=nextActivation error=\(error.localizedDescription)") }
                 #if DEBUG && targetEnvironment(simulator)
                 try await DeviceTemplate.finish(conversations: conversations)
                 #endif

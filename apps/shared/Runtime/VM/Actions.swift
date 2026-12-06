@@ -81,12 +81,6 @@ nonisolated enum Actions {
     static let skillCreate = "ox.skill.create"
     static let skillCopy = "ox.skill.copy"
     static let skillDelete = "ox.skill.delete"
-    static let scheduleCreate = "ox.schedule.create"
-    static let scheduleList = "ox.schedule.list"
-    static let scheduleDelete = "ox.schedule.delete"
-    static let scheduleEnable = "ox.schedule.enable"
-    static let scheduleComplete = "ox.schedule.complete"
-    static let scheduleRun = "ox.schedule.run"
     static let memoryRead = "ox.memory.read"
     static let memoryWrite = "ox.memory.write"
     static let memoryReplaceText = "ox.memory.replaceText"
@@ -113,7 +107,6 @@ nonisolated enum Actions {
         repositoryConflicts, repositoryResolve, repositoryExport,
         serviceShowPage, serviceLogin,
         skillShare,
-        scheduleCreate, scheduleList, scheduleDelete, scheduleEnable, scheduleRun, scheduleComplete,
         memoryRead, memoryWrite, memoryReplaceText,
         userChoose, userInput, userFollow, userProgress,
     ]
@@ -131,7 +124,6 @@ nonisolated enum Actions {
         let asking = [
             fsRm, providerGenerate, providerDeauthenticate, appLogs, appSetAgents,
             repositoryConnect, repositoryDisconnect,
-            scheduleCreate, scheduleEnable, scheduleRun,
         ]
         return action.hasSuffix(".delete") || asking.contains(action) ? .ask : .allow
     }
@@ -210,12 +202,6 @@ nonisolated enum Actions {
         case skillCreate: L10n.string("Create a skill")
         case skillCopy: L10n.string("Copy a skill")
         case skillDelete: L10n.string("Delete a skill")
-        case scheduleComplete: L10n.string("Complete this schedule")
-        case scheduleCreate: L10n.string("Create a schedule")
-        case scheduleList: L10n.string("List schedules")
-        case scheduleDelete: L10n.string("Delete a schedule")
-        case scheduleEnable: L10n.string("Change a schedule")
-        case scheduleRun: L10n.string("Run a schedule")
         case memoryRead: L10n.string("Read memory")
         case memoryWrite, memoryReplaceText: L10n.string("Update memory")
         case widgetShoveler: L10n.string("Display cards")

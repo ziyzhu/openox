@@ -19,9 +19,7 @@ final class MacProfileRuntime: ProfileRuntime {
             presentations: MacAppPresentations().presentations,
             conversationExecution: MacConversationExecution(),
             conversationFeedback: MacConversationFeedback(),
-            executionPolicy: { true },
-            activateSchedules: { try await ScheduleScheduler.shared.activate() },
-            deactivateSchedules: { await ScheduleScheduler.shared.stop() }
+            executionPolicy: { true }
         )
         let center = NSWorkspace.shared.notificationCenter
         lifecycleObservers = [

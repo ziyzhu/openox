@@ -10,7 +10,7 @@ Status: steps 2–4 implemented and verified end to end with pi on a Mac and an 
 |---|---|---|
 | Agent | `attach`, `run`, `continue`, `abort`, `resume`, `resumeExisting`, `conversationContext` | the agent interface |
 | Context | `composePrompt`, per-turn sections, system updates | Host-composed for every agent |
-| Host storage | `application*`, `conversationList/History/Present/Read/Record`, schedules, profile, `file*` | stays Host-internal for every conversation |
+| Host storage | `application*`, `conversationList/History/Present/Read/Record`, profile, `file*` | stays Host-internal for every conversation |
 | Ox tool backends | `filesystem*`, `fileMounts`, `skillPackages`, `nativeModel`, `nativeTool` | stays on the Host, reachable from every agent |
 
 Only the first row belongs to an agent. Because all four share one channel, no other agent can be plugged in.
@@ -205,7 +205,7 @@ The Host notifies locally while it runs. `ox agent serve` sends a push when no H
 - Settings: "Default model" becomes "Default agent". A new Agents page mirrors `HostPickerView`: Ox (local) first, remote agents with machine, folder and probe status, "Add Remote Agent". Notifications lists which kinds to push.
 - Sidebar: one list; agent icon on non-Ox rows; "Offline" label. Each remote agent can show its pi sessions started in a terminal.
 - Session busy in a terminal: "Running in Terminal" banner and read-only transcript until it is idle.
-- A remote conversation hides child chips and edit/fork when `fork` is unsupported; services, skills, schedules, files and secrets stay, since they run on the Host.
+- A remote conversation hides child chips and edit/fork when `fork` is unsupported; services, skills, files and secrets stay, since they run on the Host.
 - pi's tool calls render generically: name, argument summary, result; `edit` through `DiffCodeBlockBody`; `bash` output as code; `read`, `grep`, `find`, `ls` as one-line rows. Ox's `execute` keeps its own card.
 - Agent prompts render as an inline card on the matching tool call and set `.permissionNeeded`.
 - Composer: `/` suggestions from pi's commands; long-press send for follow-up; queued messages as chips.

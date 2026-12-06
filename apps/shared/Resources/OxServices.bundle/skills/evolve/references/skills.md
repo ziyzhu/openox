@@ -1,6 +1,6 @@
 # Reusable Skills
 
-Create or improve a skill when the user requests one or the task requires it. Improve relevant existing skills before creating overlapping ones. Finish ordinary requests directly without creating a skill solely because the work could be reused. Keep personal preferences in memory and one-time task details out of skills. Continue authoring and verification without a proposal checkpoint; ask only for consequential missing decisions. Scheduling still requires an explicit request.
+Create or improve a skill when the user requests one or the task requires it. Improve relevant existing skills before creating overlapping ones. Finish ordinary requests directly without creating a skill solely because the work could be reused. Keep personal preferences in memory and one-time task details out of skills. Continue authoring and verification without a proposal checkpoint; ask only for consequential missing decisions.
 
 All skills execute through the agent in the Ox VM. Use its `ox.*` APIs, virtual filesystem, and normal service Actions. Do not assume a terminal, Node.js, a host filesystem, package installation, browser globals, ambient network access, or authenticated services.
 
@@ -30,9 +30,9 @@ Each skill directory contains:
 
 Use `ox.fs` to read and edit resources. Helpers are async function bodies receiving `ox` and `args`; return a JSON-compatible result. Invoke them with `ox.skill.run({ name, script, args, purpose })`, where `script` is relative to `scripts/`. Helpers use the same Action policies and capabilities as ordinary VM execution.
 
-Use `ox.fs.copy` from `skills/<source>` to a new `skills/<name>` to create an independent Profile copy of any resolved skill. Copying, sharing, and scheduling preserve the full package, including references, helpers, and service dependencies. Repository updates leave independent Profile copies intact.
+Use `ox.fs.copy` from `skills/<source>` to a new `skills/<name>` to create an independent Profile copy of any resolved skill. Copying and sharing preserve the full package, including references, helpers, and service dependencies. Repository updates leave independent Profile copies intact.
 
-Use `ox.fs.rm` on `skills/<name>` with `recursive: true` when the user requests deletion; it deletes permanently. Saved invocations and schedules retain their own snapshots and remain after deletion.
+Use `ox.fs.rm` on `skills/<name>` with `recursive: true` when the user requests deletion; it deletes permanently. Saved invocations retain their own snapshots and remain after deletion.
 
 ## Local repository
 

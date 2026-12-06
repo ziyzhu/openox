@@ -39,7 +39,6 @@ nonisolated enum AppStoragePaths {
     static let mountedRepositories = configuration.appendingPathComponent("mounted-repositories.json", isDirectory: false)
     static let externalProfiles = configuration.appendingPathComponent("external-profiles.json", isDirectory: false)
     static let deviceFolderGrants = configuration.appendingPathComponent("device-folder-grants.json", isDirectory: false)
-    static let legacySchedules = applicationSupport.appendingPathComponent("scheduled-skills.json", isDirectory: false)
     static let serviceSearchVectors = caches.appendingPathComponent("ServiceSearchVectors.plist", isDirectory: false)
     static var providersConfiguration: URL { profileState("providers.json") }
     static let discoveredModels = caches.appendingPathComponent("DiscoveredModels.json", isDirectory: false)

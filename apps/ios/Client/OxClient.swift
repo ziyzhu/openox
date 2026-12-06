@@ -41,18 +41,6 @@ final class OxClient {
         self.conversationController = conversationController ?? EmbeddedConversationController(runtime: runtime)
     }
 
-    func updateSchedule(id: UUID, name: String, prompt: String, condition: String?, deadline: Date?, recurrence: ScheduleRecurrence) async throws {
-        try await runtime.updateSchedule(id: id, name: name, prompt: prompt, condition: condition, deadline: deadline, recurrence: recurrence)
-    }
-
-    func setScheduleEnabled(_ enabled: Bool, id: UUID) async throws {
-        try await runtime.setScheduleEnabled(enabled, id: id)
-    }
-
-    func deleteSchedule(_ id: UUID) async throws {
-        try await runtime.deleteSchedule(id)
-    }
-
     func prepareStorage() async throws {
         try await runtime.prepareStorage()
     }

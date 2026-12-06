@@ -137,8 +137,7 @@ nonisolated enum DurableConversationProjection {
                 let id = unused(turnID) ?? unused(matched?.1) ?? derivedTurnID(namespace + ":user")
                 usedTurnIDs.insert(id)
                 turns.append(.user(UserTurn(intent: intent, attachments: attachments, at: matched?.0.at ?? user.timestamp,
-                                            submissionID: matched?.0.submissionID, skillInvocation: skill,
-                                            scheduleName: matched?.0.scheduleName), id: id))
+                                            submissionID: matched?.0.submissionID, skillInvocation: skill), id: id))
             case .assistant(let assistant):
                 appendAssistant(assistant, namespace: namespace, turnID: turnID)
             case .toolResult(let result):

@@ -277,11 +277,6 @@ extension Conversation {
         var redactions: Set<String> = []
     }
 
-    enum ExecutionLease {
-        case userInitiated
-        case externallyManaged
-    }
-
     struct PendingServiceControl: Identifiable, Equatable {
         struct Source: Equatable {
             let blockID: UUID
@@ -392,7 +387,6 @@ extension Conversation {
         let text: String
         let attachments: [FileItem]
         let skillInvocation: UserSkillInvocation?
-        var scheduleName: String? = nil
         var delivery = Delivery.queued
         var canEdit = false
 

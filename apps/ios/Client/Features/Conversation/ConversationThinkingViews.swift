@@ -70,11 +70,10 @@ struct ThinkingRow: View {
         }
     }
 
-    private var changes: (conversations: [(id: UUID, title: String)], schedules: [ConversationScheduleRow], skills: [Skill]) {
-        guard !isLive else { return ([], [], []) }
+    private var changes: (conversations: [(id: UUID, title: String)], skills: [Skill]) {
+        guard !isLive else { return ([], []) }
         return (
             sourceInvocations.compactMap { ConversationBlock.startedConversation($0) },
-            sourceInvocations.compactMap { ConversationScheduleRow(invocation: $0) },
             changedSkills.filter { $0.owner != .system }
         )
     }
@@ -145,7 +144,7 @@ struct ThinkingRow: View {
                     .accessibilityLabel(accessibilityLabel)
                     let changes = changes
                     let repositories = repositories
-                    if !sources.isEmpty || !repositories.isEmpty || !changes.conversations.isEmpty || !changes.schedules.isEmpty || !changes.skills.isEmpty {
+                    if !sources.isEmpty || !repositories.isEmpty || !changes.conversations.isEmpty || !changes.skills.isEmpty {
                         SourceChipList(sources: sources) { source in
                             SourceChipButton(source: source, accessibilityIdentifier: "conversation.source.\(source.id)") {
                                 if case .conversation(let id) = source.icon {
@@ -165,7 +164,6 @@ struct ThinkingRow: View {
                                 }
                             }
                             ForEach(changes.conversations, id: \.id) { startedConversationChip(id: $0.id, title: $0.title) }
-                            ForEach(changes.schedules, id: \.scheduleID) { $0 }
                             ForEach(changes.skills, id: \.id) { skill in
                                 ConversationSkillRow(
                                     skill: skill,

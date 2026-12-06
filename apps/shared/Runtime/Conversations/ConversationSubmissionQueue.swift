@@ -31,7 +31,6 @@ final class ConversationSubmissionQueue {
         let text: String
         let attachments: [FileItem]
         let skillInvocation: UserSkillInvocation?
-        var scheduleName: String? = nil
         let latency: TurnLatencyTrace
         var state: State
 
@@ -40,7 +39,7 @@ final class ConversationSubmissionQueue {
         }
 
         var isEditable: Bool {
-            kind == .user && skillInvocation == nil && scheduleName == nil && UserInteractionResponse.parse(text) == nil
+            kind == .user && skillInvocation == nil && UserInteractionResponse.parse(text) == nil
         }
 
         var needsPosting: Bool {
@@ -62,7 +61,7 @@ final class ConversationSubmissionQueue {
                 canEdit = isEditable
             case .queued, .posted, .consumed, .cancelled: return nil
             }
-            return Conversation.QueuedMessage(id: id.rawValue, text: text, attachments: attachments, skillInvocation: skillInvocation, scheduleName: scheduleName, delivery: delivery, canEdit: canEdit)
+            return Conversation.QueuedMessage(id: id.rawValue, text: text, attachments: attachments, skillInvocation: skillInvocation, delivery: delivery, canEdit: canEdit)
         }
 
         mutating func post() {

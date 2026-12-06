@@ -53,7 +53,6 @@
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>$(PRODUCT_BUNDLE_IDENTIFIER).conversation.*</string>
-		<string>$(PRODUCT_BUNDLE_IDENTIFIER).scheduled-skills</string>
 	</array>
 	<key>UIBackgroundModes</key>
 	<array>

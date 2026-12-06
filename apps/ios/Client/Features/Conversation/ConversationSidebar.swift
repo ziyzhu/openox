@@ -279,17 +279,13 @@ private struct SidebarRow: View {
     }
 
     private var accessibilityValue: String {
-        [favoriteAccessibilityValue, scheduledAccessibilityValue, activityAccessibilityValue]
+        [favoriteAccessibilityValue, activityAccessibilityValue]
             .filter { !$0.isEmpty }
             .joined(separator: ", ")
     }
 
     private var favoriteAccessibilityValue: String {
         meta.isFavorite ? L10n.string("Pinned") : ""
-    }
-
-    private var scheduledAccessibilityValue: String {
-        meta.scheduleID == nil ? "" : L10n.string("Scheduled")
     }
 
     private var activityAccessibilityValue: String {

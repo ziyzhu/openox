@@ -20,7 +20,6 @@
   { "id": "owning-scope", "fact": "Use the owning host and Profile for each operation", "patterns": ["owning|owned", "Profile"] },
   { "id": "memory-read-live", "fact": "Read the live memory file before changing it", "patterns": ["live file"] },
   { "id": "memory-content", "fact": "Memory keeps durable facts, not task progress or credentials", "patterns": ["task progress"] },
-  { "id": "automation-explicit", "fact": "Create or change automation only when explicitly requested", "patterns": ["automation|schedule", "explicit"] },
   { "id": "everyday-language", "fact": "Describe outcomes in everyday language", "patterns": ["everyday|plain"] },
   { "id": "source-links", "fact": "Keep useful source URLs as Markdown links", "patterns": ["URL", "link"] },
   { "id": "temporary-no-profile-writes", "fact": "Temporary conversations cannot change Profile files", "patterns": ["temporary", "MEMORY\\.md|Profile files"] },

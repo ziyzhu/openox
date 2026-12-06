@@ -13,7 +13,6 @@ struct OxApp: App {
         guard !OxDemoLaunch.enabled && !OxAppStoreScreenshotLaunch.enabled else { return }
         #endif
         _ = IOSProfileRuntime.shared
-        ScheduleScheduler.shared.register()
     }
 
     var body: some Scene {
@@ -190,7 +189,6 @@ private struct OxApplicationView: View {
                         Log.app.warning("ProfileRuntime transport unavailable: preparation failed")
                     }
                     await AppRegion.shared.refresh()
-                    await ScheduleScheduler.shared.refresh()
                 }
             }
     }

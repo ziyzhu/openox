@@ -31,7 +31,6 @@ IOSConversationBackgroundLease
 - `ConversationBackgroundLease` shrinks from `join / advance / pause / leave` to `hold / release`. `Conversation` stops pausing on interactions and handoffs and stops advancing on transcript events.
 - The Live Activity keeps its text: "Ox is plowing", or "Waiting for you" when every held run awaits the person.
 - Expiry is unchanged: a local run stops and resumes on foreground; a remote run continues on the agent's machine and catches up through `conversations.open` with `since`.
-- `ExecutionLease` and scheduled runs are unchanged.
 
 Say why a connect failed: when a connect times out, `RemoteAgentClient` also logs the app state and network path.
 

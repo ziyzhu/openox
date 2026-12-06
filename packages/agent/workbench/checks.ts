@@ -8,7 +8,7 @@ export type Severity = "error" | "warning" | "info";
 export interface Finding { check: string; severity: Severity; unit?: string; message: string }
 export interface Coverage { id: string; fact: string; units: string[] }
 
-const namespaces = ["conversation", "provider", "repository", "secret", "service", "user", "web", "fs", "output", "skill", "schedule", "vision"];
+const namespaces = ["conversation", "provider", "repository", "secret", "service", "user", "web", "fs", "output", "skill", "vision"];
 const alternativeGroups = ["storage.", "replies.", "language.", "runtime.login."];
 const catalogNames =new Set(["ox", ...namespaces.map(name => `ox.${name}`), "ox.web.browser", ...Object.keys(contracts)]);
 

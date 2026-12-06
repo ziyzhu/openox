@@ -12,7 +12,6 @@ nonisolated enum OxFunctionCatalog {
         ("fs", ModelGuidance.text("namespace.fs")),
         ("output", ModelGuidance.text("namespace.output")),
         ("skill", ModelGuidance.text("namespace.skill")),
-        ("schedule", ModelGuidance.text("namespace.schedule")),
         ("vision", ModelGuidance.text("namespace.vision")),
     ]
 
@@ -28,7 +27,6 @@ nonisolated enum OxFunctionCatalog {
         OxUser.function,
         OxFileSystem.function,
         OxSkills.function,
-        OxSchedules.function,
         OxVision.function,
     ]
 

@@ -17,5 +17,5 @@ These checks remain from implemented search and Profile import/export work. Thei
 - Verify large Profiles, active writes, cancellation, low storage, process termination, interrupted publication, and startup recovery.
 - Verify corrupt, unsupported, and unsafe archives; unavailable file providers; offline access; and delayed iCloud downloads.
 - Preserve conversations, attachments, historical files, skills, memory, and settings; exclude credentials, live sessions, device permissions, and app-wide configuration. Verify original Profile preservation, duplicate names, renewed external permissions, and second-launch stability.
-- Confirm imported pending actions and schedules do not execute automatically.
+- Confirm imported pending actions do not execute automatically.
 - Establish released-predecessor acceptance using actual build-written backups. Keep private artifacts and diagnostics outside Git.

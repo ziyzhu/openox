@@ -26,7 +26,6 @@ final class MacApplication: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let runtime = MacProfileRuntime()
-        ScheduleScheduler.shared.configure(runtime: runtime)
         let access = ConnectionAccess()
         let transport = ProfileServer(runtime: runtime, access: access)
         self.runtime = runtime
@@ -64,16 +63,12 @@ final class MacApplication: NSObject, NSApplicationDelegate {
         startup?.cancel()
         transport?.stop()
         termination = Task {
-            let scheduleShutdown = Task { await ScheduleScheduler.shared.stop() }
             let flushed = await runtime?.conversations.stopAllAndFlush() ?? true
-            await scheduleShutdown.value
             Log.app.info("MacApp terminating flushed=\(flushed)")
             LogFile.shared.synchronize()
             if !flushed {
                 termination = nil
                 transport?.reconcile()
-                do { try await ScheduleScheduler.shared.activate() }
-                catch { Log.app.error("MacApp schedules resume failed error=\(error.localizedDescription)") }
             }
             sender.reply(toApplicationShouldTerminate: flushed)
         }

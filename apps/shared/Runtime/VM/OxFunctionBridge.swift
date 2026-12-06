@@ -41,12 +41,6 @@ public protocol OxFunctionBridge: AnyObject {
     func exportRepository(name: String, services: [String], skills: [String], purpose: String) async throws -> JSONValue?
     func loginService(domain: String, purpose: String) async throws -> JSONValue?
     func shareSkill(name: String, purpose: String) async throws -> JSONValue?
-    func createSchedule(options: JSONValue, purpose: String) async throws -> JSONValue?
-    func completeSchedule(purpose: String) async throws -> JSONValue?
-    func listSchedules(purpose: String) async throws -> JSONValue?
-    func deleteSchedule(id: String, purpose: String) async throws -> JSONValue?
-    func enableSchedule(id: String, enabled: Bool, purpose: String) async throws -> JSONValue?
-    func runSchedule(id: String, purpose: String) async throws -> JSONValue?
     func reportProgress(message: String, purpose: String) async throws -> JSONValue?
     func followUser(intents: JSONValue, purpose: String) async throws -> JSONValue?
     func chooseUser(body: String, options: [String], purpose: String) async throws -> JSONValue?

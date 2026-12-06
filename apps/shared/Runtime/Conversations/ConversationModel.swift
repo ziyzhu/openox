@@ -28,7 +28,6 @@ nonisolated struct UserTurn: Codable, Equatable, Sendable {
     var at: Date
     var submissionID: SubmissionID? = nil
     var skillInvocation: UserSkillInvocation? = nil
-    var scheduleName: String? = nil
 }
 
 nonisolated struct UserSkillInvocation: Codable, Equatable, Sendable {
@@ -220,7 +219,6 @@ nonisolated struct ConversationMeta: Codable, Equatable, Identifiable, Sendable 
     var attachedServiceDomains: [String]
     var preview: String?
     var hasUnreadResponse: Bool
-    var scheduleID: UUID?
     var parentID: UUID?
     var childIDs: [UUID]
     var lastUserMessageAt: Date?
@@ -239,7 +237,6 @@ nonisolated struct ConversationMeta: Codable, Equatable, Identifiable, Sendable 
         attachedServiceDomains: [String],
         preview: String?,
         hasUnreadResponse: Bool = false,
-        scheduleID: UUID? = nil,
         parentID: UUID? = nil,
         childIDs: [UUID] = [],
         lastUserMessageAt: Date? = nil,
@@ -257,7 +254,6 @@ nonisolated struct ConversationMeta: Codable, Equatable, Identifiable, Sendable 
         self.attachedServiceDomains = attachedServiceDomains
         self.preview = preview
         self.hasUnreadResponse = hasUnreadResponse
-        self.scheduleID = scheduleID
         self.parentID = parentID
         self.childIDs = childIDs
         self.lastUserMessageAt = lastUserMessageAt
@@ -286,7 +282,6 @@ nonisolated struct ConversationMeta: Codable, Equatable, Identifiable, Sendable 
         case attachedServiceDomains
         case preview
         case hasUnreadResponse
-        case scheduleID = "scheduledSkillID"
         case parentID = "parentConversationID"
         case childIDs = "childConversationIDs"
         case remoteAgent
@@ -306,7 +301,6 @@ nonisolated struct ConversationMeta: Codable, Equatable, Identifiable, Sendable 
         attachedServiceDomains = try values.decode([String].self, forKey: .attachedServiceDomains)
         preview = try values.decodeIfPresent(String.self, forKey: .preview)
         hasUnreadResponse = try values.decodeIfPresent(Bool.self, forKey: .hasUnreadResponse) ?? false
-        scheduleID = try values.decodeIfPresent(UUID.self, forKey: .scheduleID)
         parentID = try values.decodeIfPresent(UUID.self, forKey: .parentID)
         childIDs = try values.decodeIfPresent([UUID].self, forKey: .childIDs) ?? []
         lastUserMessageAt = nil

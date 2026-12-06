@@ -510,25 +510,6 @@ private struct SkillBubble: View {
     }
 }
 
-private struct ScheduleBubble: View {
-    let name: String
-
-    var title: String {
-        name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? L10n.string("Schedule") : name
-    }
-
-    var body: some View {
-        Label(title, systemImage: "clock")
-            .font(Theme.Fonts.bodyMd)
-            .foregroundStyle(Theme.Colors.onSurface)
-            .padding(.horizontal, Theme.Spacing.lg)
-            .padding(.vertical, Theme.Spacing.md)
-            .conversationCardOutline(cornerRadius: Theme.Radius.xl)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(L10n.string("Schedule")): \(title)")
-    }
-}
-
 private struct InteractionResponseBubble: View {
     let response: UserInteractionResponse
 
@@ -587,8 +568,6 @@ struct QueuedBubble: View {
     private var bubble: some View {
         if let response = UserInteractionResponse.parse(message.text) {
             InteractionResponseBubble(response: response)
-        } else if let scheduleName = message.scheduleName {
-            ScheduleBubble(name: scheduleName)
         } else if let invocation = message.skillInvocation {
             UserSkillBubble(
                 invocation: invocation,
@@ -674,8 +653,7 @@ struct BlockView: View, Equatable {
     }
 
     private var editMenuCanMutate: Bool? {
-        if block.scheduleName != nil { nil }
-        else if case .userText(let text, _) = block.kind, UserInteractionResponse.parse(text) != nil { nil }
+        if case .userText(let text, _) = block.kind, UserInteractionResponse.parse(text) != nil { nil }
         else if case .userText = block.kind { controls.canMutate } else { nil }
     }
 
@@ -688,17 +666,11 @@ struct BlockView: View, Equatable {
                     Spacer(minLength: 40)
                     InteractionResponseBubble(response: response)
                 }
-            } else if let name = block.scheduleName {
-                userScheduleBubble(name, createdAt: block.createdAt)
             } else {
                 userTextBubble(s, attachments: atts, createdAt: block.createdAt)
             }
         case .userSkill(let invocation, let atts):
-            if let name = block.scheduleName {
-                userScheduleBubble(name, createdAt: block.createdAt)
-            } else {
-                userSkillBubble(invocation, attachments: atts, createdAt: block.createdAt)
-            }
+            userSkillBubble(invocation, attachments: atts, createdAt: block.createdAt)
         case .agentContent(let item):
             agentContentBubble([item])
         case .agentFiles(let files):
@@ -728,28 +700,6 @@ struct BlockView: View, Equatable {
             systemImage: "arrow.down.right.and.arrow.up.left",
             accessibilityIdentifier: A11yID.ConversationControls.Message.contextCompaction
         )
-    }
-
-    private func userScheduleBubble(_ name: String, createdAt: Date) -> some View {
-        let bubble = ScheduleBubble(name: name)
-        return HStack {
-            Spacer(minLength: 40)
-            bubble
-                .contextMenuPreviewShape()
-                .contextMenu {
-                    Section(Self.timestampFormatter.string(from: createdAt)) {
-                        Button {
-                            controls.onCopy(bubble.title)
-                        } label: {
-                            Label(L10n.string("Copy", comment: "Context menu action on a sent message that copies its text to the clipboard."), systemImage: "doc.on.doc")
-                        }
-                    }
-                } preview: {
-                    MessageContextMenuPreview(title: nil, text: bubble.title, attachments: [])
-                }
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier(A11yID.ConversationControls.Message.user)
     }
 
     private func userTextBubble(_ text: String, attachments: [FileItem], createdAt: Date) -> some View {

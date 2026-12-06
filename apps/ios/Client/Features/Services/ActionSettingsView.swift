@@ -165,7 +165,7 @@ private enum BuiltInActionGroup: String, CaseIterable, Identifiable {
         case .web: "Web & browser"
         case .files: "Files & images"
         case .memory: "Memory"
-        case .skills: "Skills & schedules"
+        case .skills: "Skills"
         case .services: "Services"
         case .repositories: "Repositories"
         case .settings: "App settings"
@@ -192,7 +192,7 @@ private enum BuiltInActionGroup: String, CaseIterable, Identifiable {
         case "web": .web
         case "artifact", "vision", "widget": .files
         case "memory": .memory
-        case "skill", "schedule": .skills
+        case "skill": .skills
         case "service": .services
         case "repository": .repositories
         default: .settings

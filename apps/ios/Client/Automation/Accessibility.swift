@@ -118,7 +118,6 @@ nonisolated enum A11yID {
         static func skillRow(_ name: String) -> String { "settings.skill.\(name)" }
         static func skillShare(_ name: String) -> String { "settings.skillShare.\(name)" }
         static func skillDelete(_ name: String) -> String { "settings.skillDelete.\(name)" }
-        static let scheduleSave = "settings.scheduleSave"
         static let storeICloud = "settings.storeICloud"
         static let storeStatus = "settings.storeStatus"
         static let activeProfile = "settings.activeProfile"
@@ -272,7 +271,6 @@ nonisolated enum A11yID {
             static func skill(_ name: String) -> String { "conversation.message.skill.\(name)" }
             static func skillResult(_ id: String, blockID: UUID) -> String { "conversation.message.skillResult.\(blockID.uuidString).\(id)" }
             static func skillDetails(_ id: String) -> String { "conversation.skillDetails.\(id)" }
-            static func schedule(_ id: String) -> String { "conversation.message.schedule.\(id)" }
             static func shoveler(_ blockId: String) -> String { "conversation.message.shoveler.\(blockId)" }
             static let videoPlay = "conversation.message.video.play"
             static let imageOpen = "conversation.message.image.open"

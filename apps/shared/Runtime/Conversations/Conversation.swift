@@ -7,7 +7,6 @@ import Observation
 final class Conversation: Identifiable {
     private(set) var id: UUID
     let createdAt: Date
-    let scheduleID: UUID?
     let parentID: UUID?
     let javaScriptOutputs = JavaScriptOutputStore()
     var appFileRevisions: [String: String] = [:]
@@ -38,7 +37,7 @@ final class Conversation: Identifiable {
     }
     var isUnsentDraft: Bool {
         !isTemporary && transcript.isEmpty && (storedTurns ?? []).isEmpty && history.partial == nil && queuedMessages.isEmpty && !isBusy
-            && scheduleID == nil && parentID == nil
+            && parentID == nil
     }
     let providerSessionID: UUID
 
@@ -753,8 +752,6 @@ final class Conversation: Identifiable {
     @ObservationIgnored private var finishingWatchdog: Task<Void, Never>?
     @ObservationIgnored private var activeLatency: TurnLatencyTrace?
     @ObservationIgnored private var submissionPresentation = SubmissionPresentation.completed
-    @ObservationIgnored private let executionLease: ExecutionLease
-
     private let execution: any ConversationExecution
     private let feedback: any ConversationFeedback
     @ObservationIgnored private lazy var stream = ConversationAssistantStream(
@@ -786,13 +783,10 @@ final class Conversation: Identifiable {
          feedback: any ConversationFeedback,
          serviceManager: ServiceManager,
          retention: ConversationRetention = .persisted,
-         executionLease: ExecutionLease = .userInitiated,
-         scheduleID: UUID? = nil,
          parentID: UUID? = nil) {
         self.id = id
         providerSessionID = id
         self.createdAt = createdAt
-        self.scheduleID = scheduleID
         self.parentID = parentID
         self.client = client
         self.modelSelection = ModelSelection(
@@ -809,10 +803,9 @@ final class Conversation: Identifiable {
         self.feedback = feedback
         self.serviceManager = serviceManager
         self.retention = retention
-        self.executionLease = executionLease
         self.model = model
         self.monoRepositoryHash = serviceManager.monoRepositoryHash
-        remoteAgent = parentID == nil && scheduleID == nil && retention == .persisted ? RemoteAgentDirectory.shared.defaultBinding : nil
+        remoteAgent = parentID == nil && retention == .persisted ? RemoteAgentDirectory.shared.defaultBinding : nil
         Log.session.info("Conversation created id=\(id) client=\(client.id) model=\(model.id) reasoning=\(model.selectedReasoningEffort ?? "unavailable") region=\(selection.region.rawValue) server=\(serviceManager.serverURL.absoluteString)")
     }
 
@@ -878,8 +871,7 @@ final class Conversation: Identifiable {
         execution: any ConversationExecution,
         feedback: any ConversationFeedback,
         serviceManager: ServiceManager,
-        retention: ConversationRetention = .persisted,
-        executionLease: ExecutionLease = .userInitiated
+        retention: ConversationRetention = .persisted
     ) {
         self.init(
             id: meta.id,
@@ -895,8 +887,6 @@ final class Conversation: Identifiable {
             feedback: feedback,
             serviceManager: serviceManager,
             retention: retention,
-            executionLease: executionLease,
-            scheduleID: meta.scheduleID,
             parentID: meta.parentID
         )
         monoRepositoryHash = meta.monoRepositoryHash
@@ -924,7 +914,6 @@ final class Conversation: Identifiable {
             attachedServiceDomains: serviceAttachments.domains,
             preview: history.partial.map(\.storedPreview) ?? transcriptPreview,
             hasUnreadResponse: hasUnreadResponse,
-            scheduleID: scheduleID,
             parentID: parentID,
             childIDs: childIDs,
             lastUserMessageAt: lastUserMessageAt,
@@ -1433,8 +1422,7 @@ final class Conversation: Identifiable {
     func submitAndWait(
         _ intent: String,
         attachments: [FileItem] = [],
-        skillInvocation: UserSkillInvocation? = nil,
-        scheduleName: String? = nil
+        skillInvocation: UserSkillInvocation? = nil
     ) async -> ConversationSubmissionOutcome {
         let submissionID = SubmissionID()
         return await withTaskCancellationHandler {
@@ -1448,7 +1436,6 @@ final class Conversation: Identifiable {
                     intent,
                     attachments: attachments,
                     skillInvocation: skillInvocation,
-                    scheduleName: scheduleName,
                     submissionID: submissionID
                 )
             }
@@ -1461,12 +1448,11 @@ final class Conversation: Identifiable {
 
     func submitUntilAttention(
         _ intent: String,
-        skillInvocation: UserSkillInvocation? = nil,
-        scheduleName: String? = nil
+        skillInvocation: UserSkillInvocation? = nil
     ) async -> ConversationSubmissionOutcome {
         await withTaskGroup(of: ConversationSubmissionOutcome.self) { group in
             group.addTask { @MainActor in
-                await self.submitAndWait(intent, skillInvocation: skillInvocation, scheduleName: scheduleName)
+                await self.submitAndWait(intent, skillInvocation: skillInvocation)
             }
             group.addTask { @MainActor in
                 while !Task.isCancelled {
@@ -1595,12 +1581,11 @@ final class Conversation: Identifiable {
         _ intent: String,
         attachments: [FileItem],
         skillInvocation: UserSkillInvocation?,
-        scheduleName: String? = nil,
         kind: Submission.Kind = .user,
         submissionID: SubmissionID
     ) -> SubmissionReceipt {
         publishFollowIntents([])
-        if document.turns.isEmpty, submissions.isEmpty, scheduleID == nil, parentID == nil, scheduleName == nil {
+        if document.turns.isEmpty, submissions.isEmpty, parentID == nil {
             feedback.startedConversation(firstSubmissionID: submissionID.rawValue)
         }
         let posting = !isBusy
@@ -1613,7 +1598,6 @@ final class Conversation: Identifiable {
                 intent: intent,
                 attachments: attachments,
                 skillInvocation: skillInvocation,
-                scheduleName: scheduleName,
                 at: at,
                 submissionID: submissionID
             ))
@@ -1626,7 +1610,6 @@ final class Conversation: Identifiable {
             text: intent,
             attachments: attachments,
             skillInvocation: skillInvocation,
-            scheduleName: scheduleName,
             latency: latency,
             state: posting ? .posted : .queued
         ))
@@ -1791,7 +1774,7 @@ final class Conversation: Identifiable {
     }
 
     private func startWorker() {
-        guard !isBusy, executionLease == .externallyManaged || execution.foregroundExecutionAvailable || execution.backgroundLease.isHeld,
+        guard !isBusy, execution.foregroundExecutionAvailable || execution.backgroundLease.isHeld,
               let submission = submissions.next else { return }
         let runID = RunID()
         let queueDepth = submissions.count
@@ -1813,7 +1796,6 @@ final class Conversation: Identifiable {
                     intent: submission.text,
                     attachments: submission.attachments,
                     skillInvocation: submission.skillInvocation,
-                    scheduleName: submission.scheduleName,
                     at: at,
                     submissionID: submission.id
                 ))
@@ -1927,8 +1909,7 @@ final class Conversation: Identifiable {
     }
 
     private func startBackgroundExecution() {
-        guard executionLease == .userInitiated,
-              !hasPendingInteraction,
+        guard !hasPendingInteraction,
               let runID = activeRun?.id else { return }
         execution.backgroundLease.join(runID: runID, conversationID: id, title: { [weak self] in self?.title ?? "" }) { [weak self] in
             self?.survivesBackgroundExpiry(runID: runID) ?? true
