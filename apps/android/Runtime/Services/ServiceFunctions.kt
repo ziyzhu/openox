@@ -4,6 +4,7 @@ import ai.openox.ox.diagnostics.OxLog
 import ai.openox.ox.runtime.files.ProfileFiles
 import ai.openox.ox.runtime.services.web.BrowserPages
 import ai.openox.ox.runtime.vm.ExecutionBudget
+import ai.openox.ox.runtime.vm.Actions
 import ai.openox.ox.runtime.vm.OxFunctionError
 import android.content.SharedPreferences
 import androidx.core.content.edit
@@ -25,7 +26,8 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
 fun interface Approver {
-    suspend fun allows(conversation: Int, prompt: String): Boolean
+    /** Applies the Action's policy; [prompt] null uses the iOS title and disclosure for [action]. */
+    suspend fun allows(conversation: Int, action: String, prompt: String?, defaultPolicy: ActionPolicy?, args: JsonElement?): Boolean
 }
 
 class ServiceTools(
@@ -189,8 +191,8 @@ class ServiceTools(
         val frameId = arguments.string("frameId")
             ?: throw OxFunctionError("frame_required", "Web service actions require an explicit frameId. Open a page or list its frames and select the matching document")
         val input = arguments["input"] as? JsonObject ?: JsonObject(emptyMap())
-        return perform(conversation, service, parts[2], pages.frame(conversation, frameId), input, arguments["session"] as? JsonObject) { label, preview ->
-            approver.allows(conversation, "Allow ${service.name} to run “$label”?\n$preview")
+        return perform(conversation, service, parts[2], pages.frame(conversation, frameId), input, arguments["session"] as? JsonObject) { label, required ->
+            approver.allows(conversation, service.qualified(parts[2]), "${service.name} - $label", if (required) ActionPolicy.Ask else ActionPolicy.Allow, input)
         }
     }
 
@@ -202,7 +204,7 @@ class ServiceTools(
         }
         val frame = debugFrame(conversation, service, service.resolvedBaseUrl(action, input))
         if (service.repository == ProfileFiles.LOCAL) authorizeFromClient(conversation, frame.host, approve)
-        return perform(conversation, service, actionId, frame, input, session) { _, _ -> approve == true }
+        return perform(conversation, service, actionId, frame, input, session) { _, required -> !required || approve == true }
     }
 
     suspend fun searchPage(conversation: Int, domain: String, query: String, limit: Int, cursor: String?): JsonObject {
@@ -273,7 +275,7 @@ class ServiceTools(
         frame: BrowserPages.Frame,
         input: JsonObject,
         session: JsonObject?,
-        approve: suspend (label: String, preview: String) -> Boolean,
+        approve: suspend (label: String, required: Boolean) -> Boolean,
     ): JsonElement {
         val name = service.qualified(actionId)
         val action = service.action(actionId)
@@ -283,11 +285,8 @@ class ServiceTools(
         }
         attach(conversation, service.domain)
         if (service.repository == ProfileFiles.LOCAL) authorize(conversation, frame.host, null)
-        if (action.flag("requireApproval")) {
-            val label = action.string("label") ?: actionId
-            if (!approve(label, input.toString().take(APPROVAL_PREVIEW))) {
-                throw OxFunctionError("permission_denied", "The user did not allow $name. No action was executed. Stop and do not retry unless the user asks")
-            }
+        if (!approve(action.string("label") ?: actionId, action.flag("requireApproval"))) {
+            throw OxFunctionError("permission_denied", "The user did not allow $name, or its Action policy blocks it. No action was executed. Stop and do not retry unless the user asks")
         }
         val standard = actionId == ServiceDefinition.LIST_SESSIONS || actionId == ServiceDefinition.LOGIN
         if (!standard && (action.flag("requireAuth") || session != null)) {
@@ -338,8 +337,9 @@ class ServiceTools(
     private suspend fun authorize(conversation: Int, host: String, budget: ExecutionBudget?) {
         val sites = trusted.getOrPut(conversation) { ConcurrentHashMap.newKeySet() }
         if (host in sites) return
-        val prompt = "Allow Ox to inspect and run scripts on $host in this conversation?"
-        val allowed = if (budget != null) budget.exempt { approver.allows(conversation, prompt) } else approver.allows(conversation, prompt)
+        val action = Actions.browserSite(host)
+        val allowed = if (budget != null) budget.exempt { approver.allows(conversation, action, null, ActionPolicy.Ask, null) }
+        else approver.allows(conversation, action, null, ActionPolicy.Ask, null)
         if (!allowed) throw OxFunctionError("permission_denied", "The user did not allow access to $host. Stop and do not retry unless the user asks")
         sites += host
     }
@@ -367,7 +367,6 @@ class ServiceTools(
     private companion object {
         const val PAGE_LIMIT = 8
         const val INSPECT_PAGE = 10
-        const val APPROVAL_PREVIEW = 400
         const val DEFAULT_WAIT_MS = 15_000L
         const val MAX_WAIT_MS = 120_000L
         const val ACTION_MS = 120_000L

@@ -7,7 +7,11 @@ import android.content.Context
 import android.os.Build
 import android.os.LocaleList
 import java.util.Locale
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -82,5 +86,36 @@ class AppLocale private constructor(context: Context) {
         private var instance: AppLocale? = null
 
         fun get(context: Context): AppLocale = instance ?: synchronized(this) { instance ?: AppLocale(context.applicationContext).also { instance = it } }
+
+        /** The resolved interface locale, or the JVM default before the app has started. */
+        val resolvedLocale: Locale get() = instance?.locale ?: Locale.getDefault()
+    }
+}
+
+/** Runtime strings from the shared iOS string catalog, matching iOS L10n. */
+object L10n {
+    @Volatile
+    private var catalog: Map<String, Map<String, String>> = emptyMap()
+
+    fun install(context: Context) {
+        val loaded = runCatching {
+            val root = context.assets.open("agent/Localizable.xcstrings").bufferedReader().use { Json.parseToJsonElement(it.readText()) } as JsonObject
+            (root["strings"] as? JsonObject).orEmpty().mapValues { (_, entry) ->
+                ((entry as? JsonObject)?.get("localizations") as? JsonObject).orEmpty().mapNotNull { (locale, value) ->
+                    val text = (((value as? JsonObject)?.get("stringUnit") as? JsonObject)?.get("value") as? JsonPrimitive)?.contentOrNull
+                    text?.let { locale to it }
+                }.toMap()
+            }.filterValues { it.isNotEmpty() }
+        }.onFailure { OxLog.error("l10n.catalog.failed", "error" to it.message) }.getOrDefault(emptyMap())
+        catalog = loaded
+        OxLog.info("l10n.catalog.loaded", "strings" to loaded.size)
+    }
+
+    fun string(value: String, locale: Locale = AppLocale.resolvedLocale): String {
+        val translations = catalog[value] ?: return value
+        val tag = locale.toLanguageTag()
+        val chinese = if (locale.language == "zh" && locale.script != "Hant" && locale.country !in setOf("TW", "HK", "MO")) translations["zh-Hans"] else null
+        return translations[tag] ?: chinese
+            ?: translations[locale.language] ?: value
     }
 }

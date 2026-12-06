@@ -130,12 +130,16 @@ abstract class AgentBundleTask : DefaultTask() {
     @get:InputDirectory
     abstract val serviceBundle: DirectoryProperty
 
+    @get:InputFile
+    abstract val localizations: RegularFileProperty
+
     @get:OutputDirectory
     abstract val output: DirectoryProperty
 
     @TaskAction
     fun copy() {
         val target = output.get().asFile.resolve("agent").apply { mkdirs() }
+        localizations.get().asFile.copyTo(target.resolve("Localizable.xcstrings"), overwrite = true)
         harness.get().asFile.copyTo(target.resolve("harness.js"), overwrite = true)
         prompts.get().asFile.copyTo(target.resolve("prompts.js"), overwrite = true)
         extraction.get().asFile.copyTo(target.resolve("web-extraction.js"), overwrite = true)
@@ -159,6 +163,7 @@ val agentBundle = tasks.register<AgentBundleTask>("agentBundle") {
     validation.set(rootProject.layout.projectDirectory.file("../shared/Resources/PiDurable.bundle/service-validation.js"))
     runtime.set(rootProject.layout.projectDirectory.file("../shared/Runtime/Services/Web/ServiceActionRuntime.js"))
     serviceBundle.set(rootProject.layout.projectDirectory.dir("../shared/Resources/OxServices.bundle"))
+    localizations.set(rootProject.layout.projectDirectory.file("../shared/Resources/Localizations/Localizable.xcstrings"))
     contracts.from(listOf("fs", "web", "conversation", "service", "repository", "user", "skill", "secret", "provider", "schedule").map { rootProject.layout.projectDirectory.file("../../packages/agent/src/functions/$it/contracts.json") })
 }
 
