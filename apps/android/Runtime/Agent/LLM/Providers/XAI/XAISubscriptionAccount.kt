@@ -2,25 +2,29 @@ package ai.openox.ox.runtime.agent.llm.providers.xai
 
 import ai.openox.ox.diagnostics.OxLog
 import ai.openox.ox.runtime.agent.llm.auth.OAuthSupport
+import ai.openox.ox.runtime.agent.llm.auth.SubscriptionAccount
+import ai.openox.ox.runtime.agent.llm.auth.SubscriptionTokenStore
 import ai.openox.ox.runtime.credentials.ProviderKeys
 import android.net.Uri
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 
 /** xAI SuperGrok sign-in with token refresh, as iOS XAISubscriptionAccount. */
-class XAISubscriptionAccount(private val keys: ProviderKeys, private val http: OkHttpClient) {
+class XAISubscriptionAccount(keys: ProviderKeys, private val http: OkHttpClient) : SubscriptionAccount {
+    private val store = SubscriptionTokenStore(keys, KEY, XAITokens.serializer())
+    override val providerName = "xAI"
+    override val planLabel: String? get() = if (isSignedIn) "SuperGrok" else null
     private val refreshing = Mutex()
 
-    val isSignedIn: Boolean get() = current() != null
-    val accountLabel: String? get() = current()?.let(XAIOAuth::email)
+    override val isSignedIn: Boolean get() = current() != null
+    override val accountLabel: String? get() = current()?.let(XAIOAuth::email)
 
-    private fun current(): XAITokens? = keys.read(KEY)?.let { runCatching { Json.decodeFromString(XAITokens.serializer(), it) }.getOrNull() }
+    private fun current(): XAITokens? = store.current()
 
-    private fun persist(tokens: XAITokens) = keys.write(KEY, Json.encodeToString(XAITokens.serializer(), tokens))
+    private fun persist(tokens: XAITokens?) = store.persist(tokens)
 
     suspend fun validToken(forceRefresh: Boolean = false): String = refreshing.withLock {
         val tokens = current() ?: throw XAIError("Not logged in to xAI")
@@ -57,7 +61,7 @@ class XAISubscriptionAccount(private val keys: ProviderKeys, private val http: O
     }
 
     fun signOut() {
-        keys.remove(KEY)
+        store.persist(null)
         OxLog.info("xaiAccount.signOut")
     }
 

@@ -71,7 +71,7 @@ internal suspend fun ModelTransports.responses(request: ModelRequest, assembler:
         put("store", false)
         put("max_output_tokens", request.maxTokens ?: request.model.outputTokens)
         request.model.options.serviceTier?.let { put("service_tier", it) }
-        if (request.provider.options.sessionHeader != null) put("prompt_cache_key", request.sessionId)
+        put("prompt_cache_key", request.sessionId.ifEmpty { promptCacheKey(request.model.id, request.systemPrompt, request.tools) })
         (request.effort ?: request.provider.options.reasoningEffort)?.let { effort -> putJsonObject("reasoning") { put("effort", effort) } }
         request.provider.options.extraBody.forEach { (key, value) -> put(key, value) }
     }

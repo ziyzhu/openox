@@ -33,7 +33,7 @@ class ModelRequest(
     val maxTokens: Int?,
 )
 
-class ModelFailure(message: String) : Exception(message)
+class ModelFailure(message: String, val kind: LLMFailureKind = llmFailureKind(message = message)) : Exception(message)
 
 class ModelTransports(internal val http: OkHttpClient) {
     suspend fun stream(request: ModelRequest, emit: (JsonElement) -> Unit) {
@@ -52,10 +52,10 @@ class ModelTransports(internal val http: OkHttpClient) {
             outcome = assembler.finish(reason)
         } catch (error: ModelFailure) {
             outcome = "error"
-            assembler.fail(error.message ?: "The model request failed")
+            assembler.fail(error.message ?: "The model request failed", error.kind)
         } catch (error: IOException) {
             coroutineContext.ensureActive()
-            assembler.fail("Could not reach ${request.provider.name}: ${error.message ?: error.javaClass.simpleName}")
+            assembler.fail("Could not reach ${request.provider.name}: ${error.message ?: error.javaClass.simpleName}", LLMFailureKind.Network)
         } finally {
             if (!coroutineContext.isActive) outcome = "aborted"
             OxLog.info(

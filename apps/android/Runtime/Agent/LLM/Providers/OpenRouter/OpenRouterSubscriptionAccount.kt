@@ -2,16 +2,19 @@ package ai.openox.ox.runtime.agent.llm.providers.openrouter
 
 import ai.openox.ox.diagnostics.OxLog
 import ai.openox.ox.runtime.agent.llm.auth.OAuthSupport
+import ai.openox.ox.runtime.agent.llm.auth.SubscriptionAccount
+import ai.openox.ox.runtime.agent.llm.auth.SubscriptionTokenStore
 import ai.openox.ox.runtime.credentials.ProviderKeys
 import android.net.Uri
-import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 
 /** OpenRouter sign-in that provisions an API key through OAuth PKCE, as iOS OpenRouterSubscriptionAccount. */
-class OpenRouterSubscriptionAccount(private val keys: ProviderKeys, private val http: OkHttpClient) {
-    val isSignedIn: Boolean get() = current() != null
+class OpenRouterSubscriptionAccount(keys: ProviderKeys, private val http: OkHttpClient) : SubscriptionAccount {
+    private val store = SubscriptionTokenStore(keys, KEY, OpenRouterCredential.serializer())
+    override val providerName = "OpenRouter"
+    override val isSignedIn: Boolean get() = current() != null
 
-    private fun current(): OpenRouterCredential? = keys.read(KEY)?.let { runCatching { Json.decodeFromString(OpenRouterCredential.serializer(), it) }.getOrNull() }
+    private fun current(): OpenRouterCredential? = store.current()
 
     fun apiKey(): String = current()?.apiKey ?: throw OpenRouterError("Not logged in to OpenRouter")
 
@@ -30,13 +33,13 @@ class OpenRouterSubscriptionAccount(private val keys: ProviderKeys, private val 
             throw OpenRouterError("OpenRouter returned an invalid login response")
         }
         val credential = OpenRouterOAuth.exchangeCode(http, code, pkce.verifier)
-        keys.write(KEY, Json.encodeToString(OpenRouterCredential.serializer(), credential))
+        store.persist(credential)
         OxLog.info("openRouterAccount.login.success")
         return true
     }
 
     fun signOut() {
-        keys.remove(KEY)
+        store.persist(null)
         OxLog.info("openRouterAccount.signOut")
     }
 

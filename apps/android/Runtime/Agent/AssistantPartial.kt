@@ -92,12 +92,12 @@ class AssistantAssembler(private val request: ModelRequest, private val emit: (J
         return reason
     }
 
-    fun fail(message: String) {
+    fun fail(message: String, kind: ai.openox.ox.runtime.agent.llm.LLMFailureKind = ai.openox.ox.runtime.agent.llm.llmFailureKind(message = message)) {
         start()
         emit(buildJsonObject {
             put("type", "error")
             put("reason", "error")
-            put("error", message("error", message))
+            put("error", kotlinx.serialization.json.JsonObject(message("error", message) + ("oxFailureKind" to kotlinx.serialization.json.JsonPrimitive(kind.raw))))
         })
     }
 
