@@ -95,7 +95,7 @@ internal fun ModelTransports.turns(messages: List<JsonObject>): JsonArray {
                 }
                 images.forEach { image ->
                     addJsonObject {
-                        put("type", "image")
+                        put("type", if (image.isPdf) "document" else "image")
                         putJsonObject("source") {
                             put("type", "base64")
                             put("media_type", image.string("mimeType"))

@@ -27,8 +27,16 @@ internal suspend fun ModelTransports.chatCompletions(request: ModelRequest, asse
                     putJsonArray("content") {
                         pendingMedia.forEach { image ->
                             addJsonObject {
-                                put("type", "image_url")
-                                putJsonObject("image_url") { put("url", "data:${image.string("mimeType")};base64,${image.string("data")}") }
+                                if (image.isPdf) {
+                                    put("type", "file")
+                                    putJsonObject("file") {
+                                        put("filename", "attachment.pdf")
+                                        put("file_data", "data:application/pdf;base64,${image.string("data")}")
+                                    }
+                                } else {
+                                    put("type", "image_url")
+                                    putJsonObject("image_url") { put("url", "data:${image.string("mimeType")};base64,${image.string("data")}") }
+                                }
                             }
                         }
                     }

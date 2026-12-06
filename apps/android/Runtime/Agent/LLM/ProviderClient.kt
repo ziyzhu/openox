@@ -74,6 +74,9 @@ internal fun JsonObject.int(key: String): Int? = (this[key] as? JsonPrimitive)?.
 internal fun JsonObject.images(): List<JsonObject> =
     (this["content"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().filter { it.string("type") == "image" && it.string("data") != null && it.string("mimeType") != null }
 
+/** Whether a media block carries a PDF rather than an image; both travel as pi image blocks. */
+internal val JsonObject.isPdf: Boolean get() = string("mimeType") == "application/pdf"
+
 internal fun JsonObject.calls(): List<JsonObject> =
     (this["content"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().filter { it.string("type") == "toolCall" }
 
