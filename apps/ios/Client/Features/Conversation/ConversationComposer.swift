@@ -770,8 +770,6 @@ struct ConversationComposer: View, Equatable {
         case hidden
     }
 
-    /// While recording, the trailing slot stays reserved so the microphone does not move;
-    /// Stop remains usable there while the agent is still working instead of leaving a blank gap.
     private var hidesTrailingControl: Bool {
         speech.isPresented && !(trailingControlState == .stop && isBusy)
     }
