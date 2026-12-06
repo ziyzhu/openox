@@ -30,6 +30,14 @@ instead of new files. When the language forbids one-file-per-type, follow its
 convention only inside the mirrored path. Configure the build to read sources from
 these roots; do not nest them under the toolchain's default layout.
 
+A Swift file with no meaning on the target (iOS system APIs such as APNs, iCloud,
+BackgroundTasks, CADisplayLink or UIKit plumbing, and migrations of earlier iOS data) is
+listed with its reason in [not-applicable.json](not-applicable.json) instead of being
+ported as an empty stub. Keep each port's progress tree current with
+`bun .agents/skills/rewrite/scripts/port-status.ts <target> --tree --write apps/<target>/PORT.md`
+and commit it with the slice; it shows the Swift tree against the port, marking ported,
+missing and not-applicable files.
+
 `bun run lint` runs `port-parity-check.ts`, which fails on any port file without a
 Swift counterpart at its mirrored path. Do not add exclusions; move or merge the file instead.
 
