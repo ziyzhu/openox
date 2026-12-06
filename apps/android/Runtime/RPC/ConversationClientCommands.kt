@@ -8,6 +8,7 @@ import ai.openox.ox.runtime.LocalHost.Companion.INVALID_PARAMS
 import ai.openox.ox.runtime.LocalHost.Ending
 import ai.openox.ox.runtime.LocalHost.Session
 import ai.openox.ox.runtime.conversations.blocks
+import ai.openox.ox.runtime.conversations.document
 import ai.openox.ox.runtime.conversations.identifier
 import ai.openox.ox.runtime.conversations.load
 import ai.openox.ox.runtime.conversations.model
@@ -117,13 +118,11 @@ internal fun LocalHost.handleListSkills(): JsonElement = buildJsonObject {
     }
 }
 
-private fun LocalHost.userTurns(session: Session): List<Pair<Int, JsonObject>> =
-    session.messages.withIndex().filter { it.value.text("role") == "user" }.map { it.index to it.value }
-
-private fun LocalHost.blockIndex(session: Session, blockId: String): Int {
-    val index = Regex("^[mt](\\d+)(?:\\.\\d+)?$").find(blockId)?.groupValues?.get(1)?.toIntOrNull()
-    if (index == null || index !in session.messages.indices) throw HostError.Rpc(INVALID_PARAMS, "unknown block: $blockId")
-    return index
+/** The user turns at or before [blockId]'s turn, as iOS ConversationDocument.lastUserTurn(through:). */
+private fun LocalHost.userTurns(session: Session, blockId: String): List<ai.openox.ox.runtime.conversations.UserTurn> {
+    val document = document(session)
+    val index = document.turnIndex(blockId) ?: throw HostError.Rpc(INVALID_PARAMS, "unknown block: $blockId")
+    return document.turns.take(index + 1).filterIsInstance<ai.openox.ox.runtime.conversations.Turn.User>().map { it.turn }
 }
 
 private suspend fun LocalHost.forked(session: Session, beforeUser: Int, command: String): Session {
@@ -149,18 +148,16 @@ private suspend fun LocalHost.forked(session: Session, beforeUser: Int, command:
 
 internal suspend fun LocalHost.handleBranchConversation(session: Session, params: JsonObject): JsonElement {
     load(session)
-    val index = blockIndex(session, params.text("blockId").orEmpty())
-    val users = userTurns(session).count { it.first <= index }
+    val users = userTurns(session, params.text("blockId").orEmpty()).size
     val branched = forked(session, users, "branch")
     return buildJsonObject { put("conversationId", identifier(branched.number)) }
 }
 
 internal suspend fun LocalHost.handleRerunConversation(session: Session, params: JsonObject, replacing: String?, command: String): JsonElement {
     load(session)
-    val index = blockIndex(session, params.text("blockId").orEmpty())
-    val turns = userTurns(session)
-    val cut = turns.indexOfLast { it.first <= index }.takeIf { it >= 0 } ?: throw HostError.Rpc(INVALID_PARAMS, "cannot rerun from block ${params.text("blockId")}")
-    val text = replacing ?: turns[cut].second.text()
+    val turns = userTurns(session, params.text("blockId").orEmpty())
+    val cut = turns.lastIndex.takeIf { it >= 0 } ?: throw HostError.Rpc(INVALID_PARAMS, "cannot rerun from block ${params.text("blockId")}")
+    val text = replacing ?: turns[cut].intent
     if (text.isBlank()) throw HostError.Rpc(INVALID_PARAMS, "provide a message")
     val replacement = forked(session, cut, command)
     start(replacement, text)

@@ -159,6 +159,7 @@ internal suspend fun LocalHost.load(session: Session) {
         put("conversationID", session.number)
     }) as JsonObject
     session.messages = conversational(context["messages"])
+    loadAnnotations(session)
     val item = (runtime.command(buildJsonObject {
         put("action", "applicationSummary")
         put("reference", reference(session.number))
@@ -228,4 +229,52 @@ internal suspend fun LocalHost.remoteConversations(endpoint: String): Map<String
         cursor = page["next"] ?: JsonNull
     } while (cursor !is JsonNull)
     return known
+}
+
+/** Non-system pi messages, as the iOS projection skips system messages. */
+internal fun LocalHost.conversational(messages: kotlinx.serialization.json.JsonElement?): List<JsonObject> =
+    (messages as? JsonArray).orEmpty().filterIsInstance<JsonObject>().filter { it.text("role") != "system" }
+
+/**
+ * The session's conversation document: committed messages plus the interrupted or streaming reply, decorated by stored
+ * turn annotations, as iOS Conversation.document. Reprojected on each read.
+ */
+internal fun LocalHost.document(session: Session): ai.openox.ox.runtime.conversations.ConversationDocument {
+    val catalog = skills.all
+    val turns = ai.openox.ox.runtime.durable.DurableConversationProjection.turns(
+        session.messages,
+        session.interrupted ?: session.live,
+        "pi:$profileId:${session.number}",
+        session.annotations,
+        session.running,
+        session.progress.groupBy({ it.first }, { it.second }),
+    ) { intent ->
+        catalog.firstNotNullOfOrNull { skill ->
+            val argument = when {
+                intent == skill.instructions -> ""
+                intent.startsWith(skill.instructions + "\n\n") -> intent.removePrefix(skill.instructions + "\n\n")
+                else -> return@firstNotNullOfOrNull null
+            }
+            ai.openox.ox.runtime.conversations.UserSkillInvocation(buildJsonObject {
+                put("name", skill.name)
+                put("description", skill.description)
+                put("instructions", skill.instructions)
+            }, argument)
+        }
+    }
+    return if (session.running) ai.openox.ox.runtime.conversations.ConversationDocument(turns) else ai.openox.ox.runtime.conversations.ConversationDocument.restoring(turns)
+}
+
+/** The transcript blocks clients render, as iOS Conversation.transcript. */
+internal fun LocalHost.blocks(session: Session): JsonArray = JsonArray(document(session).projection.map { it.json() })
+
+/** Reloads the stored turn annotations that decorate this conversation's projection. */
+internal suspend fun LocalHost.loadAnnotations(session: Session) {
+    val entries = runCatching {
+        (runtime.command(buildJsonObject {
+            put("action", "applicationLoad")
+            put("reference", reference(session.number))
+        }) as? JsonObject)?.get("entries") as? JsonArray
+    }.getOrNull().orEmpty()
+    session.annotations = ai.openox.ox.runtime.durable.DurableConversationProjection.annotations(entries)
 }

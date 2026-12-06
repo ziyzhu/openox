@@ -160,6 +160,8 @@ class LocalHost private constructor(context: Context) : HostLink {
         var prompt: Prompt? = null
         var followIntents: List<FollowIntent> = emptyList()
         var progress: List<Pair<Int, String>> = emptyList()
+        /** Stored ox.native.turn annotations that decorate the projected turns, as iOS DurableConversationProjection annotations. */
+        var annotations: List<ai.openox.ox.runtime.conversations.Turn> = emptyList()
         var parent: Int? = null
         var titled = false
         var children: List<Int> = emptyList()
