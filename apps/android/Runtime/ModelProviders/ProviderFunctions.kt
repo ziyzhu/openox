@@ -25,6 +25,7 @@ internal class ProviderFunctions(
     private val credential: suspend (conversation: Int, entry: ProviderEntry) -> String?,
     /** Runs the provider's account sign-in and returns whether it completed. */
     private val signIn: suspend (conversation: Int, entry: ProviderEntry) -> Boolean,
+    private val chooseAccount: suspend (conversation: Int, entry: ProviderEntry) -> Boolean,
 ) {
     private val json = Json { encodeDefaults = false; explicitNulls = false }
 
@@ -69,6 +70,10 @@ internal class ProviderFunctions(
             when {
                 entry.definition.id == ChatGptAccount.PROVIDER_ID -> providers.chatGpt.signOut()
                 entry.definition.auth.adapter == "github-copilot" -> providers.gitHubCopilot.signOut().also { providers.refresh() }
+                entry.accountOrKey -> {
+                    if (entry.definition.auth.adapter == "xai") providers.xai.signOut() else providers.openRouter.signOut()
+                    providers.setKey(entry.definition.id, "")
+                }
                 entry.definition.auth.kind == AuthKind.OAuth -> providers.oauth(entry.definition)?.signOut().also { providers.refresh() }
                 else -> providers.setKey(entry.definition.id, "")
             }
@@ -86,6 +91,7 @@ internal class ProviderFunctions(
         val status = when {
             entry.definition.auth.kind == AuthKind.None -> "not-required"
             entry.account -> if (signIn(conversation, entry)) "authenticated" else throw cancelled()
+            entry.accountOrKey && chooseAccount(conversation, entry) -> if (signIn(conversation, entry)) "authenticated" else throw cancelled()
             else -> {
                 val key = credential(conversation, entry)?.trim()?.takeIf { it.isNotEmpty() } ?: throw cancelled()
                 providers.setKey(id, key)
@@ -139,7 +145,10 @@ internal class ProviderFunctions(
             put("availableModels", if (entry.ready) definition.models.size else 0)
             put("authentication", status(entry))
             putJsonObject("access") {
-                putJsonArray("methods") { add(if (entry.account) "subscription" else if (definition.auth.kind == AuthKind.None) "none" else "api-key") }
+                putJsonArray("methods") {
+                    if (entry.account || entry.accountOrKey) add(if (definition.auth.kind == AuthKind.OAuth) "oauth" else "subscription")
+                    if (!entry.account) add(if (definition.auth.kind == AuthKind.None) "none" else "api-key")
+                }
                 put("credentialKind", if (entry.account || definition.auth.kind == AuthKind.None) null else "api-key")
                 put("optional", definition.auth.optional)
                 put("notice", entry.notice)

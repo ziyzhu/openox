@@ -122,6 +122,9 @@ data class ProviderEntry(
 ) {
     val ready: Boolean get() = hasKey || !definition.needsKey
     val account: Boolean get() = definition.id == ChatGptAccount.PROVIDER_ID || definition.auth.adapter == "github-copilot" || definition.auth.kind == AuthKind.OAuth
+
+    /** OpenRouter and xAI accept either an account sign-in or an API key, as iOS acceptsAPIKey with a subscription account. */
+    val accountOrKey: Boolean get() = definition.auth.adapter == "openrouter" || definition.auth.adapter == "xai"
 }
 
 /** Provider document schema validation and safety rules, as iOS ProviderDefinition.decode/validate. */

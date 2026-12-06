@@ -12,6 +12,8 @@ import kotlinx.serialization.builtins.serializer
 import ai.openox.ox.diagnostics.OxLog
 import ai.openox.ox.runtime.agent.llm.providers.chatgpt.ChatGptAccount
 import ai.openox.ox.runtime.agent.llm.providers.githubcopilot.GitHubCopilotSubscriptionAccount
+import ai.openox.ox.runtime.agent.llm.providers.openrouter.OpenRouterSubscriptionAccount
+import ai.openox.ox.runtime.agent.llm.providers.xai.XAISubscriptionAccount
 import ai.openox.ox.runtime.services.ServiceIcons
 import ai.openox.ox.runtime.services.string
 import android.content.Context
@@ -114,6 +116,10 @@ class ModelProviders private constructor(context: Context) {
 
     val gitHubCopilot = GitHubCopilotSubscriptionAccount(keys, http)
 
+    val openRouter = OpenRouterSubscriptionAccount(keys, http)
+
+    val xai = XAISubscriptionAccount(keys, http)
+
     private val oauthAccounts = java.util.concurrent.ConcurrentHashMap<String, ProviderOAuthAccount>()
 
     /** The OAuth account for a provider whose auth kind is oauth (Claude Pro/Max, Kimi For Coding), as iOS ProviderOAuthAccount. */
@@ -173,7 +179,9 @@ class ModelProviders private constructor(context: Context) {
         val replacements = saved()
         val catalog = bundled.filter { region in it.presentation.regions }.map {
             val signedIn = (it.definition.id == ChatGptAccount.PROVIDER_ID && chatGpt.state.value is ChatGptAccount.State.SignedIn) ||
-                (it.definition.auth.adapter == GitHubCopilotSubscriptionAccount.PROVIDER_ID && gitHubCopilot.isSignedIn) || oauth(it.definition)?.isSignedIn == true
+                (it.definition.auth.adapter == GitHubCopilotSubscriptionAccount.PROVIDER_ID && gitHubCopilot.isSignedIn) ||
+                (it.definition.auth.adapter == OpenRouterSubscriptionAccount.PROVIDER_ID && openRouter.isSignedIn) ||
+                (it.definition.auth.adapter == XAISubscriptionAccount.PROVIDER_ID && xai.isSignedIn) || oauth(it.definition)?.isSignedIn == true
             val definition = replacements[it.definition.id]?.let { saved -> saved.copy(options = merged(saved.options, it.definition.options)) } ?: it.definition
             ProviderEntry(
                 withDiscoveredModels(resolved(definition), it), it.presentation.website, it.presentation.authNotice, custom = false, hasKey = signedIn || keys.has(it.definition.id),
@@ -247,6 +255,8 @@ class ModelProviders private constructor(context: Context) {
     suspend fun credential(providerId: String): String? = when {
         providerId == ChatGptAccount.PROVIDER_ID -> chatGpt.accessToken()
         providerId == GitHubCopilotSubscriptionAccount.PROVIDER_ID -> gitHubCopilot.accessToken()
+        providerId == OpenRouterSubscriptionAccount.PROVIDER_ID && openRouter.isSignedIn -> openRouter.apiKey()
+        providerId == XAISubscriptionAccount.PROVIDER_ID && xai.isSignedIn -> xai.validToken()
         else -> entry(providerId)?.definition?.let(::oauth)?.takeIf { it.isSignedIn }?.accessToken() ?: keys.read(providerId)
     }
 

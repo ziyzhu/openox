@@ -16,6 +16,8 @@ import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import ai.openox.ox.runtime.agent.llm.providers.githubcopilot.GitHubCopilotSubscriptionAccount
+import ai.openox.ox.runtime.agent.llm.providers.openrouter.OpenRouterSubscriptionAccount
+import ai.openox.ox.runtime.agent.llm.providers.xai.XAISubscriptionAccount
 import androidx.core.net.toUri
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -132,6 +134,14 @@ internal suspend fun LocalHost.providerSignIn(conversation: Int, entry: Provider
             }
         }
     }
+    val browser: suspend (android.net.Uri, String) -> android.net.Uri? = { authorize, redirect -> ai.openox.ox.android.OAuthWebLogin.present(application, authorize, redirect) }
+    when (definition.auth.adapter) {
+        OpenRouterSubscriptionAccount.PROVIDER_ID, XAISubscriptionAccount.PROVIDER_ID -> return try {
+            (if (definition.auth.adapter == XAISubscriptionAccount.PROVIDER_ID) providers.xai.login(browser) else providers.openRouter.login(browser)).also { providers.refresh() }
+        } catch (error: IllegalStateException) {
+            throw ai.openox.ox.runtime.vm.OxFunctionError("authentication_failed", error.message ?: "Sign-in failed")
+        }
+    }
     if (definition.auth.adapter == GitHubCopilotSubscriptionAccount.PROVIDER_ID) {
         return try {
             providers.gitHubCopilot.login { verification, code, poll -> device(verification.toUri(), code, poll) }.also { providers.refresh() }
@@ -141,7 +151,7 @@ internal suspend fun LocalHost.providerSignIn(conversation: Int, entry: Provider
     }
     val account = providers.oauth(definition) ?: return false
     val presenter = object : ai.openox.ox.runtime.modelproviders.ProviderOAuthAccount.Presenter {
-        override suspend fun oauth(authorize: android.net.Uri, redirect: String) = ai.openox.ox.android.OAuthWebLogin.present(application, authorize, redirect)
+        override suspend fun oauth(authorize: android.net.Uri, redirect: String) = browser(authorize, redirect)
 
         override suspend fun device(verification: android.net.Uri, userCode: String, poll: suspend () -> Boolean) = device(verification, userCode, poll)
     }
@@ -149,5 +159,16 @@ internal suspend fun LocalHost.providerSignIn(conversation: Int, entry: Provider
         account.login(presenter).also { providers.refresh() }
     } catch (error: IllegalStateException) {
         throw ai.openox.ox.runtime.vm.OxFunctionError("authentication_failed", error.message ?: "Sign-in failed")
+    }
+}
+
+/** For providers that accept either an account or an API key, asks which to use, as iOS ModelPickerContent; true means sign in. */
+internal suspend fun LocalHost.providerChoosesAccount(conversation: Int, entry: ProviderEntry): Boolean {
+    val login = L10n.string("Log in with %@").replace("%@", entry.definition.name)
+    val key = L10n.string("API Key")
+    return when (ask(conversation, entry.definition.name, listOf(login, key, CANCELLED), allowsCustomAnswer = false)) {
+        login -> true
+        key -> false
+        else -> throw ai.openox.ox.runtime.vm.OxFunctionError("cancelled", "Provider authentication was cancelled. Stop. Do not reopen authentication unless the user asks.")
     }
 }

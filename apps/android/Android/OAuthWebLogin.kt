@@ -1,6 +1,7 @@
 package ai.openox.ox.android
 
 import ai.openox.ox.diagnostics.OxLog
+import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -11,6 +12,7 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.SocketTimeoutException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -48,7 +50,7 @@ object OAuthWebLogin {
                         socket.soTimeout = REQUEST_MS
                         val path = runCatching { socket.getInputStream().bufferedReader().readLine() }.getOrNull()?.split(' ')?.getOrNull(1)
                         val uri = path?.let { "${target.scheme}://$host:$port$it".toUri() }?.takeIf { it.path == target.path }
-                        val body = if (uri != null) DONE_PAGE else "Not found"
+                        val body = if (uri != null) donePage(context.packageName) else "Not found"
                         val head = "HTTP/1.1 ${if (uri != null) "200 OK" else "404 Not Found"}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: ${body.toByteArray().size}\r\nConnection: close\r\n\r\n"
                         runCatching { socket.getOutputStream().apply { write((head + body).toByteArray()) }.flush() }
                         uri
@@ -59,12 +61,26 @@ object OAuthWebLogin {
             withContext(Dispatchers.Main) {
                 context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
             }
+            // Android blocks background apps from the network, so the token exchange must wait until Ox is in front again.
+            withTimeoutOrNull(FOREGROUND_MS) {
+                while (!foreground()) delay(100)
+            }
             callback
         }
     }
 
+    private fun foreground(): Boolean = ActivityManager.RunningAppProcessInfo().also(ActivityManager::getMyMemoryState).importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+
+    /** Android blocks a background app from reopening itself, so the page returns the user to Ox through its URL scheme. */
+    private fun donePage(scheme: String): String {
+        val back = "$scheme://oauth-return"
+        return "<!doctype html><meta name=viewport content=\"width=device-width\"><title>Ox</title>" +
+            "<body style=\"font-family:sans-serif;padding:24px\"><h3>You can return to Ox.</h3>" +
+            "<p><a href=\"$back\" style=\"font-size:18px\">Return to Ox</a></p><script>location.href=\"$back\"</script>"
+    }
+
+    private const val FOREGROUND_MS = 120_000L
     private const val WAIT_MS = 600_000L
     private const val ACCEPT_MS = 500
     private const val REQUEST_MS = 5_000
-    private const val DONE_PAGE = "<!doctype html><meta name=viewport content=\"width=device-width\"><title>Ox</title><body style=\"font-family:sans-serif;padding:24px\"><h3>You can return to Ox.</h3>"
 }
