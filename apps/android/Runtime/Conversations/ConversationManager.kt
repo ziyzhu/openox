@@ -88,26 +88,36 @@ internal fun LocalHost.status(session: Session?, unread: Boolean): String = when
 }
 
 internal suspend fun LocalHost.create(params: JsonObject, parent: Int? = null): JsonElement {
-    val choice = chosen(params) ?: defaultChoice(providers.entries.value.filter { it.ready && it.definition.models.isNotEmpty() })
+    val agentEndpoint = params.text("agentEndpoint")?.let { requested ->
+        val endpoint = ai.openox.ox.runtime.agent.connection.RemoteAgentDirectory.endpoint(requested)?.takeIf { remoteAgents.agent(it) != null }
+            ?: throw HostError.Rpc(INVALID_PARAMS, "unknown agent: $requested")
+        if ((params["temporary"] as? JsonPrimitive)?.booleanOrNull == true) throw HostError.Rpc(INVALID_PARAMS, "remote agents do not run temporary conversations")
+        endpoint
+    }
+    val remote = agentEndpoint?.let { remoteBindingFor(it, params.text("providerId"), params.text("modelId")) }
+    val choice = (if (remote == null) chosen(params) else null) ?: defaultChoice(providers.entries.value.filter { it.ready && it.definition.models.isNotEmpty() })
     if (providers.defaultModel == null && choice != MOCK) providers.defaultModel = choice.providerId to choice.modelId
-    val created = runtime.command(buildJsonObject {
+    val creation = runtime.command(buildJsonObject {
         put("action", "conversationCreate")
         putJsonObject("metadata") { parent?.let { put("parentConversationID", identifier(it)) } }
     }) as JsonObject
-    val number = ((created["reference"] as? JsonObject)?.get("conversationID") as? JsonPrimitive)?.intOrNull
+    val number = ((creation["reference"] as? JsonObject)?.get("conversationID") as? JsonPrimitive)?.intOrNull
         ?: throw HostError.Invalid("Conversation creation did not return its identity")
-    remember(Session(number).apply {
+    val created = Session(number).apply {
         loaded = true
         this.parent = parent
         this.choice = choice
+        remoteAgent = remote
         sessions[number] = this
-    })
+    }
+    remember(created)
+    if (remote != null) save(created) {}
     if (parent == null) active = number
     OxLog.info("localHost.conversation.new", "conversation" to number, "provider" to choice.providerId, "model" to choice.modelId)
     return buildJsonObject {
         put("conversationId", identifier(number))
         put("temporary", false)
-        put("model", choice.modelId)
+        put("model", remote?.let { binding -> binding.model?.let { "${it.provider}/${it.id}" } ?: "agent default" } ?: choice.modelId)
     }
 }
 

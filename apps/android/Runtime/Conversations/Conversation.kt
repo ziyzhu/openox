@@ -100,6 +100,7 @@ internal suspend fun LocalHost.start(session: Session, text: String?, attachment
 }
 
 internal suspend fun LocalHost.run(session: Session, text: String?, attachments: List<String> = emptyList()) {
+    if (session.remoteAgent != null) return runRemote(session, text, attachments)
     val started = System.nanoTime()
     var outcome = "failed"
     try {
@@ -152,7 +153,10 @@ internal suspend fun LocalHost.run(session: Session, text: String?, attachments:
 
 internal suspend fun LocalHost.stop(session: Session): JsonElement {
     val running = session.running
-    if (running) {
+    if (running && session.remoteAgent != null) {
+        session.queue = emptyList()
+        stopRemote(session)
+    } else if (running) {
         session.queue = emptyList()
         runtime.command(buildJsonObject {
             put("action", "abort")
