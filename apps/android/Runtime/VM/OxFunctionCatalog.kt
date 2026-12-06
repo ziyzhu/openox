@@ -54,6 +54,7 @@ class ToolCatalog private constructor(
             "ox.web.search", "ox.web.fetch", "ox.conversation.rename",
             "ox.conversation.start", "ox.conversation.send", "ox.conversation.wait", "ox.conversation.read", "ox.conversation.stop", "ox.conversation.children",
             "ox.conversation.model", "ox.conversation.setModel", "ox.conversation.delete",
+            "ox.provider.list", "ox.provider.default", "ox.provider.get", "ox.provider.models", "ox.provider.deauthenticate",
             "ox.web.browser.newPage", "ox.web.browser.goto", "ox.web.browser.reload", "ox.web.browser.goBack", "ox.web.browser.goForward",
             "ox.web.browser.waitForURL", "ox.web.browser.frames", "ox.web.browser.evaluate", "ox.web.browser.snapshot", "ox.web.browser.showPage",
             "ox.web.browser.close", "ox.web.browser.pages",
@@ -63,7 +64,7 @@ class ToolCatalog private constructor(
             "ox.skill.create", "ox.skill.copy", "ox.skill.delete", "ox.skill.run",
             "ox.secret.list", "ox.secret.add", "ox.secret.delete",
         )
-        private val CONTRACT_FILES = listOf("fs", "web", "conversation", "service", "repository", "user", "skill", "secret")
+        private val CONTRACT_FILES = listOf("fs", "web", "conversation", "service", "repository", "user", "skill", "secret", "provider")
 
         suspend fun load(assets: AssetManager): ToolCatalog {
             val started = System.nanoTime()
