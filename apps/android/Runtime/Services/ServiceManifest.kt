@@ -1,6 +1,5 @@
 package ai.openox.ox.runtime.services
 
-import ai.openox.ox.runtime.files.ProfileFiles
 import java.security.MessageDigest
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import kotlinx.serialization.json.JsonArray
@@ -11,7 +10,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 
-class ServiceDefinition(val domain: String, val manifest: JsonObject, val source: String, val repository: String) {
+class ServiceDefinition(val domain: String, val manifest: JsonObject, val source: String, val repository: String, val provenance: String = if (repository == "local") "local" else "bundled") {
     val name: String get() = manifest.string("name") ?: domain
     val description: String? get() = manifest.string("description")
     val revision: String = MessageDigest.getInstance("SHA-256").digest(source.toByteArray()).take(8).joinToString("") { "%02x".format(it) }
@@ -49,7 +48,7 @@ class ServiceDefinition(val domain: String, val manifest: JsonObject, val source
         put("login", if (sessions) "unknown" else "notRequired")
         put("attached", attached)
         put("repository", repository)
-        put("repositoryProvenance", if (repository == ProfileFiles.LOCAL) "local" else "bundled")
+        put("repositoryProvenance", provenance)
         put("faviconUrl", manifest.string("faviconUrl"))
     }
 

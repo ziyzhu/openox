@@ -102,6 +102,7 @@ dependencies {
     implementation(libs.browser)
     implementation(libs.androidx.sqlite.bundled)
     implementation(libs.androidx.work.runtime)
+    implementation(libs.jgit)
     debugImplementation(libs.compose.ui.tooling)
 }
 
@@ -153,7 +154,7 @@ abstract class AgentBundleTask : DefaultTask() {
         contracts.forEach { file -> file.copyTo(target.resolve("contracts/${file.parentFile.name}.json"), overwrite = true) }
         val bundle = output.get().asFile.resolve("services").apply { deleteRecursively() }
         val source = serviceBundle.get().asFile
-        listOf("skills", "web").forEach { name -> source.resolve(name).copyRecursively(bundle.resolve(name), overwrite = true) }
+        listOf("skills", "web", "ios", "mcp").forEach { name -> source.resolve(name).takeIf { it.isDirectory }?.copyRecursively(bundle.resolve(name), overwrite = true) }
         source.resolve("repository.json").copyTo(bundle.resolve("repository.json"), overwrite = true)
         bundle.resolve("index.txt").writeText(bundle.walkTopDown().filter { it.isFile }.map { it.relativeTo(bundle).invariantSeparatorsPath }.sorted().joinToString("\n"))
     }

@@ -3,9 +3,21 @@ package ai.openox.ox.runtime.skills
 import java.io.File
 import kotlinx.serialization.builtins.serializer
 
-data class Skill(val name: String, val description: String, val instructions: String, val services: List<String>, val owner: SkillOwner)
+data class Skill(
+    val name: String,
+    val description: String,
+    val instructions: String,
+    val services: List<String>,
+    val owner: SkillOwner,
+    /** For repository skills: the repository ID, name, and whether it is writable (Local). */
+    val repository: Triple<String, String, Boolean>? = null,
+    val directory: java.io.File? = null,
+) {
+    /** iOS SkillOwner.id: system, user, or repository:<id>. */
+    val ownerId: String get() = repository?.let { "repository:${it.first}" } ?: if (owner == SkillOwner.System) "system" else "user"
+}
 
-enum class SkillOwner { System, User }
+enum class SkillOwner { System, User, Repository }
 
 class SkillError(message: String) : Exception(message)
 
@@ -67,20 +79,46 @@ object SkillFiles {
     }
 }
 
-class Skills(private val system: File, private val profile: File) {
-    val all: List<Skill>
-        get() {
-            val bundled = list(system, SkillOwner.System)
-            val reserved = bundled.map { it.name }.toSet()
-            return bundled + list(profile, SkillOwner.User).filter { it.name !in reserved }
-        }
+class Skills(private val system: File, private val profile: File, private val repositorySkills: () -> List<Skill> = { emptyList() }) {
+    /** One skill per name: System first, then a saved selection or the only candidate, as iOS SkillCatalog. */
+    val all: List<Skill> get() = catalog().first
+
+    val conflicts: List<Pair<String, List<Skill>>> get() = catalog().second
 
     val userFacing: List<Skill> get() = all.filter { it.owner != SkillOwner.System }
+
+    private fun catalog(): Pair<List<Skill>, List<Pair<String, List<Skill>>>> {
+        val candidates = list(system, SkillOwner.System) + list(profile, SkillOwner.User) + repositorySkills()
+        val selections = selections()
+        val grouped = candidates.groupBy { it.name }
+        val resolved = mutableListOf<Skill>()
+        val conflicts = mutableListOf<Pair<String, List<Skill>>>()
+        (grouped.keys + selections.keys).toSortedSet().forEach { name ->
+            val options = grouped[name].orEmpty().sortedBy { it.ownerId }
+            options.firstOrNull { it.owner == SkillOwner.System }?.let {
+                resolved += it
+                return@forEach
+            }
+            val source = selections[name]
+            val selected = if (source != null) options.firstOrNull { it.ownerId == source } else options.singleOrNull()
+            selected?.let { resolved += it }
+            if (options.size > 1 || (source != null && selected == null)) conflicts += name to options
+        }
+        return resolved to conflicts
+    }
+
+    private fun selections(): Map<String, String> {
+        val file = File(profile.parentFile, "skill-selections.json").takeIf { it.isFile } ?: return emptyMap()
+        val root = runCatching { kotlinx.serialization.json.Json.parseToJsonElement(file.readText()) as kotlinx.serialization.json.JsonObject }.getOrNull() ?: return emptyMap()
+        return (root["sources"] as? kotlinx.serialization.json.JsonObject).orEmpty().mapNotNull { (name, value) ->
+            (value as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content?.let { name to it }
+        }.toMap()
+    }
 
     fun named(name: String): Skill = all.firstOrNull { it.name == SkillFiles.slug(name) } ?: throw SkillError("No skill named /${SkillFiles.slug(name)} exists.")
 
     fun resources(skill: Skill): Map<String, String> {
-        val root = File(if (skill.owner == SkillOwner.System) system else profile, skill.name)
+        val root = skill.directory ?: File(if (skill.owner == SkillOwner.System) system else profile, skill.name)
         return root.walkTopDown().filter { it.isFile && it.name != SkillFiles.FILE_NAME }
             .associate { it.relativeTo(root).invariantSeparatorsPath to it.readText() }
             .filterKeys { path -> path.split('/').let { it.size >= 2 && it[0] in setOf("references", "scripts") } }

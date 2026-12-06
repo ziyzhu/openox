@@ -14,6 +14,7 @@ import ai.openox.ox.runtime.services.web.publicweb.WebFetch
 import ai.openox.ox.runtime.vm.ExecutionBudget
 import ai.openox.ox.runtime.vm.ExecutionOutput
 import ai.openox.ox.runtime.vm.ExecutionVm
+import ai.openox.ox.runtime.services.repository.OxRepositories
 import ai.openox.ox.runtime.vm.Actions
 import ai.openox.ox.runtime.vm.OxFunctionError
 import ai.openox.ox.runtime.vm.ToolCatalog
@@ -45,6 +46,7 @@ internal class OxTools(
     private val providerFunctions: ProviderFunctions,
     private val scheduleFunctions: ScheduleFunctions,
     private val requireApproval: suspend (conversation: Int, action: String, args: JsonElement, purpose: String?) -> Unit,
+    private val repositories: OxRepositories,
 ) {
     private val vm = ExecutionVm(catalog)
 
@@ -101,6 +103,8 @@ internal class OxTools(
         }
         "ox.user.choose", "ox.user.input", "ox.user.follow", "ox.user.progress" -> budget.exempt { user.call(conversation, name, arguments) }
         "ox.secret.list", "ox.secret.add", "ox.secret.delete" -> budget.exempt { secrets.call(conversation, name, arguments) }
+        "ox.repository.list", "ox.repository.conflicts", "ox.repository.resolve", "ox.repository.connect", "ox.repository.sync", "ox.repository.enable",
+        "ox.repository.disconnect", "ox.repository.export" -> budget.exempt { repositories.call(conversation, name, arguments) }
         "ox.conversation.rename" -> {
             val title = (arguments["title"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
             if (title.isEmpty() || title.length > MAX_TITLE) throw OxFunctionError("invalid_arguments", "Provide a title of at most $MAX_TITLE characters")

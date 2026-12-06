@@ -136,3 +136,28 @@ class Secret(context: Context, private val indexFile: File) {
         }
     }
 }
+
+/** Repository tokens bound to their repository and origin host, as iOS Secret.saveRepositoryToken and repositoryToken. */
+class RepositoryTokenStore(context: Context, private val profileId: String) : ai.openox.ox.runtime.services.repository.RepositoryTokens {
+    private val values = ProviderKeys(context, "repository-tokens")
+
+    private fun key(repositoryId: String) = "$profileId:$repositoryId"
+
+    override fun read(repositoryId: String, origin: String): String? {
+        val stored = values.read(key(repositoryId)) ?: return null
+        val fields = runCatching { Json.parseToJsonElement(stored) as JsonObject }.getOrNull() ?: return null
+        if ((fields["destination"] as? JsonPrimitive)?.contentOrNull != destination(origin)) return null
+        return (fields["token"] as? JsonPrimitive)?.contentOrNull
+    }
+
+    override fun save(repositoryId: String, origin: String, token: String) {
+        values.write(key(repositoryId), JsonObject(mapOf("destination" to JsonPrimitive(destination(origin)), "token" to JsonPrimitive(token))).toString())
+        OxLog.info("repositoryTokens.saved", "repository" to repositoryId)
+    }
+
+    override fun remove(repositoryId: String) {
+        values.remove(key(repositoryId))
+    }
+
+    private fun destination(origin: String) = "https://" + (runCatching { java.net.URI(origin).host }.getOrNull() ?: "")
+}

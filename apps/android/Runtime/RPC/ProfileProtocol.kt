@@ -63,6 +63,8 @@ internal suspend fun LocalHost.serve(method: String, params: JsonObject, fromApp
             "logs.list" -> handleGetLogs(params)
             "skills.list" -> handleListSkills()
             "repositories.list" -> handleListRepositories()
+            "repositories.connectFolder" -> handleConnectRepositoryFolder(params)
+            "repositories.disconnectFolder" -> handleDisconnectRepositoryFolder(params)
             "conversations.branch" -> handleBranchConversation(session(params), params)
             "conversations.retry" -> handleRerunConversation(session(params), params, null, "retry")
             "conversations.edit" -> handleRerunConversation(session(params), params, params.text("text") ?: throw HostError.Rpc(INVALID_PARAMS, "provide a message"), "edit")

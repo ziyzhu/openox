@@ -21,6 +21,7 @@ import ai.openox.ox.runtime.conversations.ask
 import ai.openox.ox.runtime.conversations.identifier
 import ai.openox.ox.runtime.conversations.conversationFunction
 import ai.openox.ox.runtime.conversations.approves
+import ai.openox.ox.runtime.conversations.attach
 import ai.openox.ox.runtime.conversations.providerCredential
 import ai.openox.ox.runtime.conversations.requireApproval
 import ai.openox.ox.runtime.conversations.create
@@ -54,6 +55,12 @@ import ai.openox.ox.runtime.services.web.WebSearch
 import ai.openox.ox.runtime.services.web.publicweb.WebFetch
 import ai.openox.ox.runtime.skills.SkillsMount
 import ai.openox.ox.runtime.services.ActionApproval
+import ai.openox.ox.runtime.services.repository.MountedRepositoryStore
+import ai.openox.ox.runtime.services.repository.OxRepositories
+import ai.openox.ox.runtime.services.repository.Repository
+import ai.openox.ox.runtime.credentials.RepositoryTokenStore
+import ai.openox.ox.runtime.credentials.SecretInputs
+import ai.openox.ox.runtime.services.repository.mountedRepositoryRoot
 import ai.openox.ox.runtime.services.ActionPolicies
 import ai.openox.ox.runtime.vm.Actions
 import ai.openox.ox.runtime.skills.Skills
@@ -171,7 +178,7 @@ class LocalHost private constructor(context: Context) : HostLink {
         database = AgentDatabase(File(activeProfile.stateRoot, "state.sqlite")),
     ) { method, params, stream -> if (method == "files") fileStore.perform(params) else withContext(serial) { native(method, params, stream) } }
     internal val bundle by lazy { ServiceBundle.install(application) }
-    internal val skills by lazy { Skills(File(bundle, "skills"), File(profileRoot, "skills")) }
+    internal val skills by lazy { Skills(File(bundle, "skills"), File(profileRoot, "skills")) { repository.catalog.skills } }
     internal val downloads = java.util.concurrent.ConcurrentHashMap<String, FileDownload>()
     internal val actionPolicies by lazy { ActionPolicies(File(activeProfile.stateRoot, "policy.json")) }
     internal val approvals by lazy { ActionApproval(actionPolicies) }
@@ -181,17 +188,38 @@ class LocalHost private constructor(context: Context) : HostLink {
         return if (pending.isNullOrEmpty()) activeProfile else activeProfile.copy(name = pending)
     }
     internal val folders by lazy { DeviceFolderStore(application, paths.deviceFolderGrants) }
+    internal val repository by lazy {
+        Repository(
+            bundledRoot = bundle,
+            repositoriesRoot = File(profileRoot, "repositories"),
+            configurationFile = File(activeProfile.stateRoot, "service-repositories.json"),
+            repositoryStaging = File(application.filesDir, "RepositoryStaging/$profileId"),
+            mounted = MountedRepositoryStore(File(paths.configuration, "mounted-repositories.json")),
+            mountedRoot = { grantId, relativePath -> mountedRepositoryRoot(grantId, relativePath) },
+        ).also { runCatching { it.prepareStorage() }.onFailure { error -> OxLog.error("repository.prepare.failed", "message" to error.message) } }
+    }
+    internal val repositoryFunctions by lazy {
+        OxRepositories(
+            repository = repository,
+            oneTimeSecret = { conversation, key, serviceID -> SecretInputs.entry(key)?.takeIf { it.scope == conversation && it.serviceID == serviceID }?.value },
+            tokens = RepositoryTokenStore(application, profileId),
+            writeExport = { conversation, name, bytes ->
+                attach(sessions.getOrPut(conversation) { Session(conversation) }, name, bytes)
+            },
+            changed = {},
+        )
+    }
     internal val files by lazy {
         ProfileFiles(
             profileRoot, File(application.cacheDir, "agent-tmp"),
-            bundle, File(profileRoot, AppStoragePaths.LOCAL_REPOSITORY), File(profileRoot, "skills"), folders, profileId,
+            bundle, File(profileRoot, AppStoragePaths.LOCAL_REPOSITORY), { repository.fileRoots }, File(profileRoot, "skills"), folders, profileId,
         )
     }
     internal val icons by lazy { ServiceIcons(File(application.cacheDir, "service-icons"), providers.http) }
     internal val services by lazy {
         ServiceTools(
             pages = BrowserPages.get(application),
-            services = Services(bundle, File(profileRoot, AppStoragePaths.LOCAL_REPOSITORY), { AppLocale.get(application).serviceLocale(AppRegion.get(application).region.value) }) { asset("service-validation.js") },
+            services = Services(repository, { AppLocale.get(application).serviceLocale(AppRegion.get(application).region.value) }, File(activeProfile.stateRoot, "services.json")) { asset("service-validation.js") },
             preferences = preferences,
             runtime = { asset("service-runtime.js") },
             approver = { conversation, action, prompt, defaultPolicy, args -> approves(conversation, action, prompt, args, defaultPolicy) },
@@ -261,6 +289,7 @@ class LocalHost private constructor(context: Context) : HostLink {
                 requireServices = { domains -> domains.forEach { services.resolveExisting(it) } },
             ),
             requireApproval = { conversation, action, args, purpose -> requireApproval(conversation, action, args, purpose) },
+            repositories = repositoryFunctions,
             search = WebSearch { conversation, domain, query, limit, cursor -> services.searchPage(conversation, domain, query, limit, cursor) },
             user = UserFunctions(
                 ask = { conversation, body, options -> ask(conversation, body, options, allowsCustomAnswer = true) },
@@ -358,7 +387,7 @@ class LocalHost private constructor(context: Context) : HostLink {
         val METHODS = listOf(
             "profile.describe", "providers.list", "conversations.list", "conversations.new", "conversations.view", "conversations.send",
             "conversations.stop", "conversations.respond", "conversations.setServices", "conversations.setModel", "services.list", "conversations.rename", "conversations.pin", "conversations.delete",
-            "conversations.get", "conversations.open", "profile.inspect", "profile.update", "logs.list", "skills.list", "repositories.list",
+            "conversations.get", "conversations.open", "profile.inspect", "profile.update", "logs.list", "skills.list", "repositories.list", "repositories.connectFolder", "repositories.disconnectFolder",
             "conversations.branch", "conversations.retry", "conversations.edit", "conversations.retryFailed", "conversations.cancelQueued", "files.download", "files.list", "files.mount", "files.assign", "files.unmount",
             "services.invoke", "services.evaluate", "services.refreshAuth", "services.sync", "vm.inspect", "vm.functions", "vm.call", "vm.eval",
         )

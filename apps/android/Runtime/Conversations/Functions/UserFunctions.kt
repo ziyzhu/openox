@@ -28,7 +28,7 @@ internal class UserFunctions(
                 OxLog.info("conversation.inputUser", "conversation" to conversation, "fields" to request.fields.size, "outcome" to "cancelled")
                 throw OxFunctionError("cancelled", "ox.user.input: the user cancelled. Stop. Do not reopen the form unless the user asks.")
             }
-            request.resolve(values, secrets)
+            request.resolve(values, secrets, conversation)
         }
         "ox.user.follow" -> {
             val intents = parseIntents(arguments["intents"])

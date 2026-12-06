@@ -45,7 +45,7 @@ internal class SkillsMount(
             if (name == source || skills.exists(name) || skills.all.any { it.name == name }) throw SkillError("A skill named /$name already exists.")
             val skill = skills.named(source)
             val resources = skills.resources(skill)
-            val copied = skill.copy(name = name, owner = SkillOwner.User)
+            val copied = skill.copy(name = name, owner = SkillOwner.User, repository = null, directory = null)
             val prefix = "skills/$name/"
             commit(resources.mapKeys { prefix + it.key } + (prefix + SkillFiles.FILE_NAME to SkillFiles.serialize(copied)), emptyList())
             OxLog.info("fs.skill.copy", "source" to source, "name" to name, "services" to skill.services.size, "files" to resources.size + 1)

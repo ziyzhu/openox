@@ -2,6 +2,7 @@ package ai.openox.ox.runtime.conversations
 
 import ai.openox.ox.diagnostics.OxLog
 import ai.openox.ox.runtime.credentials.Secret
+import ai.openox.ox.runtime.credentials.SecretInputs
 import ai.openox.ox.runtime.credentials.SecretType
 import ai.openox.ox.runtime.vm.OxFunctionError
 import kotlinx.serialization.json.Json
@@ -38,7 +39,7 @@ class UserInputForm(val body: String, val fields: List<UserInputField>, val link
         value.isNotBlank() && '\n' !in value && '\r' !in value
     } && values.keys == fields.map { it.name }.toSet()
 
-    fun resolve(values: Map<String, String>, secrets: Secret): JsonElement {
+    fun resolve(values: Map<String, String>, secrets: Secret, scope: Int): JsonElement {
         if (!complete(values)) throw OxFunctionError("invalid_arguments", "ox.user.input: every field is required")
         fields.filter { it.storage is UserInputField.Storage.Saved }.groupBy { (it.storage as UserInputField.Storage.Saved).key }.forEach { (key, group) ->
             val serviceID = (group.first().storage as UserInputField.Storage.Saved).serviceID
@@ -55,7 +56,9 @@ class UserInputForm(val body: String, val fields: List<UserInputField>, val link
                         put("\$secret", storage.key)
                         put("field", field.name)
                     })
-                    is UserInputField.Storage.OneTime -> throw OxFunctionError("unavailable", "Sensitive one-time fields are not available on this device yet")
+                    is UserInputField.Storage.OneTime -> put(field.name, buildJsonObject {
+                        put("\$secret", SecretInputs.add(values.getValue(field.name), storage.serviceID, scope))
+                    })
                     UserInputField.Storage.Credential -> throw OxFunctionError("invalid_arguments", "Credential fields are resolved by the Host")
                 }
             }

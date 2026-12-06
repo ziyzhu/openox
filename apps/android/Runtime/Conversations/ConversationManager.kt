@@ -122,6 +122,7 @@ internal suspend fun LocalHost.delete(session: Session): JsonElement {
     preferences.edit { remove("model.${session.number}") }
     files.forget(session.number)
     services.forget(session.number)
+    ai.openox.ox.runtime.credentials.SecretInputs.clear(session.number)
     OxLog.info("localHost.conversation.deleted", "conversation" to session.number)
     return JsonObject(emptyMap())
 }
