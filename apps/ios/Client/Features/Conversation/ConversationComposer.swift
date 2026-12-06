@@ -753,9 +753,9 @@ struct ConversationComposer: View, Equatable {
                         .id(trailingControlState)
                         .transition(.opacity.animation(Theme.Animation.quick))
                 }
-                .opacity(speech.isPresented ? 0 : 1)
-                .allowsHitTesting(!speech.isPresented)
-                .accessibilityHidden(speech.isPresented)
+                .opacity(hidesTrailingControl ? 0 : 1)
+                .allowsHitTesting(!hidesTrailingControl)
+                .accessibilityHidden(hidesTrailingControl)
             }
             .animation(reduceMotion ? nil : Theme.Animation.quick, value: trailingControlState)
             .padding(.bottom, 1)
@@ -768,6 +768,12 @@ struct ConversationComposer: View, Equatable {
         case stop
         case attaching
         case hidden
+    }
+
+    /// While recording, the trailing slot stays reserved so the microphone does not move;
+    /// Stop remains usable there while the agent is still working instead of leaving a blank gap.
+    private var hidesTrailingControl: Bool {
+        speech.isPresented && !(trailingControlState == .stop && isBusy)
     }
 
     private var showsSpeechControl: Bool {
