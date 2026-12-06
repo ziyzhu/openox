@@ -36,7 +36,7 @@ internal suspend fun LocalHost.native(method: String, params: JsonObject, stream
             val choice = sessions[number]?.choice ?: MOCK
             val messages = (params["messages"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
             withContext(Dispatchers.Default) {
-                if (choice == MOCK) {
+                if (choice.isMock) {
                     val system = params.text("systemPrompt").orEmpty()
                     val messageText = messages.joinToString("") { it.toString() }
                     OxLog.info("mock.prompt", "conversation" to number, "systemChars" to system.length, "pinnedLanguage" to ("Always reply in " in system || "Always reply in " in messageText))

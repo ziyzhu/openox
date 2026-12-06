@@ -24,6 +24,8 @@ object MockModel {
     const val TEXT_ONLY_ID = "mock-text-only"
     const val TEXT_ONLY_NAME = "Mock Text Only"
 
+    fun displayName(modelId: String) = if (modelId == TEXT_ONLY_ID) TEXT_ONLY_NAME else NAME
+
     data class Clock(
         val firstTokenMs: Long = 150,
         val betweenDeltasMs: Long = 20,

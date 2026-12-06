@@ -1,6 +1,8 @@
 package ai.openox.ox.runtime.conversations
 
 import ai.openox.ox.diagnostics.OxLog
+import ai.openox.ox.runtime.conversations.functions.appModel
+import ai.openox.ox.runtime.conversations.functions.setAppModel
 import ai.openox.ox.runtime.LocalHost
 import ai.openox.ox.runtime.LocalHost.Companion.MOCK
 import ai.openox.ox.runtime.agent.llm.providers.MockModel
@@ -212,37 +214,8 @@ private const val POLL_MS = 100L
 internal suspend fun LocalHost.conversationModelFunction(conversation: Int, name: String, arguments: JsonObject): JsonElement {
     val session = withContext(serial) { sessions.getOrPut(conversation) { Session(conversation) }.also { load(it) } }
     return when (name) {
-        "ox.conversation.model" -> modelStatus(session)
-        "ox.conversation.setModel" -> {
-            val selection = arguments["selection"] as? JsonObject ?: throw OxFunctionError("invalid_arguments", "ox.conversation.setModel: provide selection.")
-            val provider = selection.text("provider") ?: throw OxFunctionError("invalid_arguments", "ox.conversation.setModel: provide selection.provider.")
-            val model = selection.text("model") ?: throw OxFunctionError("invalid_arguments", "ox.conversation.setModel: provide selection.model.")
-            val thinking = selection["thinkingLevel"]
-            val choice = runCatching {
-                chosen(buildJsonObject {
-                    put("providerId", provider)
-                    put("modelId", model)
-                    (thinking as? JsonPrimitive)?.contentOrNull?.let { put("reasoningEffort", it) }
-                })
-            }.getOrNull() ?: throw OxFunctionError("invalid_arguments", "ox.conversation.setModel: $provider/$model is not an available, authenticated model. Use provider IDs from ox.provider.list and model IDs from ox.provider.get.")
-            val effort = if (thinking == null && choice.providerId == session.choice.providerId && choice.modelId == session.choice.modelId) session.choice.effort else choice.effort
-            val next = choice.copy(effort = effort)
-            val changed = next != session.choice
-            withContext(serial) {
-                session.choice = next
-                remember(session)
-            }
-            OxLog.info("conversation.setModel", "conversation" to conversation, "provider" to next.providerId, "model" to next.modelId, "changed" to changed)
-            buildJsonObject {
-                put("status", "applied")
-                put("changed", changed)
-                put("selection", buildJsonObject {
-                    put("provider", next.providerId)
-                    put("model", next.modelId)
-                    put("thinkingLevel", next.effort)
-                })
-            }
-        }
+        "ox.conversation.model" -> appModel(session)
+        "ox.conversation.setModel" -> setAppModel(session, arguments)
         "ox.conversation.delete" -> {
             val target = arguments.text("id")?.let(::number) ?: throw OxFunctionError("invalid_arguments", "ox.conversation.delete: a valid conversation ID and active Profile are required.")
             if (target == conversation) throw OxFunctionError("invalid_arguments", "ox.conversation.delete: choose another existing conversation in the active Profile.")
@@ -269,39 +242,3 @@ internal suspend fun LocalHost.conversationModelFunction(conversation: Int, name
     }
 }
 
-private fun LocalHost.modelStatus(session: Session): JsonObject {
-    val choice = session.choice
-    val entry = providers.entry(choice.providerId)
-    val method = when {
-        choice == MOCK -> "none"
-        entry?.account == true -> "subscription"
-        entry?.definition?.needsKey == false -> "none"
-        else -> "apiKey"
-    }
-    val status = when {
-        choice == MOCK || method == "none" -> "notRequired"
-        entry == null -> "unavailable"
-        entry.hasKey -> "ready"
-        entry.account -> "signedOut"
-        else -> "missingCredential"
-    }
-    return buildJsonObject {
-        put("provider", buildJsonObject {
-            put("id", choice.providerId)
-            put("name", if (choice == MOCK) MockModel.NAME else entry?.definition?.name ?: choice.providerId)
-        })
-        put("model", buildJsonObject {
-            put("id", choice.modelId)
-            put("name", if (choice == MOCK) MockModel.NAME else definition(choice)?.name ?: choice.modelId)
-        })
-        put("thinkingLevel", choice.effort)
-        put("supportsTools", true)
-        put("authentication", buildJsonObject {
-            put("method", method)
-            put("status", status)
-            put("settingsPath", "Settings › Model providers")
-        })
-        put("change", null as String?)
-        put("agent", null as String?)
-    }
-}
