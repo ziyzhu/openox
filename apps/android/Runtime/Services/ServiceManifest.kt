@@ -2,6 +2,7 @@ package ai.openox.ox.runtime.services
 
 import ai.openox.ox.runtime.files.ProfileFiles
 import java.security.MessageDigest
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -19,6 +20,22 @@ class ServiceDefinition(val domain: String, val manifest: JsonObject, val source
     val standard: List<String> = STANDARD.filter { id -> action(id) != null && (id == SEARCH || sessions) }
 
     fun action(id: String): JsonObject? = actions.firstOrNull { it.string("id") == id }
+
+    fun resolvedBaseUrl(action: JsonObject, input: JsonObject): String? {
+        val base = action.string("baseUrl") ?: manifest.string("baseUrl") ?: return null
+        val url = base.toHttpUrlOrNull() ?: return base
+        val builder = url.newBuilder().query(null)
+        for (index in 0 until url.querySize) {
+            val name = url.queryParameterName(index)
+            val value = url.queryParameterValue(index)
+            val field = value?.takeIf { it.length > 2 && it.first() == '{' && it.last() == '}' }?.drop(1)?.dropLast(1)?.takeIf { TEMPLATE.matches(it) }
+            when {
+                field == null -> builder.addQueryParameter(name, value)
+                else -> input.string(field)?.let { builder.addQueryParameter(name, it) }
+            }
+        }
+        return builder.build().toString()
+    }
 
     fun owns(host: String): Boolean = host == domain || host.endsWith(".$domain")
 
@@ -52,6 +69,7 @@ class ServiceDefinition(val domain: String, val manifest: JsonObject, val source
         const val LOGIN = "login"
         const val SEARCH = "search"
         val STANDARD = listOf(LIST_SESSIONS, LOGIN, SEARCH)
+        private val TEMPLATE = Regex("^[A-Za-z_][A-Za-z0-9_]*$")
     }
 }
 

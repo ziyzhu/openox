@@ -42,6 +42,7 @@ import ai.openox.ox.runtime.services.Services
 import ai.openox.ox.runtime.services.native.DeviceFolderStore
 import ai.openox.ox.runtime.services.string
 import ai.openox.ox.runtime.services.web.BrowserPages
+import ai.openox.ox.runtime.services.web.WebSearch
 import ai.openox.ox.runtime.services.web.publicweb.WebFetch
 import ai.openox.ox.runtime.skills.SkillFunctions
 import ai.openox.ox.runtime.skills.Skills
@@ -223,6 +224,7 @@ class LocalHost(context: Context) : HostLink {
                 redact = { conversation, values -> redactions.getOrPut(conversation) { java.util.concurrent.ConcurrentHashMap.newKeySet() } += values.filter { it.length >= 4 } },
             ),
             redactions = redactions,
+            search = WebSearch { conversation, domain, query, limit, cursor -> services.searchPage(conversation, domain, query, limit, cursor) },
             user = UserFunctions(
                 ask = { conversation, body, options -> ask(conversation, body, options, allowsCustomAnswer = true) },
                 form = { conversation, request -> ask(conversation, request.body, listOf(CANCELLED), allowsCustomAnswer = false, form = request)?.takeIf { it != CANCELLED } },

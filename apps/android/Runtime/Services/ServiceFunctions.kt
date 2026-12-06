@@ -11,6 +11,9 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonObject
@@ -193,9 +196,38 @@ class ServiceTools(
         if (actionId == ServiceDefinition.LOGIN) {
             throw OxFunctionError("unavailable", "Login requires a user interaction. Invoke the service login action through a conversation VM so Ox can present and await its live page")
         }
-        val frame = debugFrame(conversation, service, action.string("baseUrl"))
+        val frame = debugFrame(conversation, service, service.resolvedBaseUrl(action, input))
         if (service.repository == ProfileFiles.LOCAL) authorizeFromClient(conversation, frame.host, approve)
         return perform(conversation, service, actionId, frame, input, session) { _, _ -> approve == true }
+    }
+
+    suspend fun searchPage(conversation: Int, domain: String, query: String, limit: Int, cursor: String?): JsonObject {
+        val service = runCatching { services.resolve(domain) }.getOrNull()?.takeIf { it.domain == domain }
+            ?: throw OxFunctionError("search_unsupported", "$domain has no available web service. Use Evolve to build and verify its standard search action, then retry this domain.")
+        val action = service.action(ServiceDefinition.SEARCH)
+            ?: throw OxFunctionError("search_unsupported", "$domain does not expose standard search. Use Evolve to extend and verify its search action, then retry this domain.")
+        if (action.flag("requireApproval")) throw OxFunctionError("invalid_contract", "Standard search must be read-only and requireApproval must be false.")
+        val maximum = (((action["inputSchema"] as? JsonObject)?.get("properties") as? JsonObject)?.get("limit") as? JsonObject)?.get("maximum")?.let { (it as? JsonPrimitive)?.intOrNull }
+        if (maximum == null || maximum !in 1..50) throw OxFunctionError("invalid_contract", "Search limit must declare a maximum from 1 to 50.")
+        val input = buildJsonObject {
+            put("query", query)
+            put("limit", minOf(limit, maximum))
+            cursor?.let { put("cursor", it) }
+        }
+        val frame = debugFrame(conversation, service, service.resolvedBaseUrl(action, input))
+        attach(conversation, service.domain)
+        if (service.repository == ProfileFiles.LOCAL) authorize(conversation, frame.host, null)
+        val page = run(conversation, service, frame, ServiceDefinition.SEARCH, input) as? JsonObject
+            ?: throw OxFunctionError("invalid_output", "Search returned invalid results, too many items, or inconsistent coverage")
+        val items = page["items"] as? JsonArray
+        val coverage = page.string("coverage")
+        val next = page["nextCursor"]
+        if (items == null || items.size > minOf(limit, maximum) || coverage !in setOf("complete", "partial", "unknown") || page.string("scope").isNullOrEmpty() ||
+            items.any { item -> (item as? JsonObject)?.string("title").isNullOrEmpty() } || (next !is JsonNull && next != null && coverage != "partial")) {
+            throw OxFunctionError("invalid_output", "Search returned invalid results, too many items, or inconsistent coverage")
+        }
+        if (cursor != null && (next as? JsonPrimitive)?.contentOrNull == cursor) throw OxFunctionError("invalid_output", "Search cursor did not advance.")
+        return JsonObject(page + ("service" to JsonPrimitive("web:${service.domain}")))
     }
 
     suspend fun evaluateFromClient(conversation: Int, domain: String, script: String): JsonElement {
