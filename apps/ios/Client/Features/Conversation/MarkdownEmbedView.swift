@@ -22,7 +22,11 @@ struct MarkdownEmbedView: View {
 
     var body: some View {
         if path.hasPrefix("https:") {
-            ImageWidgetView(image: ImageWidget(source: .remote(path)), layout: layout)
+            if isRemoteVideo {
+                VideoWidgetView(video: VideoWidget(source: .remote(path)))
+            } else {
+                ImageWidgetView(image: ImageWidget(source: .remote(path)), layout: layout)
+            }
         } else {
             fileContent
         }
@@ -87,6 +91,11 @@ struct MarkdownEmbedView: View {
     private var isImagePath: Bool {
         let ext = URL(fileURLWithPath: path).pathExtension
         return UTType(filenameExtension: ext)?.conforms(to: .image) == true
+    }
+
+    private var isRemoteVideo: Bool {
+        guard let ext = URL(string: path)?.pathExtension.lowercased(), !ext.isEmpty else { return false }
+        return ext == "m3u8" || UTType(filenameExtension: ext)?.conforms(to: .movie) == true
     }
 
     private var removedName: String {
