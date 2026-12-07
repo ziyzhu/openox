@@ -33,7 +33,22 @@ nonisolated enum DurableMessageCodec {
     static func usage(_ value: Usage) -> JSONValue {
         .object(["input": .int(max(0, value.input - value.cachedInput - (value.cacheWriteInput ?? 0))), "output": .int(value.output), "cacheRead": .int(value.cachedInput),
                  "cacheWrite": .int(value.cacheWriteInput ?? 0), "oxCacheWriteInputKnown": .bool(value.cacheWriteInput != nil), "totalTokens": .int(value.totalTokens),
-                 "cost": .object(["input": .int(0), "output": .int(0), "cacheRead": .int(0), "cacheWrite": .int(0), "total": .int(0)])])
+                 "cost": cost(value.cost)])
+    }
+
+    private static func cost(_ value: UsageCost?) -> JSONValue {
+        var fields: [String: JSONValue] = ["input": .int(0), "output": .int(0), "cacheRead": .int(0), "cacheWrite": .int(0), "total": .int(0)]
+        if let value {
+            fields["total"] = .double(value.total)
+            fields["totalFromProvider"] = .bool(value.source == .billed)
+            fields["oxKnown"] = .bool(true)
+        }
+        return .object(fields)
+    }
+
+    private static func cost(_ value: [String: JSONValue]?) -> UsageCost? {
+        guard let value, let total = value["total"]?.doubleValue, value["oxKnown"]?.boolValue == true || total > 0 else { return nil }
+        return UsageCost(total: total, source: value["totalFromProvider"]?.boolValue == true ? .billed : .estimated)
     }
 
     static func message(_ message: Message, provider: String, profileID: UUID? = nil) -> JSONValue {
@@ -209,6 +224,7 @@ nonisolated enum DurableMessageCodec {
             message.usage.cachedInput = usage["cacheRead"]?.intValue ?? 0
             message.usage.cacheWriteInput = usage["oxCacheWriteInputKnown"]?.boolValue == false ? nil : usage["cacheWrite"]?.intValue
             message.usage.totalTokens = usage["totalTokens"]?.intValue ?? 0
+            message.usage.cost = cost(usage["cost"]?.objectValue)
             return .assistant(message)
         case "toolResult":
             if let encoded = fields["details"]?.stringValue, let data = Data(base64Encoded: encoded) {

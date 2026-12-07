@@ -21,6 +21,7 @@ import { nativeFilePayloads } from "./file-payloads";
 import { fileRequest, nativeFiles } from "./files";
 import { composeIOSPrompt } from "./prompts";
 import { composeContext, conversationSections } from "./context";
+import { contextLayout } from "@openox/protocol/context-layout";
 import type { SystemPromptInput, TurnState } from "../../core/prompts";
 import { activeDevice, sameScope, type DeviceScope } from "../../core/device-context";
 import { decodeBase64, encodeBase64 } from "../../core/base64";
@@ -71,7 +72,8 @@ type Command = CommandScope & (
   | { action: "fileSaved"; path: string; saved: boolean }
   | { action: "fileMove"; path: string; prefix: string }
   | { action: "applicationLoad"; history?: ApplicationHistoryRequest | null }
-  | { action: "filesPrepare" | "publicFilesInventory" | "applicationSummary" | "applicationDelete" | "conversationMetadata" | "conversationContext"
+  | { action: "conversationContext"; layout?: boolean }
+  | { action: "filesPrepare" | "publicFilesInventory" | "applicationSummary" | "applicationDelete" | "conversationMetadata"
       | "profileExportCheck" | "observe" | "recoveryPlan" | "resume" | "abort" | "inspect" | "fileMounts" | "skillPackages" | "close" }
 );
 interface OpenedSession {
@@ -227,7 +229,9 @@ export class IOSAgentAdapter {
         await session.prepareConversation(reference);
         const conversation = await session.harness.conversation(session.conversations.id(reference), context);
         if (!conversation) throw new Error("Conversation not found");
-        return { messages: (await conversation.context(context)).messages.filter(message => message.role !== "system") };
+        const messages = (await conversation.context(context)).messages;
+        if (args.layout) return contextLayout(messages);
+        return { messages: messages.filter(message => message.role !== "system") };
       }
       case "conversationHistory": return session.conversations.history(required(), args.limit, args.historyCursor ?? undefined);
       case "conversationPresent": await session.conversations.present(required(), args.presentation ?? undefined); return {};

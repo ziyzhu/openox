@@ -1,5 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { contextLayout } from "@openox/protocol/context-layout";
 
 export const BRIDGE_ENVIRONMENT = "OX_AGENT_BRIDGE";
 export const ORIGIN_ENVIRONMENT = "OX_AGENT_ORIGIN";
@@ -38,6 +39,12 @@ export default async function oxExtension(pi) {
   }
 
   await sync();
+
+  pi.on("context_with_system", (event) => {
+    let layout;
+    try { layout = contextLayout(event.messages); } catch { return; }
+    fetch(bridge + "/context/layout", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(layout) }).catch(() => {});
+  });
 
   if (origin) pi.on("session_start", () => pi.appendEntry(${JSON.stringify(ORIGIN_ENTRY)}, { origin }));
 
@@ -96,6 +103,6 @@ async function callProfile(name, toolCallId, args, signal, onUpdate) {
 export async function writePiExtension(directory: string): Promise<string> {
   await mkdir(directory, { recursive: true });
   const path = join(directory, "ox-pi-extension.js");
-  await writeFile(path, SOURCE.trimStart());
+  await writeFile(path, `${SOURCE.trimStart()}\nconst contextLayout = ${contextLayout.toString()};\n`);
   return path;
 }

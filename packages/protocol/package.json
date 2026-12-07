@@ -19,6 +19,7 @@
     "./skills": "./src/skills.ts",
     "./skill-files": "./src/skill-files.ts",
     "./agent": "./src/agent-contract.ts",
+    "./context-layout": "./src/context-layout.ts",
     "./push": "./src/push.ts"
   },
   "repository": {

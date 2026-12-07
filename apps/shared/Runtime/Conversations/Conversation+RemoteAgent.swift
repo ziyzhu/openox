@@ -10,6 +10,22 @@ extension Conversation {
         remoteAgent.flatMap { RemoteAgentDirectory.shared.modelName($0.model, endpoint: $0.endpoint) }
     }
 
+    var contextWindow: Int? {
+        guard let remoteAgent else { return model.maxContext }
+        return RemoteAgentDirectory.shared.model(remoteAgent.model, endpoint: remoteAgent.endpoint)?.contextWindow
+    }
+
+    var latestContextFill: ConversationUsage.ContextFill? {
+        for case let .agent(turn, _) in turns.reversed() {
+            for generation in turn.generations.reversed() {
+                guard let input = generation.assistantMessage?.usage.input, input > 0 else { continue }
+                guard let limit = contextWindow, limit > 0 else { return nil }
+                return ConversationUsage.ContextFill(used: input, limit: limit)
+            }
+        }
+        return nil
+    }
+
     var remoteThinkingLevel: String? {
         remoteAgent.flatMap { $0.thinkingLevel ?? RemoteAgentDirectory.shared.defaultThinkingLevels[$0.endpoint] }
     }
@@ -522,6 +538,23 @@ extension Conversation {
         let status = try RemoteGitStatus.decode(try await callRepository("repositories.switch", root, ["branch": .string(branch)], timeout: .seconds(20)))
         updateRemoteSummary(root, status.summary)
         return status
+    }
+
+    func contextLayout() async throws -> ContextLayout {
+        let value: JSONValue
+        if let binding = remoteAgent {
+            guard let conversationID = binding.conversationID else { throw RemoteAgentError.invalidResponse("conversations.context") }
+            value = try await RemoteAgentDirectory.shared.client(for: binding.endpoint)
+                .call("conversations.context", .object(["id": .string(conversationID)]), timeout: .seconds(10))
+        } else {
+            try await durablePreparation?.value
+            guard let route = durableRoute else { throw RuntimeError.bridge("Pi conversation is not attached") }
+            value = try await route.session.runtime.command(.object(["action": .string("conversationContext"),
+                "conversationID": .int(route.conversationID), "layout": .bool(true)]))
+        }
+        let layout = try ContextLayout.decode(value).scaled(to: latestContextFill?.used)
+        Log.session.info("Conversation.contextLayout id=\(id) remote=\(remoteAgent != nil) categories=\(layout.categories.count) estimated=\(layout.estimatedTotal)")
+        return layout
     }
 
     private func callRepository(_ method: String, _ root: String, _ fields: [String: JSONValue], timeout: Duration) async throws -> JSONValue {

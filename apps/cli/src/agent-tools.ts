@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { Value } from "typebox/value";
-import { AgentSchemas, type AgentContext, type AgentTool, type AgentToolCallResult } from "@openox/protocol/agent";
+import { AgentSchemas, type AgentContext, type AgentContextLayout, type AgentTool, type AgentToolCallResult } from "@openox/protocol/agent";
 import { OX_UNAVAILABLE } from "./agent-pi-extension.ts";
 import { agentLog } from "./agent-log.ts";
 import type { AgentSocket } from "./agent-serve.ts";
 
-export type BridgeTarget = { id: string; context: AgentContext; tools: AgentTool[]; host: () => AgentSocket | undefined };
+export type BridgeTarget = { id: string; context: AgentContext; tools: AgentTool[]; host: () => AgentSocket | undefined; recordLayout: (layout: AgentContextLayout) => void };
 type Outcome = "ok" | "error" | "unavailable" | "cancelled" | "lost";
 type ToolCall = {
   socket: AgentSocket;
@@ -110,6 +110,12 @@ export class ToolBridge {
     if (!target) return new Response("Forbidden", { status: 403 });
     const path = route.join("/");
     if (request.method === "GET" && path === "context") return Response.json({ sections: target.context.sections, tools: target.tools });
+    if (request.method === "POST" && path === "context/layout") {
+      const body = await request.json().catch(() => undefined);
+      if (!Value.Check(AgentSchemas.AgentContextLayout, body)) return new Response("Invalid context layout", { status: 400 });
+      target.recordLayout(body as AgentContextLayout);
+      return new Response(null, { status: 204 });
+    }
     if (request.method === "POST" && path === "tools/call") {
       const body = await request.json().catch(() => undefined) as { toolCallId?: unknown; name?: unknown; args?: unknown } | undefined;
       if (typeof body?.toolCallId !== "string" || typeof body.name !== "string") return new Response("Invalid tool call", { status: 400 });

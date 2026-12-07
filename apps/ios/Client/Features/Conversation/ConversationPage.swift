@@ -95,6 +95,7 @@ struct ConversationPage: View {
         case modelPicker
         case serviceDetail(Service)
         case conversationFiles
+        case conversationUsage
         case repository(String)
 
         var id: String {
@@ -102,6 +103,7 @@ struct ConversationPage: View {
             case .modelPicker: "modelPicker"
             case .serviceDetail(let service): "serviceDetail:\(service.domain)"
             case .conversationFiles: "conversationFiles"
+            case .conversationUsage: "conversationUsage"
             case .repository(let root): "repository:\(root)"
             }
         }
@@ -541,6 +543,9 @@ struct ConversationPage: View {
                         Log.ui.info("ConversationPage.filePreview select conversation=\(conversation.id) filename=\(file.fileName)")
                     }
                     .presentationDetents([.medium, .large])
+                case .conversationUsage:
+                    ConversationUsageSheet(conversation: conversation)
+                        .presentationDetents([.medium, .large])
                 case .repository(let root):
                     GitRepositorySheet(conversation: conversation, root: root)
                         .presentationDetents([.medium, .large])
@@ -635,6 +640,7 @@ struct ConversationPage: View {
             onToggleTemporary: onToggleTemporary,
             onPickModel: { modalPresentation = .sheet(.modelPicker) },
             onShowFiles: { modalPresentation = .sheet(.conversationFiles) },
+            onShowUsage: { modalPresentation = .sheet(.conversationUsage) },
             onCopyTranscript: { copyTranscript(blockCount: blockCount) },
             onDeleteConversation: { alertPresentation = .deleteConversation }
         )

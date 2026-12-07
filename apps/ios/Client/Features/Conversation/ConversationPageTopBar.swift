@@ -10,6 +10,7 @@ struct ConversationPageTopBar: View {
     let onToggleTemporary: () -> Void
     let onPickModel: () -> Void
     let onShowFiles: () -> Void
+    let onShowUsage: () -> Void
     let onCopyTranscript: () -> Void
     let onDeleteConversation: () -> Void
 
@@ -34,12 +35,23 @@ struct ConversationPageTopBar: View {
         }
     }
 
+    private func usageTitle(_ conversation: Conversation) -> String {
+        guard let fill = conversation.latestContextFill else { return String(localized: "Usage") }
+        return String(localized: "Usage · \(fill.fraction.formatted(.percent.precision(.fractionLength(0))))")
+    }
+
     private func overflowMenu(conversation: Conversation) -> some View {
         ConversationOverflowMenu(size: iconButtonSize) {
             Button(action: onPickModel) {
                 Label(conversation.remoteAgent == nil ? "Models" : "Model", systemImage: "slider.horizontal.3")
             }
             .accessibilityIdentifier(A11yID.ConversationControls.modelMenuItem)
+            if blockCount > 0 {
+                Button(action: onShowUsage) {
+                    Label(usageTitle(conversation), systemImage: "chart.bar")
+                }
+                .accessibilityIdentifier(A11yID.ConversationControls.Usage.open)
+            }
             if hasFiles || blockCount > 0 {
                 Divider()
             }

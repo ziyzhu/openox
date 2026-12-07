@@ -70,6 +70,7 @@ nonisolated struct RemoteAgentModel: Equatable, Hashable, Identifiable, Sendable
     let name: String
     let reasoning: Bool
     var thinkingLevels: [String] = ["off"]
+    var contextWindow: Int?
 
     var id: String { "\(reference.provider)/\(reference.id)" }
 }
@@ -397,7 +398,8 @@ final class RemoteAgentDirectory {
         let reasoning = fields["reasoning"]?.boolValue ?? false
         let levels = fields["thinkingLevels"]?.arrayValue?.compactMap(\.stringValue)
         return RemoteAgentModel(reference: reference, name: fields["name"]?.stringValue ?? reference.id, reasoning: reasoning,
-                                thinkingLevels: levels ?? (reasoning ? ["off", "minimal", "low", "medium", "high"] : ["off"]))
+                                thinkingLevels: levels ?? (reasoning ? ["off", "minimal", "low", "medium", "high"] : ["off"]),
+                                contextWindow: fields["contextWindow"]?.intValue)
     }
 
     func model(_ reference: AgentModelReference?, endpoint: URL) -> RemoteAgentModel? {

@@ -237,6 +237,17 @@ nonisolated enum A11yID {
             static func delete(_ id: UUID) -> String { "conversation.children.delete.\(id.uuidString)" }
         }
 
+        enum Usage {
+            static let open = "conversation.usage.open"
+            static let sheet = "conversation.usage.sheet"
+            static let close = "conversation.usage.close"
+            static let context = "conversation.usage.context"
+            static let totals = "conversation.usage.totals"
+            static let layout = "conversation.usage.layout"
+            static let layoutUnavailable = "conversation.usage.layoutUnavailable"
+            static func layoutCategory(_ id: String) -> String { "conversation.usage.layout.\(id)" }
+        }
+
         enum GitRepository {
             static func chip(_ root: String) -> String { "conversation.gitRepository.\(root)" }
             static func turnChip(_ root: String, blockID: UUID) -> String { "conversation.message.\(blockID.uuidString).gitRepository.\(root)" }

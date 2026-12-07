@@ -68,6 +68,13 @@ export const AgentSchemas = {
     delivered: optional(B({ description: "Whether the send named by pendingMessageId reached this agent; absent when none was named." })),
   }),
   AgentConversationRequest: object("AgentConversationRequest", { id: conversationId() }),
+  AgentContextLayout: object("AgentContextLayout", {
+    categories: A(Type.Object({
+      id: S({ description: "system, tools, user, assistant, thinking, toolResults, attachments, or summary." }),
+      tokens: I({ minimum: 0, description: "Estimated tokens: characters / 4, images 1200." }),
+      parts: optional(A(Type.Object({ label: S(), tokens: I({ minimum: 0 }) }), { maxItems: 8 })),
+    })),
+  }, { description: "Estimated split of the last model request's context; empty until the conversation's first model call in this process." }),
   AgentSendRequest: object("AgentSendRequest", {
     id: conversationId(), text: S(), images: optional(A(Type.Object({ data: S(), mimeType: S() }))),
     delivery: optional(Type.Union([Type.Literal("prompt"), Type.Literal("steer"), Type.Literal("followUp")])),
@@ -176,6 +183,7 @@ export const AgentMethods = {
   "conversations.setThinking": method("AgentSetThinkingRequest", "AgentEmptyResult"),
   "conversations.compact": method("AgentConversationRequest", "AgentEmptyResult"),
   "conversations.rename": method("AgentRenameRequest", "AgentEmptyResult"),
+  "conversations.context": method("AgentConversationRequest", "AgentContextLayout"),
   "files.write": method("AgentFileWriteRequest", "AgentFileWriteResult"),
   "files.read": method("AgentFileReadRequest", "AgentFileReadResult"),
   "repositories.status": method("AgentRepositoryStatusRequest", "AgentRepositoryStatusResult"),
@@ -203,6 +211,7 @@ export const AgentRequiredMethods = [
 
 export type AgentMethodName = keyof typeof AgentMethods;
 export type AgentContext = Static<typeof AgentSchemas.AgentContext>;
+export type AgentContextLayout = Static<typeof AgentSchemas.AgentContextLayout>;
 export type AgentTool = Static<typeof AgentSchemas.AgentTool>;
 export type AgentDescription = Static<typeof AgentSchemas.AgentDescription>;
 export type AgentModel = Static<typeof AgentSchemas.AgentModel>;

@@ -109,7 +109,18 @@ nonisolated public struct Usage: Equatable, Sendable, Codable {
     public var cachedInput: Int = 0
     public var cacheWriteInput: Int?
     public var totalTokens: Int = 0
+    public var cost: UsageCost?
     public init() {}
+}
+
+nonisolated public struct UsageCost: Equatable, Sendable, Codable {
+    public enum Source: String, Sendable, Codable { case billed, estimated }
+    public var total: Double
+    public var source: Source
+    public init(total: Double, source: Source) {
+        self.total = total
+        self.source = source
+    }
 }
 
 nonisolated public enum StopReason: String, Sendable, Codable {

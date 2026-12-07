@@ -16,6 +16,28 @@
         }
       }
     },
+    "%@ billed" : {
+      "comment" : "Cost billed by the provider. The argument is a currency amount.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已计费 %@"
+          }
+        }
+      }
+    },
+    "%@ didn't report usage for this conversation." : {
+      "comment" : "Usage sheet when the agent reports no usage. The argument is the agent name.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 没有报告此对话的用量。"
+          }
+        }
+      }
+    },
     "%@ started a download." : {
       "comment" : "Conversation note when an opened website address is a file download. The argument is the host.",
       "localizations" : {
@@ -98,6 +120,17 @@
         }
       }
     },
+    "%lld failed" : {
+      "comment" : "Failed model calls count.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 次失败"
+          }
+        }
+      }
+    },
     "%lld need you" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -129,6 +162,17 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "%lld unreported" : {
+      "comment" : "Model calls without usage.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 次未报告"
           }
         }
       }
@@ -216,6 +260,39 @@
         }
       }
     },
+    "By model" : {
+      "comment" : "Usage sheet section with per-model totals.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按模型"
+          }
+        }
+      }
+    },
+    "Cache writes" : {
+      "comment" : "Tokens written to the prompt cache.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "缓存写入"
+          }
+        }
+      }
+    },
+    "Cached" : {
+      "comment" : "Cached input tokens.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "缓存命中"
+          }
+        }
+      }
+    },
     "Cancel download" : {
       "comment" : "Accessibility label for the button that cancels a browser download.",
       "localizations" : {
@@ -259,12 +336,45 @@
         }
       }
     },
+    "Context breakdown" : {
+      "comment" : "Accessibility label for the stacked context bar.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上下文构成图"
+          }
+        }
+      }
+    },
+    "Context breakdown isn't available for this conversation yet." : {
+      "comment" : "Shown when the context breakdown cannot be loaded.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此对话暂时无法显示上下文构成。"
+          }
+        }
+      }
+    },
     "Conversations that use it stay in Ox but can't continue until it's added again.\n%@" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "使用它的对话会保留在 Ox 中，但在重新添加前无法继续。\n%@"
+          }
+        }
+      }
+    },
+    "Cost" : {
+      "comment" : "Cost of model calls.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "费用"
           }
         }
       }
@@ -391,6 +501,28 @@
         }
       }
     },
+    "Earlier messages couldn't be loaded, so totals cover recent messages only." : {
+      "comment" : "Usage sheet notice.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法加载早前的消息，因此合计仅包含最近的消息。"
+          }
+        }
+      }
+    },
+    "Estimated from text length." : {
+      "comment" : "Footer under the context breakdown.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "根据文本长度估算。"
+          }
+        }
+      }
+    },
     "From %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -424,6 +556,28 @@
         }
       }
     },
+    "Model calls" : {
+      "comment" : "Number of model calls.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "模型调用"
+          }
+        }
+      }
+    },
+    "No model calls yet." : {
+      "comment" : "Usage sheet empty state.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "还没有模型调用。"
+          }
+        }
+      }
+    },
     "Only for private repositories. Use a token that can read the repository contents, such as a GitHub fine-grained token with read-only Contents access. It is saved in Secrets and never sent to the model." : {
       "localizations" : {
         "zh-Hans" : {
@@ -445,6 +599,17 @@
         }
       }
     },
+    "Replies" : {
+      "comment" : "Context category.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回复"
+          }
+        }
+      }
+    },
     "Saved “%@” to the conversation." : {
       "comment" : "Browser notice when a download is saved. The argument is the file name.",
       "localizations" : {
@@ -452,6 +617,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已将“%@”保存到对话。"
+          }
+        }
+      }
+    },
+    "Summarized" : {
+      "comment" : "Number of times earlier messages were summarized.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已总结"
+          }
+        }
+      }
+    },
+    "Summary of earlier" : {
+      "comment" : "Context category for the summary of earlier messages.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "早前内容摘要"
+          }
+        }
+      }
+    },
+    "System prompt" : {
+      "comment" : "Context category.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "系统提示词"
           }
         }
       }
@@ -709,6 +907,17 @@
         }
       }
     },
+    "This conversation" : {
+      "comment" : "Usage sheet section with conversation totals.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此对话"
+          }
+        }
+      }
+    },
     "This device is already added, or the configuration couldn't be saved." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -720,12 +929,56 @@
         }
       }
     },
+    "Tool definitions" : {
+      "comment" : "Context category.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "工具定义"
+          }
+        }
+      }
+    },
+    "Tool results" : {
+      "comment" : "Context category.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "工具结果"
+          }
+        }
+      }
+    },
     "Transcribing…" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在转文字…"
+          }
+        }
+      }
+    },
+    "Usage" : {
+      "comment" : "Conversation menu item and sheet title for token usage.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用量"
+          }
+        }
+      }
+    },
+    "Usage · %@" : {
+      "comment" : "Conversation menu item showing how full the context window is. The argument is a percentage.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用量 · %@"
           }
         }
       }
@@ -766,6 +1019,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "语音输入已就绪。轻点或按住麦克风即可说话。"
+          }
+        }
+      }
+    },
+    "What's in context" : {
+      "comment" : "Usage sheet section breaking the context into categories.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上下文构成"
+          }
+        }
+      }
+    },
+    "Your messages" : {
+      "comment" : "Context category.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的消息"
           }
         }
       }
@@ -14978,6 +15253,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "属于你"
+          }
+        }
+      }
+    },
+    "≥ %@" : {
+      "comment" : "Lower bound on cost. The argument is a currency amount.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "≥ %@"
           }
         }
       }

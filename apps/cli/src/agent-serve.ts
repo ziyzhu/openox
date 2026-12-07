@@ -15,6 +15,7 @@ import {
   type AgentFileWriteRequest,
   type AgentMethodName,
   type AgentModel,
+  type AgentContextLayout,
   type AgentModelRef,
   type AgentPromptNotification,
   type AgentPushRegistration,
@@ -71,6 +72,7 @@ type Conversation = {
   events: EventLog;
   deliveries: Map<string, Promise<{ disposition: string }>>;
   reply: string;
+  layout?: AgentContextLayout;
   idleTimer?: ReturnType<typeof setTimeout>;
 };
 type PiState = {
@@ -149,6 +151,7 @@ export class AgentServer {
     "conversations.setThinking": (params: { id: string; level: string }) => this.command(params.id, "set_thinking_level", { level: params.level }),
     "conversations.compact": (params: { id: string }) => this.command(params.id, "compact"),
     "conversations.rename": (params: { id: string; title: string }) => this.rename(params.id, params.title),
+    "conversations.context": async (params: { id: string }) => this.known(params.id).layout ?? { categories: [] },
     "files.write": (params: AgentFileWriteRequest) => this.writeFile(params),
     "files.read": (params: AgentFileReadRequest) => this.readFile(params),
     "repositories.status": (params: AgentRepositoryStatusRequest) => this.repositoryStatus(params),
@@ -171,7 +174,8 @@ export class AgentServer {
     this.home = home;
     this.bridge = new ToolBridge((token) => {
       const conversation = this.conversations.get(this.tokens.get(token) ?? "");
-      return conversation && { id: conversation.id, context: this.context(conversation), tools: conversation.tools, host: () => [...conversation.subscribers].at(-1) };
+      return conversation && { id: conversation.id, context: this.context(conversation), tools: conversation.tools, host: () => [...conversation.subscribers].at(-1),
+        recordLayout: (layout) => { conversation.layout = layout; } };
     });
     this.bridgeURL = this.bridge.start();
     this.server = Bun.serve({
