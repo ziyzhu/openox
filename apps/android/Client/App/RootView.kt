@@ -16,6 +16,8 @@ import ai.openox.ox.client.features.files.FilesPage
 import ai.openox.ox.client.features.onboarding.HostUnavailable
 import ai.openox.ox.client.features.profile.MemoryPage
 import ai.openox.ox.client.features.profile.ProfilePage
+import ai.openox.ox.client.features.credentials.SecretSettingsView
+import ai.openox.ox.client.features.services.ActionSettingsView
 import ai.openox.ox.client.features.services.RepositoriesPage
 import ai.openox.ox.client.features.services.ServicesPage
 import ai.openox.ox.client.features.settings.Appearance
@@ -201,6 +203,8 @@ internal fun androidx.navigation.NavGraphBuilder.settingsGraph(
                                     SettingsPage.Services -> ServicesRoute
                                     SettingsPage.Repositories -> RepositoriesRoute
                                     SettingsPage.Logs -> LogsRoute
+                                    SettingsPage.Permissions -> PermissionsRoute
+                                    SettingsPage.Secrets -> SecretsRoute
                                 },
                             )
                         },
@@ -212,11 +216,13 @@ internal fun androidx.navigation.NavGraphBuilder.settingsGraph(
         }
         composable<ProfileRoute> { entry ->
             SettingsHost(navigation, entry, hostModel) { model ->
-                ProfilePage(model, onOpen = { page ->
+                ProfilePage(model, local = hostModel.localHost != null, onOpen = { page ->
                     navigation.navigate(
                         when (page) {
                             SettingsPage.Memory -> MemoryRoute
                             SettingsPage.Files -> FilesRoute
+                            SettingsPage.Permissions -> PermissionsRoute
+                            SettingsPage.Secrets -> SecretsRoute
                             else -> SkillsRoute
                         },
                     )
@@ -236,6 +242,12 @@ internal fun androidx.navigation.NavGraphBuilder.settingsGraph(
             ServicesPage(services, hostModel::loadServices, onReload = { hostModel.reloadService(it) }, onRefreshAuth = { hostModel.refreshServiceAuth(it) }) { navigation.popBackStack() }
         }
         composable<RepositoriesRoute> { entry -> SettingsHost(navigation, entry, hostModel) { model -> RepositoriesPage(model) { navigation.popBackStack() } } }
+        composable<PermissionsRoute> {
+            hostModel.localHost?.let { host -> ActionSettingsView(host) { navigation.popBackStack() } }
+        }
+        composable<SecretsRoute> {
+            hostModel.localHost?.let { host -> SecretSettingsView(host.secrets) { navigation.popBackStack() } }
+        }
         composable<LogsRoute> { entry -> SettingsHost(navigation, entry, hostModel) { model -> LogsPage(model) { navigation.popBackStack() } } }
     }
 }

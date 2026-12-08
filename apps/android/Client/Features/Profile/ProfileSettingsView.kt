@@ -16,6 +16,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.DriveFileRenameOutline
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.Psychology
@@ -30,7 +32,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable
-fun ProfilePage(model: SettingsViewModel, onOpen: (SettingsPage) -> Unit, onBack: () -> Unit) {
+fun ProfilePage(model: SettingsViewModel, local: Boolean, onOpen: (SettingsPage) -> Unit, onBack: () -> Unit) {
     val state by model.profile.collectAsStateWithLifecycle()
     val profile = (state as? Loadable.Loaded)?.value
     var renaming by remember { mutableStateOf(false) }
@@ -49,6 +51,10 @@ fun ProfilePage(model: SettingsViewModel, onOpen: (SettingsPage) -> Unit, onBack
             SettingsRow(Icons.Outlined.FolderOpen, stringResource(R.string.files), tag = "settings.files") { onOpen(SettingsPage.Files) }
             if (model.supports("skills.list")) SettingsRow(Icons.Outlined.Lightbulb, stringResource(R.string.skills), tag = "settings.skills") { onOpen(SettingsPage.Skills) }
             SettingsRow(Icons.Outlined.Psychology, stringResource(R.string.memory), tag = "settings.memory") { onOpen(SettingsPage.Memory) }
+        }
+        if (local) SettingsGroup(null) {
+            SettingsRow(Icons.Outlined.Shield, stringResource(R.string.permissions), tag = "settings.actions") { onOpen(SettingsPage.Permissions) }
+            SettingsRow(Icons.Outlined.Key, stringResource(R.string.secrets), tag = "settings.secrets") { onOpen(SettingsPage.Secrets) }
         }
     }
     if (renaming && profile != null) {

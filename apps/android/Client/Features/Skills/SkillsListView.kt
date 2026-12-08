@@ -1,6 +1,8 @@
 package ai.openox.ox.client.features.skills
 
 import ai.openox.ox.R
+import ai.openox.ox.client.features.library.LibraryDestination
+import ai.openox.ox.client.features.library.LibraryEmptyNote
 import ai.openox.ox.client.ui.LocalOxColors
 import ai.openox.ox.client.ui.MessageRow
 import ai.openox.ox.client.ui.Outlined
@@ -30,7 +32,9 @@ fun SkillsPage(skills: List<SkillRow>, onLoad: () -> Unit, onBack: () -> Unit) {
     SettingsScaffold(stringResource(R.string.skills), "settings.skillsPage", onBack = onBack) {
         SearchField(search, stringResource(R.string.search_skills), "settings.skills.search", inset = 0.dp, fill = MaterialTheme.colorScheme.surface)
         val rows = skills.filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) || it.description.contains(query.trim(), ignoreCase = true) }
-        SettingsGroup(null) {
+        if (skills.isEmpty()) {
+            LibraryEmptyNote(LibraryDestination.Skills, stringResource(R.string.skills_empty_title), stringResource(R.string.skills_empty_detail))
+        } else SettingsGroup(null) {
             if (rows.isEmpty()) MessageRow(stringResource(R.string.skills_empty))
             rows.forEach { skill ->
                 SettingsRow(Icons.Outlined.Lightbulb, "/${skill.name}", subtitle = skill.description, tag = "settings.skill.${skill.name}", chevron = false, onClick = null)

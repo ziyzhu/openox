@@ -91,6 +91,39 @@ class Secret(context: Context, private val indexFile: File) {
     }
 
     @Synchronized
+    fun entry(key: String): SecretEntry? = index().entries.firstOrNull { it.key == key }
+
+    /** Types entries whose stored fields match a known type, as iOS Secret.inferMissingTypes. */
+    @Synchronized
+    fun inferMissingTypes() {
+        val current = index()
+        var changed = 0
+        val entries = current.entries.map { entry ->
+            if (entry.type != null) return@map entry
+            val type = runCatching { fields(entry.key) }.getOrNull()?.keys?.let(SecretType::matching) ?: return@map entry
+            changed += 1
+            entry.copy(type = type)
+        }
+        if (changed == 0) return
+        save(current.copy(entries = entries))
+        OxLog.info("secret.inferTypes", "typed" to changed)
+    }
+
+    /** Gives an untyped entry a type by choosing which stored field fills each typed field, as iOS Secret.mapFields. */
+    @Synchronized
+    fun mapFields(key: String, type: SecretType, mapping: Map<String, String>) {
+        val current = index()
+        val entry = current.entries.firstOrNull { it.key == key }?.takeIf { it.type == null } ?: throw SecretError("Secret entry does not need setup")
+        val stored = fields(key) ?: throw SecretError("Secret entry does not need setup")
+        val mapped = type.fields.associateWith { field ->
+            mapping[field]?.let(stored::get)?.takeIf { it.isNotEmpty() } ?: throw SecretError("Choose a stored field for $field")
+        }
+        values.write("secret:$key", JsonObject(mapped.toSortedMap().mapValues { JsonPrimitive(it.value) }).toString())
+        save(current.copy(entries = current.entries.map { if (it.key == key) entry.copy(type = type) else it }))
+        OxLog.info("secret.mapFields", "key" to key, "type" to type.raw)
+    }
+
+    @Synchronized
     fun delete(key: String) {
         val current = index()
         values.remove("secret:$key")

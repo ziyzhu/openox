@@ -62,6 +62,7 @@ class HostViewModel(application: Application) : AndroidViewModel(application) {
     private var lastStatuses: Map<String, String> = emptyMap()
 
     private var local: LocalHost? = null
+    val localHost: LocalHost? get() = local
     private val _allowsConnections = MutableStateFlow<Boolean?>(null)
     val allowsConnections: StateFlow<Boolean?> = _allowsConnections.asStateFlow()
 

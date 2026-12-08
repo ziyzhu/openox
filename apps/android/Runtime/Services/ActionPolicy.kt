@@ -119,6 +119,17 @@ class ActionPolicies(private val file: File) {
 
     fun policy(action: String, actionDefault: ActionPolicy): ActionPolicy = current.policy(action, actionDefault)
 
+    fun setDefaultPolicy(policy: ActionPolicy?): Boolean {
+        if (current.defaultPolicy == policy) return true
+        return update { it.copy(defaultPolicy = policy) }.also { if (it) OxLog.info("actionPolicy.default", "policy" to (policy?.raw ?: "automatic")) }
+    }
+
+    fun setSourcePolicy(policy: ActionPolicy?, source: String): Boolean {
+        if (current.sources[source] == policy) return true
+        return update { config -> config.copy(sources = if (policy == null) config.sources - source else config.sources + (source to policy)) }
+            .also { if (it) OxLog.info("actionPolicy.source", "source" to source, "policy" to (policy?.raw ?: "inherited")) }
+    }
+
     fun setPolicy(policy: ActionPolicy?, action: String): Boolean {
         if (current.actions[action] == policy) return true
         return update { config -> config.copy(actions = if (policy == null) config.actions - action else config.actions + (action to policy)) }

@@ -127,6 +127,26 @@ class RemoteAgentDirectory(private val file: File, private val http: OkHttpClien
         OxLog.info("remoteAgentDirectory.default", "endpoint" to (endpoint ?: "local"))
     }
 
+    fun setDefaultModel(model: AgentModelReference?, endpoint: String) {
+        if (agent(endpoint) == null) return
+        save(configuration.copy(agents = configuration.agents.map { if (it.endpoint == endpoint) it.copy(model = model) else it }))
+        OxLog.info("remoteAgentDirectory.defaultModel", "endpoint" to endpoint, "model" to (model?.let { "${it.provider}/${it.id}" } ?: "agent"))
+    }
+
+    fun machine(endpoint: String): String? = (statuses[endpoint] as? RemoteAgentStatus.Online)?.machine
+
+    fun cwd(endpoint: String): String? = (statuses[endpoint] as? RemoteAgentStatus.Online)?.cwd
+
+    fun modelName(reference: AgentModelReference?, endpoint: String): String? {
+        val wanted = reference ?: defaultModels[endpoint] ?: return null
+        return models[endpoint]?.firstOrNull { it.reference == wanted }?.name ?: wanted.id
+    }
+
+    fun model(reference: AgentModelReference?, endpoint: String): RemoteAgentModel? {
+        val wanted = reference ?: defaultModels[endpoint] ?: return null
+        return models[endpoint]?.firstOrNull { it.reference == wanted }
+    }
+
     fun newConversationModel(endpoint: String): AgentModelReference? = agent(endpoint)?.model ?: defaultModels[endpoint]
 
     private fun forget(endpoint: String) {

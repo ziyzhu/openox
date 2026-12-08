@@ -12,6 +12,7 @@ import ai.openox.ox.android.remote.ProfileRow
 import ai.openox.ox.android.remote.RepositoryRow
 import ai.openox.ox.android.remote.ServiceRow
 import ai.openox.ox.client.HostState
+import ai.openox.ox.client.OxLinks
 import ai.openox.ox.client.ProvidersState
 import ai.openox.ox.client.features.providers.ModelSheet
 import ai.openox.ox.client.features.providers.ProvidersSheet
@@ -164,6 +165,8 @@ sealed interface SettingsPage {
     data object Services : SettingsPage
     data object Repositories : SettingsPage
     data object Logs : SettingsPage
+    data object Permissions : SettingsPage
+    data object Secrets : SettingsPage
 }
 
 @Composable
@@ -235,8 +238,8 @@ fun SettingsScreen(model: SettingsViewModel, environment: SettingsEnvironment, p
             SettingsRow(Icons.Outlined.IosShare, stringResource(R.string.app_logs_share), tag = "settings.appLogs", chevron = false) { platform.shareLogs() }
         }
         SettingsGroup(stringResource(R.string.community)) {
-            SettingsRow(Icons.Outlined.Forum, "Discord", tag = "settings.discord", chevron = false) { uri.openUri(DISCORD) }
-            SettingsRow(Icons.Outlined.Code, "GitHub", tag = "settings.github", chevron = false) { uri.openUri(GITHUB) }
+            SettingsRow(Icons.Outlined.Forum, "Discord", tag = "settings.discord", chevron = false) { uri.openUri(OxLinks.discord) }
+            SettingsRow(Icons.Outlined.Code, "GitHub", tag = "settings.github", chevron = false) { uri.openUri(OxLinks.github) }
         }
         Text(
             stringResource(R.string.app_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
@@ -307,10 +310,6 @@ fun locationLabel(profile: ProfileRow): String = when (profile.location) {
     "iCloud", "icloud" -> stringResource(R.string.location_icloud)
     else -> stringResource(R.string.location_external)
 }
-
-private const val DISCORD = "https://discord.gg/Sre9DaKAAg"
-
-private const val GITHUB = "https://github.com/ziyzhu/openox"
 
 sealed interface Loadable<out T> {
     data object Loading : Loadable<Nothing>

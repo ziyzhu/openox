@@ -70,6 +70,10 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object LogsRoute
 
+@Serializable data object PermissionsRoute
+
+@Serializable data object SecretsRoute
+
 internal data class ChatSession(val id: String?, val nonce: Long)
 
 internal val slide = spring<IntOffset>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)

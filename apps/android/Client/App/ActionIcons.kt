@@ -9,6 +9,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import ai.openox.ox.client.features.library.OxActionIconKind
+import ai.openox.ox.runtime.vm.Actions
 
 @Composable
 fun OxMark(modifier: Modifier = Modifier, color: Color, faint: Color) {
@@ -30,3 +32,19 @@ fun OxMark(modifier: Modifier = Modifier, color: Color, faint: Color) {
         }
     }
 }
+
+fun Actions.iconKind(action: String): OxActionIconKind? {
+    if (action !in builtIn) return null
+    if (action == appRenameConversation || action.startsWith("ox.user.")) return OxActionIconKind.Conversations
+    if (action.startsWith("ox.provider.") || action.startsWith("ox.app.") || action.startsWith("ox.secret.")) return OxActionIconKind.Device
+    if (action.startsWith("ox.service.")) return OxActionIconKind.Services
+    if (action.startsWith("ox.vision.")) return OxActionIconKind.Files
+    if (action.startsWith("ox.skill.")) return OxActionIconKind.Skills
+    if (action.startsWith("ox.memory.")) return OxActionIconKind.Memory
+    if (action.startsWith("ox.web.")) return OxActionIconKind.Web
+    if (action.startsWith("ox.fs.") || action == outputRead) return OxActionIconKind.Files
+    if (action.startsWith("ox.widget.")) return OxActionIconKind.Widgets
+    return OxActionIconKind.Code
+}
+
+fun Actions.iconKindForLabel(label: String): OxActionIconKind? = builtIn.firstOrNull { this.label(it) == label }?.let { iconKind(it) }
