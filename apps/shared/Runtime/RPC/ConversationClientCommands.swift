@@ -30,6 +30,7 @@ extension ProfileProtocol {
         let parentId: String?
         let parentTitle: String?
         let contextFill: ConversationUsageResult.Fill?
+        let agentName: String
 
         @MainActor
         init(_ conversation: Conversation, manager: ConversationManager) {
@@ -53,6 +54,7 @@ extension ProfileProtocol {
             parentId = conversation.parentID?.uuidString
             parentTitle = conversation.parentID.flatMap { manager.summary($0)?.displayTitle }
             contextFill = conversation.latestContextFill.map { ConversationUsageResult.Fill(used: $0.used, limit: $0.limit) }
+            agentName = conversation.remoteAgentName ?? Device.localAgentName
         }
     }
 

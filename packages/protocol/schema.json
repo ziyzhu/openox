@@ -1754,6 +1754,9 @@
         },
         "contextFill": {
           "$ref": "#/definitions/ContextFill"
+        },
+        "agentName": {
+          "type": "string"
         }
       },
       "additionalProperties": true

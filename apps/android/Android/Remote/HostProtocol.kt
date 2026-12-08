@@ -104,6 +104,7 @@ data class ConversationView(
     val parentId: String? = null,
     val parentTitle: String? = null,
     val contextFill: ContextFill? = null,
+    val agentName: String? = null,
 )
 
 @Serializable

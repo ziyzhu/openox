@@ -141,6 +141,7 @@ fun ChatScreen(model: ChatViewModel, environment: ChatEnvironment, platform: Pla
     }
     var confirmDelete by remember { mutableStateOf(false) }
     var showingUsage by remember { mutableStateOf(false) }
+    var showingFiles by remember { mutableStateOf(false) }
     var confirmBranch by remember { mutableStateOf<TranscriptItem.AgentContent?>(null) }
     var renaming by remember { mutableStateOf(false) }
     val defaultModel = (environment.providers as? ProvidersState.Loaded)?.defaultModel
@@ -211,7 +212,7 @@ fun ChatScreen(model: ChatViewModel, environment: ChatEnvironment, platform: Pla
     val density = LocalDensity.current
     Box(Modifier.fillMaxSize().background(LocalOxColors.current.conversationSurface).imePadding()) {
         when (val load = state.load) {
-            LoadState.Loading -> Unit
+            LoadState.Loading -> ConversationOpeningShell(showsLoader = true)
             is LoadState.Failed -> Column(
                 Modifier.fillMaxSize().padding(OxSpacing.xl),
                 verticalArrangement = Arrangement.spacedBy(OxSpacing.md, Alignment.CenterVertically),
@@ -239,9 +240,12 @@ fun ChatScreen(model: ChatViewModel, environment: ChatEnvironment, platform: Pla
             canChangeModel = model.capabilities.setModel,
             canRename = model.capabilities.rename,
             canDelete = model.capabilities.delete,
+            hasFiles = model.capabilities.attachments && conversationFiles(state.items).isNotEmpty(),
             onSidebar = environment.onOpenSidebar,
             onModel = { choosingModel = true },
             onTemporary = { model.setTemporary(!state.temporary) },
+            onFiles = { showingFiles = true },
+            onParent = environment.onOpenConversation,
             onCopy = { actions.copy(model.transcriptText()) },
             onExport = { platform.shareText(model.transcriptText()) },
             onRename = { renaming = true },
@@ -303,6 +307,12 @@ fun ChatScreen(model: ChatViewModel, environment: ChatEnvironment, platform: Pla
     steps?.let { item -> StepsSheet(item) { steps = null } }
     state.conversationId?.takeIf { showingUsage }?.let { id ->
         ConversationUsageSheet(model.client, id, state.items.size) { showingUsage = false }
+    }
+    if (showingFiles) {
+        ConversationFilesSheet(conversationFiles(state.items), onOpenFile = { file ->
+            showingFiles = false
+            model.open(file)
+        }) { showingFiles = false }
     }
     if (choosingModel) {
         ModelSheet(environment.providers, state.model, environment.loadProviders, onChoose = { chosen: ChatModel ->
@@ -512,6 +522,7 @@ data class ChatState(
     val editing: TranscriptItem.UserText? = null,
     val notice: Notice? = null,
     val contextFill: ai.openox.ox.android.remote.ContextFill? = null,
+    val agentName: String? = null,
 ) {
     val isDraft: Boolean get() = conversationId == null || (items.isEmpty() && queued.isEmpty() && !phase.isActive)
 }
@@ -840,6 +851,7 @@ class ChatViewModel(internal val client: HostClient, initialId: String?, default
                 parentId = view.parentId,
                 parentTitle = view.parentTitle,
                 contextFill = view.contextFill,
+                agentName = view.agentName,
                 phase = nextPhase(previous.phase, view.isBusy, view.blocks.size, view.pendingPrompt != null),
                 notice = previous.notice?.takeUnless { it.connection },
             )

@@ -52,7 +52,6 @@
     <string name="delete_conversation_message">This removes the conversation from the Host. It can’t be undone.</string>
 
     <string name="open_sidebar">Open conversation history</string>
-    <string name="model_default">Default model</string>
     <string name="models">Models</string>
     <string name="search_models">Search models</string>
     <string name="temporary_toggle">Start temporary conversation</string>
@@ -279,4 +278,12 @@
         <item quantity="other">%1$d files</item>
     </plurals>
     <string name="copy_code">Copy code</string>
+    <string name="deleted_conversation">Deleted conversation</string>
+    <string name="agent_named">Agent: %1$s</string>
+    <string name="open_named">Open %1$s</string>
+    <string name="parent_deleted">Parent was deleted</string>
+    <string name="agent_and_model">Agent and Model</string>
+    <string name="on">On</string>
+    <string name="off">Off</string>
+    <string name="temporary_toggle_off">Turn off temporary conversation</string>
 </resources>

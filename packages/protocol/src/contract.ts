@@ -141,7 +141,7 @@ export const Schemas = {
     id: S(), title: S(), providerId: S(), model: R("ProviderModel"), temporary: B(), blocks: A(R("Block")), isBusy: B(),
     status: S(), pendingPrompt: optional(R("PendingConversationPrompt")), turnEnding: optional(R("TurnEnding")),
     followIntents: A(R("FollowIntent")), queued: A(R("QueuedConversationMessage")), services: A(S()),
-    parentId: optional(S()), parentTitle: optional(S()), contextFill: optional(R("ContextFill")),
+    parentId: optional(S()), parentTitle: optional(S()), contextFill: optional(R("ContextFill")), agentName: optional(S()),
   }),
   ConversationViewResult: object("ConversationViewResult", { data: R("ConversationView") }),
   UsageTally: object("UsageTally", {

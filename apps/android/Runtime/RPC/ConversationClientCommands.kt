@@ -105,6 +105,7 @@ internal suspend fun LocalHost.view(session: Session): JsonElement {
             }
             putJsonArray("services") { services.attached(session.number).sorted().forEach { add(it) } }
             contextFill(session)?.let { putJsonObject("contextFill") { put("used", it.used); put("limit", it.limit) } }
+            put("agentName", session.remoteAgent?.let { remoteAgents.displayName(it.endpoint) } ?: ai.openox.ox.platform.Device.localAgentName)
         }
     }
 }
