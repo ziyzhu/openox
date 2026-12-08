@@ -61,7 +61,19 @@ val List<ContentBlock>.concatenatedText: String get() = filterIsInstance<Content
 val List<ContentBlock>.toolCalls: List<ToolCall> get() = filterIsInstance<ContentBlock.Call>().map { it.call }
 
 /** Token usage, as iOS Usage. */
-data class Usage(val input: Int = 0, val output: Int = 0, val cachedInput: Int = 0, val cacheWriteInput: Int? = null, val totalTokens: Int = 0)
+data class Usage(
+    val input: Int = 0,
+    val output: Int = 0,
+    val cachedInput: Int = 0,
+    val cacheWriteInput: Int? = null,
+    val totalTokens: Int = 0,
+    val cost: UsageCost? = null,
+)
+
+/** A generation's cost, as iOS UsageCost: billed by the provider or estimated from list prices. */
+data class UsageCost(val total: Double, val source: Source) {
+    enum class Source(val raw: String) { Billed("billed"), Estimated("estimated") }
+}
 
 /** Assistant stop reasons, as iOS StopReason. */
 enum class StopReason(val raw: String) { Pending("pending"), Stop("stop"), Length("length"), ToolUse("toolUse"), Error("error"), Aborted("aborted") }

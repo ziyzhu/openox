@@ -14,6 +14,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import okhttp3.OkHttpClient
 
 @Serializable
@@ -42,7 +43,7 @@ data class RemoteAgentConfiguration(val format: Int = 1, val agents: List<Remote
     }
 }
 
-data class RemoteAgentModel(val reference: AgentModelReference, val name: String, val reasoning: Boolean, val thinkingLevels: List<String>)
+data class RemoteAgentModel(val reference: AgentModelReference, val name: String, val reasoning: Boolean, val thinkingLevels: List<String>, val contextWindow: Int? = null)
 
 sealed interface RemoteAgentStatus {
     data object Checking : RemoteAgentStatus
@@ -173,7 +174,11 @@ class RemoteAgentDirectory(private val file: File, private val http: OkHttpClien
         val reference = reference(fields) ?: return null
         val reasoning = (fields?.get("reasoning") as? JsonPrimitive)?.booleanOrNull ?: false
         val levels = (fields?.get("thinkingLevels") as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
-        return RemoteAgentModel(reference, fields?.text("name") ?: reference.id, reasoning, levels ?: if (reasoning) listOf("off", "minimal", "low", "medium", "high") else listOf("off"))
+        return RemoteAgentModel(
+            reference, fields?.text("name") ?: reference.id, reasoning,
+            levels ?: if (reasoning) listOf("off", "minimal", "low", "medium", "high") else listOf("off"),
+            (fields?.get("contextWindow") as? JsonPrimitive)?.intOrNull,
+        )
     }
 
     companion object {

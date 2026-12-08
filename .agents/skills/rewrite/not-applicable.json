@@ -40,6 +40,7 @@
     "apps/ios/Client/Features/Conversation/ConversationContextMenuPreviews.swift": "UIKit context-menu previews; Android uses dropdown menus without previews.",
     "apps/ios/Client/Features/Library/LibraryContextMenuPreviews.swift": "UIKit context-menu preview surface; see ConversationContextMenuPreviews.",
     "apps/ios/Client/UI/ImmediateScrollTouches.swift": "UIScrollView delaysContentTouches workaround; not needed in Compose.",
-    "apps/ios/Client/UI/WebPageMountCoordinator.swift": "Moves one WKWebView between SwiftUI hosts; Android hosts WebViews in BrowserOverlay."
+    "apps/ios/Client/UI/WebPageMountCoordinator.swift": "Moves one WKWebView between SwiftUI hosts; Android hosts WebViews in BrowserOverlay.",
+    "apps/ios/Runtime/SuspensionGuard.swift": "iOS process suspension: holds a ProcessInfo expiring activity so iOS does not suspend Ox while it holds the shared SQLite lock; Android does not kill apps for holding file locks."
   }
 }

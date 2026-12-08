@@ -10,6 +10,7 @@ import ai.openox.ox.runtime.agent.ThinkingContent
 import ai.openox.ox.runtime.agent.ToolCall
 import ai.openox.ox.runtime.agent.ToolResultMessage
 import ai.openox.ox.runtime.agent.Usage
+import ai.openox.ox.runtime.agent.UsageCost
 import ai.openox.ox.runtime.agent.UserMessage
 import ai.openox.ox.runtime.conversations.ConversationDates
 import ai.openox.ox.runtime.conversations.string
@@ -96,6 +97,7 @@ object DurableMessageCodec {
                 put("cacheWrite", assistant.usage.cacheWriteInput ?: 0)
                 put("oxCacheWriteInputKnown", assistant.usage.cacheWriteInput != null)
                 put("totalTokens", assistant.usage.totalTokens)
+                put("cost", cost(assistant.usage.cost))
             })
             put("stopReason", assistant.stopReason.raw)
             assistant.errorMessage?.let { put("errorMessage", it) }
@@ -113,6 +115,26 @@ object DurableMessageCodec {
             put("isError", result.isError)
             put("timestamp", result.timestamp)
         }
+    }
+
+    private fun cost(value: UsageCost?): JsonObject = buildJsonObject {
+        put("input", 0)
+        put("output", 0)
+        put("cacheRead", 0)
+        put("cacheWrite", 0)
+        if (value == null) put("total", 0)
+        else {
+            put("total", value.total)
+            put("totalFromProvider", value.source == UsageCost.Source.Billed)
+            put("oxKnown", true)
+        }
+    }
+
+    private fun cost(value: JsonObject?): UsageCost? {
+        val total = (value?.get("total") as? JsonPrimitive)?.doubleOrNull ?: return null
+        if ((value["oxKnown"] as? JsonPrimitive)?.booleanOrNull != true && total <= 0) return null
+        val billed = (value["totalFromProvider"] as? JsonPrimitive)?.booleanOrNull == true
+        return UsageCost(total, if (billed) UsageCost.Source.Billed else UsageCost.Source.Estimated)
     }
 
     fun decode(value: JsonElement, includeTransientReferences: Boolean = true): Message {
@@ -142,6 +164,7 @@ object DurableMessageCodec {
                         cachedInput = count("cacheRead"),
                         cacheWriteInput = if ((usage?.get("oxCacheWriteInputKnown") as? JsonPrimitive)?.booleanOrNull == false) null else count("cacheWrite"),
                         totalTokens = count("totalTokens"),
+                        cost = cost(usage?.get("cost") as? JsonObject),
                     ),
                     stopReason = StopReason.entries.firstOrNull { it.raw == fields["stopReason"].string() } ?: StopReason.Pending,
                     errorMessage = fields["errorMessage"].string(),
