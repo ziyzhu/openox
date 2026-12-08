@@ -1,4 +1,4 @@
-# Agents
+# Ox CLI agents
 
 Each Ox conversation runs on an agent. The local agent runs inside Ox on your device. A remote agent is pi running on your computer, which Ox reaches over Tailscale. Both use Ox's tools, memory and context.
 
@@ -29,7 +29,7 @@ Before you start, sign in to Tailscale on the computer and on your phone with th
 
    The CLI tells you when a newer release is available; run `ox update` to install it.
 
-   To build it from source instead, follow the Ox CLI section of the setup guide.
+   To build it from source instead, see [SETUP.md](../../SETUP.md#install-the-cli).
 
 2. Sign pi in to a model provider.
 

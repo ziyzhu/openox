@@ -8,7 +8,7 @@ const configPath = "apps/ios/Local.xcconfig";
 const exampleTeam = "ABCDE12345";
 const exampleBundle = "com.example.openox";
 const validTeam = (id: string) => /^[A-Z0-9]{10}$/.test(id) && id !== exampleTeam;
-const teamHelp = "Use --team-id <ID>. To find it, see .agents/skills/setup/SKILL.md#build-and-run-on-an-iphone.";
+const teamHelp = "Use --team-id <ID>. To find it, see SETUP.md#build-for-your-iphone.";
 
 async function signingTeams(): Promise<string[]> {
   const [identities, certificates] = await Promise.all([

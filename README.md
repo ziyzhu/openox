@@ -34,14 +34,14 @@ Watch Ox use LinkedIn to find jobs, build an integration with Workday on the fly
 
 Run Ox on your iPhone with **Ox for iOS**, available on the [App Store](https://apps.apple.com/us/app/ox-self-evolving-agent/id6802224502).
 
-To build and run your own Ox from this repository, follow the [setup guide](.agents/skills/setup/SKILL.md).
+To build and run your own Ox from this repository, follow [SETUP.md](SETUP.md).
 
 ## How it works
 
 - **Ox** is malleable. Change settings by chatting with it.
 - **Ox Client** is where you chat with Ox: the app, which opens the Profile on your device, or the `ox` CLI, which can also open the Profile active on another device such as your Mac for long-running tasks.
 - **Ox VM** provides a persistent execution environment with a common interface across supported devices.
-- **Ox Agent** builds on [Pi Durable](https://earendil.com/posts/pi-durable/) and uses Code Mode to interact with the Ox VM. A conversation can also run on pi on another machine with `ox agent serve`; see the [agent setup guide](.agents/skills/setup/references/agents.md).
+- **Ox Agent** builds on [Pi Durable](https://earendil.com/posts/pi-durable/) and uses Code Mode to interact with the Ox VM. A conversation can also run on pi on another machine with `ox agent serve`; see [apps/cli/README.md](apps/cli/README.md).
 - **Ox Profile** keeps your memory, conversations and settings in a plain folder that you can move between devices. Secrets and website logins stay on each device, separate for each Profile.
 - **Ox Repository** packages services and skills in Git, so you can share capabilities with other Ox users.
 
@@ -56,7 +56,7 @@ The internet started small and open. Google became the organizing layer. Then ca
 OpenOx is developed by [@ziyzhu](https://x.com/ziyzhu) and users like you. We welcome both pull requests and issues on GitHub.
 
 - Join the [community Discord](https://discord.gg/Sre9DaKAAg).
-- Check the [development setup and contribution guide](.agents/skills/setup/SKILL.md) for CLI, macOS, and iOS workflows.
+- Check [SETUP.md](SETUP.md) for CLI, macOS, and iOS workflows.
 
 ## Troubleshooting
 
