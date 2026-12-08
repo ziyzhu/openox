@@ -57,6 +57,9 @@ class HostClient(val endpoint: HostEndpoint, private val connection: HostLink) {
     suspend fun getConversation(id: String): ConversationSnapshot =
         snapshot(call("conversations.get", GetConversationResult.serializer(), conversation(id)))
 
+    suspend fun conversationUsage(id: String): ConversationUsageResult =
+        call("conversations.usage", ConversationUsageResult.serializer(), conversation(id))
+
     suspend fun viewConversation(id: String): ConversationView =
         call("conversations.view", ConversationViewResult.serializer(), conversation(id)).data
 

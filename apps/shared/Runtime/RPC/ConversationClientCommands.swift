@@ -29,6 +29,7 @@ extension ProfileProtocol {
         let services: [String]
         let parentId: String?
         let parentTitle: String?
+        let contextFill: ConversationUsageResult.Fill?
 
         @MainActor
         init(_ conversation: Conversation, manager: ConversationManager) {
@@ -51,6 +52,7 @@ extension ProfileProtocol {
             services = conversation.attachedServices.map(\.domain)
             parentId = conversation.parentID?.uuidString
             parentTitle = conversation.parentID.flatMap { manager.summary($0)?.displayTitle }
+            contextFill = conversation.latestContextFill.map { ConversationUsageResult.Fill(used: $0.used, limit: $0.limit) }
         }
     }
 
@@ -83,6 +85,59 @@ extension ProfileProtocol {
 
     struct ConversationViewResult: Encodable {
         let data: ConversationView
+    }
+
+    struct ConversationUsageResult: Encodable {
+        struct Tally: Encodable {
+            let calls, unreported, failed, input, cachedInput: Int
+            let cacheWriteInput: Int?
+            let output: Int
+            let cost: String?
+            let costTotal: Double
+            let costedCalls: Int
+
+            init(_ tally: ConversationUsage.Tally) {
+                calls = tally.calls
+                unreported = tally.unreported
+                failed = tally.failed
+                input = tally.input
+                cachedInput = tally.cachedInput
+                cacheWriteInput = tally.cacheWriteInput
+                output = tally.output
+                cost = tally.cost?.rawValue
+                costTotal = tally.costTotal
+                costedCalls = tally.costedCalls
+            }
+        }
+
+        struct ModelRow: Encodable {
+            let model: String
+            let tally: Tally
+        }
+
+        struct Fill: Encodable {
+            let used: Int
+            let limit: Int
+        }
+
+        struct Part: Encodable {
+            let label: String
+            let tokens: Int
+        }
+
+        struct Entry: Encodable {
+            let id: String
+            let tokens: Int
+            let parts: [Part]?
+        }
+
+        let complete: Bool
+        let agentName: String
+        let total: Tally
+        let models: [ModelRow]
+        let compactions: Int
+        let contextFill: Fill?
+        let layout: [Entry]?
     }
 
     struct ConversationIDResult: Encodable {
@@ -140,6 +195,37 @@ extension ProfileProtocol {
             } catch {
                 reply.failure(error.localizedDescription)
             }
+        }
+    }
+
+    @MainActor
+    static func handleConversationUsage(_ command: ConversationIDRequest, conversationManager: ConversationManager, reply: ProfileRPC.Reply) {
+        clientConversation("conversations.usage", command.conversationId, manager: conversationManager, reply: reply) { conversation in
+            let complete = (try? await conversation.loadCompleteHistory()) != nil
+            let usage = ConversationUsage(turns: conversation.turns)
+            let layout: ContextLayout?
+            do { layout = try await conversation.contextLayout() } catch {
+                layout = nil
+                Log.agent.info("ProfileRPC.conversations.usage layoutUnavailable conversation=\(conversation.id) error=\(LogPrivacy.text(error.localizedDescription, limit: 200))")
+            }
+            let fill = conversation.latestContextFill
+            let models: [ConversationUsageResult.ModelRow] = usage.models.map {
+                ConversationUsageResult.ModelRow(model: $0.model, tally: ConversationUsageResult.Tally($0.tally))
+            }
+            let entries: [ConversationUsageResult.Entry]? = layout?.categories.map { entry in
+                ConversationUsageResult.Entry(id: entry.id.rawValue, tokens: entry.tokens,
+                                              parts: entry.parts?.map { ConversationUsageResult.Part(label: $0.label, tokens: $0.tokens) })
+            }
+            Log.agent.info("ProfileRPC.conversations.usage conversation=\(conversation.id) complete=\(complete) calls=\(usage.total.calls) layout=\(entries != nil)")
+            reply.success(ConversationUsageResult(
+                complete: complete,
+                agentName: conversation.remoteAgentName ?? Device.localAgentName,
+                total: ConversationUsageResult.Tally(usage.total),
+                models: models,
+                compactions: usage.compactions,
+                contextFill: fill.map { ConversationUsageResult.Fill(used: $0.used, limit: $0.limit) },
+                layout: entries
+            ))
         }
     }
 

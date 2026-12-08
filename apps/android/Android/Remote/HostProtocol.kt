@@ -103,10 +103,53 @@ data class ConversationView(
     val services: List<String> = emptyList(),
     val parentId: String? = null,
     val parentTitle: String? = null,
+    val contextFill: ContextFill? = null,
 )
 
 @Serializable
 data class ConversationViewResult(val data: ConversationView)
+
+@Serializable
+data class UsageTally(
+    val calls: Int,
+    val unreported: Int,
+    val failed: Int,
+    val input: Int,
+    val cachedInput: Int,
+    val cacheWriteInput: Int? = null,
+    val output: Int,
+    val cost: String? = null,
+    val costTotal: Double,
+    val costedCalls: Int,
+) {
+    val reported: Int get() = calls - unreported
+    val cacheHitRate: Double? get() = if (input > 0) cachedInput.toDouble() / input else null
+}
+
+@Serializable
+data class ModelUsage(val model: String, val tally: UsageTally)
+
+@Serializable
+data class ContextFill(val used: Int, val limit: Int) {
+    val fraction: Double get() = minOf(1.0, used.toDouble() / maxOf(1, limit))
+}
+
+@Serializable
+data class ContextLayoutPart(val label: String, val tokens: Int)
+
+@Serializable
+data class ContextLayoutEntry(val id: String, val tokens: Int, val parts: List<ContextLayoutPart>? = null)
+
+@Serializable
+data class ConversationUsageResult(
+    val complete: Boolean,
+    val agentName: String,
+    val total: UsageTally,
+    val models: List<ModelUsage>,
+    val compactions: Int,
+    val contextFill: ContextFill? = null,
+    val layout: List<ContextLayoutEntry>? = null,
+)
 
 @Serializable
 data class ConversationIDResult(val conversationId: String)

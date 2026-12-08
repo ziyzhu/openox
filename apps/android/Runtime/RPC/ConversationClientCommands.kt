@@ -8,6 +8,7 @@ import ai.openox.ox.runtime.LocalHost.Companion.INVALID_PARAMS
 import ai.openox.ox.runtime.LocalHost.Ending
 import ai.openox.ox.runtime.LocalHost.Session
 import ai.openox.ox.runtime.conversations.blocks
+import ai.openox.ox.runtime.conversations.definition
 import ai.openox.ox.runtime.conversations.document
 import ai.openox.ox.runtime.conversations.identifier
 import ai.openox.ox.runtime.conversations.load
@@ -102,9 +103,20 @@ internal suspend fun LocalHost.view(session: Session): JsonElement {
                 }
             }
             putJsonArray("services") { services.attached(session.number).sorted().forEach { add(it) } }
+            contextFill(session)?.let { putJsonObject("contextFill") { put("used", it.used); put("limit", it.limit) } }
         }
     }
 }
+
+/** The last measured request against the model's context window, as iOS Conversation.latestContextFill. */
+private fun LocalHost.contextFill(session: Session): ai.openox.ox.runtime.conversations.ConversationUsage.ContextFill? {
+    val remote = session.remoteAgent
+    val contextWindow = if (remote == null) definition(session.choice)?.contextTokens ?: if (session.choice.isMock) MOCK_CONTEXT_WINDOW else null
+        else remoteAgents.models[remote.endpoint]?.firstOrNull { it.reference == remote.model }?.contextWindow
+    return ai.openox.ox.runtime.conversations.ConversationUsage.latestContextFill(document(session).turns, contextWindow)
+}
+
+private const val MOCK_CONTEXT_WINDOW = 200_000
 
 internal fun LocalHost.handleListSkills(): JsonElement = buildJsonObject {
     putJsonArray("skills") {
@@ -178,4 +190,67 @@ internal fun LocalHost.handleCancelQueuedConversation(session: Session, params: 
     session.queue = session.queue.filter { it.id != id }
     OxLog.info("localHost.cancelQueued", "conversation" to session.number, "remaining" to session.queue.size)
     return JsonObject(emptyMap())
+}
+
+/** Usage totals, context fill and the last request's context layout, as iOS ProfileProtocol.handleConversationUsage. */
+internal suspend fun LocalHost.usage(session: Session): JsonElement {
+    load(session)
+    val turns = document(session).turns
+    val usage = ai.openox.ox.runtime.conversations.ConversationUsage(turns)
+    val remote = session.remoteAgent
+    val fill = contextFill(session)
+    val layout = runCatching { contextLayout(session) }
+        .onFailure { OxLog.info("localHost.conversation.usage.layoutUnavailable", "conversation" to session.number, "error" to it.message?.take(200)) }
+        .getOrNull()?.scaled(fill?.used)
+    OxLog.info("localHost.conversation.usage", "conversation" to session.number, "calls" to usage.total.calls, "models" to usage.models.size, "layout" to (layout != null))
+    return buildJsonObject {
+        put("complete", true)
+        put("agentName", remote?.let { remoteAgents.displayName(it.endpoint) } ?: ai.openox.ox.platform.Device.localAgentName)
+        put("total", tally(usage.total))
+        putJsonArray("models") {
+            usage.models.forEach { (model, tally) -> add(buildJsonObject { put("model", model); put("tally", tally(tally)) }) }
+        }
+        put("compactions", usage.compactions)
+        fill?.let { putJsonObject("contextFill") { put("used", it.used); put("limit", it.limit) } }
+        layout?.let { value ->
+            putJsonArray("layout") {
+                value.categories.forEach { entry ->
+                    add(buildJsonObject {
+                        put("id", entry.id.raw)
+                        put("tokens", entry.tokens)
+                        entry.parts?.let { parts ->
+                            putJsonArray("parts") { parts.forEach { add(buildJsonObject { put("label", it.label); put("tokens", it.tokens) }) } }
+                        }
+                    })
+                }
+            }
+        }
+    }
+}
+
+private fun tally(value: ai.openox.ox.runtime.conversations.ConversationUsage.Tally) = buildJsonObject {
+    put("calls", value.calls)
+    put("unreported", value.unreported)
+    put("failed", value.failed)
+    put("input", value.input)
+    put("cachedInput", value.cachedInput)
+    value.cacheWriteInput?.let { put("cacheWriteInput", it) }
+    put("output", value.output)
+    value.cost?.let { put("cost", it.raw) }
+    put("costTotal", value.costTotal)
+    put("costedCalls", value.costedCalls)
+}
+
+/** Asks the remote agent or the on-device runtime what the last request held, as iOS Conversation.contextLayout. */
+private suspend fun LocalHost.contextLayout(session: Session): ai.openox.ox.runtime.conversations.ContextLayout {
+    val remote = session.remoteAgent
+    val value = if (remote != null) {
+        val conversationID = remote.conversationID ?: throw IllegalStateException("The agent conversation isn't open yet")
+        remoteAgents.client(remote.endpoint).call("conversations.context", buildJsonObject { put("id", conversationID) }, timeoutMs = 10_000)
+    } else runtime.command(buildJsonObject {
+        put("action", "conversationContext")
+        put("conversationID", session.number)
+        put("layout", true)
+    })
+    return ai.openox.ox.runtime.conversations.ContextLayout.decode(value)
 }

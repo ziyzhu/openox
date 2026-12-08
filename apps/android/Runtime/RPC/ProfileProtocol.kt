@@ -47,6 +47,7 @@ internal suspend fun LocalHost.serve(method: String, params: JsonObject, fromApp
             "conversations.list" -> list()
             "conversations.new" -> create(params)
             "conversations.view" -> view(session(params))
+            "conversations.usage" -> usage(session(params))
             "conversations.get", "conversations.open" -> snapshot(session(params))
             "conversations.send" -> send(session(params), params)
             "conversations.stop" -> stop(session(params))

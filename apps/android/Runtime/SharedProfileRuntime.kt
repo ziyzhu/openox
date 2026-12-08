@@ -461,7 +461,7 @@ class LocalHost private constructor(context: Context) : HostLink {
         const val INVALID_PARAMS = -32602
         const val INTERNAL_ERROR = -32603
         val METHODS = listOf(
-            "profile.describe", "providers.list", "conversations.list", "conversations.new", "conversations.view", "conversations.send",
+            "profile.describe", "providers.list", "conversations.list", "conversations.new", "conversations.view", "conversations.usage", "conversations.send",
             "conversations.stop", "conversations.respond", "conversations.setServices", "conversations.setModel", "services.list", "conversations.rename", "conversations.pin", "conversations.delete",
             "conversations.get", "conversations.open", "profile.inspect", "profile.update", "logs.list", "skills.list", "repositories.list", "repositories.connectFolder", "repositories.disconnectFolder",
             "conversations.branch", "conversations.retry", "conversations.edit", "conversations.retryFailed", "conversations.cancelQueued", "files.download", "files.list", "files.mount", "files.assign", "files.unmount",

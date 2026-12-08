@@ -31,6 +31,7 @@ extension ProfileProtocol {
         case sendConversation = "conversations.send"
         case stopConversation = "conversations.stop"
         case viewConversation = "conversations.view"
+        case conversationUsage = "conversations.usage"
         case renameConversation = "conversations.rename"
         case pinConversation = "conversations.pin"
         case deleteConversation = "conversations.delete"

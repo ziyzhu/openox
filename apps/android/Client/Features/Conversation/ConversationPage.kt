@@ -135,6 +135,7 @@ fun ChatScreen(model: ChatViewModel, environment: ChatEnvironment, platform: Pla
         if (state.services.isNotEmpty() && environment.services.isEmpty()) environment.loadServices()
     }
     var confirmDelete by remember { mutableStateOf(false) }
+    var showingUsage by remember { mutableStateOf(false) }
     var confirmBranch by remember { mutableStateOf<TranscriptItem.AgentContent?>(null) }
     var confirmRetry by remember { mutableStateOf<TranscriptItem.AgentContent?>(null) }
     var renaming by remember { mutableStateOf(false) }
@@ -240,6 +241,10 @@ fun ChatScreen(model: ChatViewModel, environment: ChatEnvironment, platform: Pla
             onExport = { platform.shareText(model.transcriptText()) },
             onRename = { renaming = true },
             onDelete = { confirmDelete = true },
+            usageTitle = if (model.capabilities.usage && state.items.isNotEmpty()) {
+                state.contextFill?.let { stringResource(R.string.usage_with_fill, percent(it.fraction)) } ?: stringResource(R.string.usage)
+            } else null,
+            onShowUsage = { showingUsage = true },
         )
         Column(
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { composerHeight = it.height },
@@ -288,6 +293,9 @@ fun ChatScreen(model: ChatViewModel, environment: ChatEnvironment, platform: Pla
     }
 
     steps?.let { item -> StepsSheet(item) { steps = null } }
+    state.conversationId?.takeIf { showingUsage }?.let { id ->
+        ConversationUsageSheet(model.client, id, state.items.size) { showingUsage = false }
+    }
     if (choosingModel) {
         ModelSheet(environment.providers, state.model, environment.loadProviders, onChoose = { chosen: ChatModel ->
             model.chooseModel(chosen)
@@ -468,6 +476,7 @@ data class ChatState(
     val phase: RunPhase = RunPhase.Idle,
     val editing: TranscriptItem.UserText? = null,
     val notice: Notice? = null,
+    val contextFill: ai.openox.ox.android.remote.ContextFill? = null,
 ) {
     val isDraft: Boolean get() = conversationId == null || (items.isEmpty() && queued.isEmpty() && !phase.isActive)
 }
@@ -479,7 +488,7 @@ sealed interface ChatEvent {
     data class File(val name: String, val bytes: ByteArray) : ChatEvent
 }
 
-class ChatViewModel(private val client: HostClient, initialId: String?, defaultModel: ChatModel?) : ViewModel() {
+class ChatViewModel(internal val client: HostClient, initialId: String?, defaultModel: ChatModel?) : ViewModel() {
     private val _state = MutableStateFlow(
         ChatState(conversationId = initialId, load = if (initialId == null) LoadState.Ready else LoadState.Loading, model = defaultModel),
     )
@@ -804,6 +813,7 @@ class ChatViewModel(private val client: HostClient, initialId: String?, defaultM
                 services = view.services,
                 parentId = view.parentId,
                 parentTitle = view.parentTitle,
+                contextFill = view.contextFill,
                 phase = nextPhase(previous.phase, view.isBusy, view.blocks.size, view.pendingPrompt != null),
                 notice = previous.notice?.takeUnless { it.connection },
             )
@@ -862,6 +872,7 @@ class ChatViewModel(private val client: HostClient, initialId: String?, defaultM
         val setModel = client.supports("conversations.setModel")
         val retryFailed = client.supports("conversations.retryFailed")
         val cancelQueued = client.supports("conversations.cancelQueued")
+        val usage = client.supports("conversations.usage")
     }
 
     private companion object {
