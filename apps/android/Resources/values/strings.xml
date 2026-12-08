@@ -286,4 +286,10 @@
     <string name="on">On</string>
     <string name="off">Off</string>
     <string name="temporary_toggle_off">Turn off temporary conversation</string>
+    <string name="image_open">Open image</string>
+    <string name="image_failed">Couldn\'t load image</string>
+    <string name="video_play">Play video</string>
+    <string name="video_failed">Couldn\'t load video</string>
+    <string name="file_deleted">%1$s, deleted file</string>
+    <string name="canvas_loading">Loading HTML…</string>
 </resources>

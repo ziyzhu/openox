@@ -64,6 +64,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -207,9 +208,21 @@ fun ChatScreen(model: ChatViewModel, environment: ChatEnvironment, platform: Pla
     LaunchedEffect(platform, model) { platform.onAttachments = model::addAttachments }
     LaunchedEffect(platform, model) { platform.onSpeech = model::appendDraft }
 
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val links = remember(model, platform) {
+        LinkRouter { url ->
+            when (val destination = ConversationLinkDestination(url)) {
+                is ConversationLinkDestination.File -> model.open(FileRef(destination.path.substringAfterLast('/'), path = destination.path, attachmentId = null))
+                is ConversationLinkDestination.ConversationFile -> model.open(FileRef(destination.name, path = null, attachmentId = destination.name))
+                else -> if (!LinkOpener.open(context, url)) platform.toast(platform.string(R.string.no_app))
+            }
+        }
+    }
+    val fileResolver = state.conversationId?.let { id -> remember(id, model) { ConversationFileResolver(id) { file -> model.client.download(id, file.path, file.attachmentId) } } }
     val viewportLayout = remember { ConversationViewportLayout() }
     var composerTop by remember { mutableFloatStateOf(0f) }
     val density = LocalDensity.current
+    CompositionLocalProvider(LocalConversationLinkHandler provides links, LocalConversationFileResolver provides fileResolver) {
     Box(Modifier.fillMaxSize().background(LocalOxColors.current.conversationSurface).imePadding()) {
         when (val load = state.load) {
             LoadState.Loading -> ConversationOpeningShell(showsLoader = true)
@@ -304,6 +317,7 @@ fun ChatScreen(model: ChatViewModel, environment: ChatEnvironment, platform: Pla
         }
     }
 
+    }
     steps?.let { item -> StepsSheet(item) { steps = null } }
     state.conversationId?.takeIf { showingUsage }?.let { id ->
         ConversationUsageSheet(model.client, id, state.items.size) { showingUsage = false }

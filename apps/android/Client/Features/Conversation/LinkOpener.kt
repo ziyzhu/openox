@@ -22,6 +22,11 @@ class LinkRouter(private val route: (String) -> Unit) {
 
 val LocalConversationLinkHandler = compositionLocalOf<LinkRouter?> { null }
 
+/** Reads a conversation's files over files.download for inline previews, as iOS ConversationFileResolver. */
+class ConversationFileResolver(val conversationID: String, val read: suspend (FileRef) -> ByteArray)
+
+val LocalConversationFileResolver = compositionLocalOf<ConversationFileResolver?> { null }
+
 /** Where a link in a conversation leads, as iOS ConversationLinkDestination. */
 sealed interface ConversationLinkDestination {
     data class Web(val url: String) : ConversationLinkDestination

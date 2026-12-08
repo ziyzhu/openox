@@ -60,7 +60,7 @@ import kotlinx.coroutines.flow.first
 import org.intellij.markdown.MarkdownElementTypes
 
 @Composable
-fun OxMarkdown(content: String, accessibilityIdentifier: String = "markdown") {
+fun OxMarkdown(content: String, accessibilityIdentifier: String = "markdown", onOpenFile: ((FileRef) -> Unit)? = null) {
     val colors = LocalOxColors.current
     val body = MaterialTheme.typography.bodyLarge
     val heading = body.copy(fontWeight = FontWeight.SemiBold)
@@ -105,9 +105,11 @@ fun OxMarkdown(content: String, accessibilityIdentifier: String = "markdown") {
     CompositionLocalProvider(LocalUriHandler provides rememberConversationUriHandler()) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             blocks.forEachIndexed { index, block ->
-                val code = remember(block) { MarkdownBlock.parse(block).singleOrNull() as? MarkdownBlock.Code }
-                if (code != null) {
-                    MarkdownCodeBlock(code, "$accessibilityIdentifier.block.$index")
+                val single = remember(block) { MarkdownBlock.parse(block).singleOrNull() }
+                if (single is MarkdownBlock.Code) {
+                    MarkdownCodeBlock(single, "$accessibilityIdentifier.block.$index")
+                } else if (single is MarkdownBlock.Embed) {
+                    MarkdownEmbedView(single.path, onOpenFile = onOpenFile)
                 } else {
                     val parsed = remember(block) { parseMarkdown(block) }
                     Markdown(parsed, colors = markdownColors, typography = typography, annotator = literalCode, animations = staticText)

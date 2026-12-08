@@ -31,7 +31,22 @@ sealed interface AgentPart {
     data class Text(val markdown: String) : AgentPart
     data class Progress(val text: String) : AgentPart
     data class File(val file: FileRef) : AgentPart
+    data class Image(val source: MediaSource) : AgentPart
+    data class Video(val source: MediaSource) : AgentPart
+    data class Shoveler(val cards: List<ShovelerCard>) : AgentPart
+    data class Skill(val skill: SkillSummary) : AgentPart
     data class Widget(val kind: String) : AgentPart
+}
+
+sealed interface MediaSource {
+    data class Remote(val url: String) : MediaSource
+    data class Artifact(val file: FileRef) : MediaSource
+}
+
+data class ShovelerCard(val image: String?, val title: String?, val description: String?, val badge: String?, val artifact: FileRef?)
+
+data class SkillSummary(val name: String, val description: String, val instructions: String, val ownerId: String) {
+    val id: String get() = "$ownerId:$name"
 }
 
 data class FileRef(val name: String, val path: String?, val attachmentId: String?)
@@ -89,7 +104,36 @@ object Transcript {
         item.string("progress")?.let { return AgentPart.Progress(it) }
         item.obj("artifact")?.let { return AgentPart.File(fileRef(it, attachment = false)) }
         item.string("artifact")?.let { return AgentPart.File(FileRef(displayName(it), path = it, attachmentId = null)) }
+        item.obj("image")?.obj("source")?.let(::media)?.let { return AgentPart.Image(it) }
+        item.obj("video")?.obj("source")?.let(::media)?.let { return AgentPart.Video(it) }
+        item.obj("shoveler")?.let { shoveler ->
+            return AgentPart.Shoveler(shoveler.array("cards").objects().map { card ->
+                ShovelerCard(card.string("image"), card.string("title"), card.string("description"), card.string("badge"), artifact(card["artifact"]))
+            })
+        }
+        item.obj("skill")?.let { skill ->
+            val owner = skill.obj("source")?.let { source ->
+                when {
+                    "system" in source -> "system"
+                    "user" in source -> "user"
+                    else -> source.obj("repository")?.string("id")?.let { "repository:$it" } ?: "user"
+                }
+            } ?: "user"
+            return AgentPart.Skill(SkillSummary(skill.string("name").orEmpty(), skill.string("description").orEmpty(), skill.string("instructions").orEmpty(), owner))
+        }
         return AgentPart.Widget(item.keys.firstOrNull() ?: "content")
+    }
+
+    private fun media(source: JsonObject): MediaSource? = when (source.string("type")) {
+        "remote" -> source.string("url")?.let(MediaSource::Remote)
+        "artifact" -> artifact(source["artifact"])?.let(MediaSource::Artifact)
+        else -> null
+    }
+
+    private fun artifact(value: JsonElement?): FileRef? = when (value) {
+        is JsonObject -> fileRef(value, attachment = false)
+        is JsonPrimitive -> value.contentOrNull?.let { FileRef(displayName(it), path = it, attachmentId = null) }
+        else -> null
     }
 
     private fun step(entry: JsonObject): ThinkingStep? = when (entry.string("kind")) {

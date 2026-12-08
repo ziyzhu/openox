@@ -191,14 +191,18 @@ private fun AgentContent(item: TranscriptItem.AgentContent, turnEnd: Boolean, li
         modifier = Modifier.fillMaxWidth().testTag("conversation.message.agent.${item.id}"),
         verticalArrangement = Arrangement.spacedBy(OxSpacing.sm),
     ) {
-        item.parts.forEach { part ->
+        item.parts.forEachIndexed { index, part ->
             when (part) {
                 is AgentPart.Text -> {
                     val shown = rememberRevealedText(part.markdown.trimEnd(), live)
-                    if (shown.isNotBlank()) OxMarkdown(shown)
+                    if (shown.isNotBlank()) OxMarkdown(shown, "message.${item.id}.item.$index", onOpenFile = onFile)
                 }
                 is AgentPart.Progress -> Text(part.text, style = MaterialTheme.typography.bodyLarge, color = LocalOxColors.current.secondary)
-                is AgentPart.File -> AttachmentChip(part.file, onFile)
+                is AgentPart.File -> if (part.file.name.substringAfterLast('.', "").lowercase() in setOf("html", "htm")) InlineCanvasCard(part.file, onFile) else AttachmentChip(part.file, onFile)
+                is AgentPart.Image -> ImageWidgetView(part.source)
+                is AgentPart.Video -> VideoWidgetView(part.source)
+                is AgentPart.Shoveler -> ShovelerView(part.cards, "conversation.message.shoveler.${item.id}", onFile)
+                is AgentPart.Skill -> if (part.skill.ownerId != "system") ConversationSkillRow(part.skill, "conversation.message.skillResult.${item.id}.${part.skill.id}")
                 is AgentPart.Widget -> Divided(stringResource(R.string.unsupported_block, part.kind))
             }
         }
