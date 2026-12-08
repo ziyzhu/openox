@@ -505,7 +505,12 @@ extension Conversation {
     }
 
     private func recordRemoteRepository(_ event: JSONValue) {
-        guard let fields = event.objectValue, fields["type"]?.stringValue == "git_repository",
+        guard let fields = event.objectValue else { return }
+        if fields["type"]?.stringValue == "git_repository_removed", let root = fields["root"]?.stringValue {
+            forgetRemoteRepository(root)
+            return
+        }
+        guard fields["type"]?.stringValue == "git_repository",
               let value = fields["repository"], var binding = remoteAgent else { return }
         guard let repository = try? RemoteGitStatus.decoder.decode(RemoteGitRepository.self, from: JSONEncoder().encode(value)) else {
             Log.session.warning("Conversation.remote repository undecodable id=\(id)")
@@ -523,9 +528,29 @@ extension Conversation {
     }
 
     func remoteRepositoryStatus(_ root: String) async throws -> RemoteGitStatus {
-        let status = try RemoteGitStatus.decode(try await callRepository("repositories.status", root, [:], timeout: .seconds(10)))
-        updateRemoteSummary(root, status.summary)
-        return status
+        do {
+            let status = try RemoteGitStatus.decode(try await callRepository("repositories.status", root, [:], timeout: .seconds(10)))
+            updateRemoteSummary(root, status.summary)
+            return status
+        } catch let error as RemoteAgentError where error.isMissingRepository {
+            forgetRemoteRepository(root)
+            throw error
+        }
+    }
+
+    func pruneRemoteRepositories() async {
+        for root in remoteAgent?.repositories?.map(\.root) ?? [] {
+            _ = try? await remoteRepositoryStatus(root)
+        }
+    }
+
+    private func forgetRemoteRepository(_ root: String) {
+        guard var binding = remoteAgent, var repositories = binding.repositories,
+              let index = repositories.firstIndex(where: { $0.root == root }) else { return }
+        repositories.remove(at: index)
+        binding.repositories = repositories
+        remoteAgent = binding
+        Log.session.info("Conversation.remote repository removed id=\(id) count=\(repositories.count)")
     }
 
     func remoteRepositoryDiff(_ root: String, path: String) async throws -> RemoteGitStatus.Diff {

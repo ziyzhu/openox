@@ -504,6 +504,9 @@ struct ConversationPage: View {
                 toast = Toast(message: msg)
             }
         }
+        .task(id: conversation.id) {
+            await conversation.pruneRemoteRepositories()
+        }
         .task(id: authProbe?.id) {
             await resolveLoginControl(authProbe)
         }

@@ -105,6 +105,7 @@ const MODELS_CACHE_MS = 60 * 1000;
 const PI_FAILURE = -32000;
 const UNKNOWN_CONVERSATION = -32001;
 const UNKNOWN_PROMPT = -32002;
+const MISSING_REPOSITORY = -32003;
 
 class Subscribed {
   readonly complete: (reply: (result: unknown) => void) => void;
@@ -725,9 +726,12 @@ export class AgentServer {
   }
 
   private async publishSummaries(conversation: Conversation): Promise<void> {
-    for (const repository of conversation.repositories.values()) {
+    for (const repository of [...conversation.repositories.values()]) {
       const status = await repositoryStatus(repository.root);
-      if (!status) continue;
+      if (!status) {
+        this.forgetRepository(conversation, repository.root);
+        continue;
+      }
       const summary = summarize(status);
       if (repository.summary && sameSummary(repository.summary, summary)) continue;
       repository.summary = summary;
@@ -735,15 +739,24 @@ export class AgentServer {
     }
   }
 
+  private forgetRepository(conversation: Conversation, root: string): void {
+    if (!conversation.repositories.delete(root)) return;
+    agentLog("git.repository.removed", { conversation: conversation.id });
+    this.publish(conversation, { type: "git_repository_removed", root });
+  }
+
   private async repositoryStatus(params: AgentRepositoryStatusRequest) {
     const root = resolve(expandHome(params.root));
+    const conversation = this.conversations.get(params.id);
+    const status = await repositoryStatus(root);
+    if (!status) {
+      if (conversation) this.forgetRepository(conversation, root);
+      throw new RPCError(MISSING_REPOSITORY, "repositories.status root is no longer a git repository");
+    }
     if (!(await this.usedRepository(params.id, root))) {
       agentLog("repositories.status.rejected", { conversation: params.id });
       throw new RPCError(-32602, "repositories.status only reports repositories this conversation ran git in");
     }
-    const status = await repositoryStatus(root);
-    if (!status) throw new RPCError(-32602, "repositories.status root is no longer a git repository");
-    const conversation = this.conversations.get(params.id);
     if (conversation && !conversation.repositories.has(root)) {
       const repository = await describeRepository(root);
       if (repository) conversation.repositories.set(root, repository);

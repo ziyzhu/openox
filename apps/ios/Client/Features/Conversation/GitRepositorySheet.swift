@@ -83,6 +83,10 @@ struct GitRepositorySheet: View {
                 if switching == nil { load = .live(next) }
             } catch is CancellationError {
                 return
+            } catch let error as RemoteAgentError where error.isMissingRepository {
+                Log.ui.info("GitRepositorySheet.poll missing")
+                dismiss()
+                return
             } catch {
                 Log.ui.info("GitRepositorySheet.poll failed error=\(LogPrivacy.text(error.localizedDescription, limit: 200))")
                 load = .stale(status, Self.failureMessage(error))
@@ -107,7 +111,7 @@ struct GitRepositorySheet: View {
     }
 
     private static func failureMessage(_ error: Error) -> String {
-        if case RemoteAgentError.remote(let message) = error, message.contains("Method not found") {
+        if case RemoteAgentError.remote(let message, _) = error, message.contains("Method not found") {
             return String(localized: "Update ox on this Mac to see live repository status.")
         }
         return String(localized: "Can't reach the Mac right now. Showing the last known status.")

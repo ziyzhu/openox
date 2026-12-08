@@ -1,14 +1,20 @@
 import Foundation
 
 nonisolated enum RemoteAgentError: LocalizedError {
-    case remote(String)
+    case remote(String, code: Int?)
     case disconnected(String)
     case timedOut(String)
     case invalidResponse(String)
 
+    static let missingRepositoryCode = -32003
+
+    var isMissingRepository: Bool {
+        if case .remote(_, Self.missingRepositoryCode) = self { true } else { false }
+    }
+
     var errorDescription: String? {
         switch self {
-        case .remote(let message): message
+        case .remote(let message, _): message
         case .disconnected(let reason): "The agent disconnected: \(reason)"
         case .timedOut(let method): "The agent did not answer \(method) in time"
         case .invalidResponse(let method): "The agent returned an invalid \(method) response"
@@ -363,7 +369,7 @@ final class RemoteAgentClient {
         }
         guard let id = fields["id"]?.intValue, let entry = settle(id) else { return }
         if let error = fields["error"]?.objectValue {
-            entry.continuation.resume(throwing: RemoteAgentError.remote(error["message"]?.stringValue ?? "\(entry.method) failed"))
+            entry.continuation.resume(throwing: RemoteAgentError.remote(error["message"]?.stringValue ?? "\(entry.method) failed", code: error["code"]?.intValue))
         } else {
             entry.continuation.resume(returning: fields["result"] ?? .null)
         }
