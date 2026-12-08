@@ -195,7 +195,7 @@ private fun AgentContent(item: TranscriptItem.AgentContent, turnEnd: Boolean, li
             when (part) {
                 is AgentPart.Text -> {
                     val shown = rememberRevealedText(part.markdown.trimEnd(), live)
-                    if (shown.isNotBlank()) OxMarkdown(shown, "message.${item.id}.item.$index", onOpenFile = onFile)
+                    if (shown.isNotBlank()) OxMarkdown(shown, "message.${item.id}.item.$index", onOpenFile = onFile, isStreaming = live)
                 }
                 is AgentPart.Progress -> Text(part.text, style = MaterialTheme.typography.bodyLarge, color = LocalOxColors.current.secondary)
                 is AgentPart.File -> if (part.file.name.substringAfterLast('.', "").lowercase() in setOf("html", "htm")) InlineCanvasCard(part.file, onFile) else AttachmentChip(part.file, onFile)

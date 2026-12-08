@@ -249,3 +249,26 @@ androidComponents {
         variant.sources.res?.addGeneratedSourceDirectory(localizedStrings, LocalizedStringsTask::output)
     }
 }
+
+abstract class PeleBundleTask : DefaultTask() {
+    @get:InputFile
+    abstract val script: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val output: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        script.get().asFile.copyTo(output.get().asFile.resolve("pele/pele.js"), overwrite = true)
+    }
+}
+
+val peleBundle = tasks.register<PeleBundleTask>("peleBundle") {
+    script.set(rootProject.layout.projectDirectory.file("../ios/Resources/Pele.bundle/pele.js"))
+}
+
+androidComponents {
+    onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(peleBundle, PeleBundleTask::output)
+    }
+}

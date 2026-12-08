@@ -60,7 +60,7 @@ import kotlinx.coroutines.flow.first
 import org.intellij.markdown.MarkdownElementTypes
 
 @Composable
-fun OxMarkdown(content: String, accessibilityIdentifier: String = "markdown", onOpenFile: ((FileRef) -> Unit)? = null) {
+fun OxMarkdown(content: String, accessibilityIdentifier: String = "markdown", onOpenFile: ((FileRef) -> Unit)? = null, isStreaming: Boolean = false) {
     val colors = LocalOxColors.current
     val body = MaterialTheme.typography.bodyLarge
     val heading = body.copy(fontWeight = FontWeight.SemiBold)
@@ -107,7 +107,12 @@ fun OxMarkdown(content: String, accessibilityIdentifier: String = "markdown", on
             blocks.forEachIndexed { index, block ->
                 val single = remember(block) { MarkdownBlock.parse(block).singleOrNull() }
                 if (single is MarkdownBlock.Code) {
-                    MarkdownCodeBlock(single, "$accessibilityIdentifier.block.$index")
+                    val id = "$accessibilityIdentifier.block.$index"
+                    when (single.language.takeUnless { isStreaming }) {
+                        "mermaid" -> MermaidDiagramView(single.body, id) { MarkdownCodeBlock(single, id, isStreaming) }
+                        "map" -> ConversationMapView(single.body, id) { MarkdownCodeBlock(single, id, isStreaming) }
+                        else -> MarkdownCodeBlock(single, id, isStreaming)
+                    }
                 } else if (single is MarkdownBlock.Embed) {
                     MarkdownEmbedView(single.path, onOpenFile = onOpenFile)
                 } else {
@@ -120,14 +125,14 @@ fun OxMarkdown(content: String, accessibilityIdentifier: String = "markdown", on
 }
 
 @Composable
-private fun MarkdownCodeBlock(code: MarkdownBlock.Code, accessibilityIdentifier: String) {
+private fun MarkdownCodeBlock(code: MarkdownBlock.Code, accessibilityIdentifier: String, isStreaming: Boolean) {
     CodeBlockSurface(
         scrollsHorizontally = !DiffDocument.supports(code.language),
         header = {
-            CodeBlockHeader(code.language, code.body) { CodeBlockCopyButton(code.body, "$accessibilityIdentifier.copy") }
+            CodeBlockHeader(code.language, code.body, isStreaming) { CodeBlockCopyButton(code.body, "$accessibilityIdentifier.copy") }
         },
     ) {
-        if (DiffDocument.supports(code.language)) DiffCodeBlockBody(code.body, accessibilityIdentifier)
+        if (DiffDocument.supports(code.language)) DiffCodeBlockBody(code.body, accessibilityIdentifier, isStreaming)
         else SelectableText(code = code.body, language = code.language)
     }
 }

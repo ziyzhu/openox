@@ -292,4 +292,20 @@
     <string name="video_failed">Couldn\'t load video</string>
     <string name="file_deleted">%1$s, deleted file</string>
     <string name="canvas_loading">Loading HTML…</string>
+    <string name="diagram_open">Open diagram</string>
+    <string name="map_open">Open map</string>
+    <string name="map_open_named">Open map, %1$s</string>
+    <string name="map_finding_route">Finding route…</string>
+    <string name="map_route_unavailable">Route unavailable</string>
+    <string name="map_routes_unavailable">Routes unavailable</string>
+    <string name="map_close">Close map</string>
+    <string name="map_show_all">Show all places</string>
+    <string name="map_close_details">Close details</string>
+    <string name="map_no_route">No %1$s route found between these places.</string>
+    <string name="map_directions">Directions in Maps</string>
+    <string name="map_open_in_maps">Open in Maps</string>
+    <string name="map_website">Website</string>
+    <string name="map_drive">Drive</string>
+    <string name="map_walk">Walk</string>
+    <string name="map_cycle">Cycle</string>
 </resources>
