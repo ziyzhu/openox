@@ -649,6 +649,79 @@
       },
       "additionalProperties": true
     },
+    "ConversationRepositoryRequest": {
+      "type": "object",
+      "required": [
+        "conversationId",
+        "root"
+      ],
+      "properties": {
+        "conversationId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        },
+        "root": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "description": "A root listed in the conversation's repositories."
+        }
+      },
+      "additionalProperties": true
+    },
+    "ConversationRepositoryDiffRequest": {
+      "type": "object",
+      "required": [
+        "conversationId",
+        "root",
+        "path"
+      ],
+      "properties": {
+        "conversationId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        },
+        "root": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        }
+      },
+      "additionalProperties": true
+    },
+    "ConversationRepositorySwitchRequest": {
+      "type": "object",
+      "required": [
+        "conversationId",
+        "root",
+        "branch"
+      ],
+      "properties": {
+        "conversationId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        },
+        "root": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "branch": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        }
+      },
+      "additionalProperties": true
+    },
     "ConversationServicesRequest": {
       "type": "object",
       "required": [
@@ -1757,6 +1830,166 @@
         },
         "agentName": {
           "type": "string"
+        },
+        "repositories": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/GitRepositoryRow"
+          },
+          "description": "Git repositories a remote agent ran git in during this conversation."
+        },
+        "workingDirectory": {
+          "type": "string",
+          "description": "The remote agent's working directory, for matching git commands to repositories."
+        }
+      },
+      "additionalProperties": true
+    },
+    "GitRepositoryRow": {
+      "type": "object",
+      "required": [
+        "root",
+        "name"
+      ],
+      "properties": {
+        "root": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "remote": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "object",
+          "required": [
+            "ahead",
+            "behind",
+            "changes",
+            "checkedAt"
+          ],
+          "properties": {
+            "branch": {
+              "type": "string"
+            },
+            "ahead": {
+              "type": "integer"
+            },
+            "behind": {
+              "type": "integer"
+            },
+            "changes": {
+              "type": "integer"
+            },
+            "checkedAt": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "GitStatusResult": {
+      "type": "object",
+      "required": [
+        "ahead",
+        "behind",
+        "changes",
+        "commits",
+        "files",
+        "truncated",
+        "checkedAt"
+      ],
+      "properties": {
+        "branch": {
+          "type": "string"
+        },
+        "upstream": {
+          "type": "string"
+        },
+        "ahead": {
+          "type": "integer"
+        },
+        "behind": {
+          "type": "integer"
+        },
+        "changes": {
+          "type": "integer"
+        },
+        "commits": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "sha",
+              "subject"
+            ],
+            "properties": {
+              "sha": {
+                "type": "string"
+              },
+              "subject": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "path",
+              "status"
+            ],
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "added": {
+                "type": "integer"
+              },
+              "deleted": {
+                "type": "integer"
+              }
+            }
+          }
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "checkedAt": {
+          "type": "string"
+        },
+        "branches": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "GitDiffResult": {
+      "type": "object",
+      "required": [
+        "diff",
+        "binary",
+        "truncated"
+      ],
+      "properties": {
+        "diff": {
+          "type": "string"
+        },
+        "binary": {
+          "type": "boolean"
+        },
+        "truncated": {
+          "type": "boolean"
         }
       },
       "additionalProperties": true

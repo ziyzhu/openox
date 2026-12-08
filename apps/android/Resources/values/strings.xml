@@ -308,4 +308,24 @@
     <string name="map_drive">Drive</string>
     <string name="map_walk">Walk</string>
     <string name="map_cycle">Cycle</string>
+    <string name="git_repository_named">Git repository %1$s</string>
+    <string name="git_update_ox">Update ox on this Mac to see live repository status.</string>
+    <string name="git_unreachable">Can\'t reach the Mac right now. Showing the last known status.</string>
+    <string name="git_switch_failed">Couldn\'t Switch Branch</string>
+    <string name="git_detached">Detached</string>
+    <string name="git_path">Path</string>
+    <string name="git_link">Link</string>
+    <string name="git_branch">Branch</string>
+    <string name="git_local_commits">Local Commits</string>
+    <string name="git_no_upstream">No upstream branch</string>
+    <string name="git_everything_pushed">Everything is pushed</string>
+    <string name="git_pending_changes">Pending Changes</string>
+    <string name="git_no_changes">No uncommitted changes</string>
+    <plurals name="git_more_not_shown">
+        <item quantity="one">%1$d more not shown</item>
+        <item quantity="other">%1$d more not shown</item>
+    </plurals>
+    <string name="git_diff_truncated">Diff too large to show in full</string>
+    <string name="git_conflict">Conflict</string>
+    <string name="git_new">New</string>
 </resources>

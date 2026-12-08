@@ -9,6 +9,7 @@ import ai.openox.ox.runtime.LocalHost.Session
 import ai.openox.ox.runtime.agent.configuration
 import ai.openox.ox.runtime.agent.connection.AgentModelReference
 import ai.openox.ox.runtime.agent.connection.RemoteAgentBinding
+import ai.openox.ox.runtime.agent.connection.RemoteGitRepository
 import ai.openox.ox.runtime.agent.connection.RemoteAgentClient
 import ai.openox.ox.runtime.agent.connection.RemoteAgentError
 import ai.openox.ox.runtime.agent.connection.RemoteAgentInbound
@@ -179,7 +180,9 @@ private suspend fun LocalHost.consumeRemote(session: Session, client: RemoteAgen
                 val seq = message.seq
                 if (seq != null && seq <= (lastSeq ?: 0)) return@first false
                 if (seq != null) lastSeq = seq
-                val change = events.receive(message.event as? JsonObject ?: return@first false)
+                val event = message.event as? JsonObject ?: return@first false
+                recordRemoteRepository(session, event)
+                val change = events.receive(event)
                 change.live?.let { withContext(serial) { session.live = it } }
                 change.finished?.let { finished ->
                     reply += finished
@@ -224,6 +227,25 @@ private suspend fun LocalHost.consumeRemote(session: Session, client: RemoteAgen
     if (lastSeq != null) withContext(serial) { session.remoteAgent = session.remoteAgent?.copy(lastSeq = lastSeq) }
     return result ?: "aborted"
 }
+
+/** Keeps the repositories a git_repository event reports on the binding, as iOS Conversation.recordRemoteRepository. */
+private suspend fun LocalHost.recordRemoteRepository(session: Session, event: JsonObject) {
+    if (event.text("type") != "git_repository") return
+    val value = event["repository"] as? JsonObject ?: return
+    val repository = runCatching { REPOSITORY_JSON.decodeFromJsonElement(RemoteGitRepository.serializer(), value) }.getOrElse {
+        OxLog.warning("conversation.remote.repositoryUndecodable", "conversation" to session.number)
+        return
+    }
+    withContext(serial) {
+        val binding = session.remoteAgent ?: return@withContext
+        val existing = binding.repositories.orEmpty()
+        val repositories = if (existing.any { it.root == repository.root }) existing.map { if (it.root == repository.root) repository else it } else existing + repository
+        session.remoteAgent = binding.copy(repositories = repositories)
+        OxLog.info("conversation.remote.repository", "conversation" to session.number, "count" to repositories.size)
+    }
+}
+
+private val REPOSITORY_JSON = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
 
 /** Reopens the agent conversation after a disconnect and replays missed events; returns a failure when they are lost. */
 private suspend fun reattach(client: RemoteAgentClient, id: String, context: JsonObject, tools: JsonArray, since: Int?): String? {

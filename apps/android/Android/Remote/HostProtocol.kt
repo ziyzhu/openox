@@ -105,7 +105,38 @@ data class ConversationView(
     val parentTitle: String? = null,
     val contextFill: ContextFill? = null,
     val agentName: String? = null,
+    val repositories: List<GitRepositoryRow> = emptyList(),
+    val workingDirectory: String? = null,
 )
+
+@Serializable
+data class GitRepositoryRow(val root: String, val name: String, val remote: String? = null, val summary: Summary? = null) {
+    @Serializable
+    data class Summary(val branch: String? = null, val ahead: Int, val behind: Int, val changes: Int, val checkedAt: String)
+}
+
+@Serializable
+data class GitStatusResult(
+    val branch: String? = null,
+    val upstream: String? = null,
+    val ahead: Int,
+    val behind: Int,
+    val changes: Int,
+    val commits: List<Commit>,
+    val files: List<Change>,
+    val truncated: Boolean,
+    val checkedAt: String,
+    val branches: List<String>? = null,
+) {
+    @Serializable
+    data class Commit(val sha: String, val subject: String)
+
+    @Serializable
+    data class Change(val path: String, val status: String, val added: Int? = null, val deleted: Int? = null)
+}
+
+@Serializable
+data class GitDiffResult(val diff: String, val binary: Boolean, val truncated: Boolean)
 
 @Serializable
 data class ConversationViewResult(val data: ConversationView)

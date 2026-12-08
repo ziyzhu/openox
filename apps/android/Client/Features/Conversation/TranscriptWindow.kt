@@ -53,7 +53,7 @@ data class FileRef(val name: String, val path: String?, val attachmentId: String
 
 sealed interface ThinkingStep {
     data class Reasoning(val text: String) : ThinkingStep
-    data class Invocation(val id: String, val name: String, val purpose: String, val outcome: InvocationOutcome) : ThinkingStep
+    data class Invocation(val id: String, val name: String, val purpose: String, val outcome: InvocationOutcome, val command: String? = null) : ThinkingStep
 }
 
 sealed interface InvocationOutcome {
@@ -144,6 +144,7 @@ object Transcript {
                 invocation.string("name").orEmpty(),
                 invocation.string("purpose").orEmpty(),
                 outcome(invocation.obj("outcome")),
+                invocation.obj("args")?.string("command")?.takeIf { invocation.string("name") == "bash" },
             )
         }
         else -> null

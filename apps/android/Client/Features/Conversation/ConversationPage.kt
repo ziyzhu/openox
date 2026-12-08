@@ -39,6 +39,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -143,6 +146,10 @@ fun ChatScreen(model: ChatViewModel, environment: ChatEnvironment, platform: Pla
     var confirmDelete by remember { mutableStateOf(false) }
     var showingUsage by remember { mutableStateOf(false) }
     var showingFiles by remember { mutableStateOf(false) }
+    var openRepository by remember { mutableStateOf<String?>(null) }
+    val repositories = remember(state.repositories, state.workingDirectory) {
+        ConversationRepositories(state.repositories, state.workingDirectory) { root -> openRepository = root }.takeIf { model.capabilities.repositories }
+    }
     var confirmBranch by remember { mutableStateOf<TranscriptItem.AgentContent?>(null) }
     var renaming by remember { mutableStateOf(false) }
     val defaultModel = (environment.providers as? ProvidersState.Loaded)?.defaultModel
@@ -222,7 +229,7 @@ fun ChatScreen(model: ChatViewModel, environment: ChatEnvironment, platform: Pla
     val viewportLayout = remember { ConversationViewportLayout() }
     var composerTop by remember { mutableFloatStateOf(0f) }
     val density = LocalDensity.current
-    CompositionLocalProvider(LocalConversationLinkHandler provides links, LocalConversationFileResolver provides fileResolver) {
+    CompositionLocalProvider(LocalConversationLinkHandler provides links, LocalConversationFileResolver provides fileResolver, LocalConversationRepositories provides repositories) {
     Box(Modifier.fillMaxSize().background(LocalOxColors.current.conversationSurface).imePadding()) {
         when (val load = state.load) {
             LoadState.Loading -> ConversationOpeningShell(showsLoader = true)
@@ -278,6 +285,14 @@ fun ChatScreen(model: ChatViewModel, environment: ChatEnvironment, platform: Pla
                 state.editing?.let { editing ->
                     EditingChip(onCancel = model::cancelEdit, modifier = Modifier.testTag("conversation.cancelEdit.${editing.id}"))
                 }
+                if (repositories != null && state.repositories.isNotEmpty()) {
+                    val labels = remember(state.repositories) { GitRepositoryLabel.labels(state.repositories) }
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = OxSpacing.lg), horizontalArrangement = Arrangement.spacedBy(OxSpacing.sm)) {
+                        state.repositories.forEach { repository ->
+                            labels[repository.root]?.let { label -> GitRepositoryChip(repository, label) { repositories.open(repository.root) } }
+                        }
+                    }
+                }
                 SkillSuggestions(model.draft.text.toString(), environment.skills) { skill -> model.updateDraft("/${skill.name} ") }
                 if (model.capabilities.services || state.conversationId == null) {
                     ServiceSuggestions(model.draft.text.toString(), environment.services, state.services, environment.loadServices) { service, remaining ->
@@ -321,6 +336,11 @@ fun ChatScreen(model: ChatViewModel, environment: ChatEnvironment, platform: Pla
     steps?.let { item -> StepsSheet(item) { steps = null } }
     state.conversationId?.takeIf { showingUsage }?.let { id ->
         ConversationUsageSheet(model.client, id, state.items.size) { showingUsage = false }
+    }
+    state.conversationId?.let { id ->
+        state.repositories.firstOrNull { it.root == openRepository }?.let { repository ->
+            GitRepositorySheet(model.client, id, repository, state.phase.isActive) { openRepository = null }
+        }
     }
     if (showingFiles) {
         ConversationFilesSheet(conversationFiles(state.items), onOpenFile = { file ->
@@ -537,6 +557,8 @@ data class ChatState(
     val notice: Notice? = null,
     val contextFill: ai.openox.ox.android.remote.ContextFill? = null,
     val agentName: String? = null,
+    val repositories: List<ai.openox.ox.android.remote.GitRepositoryRow> = emptyList(),
+    val workingDirectory: String? = null,
 ) {
     val isDraft: Boolean get() = conversationId == null || (items.isEmpty() && queued.isEmpty() && !phase.isActive)
 }
@@ -866,6 +888,8 @@ class ChatViewModel(internal val client: HostClient, initialId: String?, default
                 parentTitle = view.parentTitle,
                 contextFill = view.contextFill,
                 agentName = view.agentName,
+                repositories = view.repositories,
+                workingDirectory = view.workingDirectory,
                 phase = nextPhase(previous.phase, view.isBusy, view.blocks.size, view.pendingPrompt != null),
                 notice = previous.notice?.takeUnless { it.connection },
             )
@@ -924,6 +948,7 @@ class ChatViewModel(internal val client: HostClient, initialId: String?, default
         val retryFailed = client.supports("conversations.retryFailed")
         val cancelQueued = client.supports("conversations.cancelQueued")
         val usage = client.supports("conversations.usage")
+        val repositories = client.supports("conversations.repositoryStatus")
     }
 
     private companion object {

@@ -82,7 +82,7 @@ fun ConversationSkillDetails(skill: SkillSummary, onDismiss: () -> Unit) {
     }
 }
 
-private fun Modifier.dashedChipOutline(color: Color): Modifier = drawBehind {
+internal fun Modifier.dashedChipOutline(color: Color): Modifier = drawBehind {
     val radius = 10.dp.toPx()
     drawRoundRect(
         color = color.copy(alpha = 0.6f),

@@ -31,6 +31,8 @@ extension ProfileProtocol {
         let parentTitle: String?
         let contextFill: ConversationUsageResult.Fill?
         let agentName: String
+        let repositories: [GitRepositoryRow]?
+        let workingDirectory: String?
 
         @MainActor
         init(_ conversation: Conversation, manager: ConversationManager) {
@@ -55,6 +57,58 @@ extension ProfileProtocol {
             parentTitle = conversation.parentID.flatMap { manager.summary($0)?.displayTitle }
             contextFill = conversation.latestContextFill.map { ConversationUsageResult.Fill(used: $0.used, limit: $0.limit) }
             agentName = conversation.remoteAgentName ?? Device.localAgentName
+            repositories = conversation.remoteAgent?.repositories.map { $0.map(GitRepositoryRow.init) }
+            workingDirectory = conversation.remoteAgent.flatMap { $0.cwd ?? $0.folder }
+        }
+    }
+
+    struct GitRepositoryRow: Encodable {
+        struct Summary: Encodable {
+            let branch: String?
+            let ahead: Int
+            let behind: Int
+            let changes: Int
+            let checkedAt: String
+        }
+
+        let root: String
+        let name: String
+        let remote: String?
+        let summary: Summary?
+
+        init(_ repository: RemoteGitRepository) {
+            root = repository.root
+            name = repository.name
+            remote = repository.remote
+            summary = repository.summary.map {
+                Summary(branch: $0.branch, ahead: $0.ahead, behind: $0.behind, changes: $0.changes, checkedAt: $0.checkedAt.formatted(.iso8601))
+            }
+        }
+    }
+
+    struct GitStatusResult: Encodable {
+        let branch: String?
+        let upstream: String?
+        let ahead: Int
+        let behind: Int
+        let changes: Int
+        let commits: [RemoteGitStatus.Commit]
+        let files: [RemoteGitStatus.Change]
+        let truncated: Bool
+        let checkedAt: String
+        let branches: [String]?
+
+        init(_ status: RemoteGitStatus) {
+            branch = status.branch
+            upstream = status.upstream
+            ahead = status.ahead
+            behind = status.behind
+            changes = status.changes
+            commits = status.commits
+            files = status.files
+            truncated = status.truncated
+            checkedAt = status.checkedAt.formatted(.iso8601)
+            branches = status.branches
         }
     }
 
@@ -229,6 +283,36 @@ extension ProfileProtocol {
                 layout: entries
             ))
         }
+    }
+
+    @MainActor
+    static func handleConversationRepositoryStatus(_ command: ConversationRepositoryRequest, conversationManager: ConversationManager, reply: ProfileRPC.Reply) {
+        clientConversation("conversations.repositoryStatus", command.conversationId, manager: conversationManager, reply: reply) { conversation in
+            reply.success(GitStatusResult(try await conversation.remoteRepositoryStatus(try repositoryRoot(command.root, in: conversation))))
+        }
+    }
+
+    @MainActor
+    static func handleConversationRepositoryDiff(_ command: ConversationRepositoryDiffRequest, conversationManager: ConversationManager, reply: ProfileRPC.Reply) {
+        clientConversation("conversations.repositoryDiff", command.conversationId, manager: conversationManager, reply: reply) { conversation in
+            reply.success(try await conversation.remoteRepositoryDiff(try repositoryRoot(command.root, in: conversation), path: command.path))
+        }
+    }
+
+    @MainActor
+    static func handleConversationRepositorySwitch(_ command: ConversationRepositorySwitchRequest, conversationManager: ConversationManager, reply: ProfileRPC.Reply) {
+        clientConversation("conversations.repositorySwitch", command.conversationId, manager: conversationManager, reply: reply) { conversation in
+            guard !conversation.isBusy else { throw RuntimeError.bridge("Wait for the reply to finish before switching branches") }
+            reply.success(GitStatusResult(try await conversation.switchRemoteBranch(try repositoryRoot(command.root, in: conversation), to: command.branch)))
+        }
+    }
+
+    @MainActor
+    private static func repositoryRoot(_ root: String, in conversation: Conversation) throws -> String {
+        guard conversation.remoteAgent?.repositories?.contains(where: { $0.root == root }) == true else {
+            throw RuntimeError.bridge("This conversation has no repository at that root")
+        }
+        return root
     }
 
     @MainActor

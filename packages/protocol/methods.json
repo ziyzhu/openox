@@ -281,6 +281,30 @@
         "$ref": "./schema.json#/definitions/EmptyResult"
       }
     },
+    "conversations.repositoryStatus": {
+      "params": {
+        "$ref": "./schema.json#/definitions/ConversationRepositoryRequest"
+      },
+      "result": {
+        "$ref": "./schema.json#/definitions/GitStatusResult"
+      }
+    },
+    "conversations.repositoryDiff": {
+      "params": {
+        "$ref": "./schema.json#/definitions/ConversationRepositoryDiffRequest"
+      },
+      "result": {
+        "$ref": "./schema.json#/definitions/GitDiffResult"
+      }
+    },
+    "conversations.repositorySwitch": {
+      "params": {
+        "$ref": "./schema.json#/definitions/ConversationRepositorySwitchRequest"
+      },
+      "result": {
+        "$ref": "./schema.json#/definitions/GitStatusResult"
+      }
+    },
     "conversations.setServices": {
       "params": {
         "$ref": "./schema.json#/definitions/ConversationServicesRequest"

@@ -117,6 +117,21 @@ class HostClient(val endpoint: HostEndpoint, private val connection: HostLink) {
             putJsonArray("domains") { domains.forEach { add(it) } }
         })
 
+    suspend fun repositoryStatus(id: String, root: String): GitStatusResult =
+        call("conversations.repositoryStatus", GitStatusResult.serializer(), conversation(id) { put("root", root) }, 15.seconds)
+
+    suspend fun repositoryDiff(id: String, root: String, path: String): GitDiffResult =
+        call("conversations.repositoryDiff", GitDiffResult.serializer(), conversation(id) {
+            put("root", root)
+            put("path", path)
+        }, 15.seconds)
+
+    suspend fun switchRepositoryBranch(id: String, root: String, branch: String): GitStatusResult =
+        call("conversations.repositorySwitch", GitStatusResult.serializer(), conversation(id) {
+            put("root", root)
+            put("branch", branch)
+        }, 30.seconds)
+
     suspend fun listProviders(): ListProvidersResult = call("providers.list", ListProvidersResult.serializer())
 
     suspend fun listSkills(): List<SkillRow> = call("skills.list", ListSkillsResult.serializer()).skills

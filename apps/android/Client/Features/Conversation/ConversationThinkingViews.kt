@@ -27,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +49,11 @@ fun StepsSheet(item: TranscriptItem.Thinking, onDismiss: () -> Unit) {
 
 @Composable
 internal fun ThinkingLine(item: TranscriptItem.Thinking, onSteps: (TranscriptItem.Thinking) -> Unit) {
+    val repositories = LocalConversationRepositories.current
+    val used = remember(item.steps, repositories) {
+        repositories?.used(item.steps.mapNotNull { (it as? ThinkingStep.Invocation)?.command }).orEmpty()
+    }
+    Column {
     Row(
         modifier = Modifier
             .clickable(enabled = item.steps.isNotEmpty()) { onSteps(item) }
@@ -70,6 +76,17 @@ internal fun ThinkingLine(item: TranscriptItem.Thinking, onSteps: (TranscriptIte
         if (item.steps.isNotEmpty()) {
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = LocalOxColors.current.muted, modifier = Modifier.size(22.dp))
         }
+    }
+    if (repositories != null && used.isNotEmpty()) {
+        val labels = remember(repositories.repositories) { GitRepositoryLabel.labels(repositories.repositories) }
+        Row(horizontalArrangement = Arrangement.spacedBy(OxSpacing.sm)) {
+            used.forEach { repository ->
+                labels[repository.root]?.let { label ->
+                    GitRepositoryTurnChip(label, "conversation.message.${item.id}.gitRepository.${repository.root}") { repositories.open(repository.root) }
+                }
+            }
+        }
+    }
     }
 }
 

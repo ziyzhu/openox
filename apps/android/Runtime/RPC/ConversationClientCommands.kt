@@ -20,6 +20,10 @@ import ai.openox.ox.runtime.conversations.save
 import ai.openox.ox.runtime.conversations.start
 import ai.openox.ox.runtime.conversations.status
 import ai.openox.ox.runtime.durable.fork
+import ai.openox.ox.runtime.agent.connection.RemoteGitRepository
+import ai.openox.ox.runtime.agent.connection.RemoteGitSummary
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -106,6 +110,10 @@ internal suspend fun LocalHost.view(session: Session): JsonElement {
             putJsonArray("services") { services.attached(session.number).sorted().forEach { add(it) } }
             contextFill(session)?.let { putJsonObject("contextFill") { put("used", it.used); put("limit", it.limit) } }
             put("agentName", session.remoteAgent?.let { remoteAgents.displayName(it.endpoint) } ?: ai.openox.ox.platform.Device.localAgentName)
+            session.remoteAgent?.repositories?.let { repositories ->
+                put("repositories", REPOSITORY_JSON.encodeToJsonElement(ListSerializer(RemoteGitRepository.serializer()), repositories))
+            }
+            session.remoteAgent?.let { it.cwd ?: it.folder }?.let { put("workingDirectory", it) }
         }
     }
 }
@@ -268,3 +276,33 @@ private suspend fun LocalHost.contextLayout(session: Session): ai.openox.ox.runt
     })
     return ai.openox.ox.runtime.conversations.ContextLayout.decode(value)
 }
+
+/** Live git status, a file's diff or a branch switch from the remote agent for a repository the conversation reported, as iOS Conversation.remoteRepositoryStatus. */
+internal suspend fun LocalHost.handleConversationRepository(session: Session, params: JsonObject, method: String): JsonElement {
+    load(session)
+    val binding = session.remoteAgent ?: throw HostError.Rpc(INVALID_PARAMS, "This conversation isn't on a remote agent")
+    val conversationID = binding.conversationID ?: throw HostError.Rpc(INVALID_PARAMS, "The agent conversation isn't open yet")
+    val root = (params["root"] as? JsonPrimitive)?.contentOrNull?.takeIf { root -> binding.repositories.orEmpty().any { it.root == root } }
+        ?: throw HostError.Rpc(INVALID_PARAMS, "This conversation has no repository at that root")
+    if (method == "repositories.switch" && session.running) throw HostError.Rpc(INVALID_PARAMS, "Wait for the reply to finish before switching branches")
+    val request = buildJsonObject {
+        put("id", conversationID)
+        put("root", root)
+        (params["path"] as? JsonPrimitive)?.contentOrNull?.let { put("path", it) }
+        (params["branch"] as? JsonPrimitive)?.contentOrNull?.let { put("branch", it) }
+    }
+    val result = remoteAgents.client(binding.endpoint).call(method, request, timeoutMs = if (method == "repositories.switch") 20_000 else 10_000)
+    OxLog.info("localHost.conversation.repository", "conversation" to session.number, "method" to method)
+    if (method != "repositories.diff") (result as? JsonObject)?.let { status -> updateRemoteSummary(session, root, status) }
+    return result
+}
+
+private fun updateRemoteSummary(session: Session, root: String, status: JsonObject) {
+    fun int(key: String) = (status[key] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0
+    val summary = RemoteGitSummary((status["branch"] as? JsonPrimitive)?.contentOrNull, int("ahead"), int("behind"), int("changes"),
+        (status["checkedAt"] as? JsonPrimitive)?.contentOrNull.orEmpty())
+    val binding = session.remoteAgent ?: return
+    session.remoteAgent = binding.copy(repositories = binding.repositories?.map { if (it.root == root) it.copy(summary = summary) else it })
+}
+
+private val REPOSITORY_JSON = Json { explicitNulls = false }

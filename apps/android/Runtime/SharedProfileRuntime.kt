@@ -467,6 +467,7 @@ class LocalHost private constructor(context: Context) : HostLink {
             "conversations.branch", "conversations.edit", "conversations.retryFailed", "conversations.cancelQueued", "files.download", "files.list", "files.mount", "files.assign", "files.unmount",
             "services.invoke", "services.evaluate", "services.refreshAuth", "services.sync", "vm.inspect", "vm.functions", "vm.call", "vm.eval",
             "agents.list", "agents.add", "agents.remove", "agents.conversations",
+            "conversations.repositoryStatus", "conversations.repositoryDiff", "conversations.repositorySwitch",
         )
     }
 }

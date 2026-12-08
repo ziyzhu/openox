@@ -39,6 +39,9 @@ extension ProfileProtocol {
         case retryFailedConversation = "conversations.retryFailed"
         case editConversation = "conversations.edit"
         case cancelQueuedConversation = "conversations.cancelQueued"
+        case conversationRepositoryStatus = "conversations.repositoryStatus"
+        case conversationRepositoryDiff = "conversations.repositoryDiff"
+        case conversationRepositorySwitch = "conversations.repositorySwitch"
         case setConversationServices = "conversations.setServices"
         case listSkills = "skills.list"
         case listProviders = "providers.list"
@@ -166,6 +169,23 @@ extension ProfileProtocol {
         let conversationId: String
         let blockId: String
         let text: String
+    }
+
+    struct ConversationRepositoryRequest: Decodable {
+        let conversationId: String
+        let root: String
+    }
+
+    struct ConversationRepositoryDiffRequest: Decodable {
+        let conversationId: String
+        let root: String
+        let path: String
+    }
+
+    struct ConversationRepositorySwitchRequest: Decodable {
+        let conversationId: String
+        let root: String
+        let branch: String
     }
 
     struct ConversationServicesRequest: Decodable {

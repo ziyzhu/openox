@@ -65,6 +65,15 @@ export const Schemas = {
   EditConversationRequest: object("EditConversationRequest", {
     conversationId: S({ minLength: 36, maxLength: 36 }), blockId: S({ minLength: 36, maxLength: 36 }), text: S({ minLength: 1 }),
   }),
+  ConversationRepositoryRequest: object("ConversationRepositoryRequest", {
+    conversationId: S({ minLength: 36, maxLength: 36 }), root: S({ minLength: 1, maxLength: 4096, description: "A root listed in the conversation's repositories." }),
+  }),
+  ConversationRepositoryDiffRequest: object("ConversationRepositoryDiffRequest", {
+    conversationId: S({ minLength: 36, maxLength: 36 }), root: S({ minLength: 1, maxLength: 4096 }), path: S({ minLength: 1, maxLength: 4096 }),
+  }),
+  ConversationRepositorySwitchRequest: object("ConversationRepositorySwitchRequest", {
+    conversationId: S({ minLength: 36, maxLength: 36 }), root: S({ minLength: 1, maxLength: 4096 }), branch: S({ minLength: 1, maxLength: 255 }),
+  }),
   ConversationServicesRequest: object("ConversationServicesRequest", { conversationId: S({ minLength: 36, maxLength: 36 }), domains: A(S()) }),
   RespondConversationRequest: object("RespondConversationRequest", { conversationId: nullable(S()), promptId: S(), answer: S() }),
   SetKeyRequest: object("SetKeyRequest", {
@@ -142,7 +151,20 @@ export const Schemas = {
     status: S(), pendingPrompt: optional(R("PendingConversationPrompt")), turnEnding: optional(R("TurnEnding")),
     followIntents: A(R("FollowIntent")), queued: A(R("QueuedConversationMessage")), services: A(S()),
     parentId: optional(S()), parentTitle: optional(S()), contextFill: optional(R("ContextFill")), agentName: optional(S()),
+    repositories: optional(A(R("GitRepositoryRow"), { description: "Git repositories a remote agent ran git in during this conversation." })),
+    workingDirectory: optional(S({ description: "The remote agent's working directory, for matching git commands to repositories." })),
   }),
+  GitRepositoryRow: object("GitRepositoryRow", {
+    root: S(), name: S(), remote: optional(S()),
+    summary: optional(Type.Object({ branch: optional(S()), ahead: I(), behind: I(), changes: I(), checkedAt: S() })),
+  }),
+  GitStatusResult: object("GitStatusResult", {
+    branch: optional(S()), upstream: optional(S()), ahead: I(), behind: I(), changes: I(),
+    commits: A(Type.Object({ sha: S(), subject: S() })),
+    files: A(Type.Object({ path: S(), status: S(), added: optional(I()), deleted: optional(I()) })),
+    truncated: B(), checkedAt: S(), branches: optional(A(S())),
+  }),
+  GitDiffResult: object("GitDiffResult", { diff: S(), binary: B(), truncated: B() }),
   ConversationViewResult: object("ConversationViewResult", { data: R("ConversationView") }),
   UsageTally: object("UsageTally", {
     calls: I(), unreported: I(), failed: I(), input: I(), cachedInput: I(), cacheWriteInput: optional(I()), output: I(),
@@ -246,6 +268,9 @@ export const Methods = {
   "conversations.retryFailed": method("retryFailedConversation", "ConversationIDRequest", "ConversationIDResult"),
   "conversations.edit": method("editConversation", "EditConversationRequest", "ConversationIDResult"),
   "conversations.cancelQueued": method("cancelQueuedConversation", "ConversationBlockRequest", "EmptyResult"),
+  "conversations.repositoryStatus": method("conversationRepositoryStatus", "ConversationRepositoryRequest", "GitStatusResult"),
+  "conversations.repositoryDiff": method("conversationRepositoryDiff", "ConversationRepositoryDiffRequest", "GitDiffResult"),
+  "conversations.repositorySwitch": method("conversationRepositorySwitch", "ConversationRepositorySwitchRequest", "GitStatusResult"),
   "conversations.setServices": method("setConversationServices", "ConversationServicesRequest", "EmptyResult"),
   "skills.list": method("listSkills", "EmptyRequest", "ListSkillsResult"),
   "providers.list": method("listProviders", "EmptyRequest", "ListProvidersResult"),
