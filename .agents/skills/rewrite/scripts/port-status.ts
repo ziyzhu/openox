@@ -3,9 +3,9 @@ import { join } from "node:path";
 import { ROOT, run } from "../../../lib.ts";
 import { portedPath } from "../../build/scripts/port-parity-check.ts";
 
-type Port = { app: string; extension: string; platformOnly: string; platformPrefix: string };
+type Port = { app: string; extension: string; platformOnly: string; platformPrefix: string; syncedTo?: string };
 
-const usage = "Usage: bun .agents/skills/rewrite/scripts/port-status.ts <target> [--root Client|Runtime|Platform|Diagnostics] [--missing] [--json] [--tree [--write <path>]]";
+const usage = "Usage: bun .agents/skills/rewrite/scripts/port-status.ts <target> [--root Client|Runtime|Platform|Diagnostics] [--missing] [--stale] [--json] [--tree [--write <path>]]";
 const args = process.argv.slice(2);
 const target = args.find(argument => !argument.startsWith("--") && args[args.indexOf(argument) - 1] !== "--root");
 if (!target || args.includes("-h") || args.includes("--help")) {
@@ -36,6 +36,10 @@ const rows = swift.flatMap(path => {
 }).sort((left, right) => order.indexOf(left.root) - order.indexOf(right.root) || left.source.localeCompare(right.source));
 
 for (const path of Object.keys(skipped)) if (!rows.some(row => row.source === path) && !rootFilter) throw new Error(`not-applicable.json lists ${path}, which no longer exists`);
+if (args.includes("--stale")) {
+  await stale();
+  process.exit(0);
+}
 const shown = args.includes("--missing") ? rows.filter(row => !row.ported && !row.skipped) : rows;
 if (args.includes("--tree")) {
   const text = tree(rows);
@@ -55,6 +59,30 @@ if (args.includes("--tree")) {
     console.log(`${prefix.slice(0, -1)}: ${done.length}/${applicable.length} files, ${lines(done)}/${lines(applicable)} Swift lines${skippedCount ? `, ${skippedCount} not applicable` : ""}`);
     for (const row of shown.filter(item => item.root === prefix)) console.log(`  ${row.ported ? "✓" : row.skipped ? "–" : "·"} ${row.source} → ${row.destination} (${row.lines})`);
   }
+}
+
+async function stale() {
+  if (!port.syncedTo) throw new Error(`ports.json has no syncedTo commit for ${target}; set it to the main commit the port last matched`);
+  const range = [port.syncedTo, "HEAD", "--", "apps/ios/*.swift", "apps/shared/*.swift"];
+  const statuses = (await run(["git", "diff", "--name-status", "--no-renames", ...range], { cwd: ROOT, capture: true })).stdout;
+  const counts = new Map((await run(["git", "diff", "--numstat", "--no-renames", ...range], { cwd: ROOT, capture: true })).stdout
+    .split("\n").filter(Boolean).map(line => line.split("\t")).map(([added, removed, path]) => [path, `+${added} -${removed}`]));
+  const changes = statuses.split("\n").filter(Boolean).map(line => line.split("\t")).flatMap(([status, path]) => {
+    const relative = path.replace(/^apps\/(ios|shared)\//, "");
+    if (!order.some(prefix => relative.startsWith(prefix))) return [];
+    const destination = `apps/${port.app}/${portedPath(relative.slice(0, -".swift".length), port)}${port.extension}`;
+    const ported = existsSync(join(ROOT, destination));
+    const kind = status === "D" ? (ported ? "deleted" : undefined) : status === "A" ? (skipped[path] || ported ? undefined : "added") : ported ? "changed" : undefined;
+    return kind ? [{ kind, path, destination, delta: counts.get(path) ?? "" }] : [];
+  });
+  console.log(`${target} synced to ${port.syncedTo}; Swift changes since then that the port must follow:`);
+  for (const kind of ["changed", "added", "deleted"]) {
+    const group = changes.filter(change => change.kind === kind);
+    if (!group.length) continue;
+    console.log(`${kind} (${group.length}):`);
+    for (const change of group) console.log(`  ${change.path} → ${change.destination} (${change.delta})`);
+  }
+  if (!changes.length) console.log("  none; advance syncedTo to the current main commit");
 }
 
 function tree(items: typeof rows): string {
