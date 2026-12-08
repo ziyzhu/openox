@@ -411,7 +411,24 @@ export class ProfileFileStore {
         operations.push({ op: "replace", path, source: staged.path, size: staged.size, sha256: staged.sha256, previous: existing ? { size: existing.size, sha256: existing.sha256 } : null });
       }
       await this.commit(files, [...directories], operations);
+      await this.pruneEmptySkillDirectories(deleted);
     }, undefined, [...changes.map(file => file.path), ...deleted]);
+  }
+  private async pruneEmptySkillDirectories(deleted: string[]) {
+    const state = await this.state();
+    const occupied = [...state.directories, ...Object.values(state.files).map(file => file.path)];
+    const candidates = new Set<string>();
+    for (const path of deleted) for (let directory = parent(path); directory.startsWith("skills/"); directory = parent(directory)) candidates.add(directory);
+    const empty = new Set<string>();
+    for (const directory of [...candidates].sort((a, b) => b.length - a.length)) {
+      if (state.directories.includes(directory) && occupied.every(path => path === directory || empty.has(path) || !beneath(path, directory))) empty.add(directory);
+    }
+    if (!empty.size) return;
+    try {
+      await this.commit(state.files, state.directories.filter(directory => !empty.has(directory)), [...empty].map(path => ({ op: "remove" as const, path, directory: true })));
+    } catch (error) {
+      console.warn(`ProfileFiles.pruneEmptySkillDirectories skipped paths=${[...empty].join(",")} error=${error instanceof Error ? error.message : String(error)}`);
+    }
   }
   edit(input: string, edits: { oldText: string; newText: string }[], document = false) {
     const path = document ? documentPath(input) : workingFilePath(input);
