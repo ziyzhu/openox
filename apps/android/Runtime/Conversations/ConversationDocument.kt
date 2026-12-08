@@ -12,7 +12,7 @@ import kotlinx.serialization.json.JsonPrimitive
 /** Edits to a conversation document, as iOS ConversationDocumentEvent. */
 sealed interface ConversationDocumentEvent {
     data class AppendUser(
-        val intent: String, val attachments: List<FileItem>, val skillInvocation: UserSkillInvocation? = null, val scheduleName: String? = null,
+        val intent: String, val attachments: List<FileItem>, val skillInvocation: UserSkillInvocation? = null,
         val at: Double, val submissionID: SubmissionID? = null, val id: TurnID = TurnID(),
     ) : ConversationDocumentEvent
     data class BeginAgentTurn(val at: Double, val id: TurnID = TurnID()) : ConversationDocumentEvent
@@ -172,7 +172,7 @@ class ConversationDocument(turns: List<Turn> = emptyList()) {
         when (event) {
             is ConversationDocumentEvent.AppendUser -> {
                 if (hasOpenAgentTurn) return reject("user-append-during-agent-turn")
-                turns = turns + Turn.User(UserTurn(event.intent, event.attachments, event.at, event.submissionID, event.skillInvocation, event.scheduleName), event.id)
+                turns = turns + Turn.User(UserTurn(event.intent, event.attachments, event.at, event.submissionID, event.skillInvocation), event.id)
             }
             is ConversationDocumentEvent.BeginAgentTurn -> {
                 if (hasOpenAgentTurn) return reject("turn-begin-invalid")

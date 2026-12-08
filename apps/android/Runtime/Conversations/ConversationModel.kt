@@ -70,7 +70,6 @@ data class UserTurn(
     val at: Double,
     val submissionID: SubmissionID? = null,
     val skillInvocation: UserSkillInvocation? = null,
-    val scheduleName: String? = null,
 )
 
 /** A skill run by the user; [skill] keeps the iOS Skill JSON (name, description, instructions, …). */
@@ -215,7 +214,6 @@ data class ConversationMeta(
     val attachedServiceDomains: List<String> = emptyList(),
     val preview: String? = null,
     val hasUnreadResponse: Boolean = false,
-    val scheduleID: String? = null,
     val parentID: String? = null,
     val childIDs: List<String> = emptyList(),
     val lastUserMessageAt: Double? = null,
@@ -255,7 +253,6 @@ object ConversationCodec {
                     at = user.date("at"),
                     submissionID = user["submissionID"].string()?.let(::SubmissionID),
                     skillInvocation = user.obj("skillInvocation")?.let { UserSkillInvocation(it.obj("skill") ?: JsonObject(emptyMap()), it["argument"].string().orEmpty()) },
-                    scheduleName = user["scheduleName"].string(),
                 ), id)
             }
             "agent" -> {

@@ -84,12 +84,6 @@ object Actions {
     const val skillCreate = "ox.skill.create"
     const val skillCopy = "ox.skill.copy"
     const val skillDelete = "ox.skill.delete"
-    const val scheduleCreate = "ox.schedule.create"
-    const val scheduleList = "ox.schedule.list"
-    const val scheduleDelete = "ox.schedule.delete"
-    const val scheduleEnable = "ox.schedule.enable"
-    const val scheduleComplete = "ox.schedule.complete"
-    const val scheduleRun = "ox.schedule.run"
     const val memoryRead = "ox.memory.read"
     const val memoryWrite = "ox.memory.write"
     const val memoryReplaceText = "ox.memory.replaceText"
@@ -110,7 +104,7 @@ object Actions {
         fsMove, fsCopy, fsGlob, fsGrep, visionAnalyze, serviceFind, serviceList, serviceAttach, serviceDetach, serviceListAttached, serviceInspect,
         serviceCheckAccess, serviceValidate, serviceCreate, serviceUpdate, serviceCopy, serviceDelete, repositoryConnect, repositorySync,
         repositoryEnable, repositoryDisconnect, repositoryConflicts, repositoryResolve, repositoryExport, serviceShowPage, serviceLogin, skillShare,
-        scheduleCreate, scheduleList, scheduleDelete, scheduleEnable, scheduleRun, scheduleComplete, memoryRead, memoryWrite, memoryReplaceText,
+        memoryRead, memoryWrite, memoryReplaceText,
         userChoose, userInput, userFollow, userProgress,
     )
     val retired = listOf(widgetShoveler, widgetVideo, widgetImage, conversationRead, skillCreate, skillCopy, skillDelete)
@@ -123,7 +117,7 @@ object Actions {
 
     fun defaultPolicy(action: String): ActionPolicy {
         if (action !in builtIn) return ActionPolicy.Ask
-        val asking = listOf(fsRm, providerGenerate, providerDeauthenticate, appLogs, appSetAgents, repositoryConnect, repositoryDisconnect, scheduleCreate, scheduleEnable, scheduleRun)
+        val asking = listOf(fsRm, providerGenerate, providerDeauthenticate, appLogs, appSetAgents, repositoryConnect, repositoryDisconnect)
         return if (action.endsWith(".delete") || action in asking) ActionPolicy.Ask else ActionPolicy.Allow
     }
 
@@ -199,12 +193,6 @@ object Actions {
             skillCreate -> L10n.string("Create a skill")
             skillCopy -> L10n.string("Copy a skill")
             skillDelete -> L10n.string("Delete a skill")
-            scheduleComplete -> L10n.string("Complete this schedule")
-            scheduleCreate -> L10n.string("Create a schedule")
-            scheduleList -> L10n.string("List schedules")
-            scheduleDelete -> L10n.string("Delete a schedule")
-            scheduleEnable -> L10n.string("Change a schedule")
-            scheduleRun -> L10n.string("Run a schedule")
             memoryRead -> L10n.string("Read memory")
             memoryWrite, memoryReplaceText -> L10n.string("Update memory")
             widgetShoveler -> L10n.string("Display cards")

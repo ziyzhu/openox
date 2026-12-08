@@ -186,7 +186,7 @@ val agentBundle = tasks.register<AgentBundleTask>("agentBundle") {
     providerSchema.set(rootProject.layout.projectDirectory.file("../shared/Runtime/ModelProviders/provider-definition.schema.json"))
     guidance.set(rootProject.layout.projectDirectory.file("../shared/Runtime/Agent/ModelGuidance.generated.swift"))
     publicSuffixList.set(rootProject.layout.projectDirectory.file("../shared/Resources/PublicSuffixList.bundle/public_suffix_list.dat"))
-    contracts.from(listOf("fs", "web", "conversation", "service", "repository", "user", "skill", "secret", "provider", "schedule", "vision").map { rootProject.layout.projectDirectory.file("../../packages/agent/src/functions/$it/contracts.json") })
+    contracts.from(listOf("fs", "web", "conversation", "service", "repository", "user", "skill", "secret", "provider", "vision").map { rootProject.layout.projectDirectory.file("../../packages/agent/src/functions/$it/contracts.json") })
 }
 
 androidComponents {

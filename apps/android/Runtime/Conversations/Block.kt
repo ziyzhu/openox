@@ -10,7 +10,7 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
 /** One rendered transcript block, as iOS Block. [createdAt] is seconds since 1970; JSON uses the Swift reference date. */
-data class Block(val id: String, val createdAt: Double, val kind: Kind, val scheduleName: String? = null) {
+data class Block(val id: String, val createdAt: Double, val kind: Kind) {
     sealed interface Kind {
         data class UserText(val text: String, val attachments: List<FileItem> = emptyList()) : Kind
         data class UserSkill(val invocation: UserSkillInvocation, val attachments: List<FileItem> = emptyList()) : Kind
@@ -32,7 +32,6 @@ data class Block(val id: String, val createdAt: Double, val kind: Kind, val sche
     fun json(): JsonObject = buildJsonObject {
         put("id", id)
         put("createdAt", ConversationDates.encode(createdAt))
-        scheduleName?.let { put("scheduleName", it) }
         putJsonObject("kind") {
             when (kind) {
                 is Kind.UserText -> {

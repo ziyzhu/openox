@@ -50,7 +50,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Delete
@@ -237,7 +236,6 @@ private fun SidebarRow(row: ConversationRow, selected: Boolean, actions: Convers
                     row.unread -> Box(Modifier.size(8.dp).background(MaterialTheme.colorScheme.primary, CircleShape).testTag("sidebar.unread.${row.id}"))
                     row.failed -> Box(Modifier.size(8.dp).background(MaterialTheme.colorScheme.error, CircleShape).testTag("sidebar.failed.${row.id}"))
                 }
-                if (row.scheduled) Icon(Icons.Filled.Schedule, contentDescription = null, tint = LocalOxColors.current.secondary, modifier = Modifier.size(20.dp))
             }
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = MaterialTheme.shapes.large, modifier = Modifier.automation()) {
@@ -327,7 +325,6 @@ private fun awaitingStatus(action: String?): Int = when (action) {
 @Composable
 private fun rowStatus(row: ConversationRow): String = listOfNotNull(
     if (row.pinned) R.string.status_pinned else null,
-    if (row.scheduled) R.string.status_scheduled else null,
     when {
         row.running -> R.string.status_plowing
         row.awaiting != null -> awaitingStatus(row.awaiting)

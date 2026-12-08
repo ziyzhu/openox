@@ -148,7 +148,7 @@ object DurableConversationProjection {
                     val id = unused(turnID) ?: unused(matched?.id) ?: derivedTurnID("$namespace:user")
                     usedTurnIDs += id
                     turns += Turn.User(UserTurn(
-                        intent, attachments, matched?.turn?.at ?: at, matched?.turn?.submissionID, invocation, matched?.turn?.scheduleName,
+                        intent, attachments, matched?.turn?.at ?: at, matched?.turn?.submissionID, invocation,
                     ), id)
                 }
                 is Message.Assistant -> appendAssistant(message.message, namespace, turnID)

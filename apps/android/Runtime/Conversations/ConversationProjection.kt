@@ -154,7 +154,7 @@ object ConversationProjection {
                     flushBubble()
                     val turn = value.turn
                     val kind = turn.skillInvocation?.let { Block.Kind.UserSkill(it, turn.attachments) } ?: Block.Kind.UserText(turn.intent, turn.attachments)
-                    out += Block(slot(), turn.at, kind, turn.scheduleName) to entry
+                    out += Block(slot(), turn.at, kind) to entry
                 }
                 is Turn.Agent -> {
                     val turn = value.turn
