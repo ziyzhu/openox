@@ -63,7 +63,8 @@ if (args.includes("--tree")) {
 
 async function stale() {
   if (!port.syncedTo) throw new Error(`ports.json has no syncedTo commit for ${target}; set it to the main commit the port last matched`);
-  const range = [port.syncedTo, "HEAD", "--", "apps/ios/*.swift", "apps/shared/*.swift"];
+  const base = (await run(["git", "merge-base", "HEAD", "main"], { cwd: ROOT, capture: true })).stdout.trim();
+  const range = [port.syncedTo, base, "--", "apps/ios/*.swift", "apps/shared/*.swift"];
   const statuses = (await run(["git", "diff", "--name-status", "--no-renames", ...range], { cwd: ROOT, capture: true })).stdout;
   const counts = new Map((await run(["git", "diff", "--numstat", "--no-renames", ...range], { cwd: ROOT, capture: true })).stdout
     .split("\n").filter(Boolean).map(line => line.split("\t")).map(([added, removed, path]) => [path, `+${added} -${removed}`]));
@@ -75,7 +76,7 @@ async function stale() {
     const kind = status === "D" ? (ported ? "deleted" : undefined) : status === "A" ? (skipped[path] || ported ? undefined : "added") : ported ? "changed" : undefined;
     return kind ? [{ kind, path, destination, delta: counts.get(path) ?? "" }] : [];
   });
-  console.log(`${target} synced to ${port.syncedTo}; Swift changes since then that the port must follow:`);
+  console.log(`${target} synced to ${port.syncedTo}; Swift changes on main up to ${base.slice(0, 8)} that the port must follow:`);
   for (const kind of ["changed", "added", "deleted"]) {
     const group = changes.filter(change => change.kind === kind);
     if (!group.length) continue;
