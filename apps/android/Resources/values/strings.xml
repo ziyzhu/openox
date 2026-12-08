@@ -260,4 +260,23 @@
     <string name="usage_category_tool_results">Tool results</string>
     <string name="usage_category_attachments">Images</string>
     <string name="usage_category_summary">Summary of earlier</string>
+    <string name="expanded">Expanded</string>
+    <string name="collapsed">Collapsed</string>
+    <string name="file">File</string>
+    <string name="diff_binary_changed">Binary file changed</string>
+    <string name="diff_receiving">Receiving changes…</string>
+    <string name="diff_no_text_changes">No text changes</string>
+    <string name="diff_modified">Modified</string>
+    <string name="diff_added">Added</string>
+    <string name="diff_deleted">Deleted</string>
+    <string name="diff_renamed">Renamed</string>
+    <string name="diff_binary">Binary</string>
+    <string name="diff_counts">Added %1$d, removed %2$d</string>
+    <string name="code_diff">Diff</string>
+    <string name="code_text">Text</string>
+    <plurals name="code_files">
+        <item quantity="one">%1$d file</item>
+        <item quantity="other">%1$d files</item>
+    </plurals>
+    <string name="copy_code">Copy code</string>
 </resources>

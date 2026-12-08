@@ -38,7 +38,7 @@ data class FileRef(val name: String, val path: String?, val attachmentId: String
 
 sealed interface ThinkingStep {
     data class Reasoning(val text: String) : ThinkingStep
-    data class Invocation(val name: String, val purpose: String, val outcome: InvocationOutcome) : ThinkingStep
+    data class Invocation(val id: String, val name: String, val purpose: String, val outcome: InvocationOutcome) : ThinkingStep
 }
 
 sealed interface InvocationOutcome {
@@ -96,6 +96,7 @@ object Transcript {
         "reasoning" -> entry.obj("reasoning")?.string("text")?.let(ThinkingStep::Reasoning)
         "invocation" -> entry.obj("invocation")?.let { invocation ->
             ThinkingStep.Invocation(
+                invocation.string("id").orEmpty(),
                 invocation.string("name").orEmpty(),
                 invocation.string("purpose").orEmpty(),
                 outcome(invocation.obj("outcome")),

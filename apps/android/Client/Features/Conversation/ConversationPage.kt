@@ -67,7 +67,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -75,11 +75,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.Animatable
+import kotlinx.coroutines.coroutineScope
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
@@ -201,7 +206,8 @@ fun ChatScreen(model: ChatViewModel, environment: ChatEnvironment, platform: Pla
     LaunchedEffect(platform, model) { platform.onAttachments = model::addAttachments }
     LaunchedEffect(platform, model) { platform.onSpeech = model::appendDraft }
 
-    var composerHeight by remember { mutableIntStateOf(0) }
+    val viewportLayout = remember { ConversationViewportLayout() }
+    var composerTop by remember { mutableFloatStateOf(0f) }
     val density = LocalDensity.current
     Box(Modifier.fillMaxSize().background(LocalOxColors.current.conversationSurface).imePadding()) {
         when (val load = state.load) {
@@ -217,7 +223,8 @@ fun ChatScreen(model: ChatViewModel, environment: ChatEnvironment, platform: Pla
             LoadState.Ready -> Transcript(
                 state = state,
                 actions = actions,
-                bottomPadding = with(density) { composerHeight.toDp() },
+                viewportLayout = viewportLayout,
+                composerTop = composerTop,
                 onSteps = { steps = it },
                 onFile = model::open,
                 onResume = model::resume,
@@ -245,7 +252,10 @@ fun ChatScreen(model: ChatViewModel, environment: ChatEnvironment, platform: Pla
             onShowUsage = { showingUsage = true },
         )
         Column(
-            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { composerHeight = it.height },
+            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().onGloballyPositioned { coordinates ->
+                viewportLayout.measureComposerHeight(coordinates.size.height.toFloat())
+                composerTop = coordinates.positionInRoot().y
+            },
         ) {
             Column(Modifier.navigationBarsPadding()) {
                 state.editing?.let { editing ->
@@ -344,7 +354,8 @@ fun ChatScreen(model: ChatViewModel, environment: ChatEnvironment, platform: Pla
 private fun Transcript(
     state: ChatState,
     actions: MessageActions,
-    bottomPadding: Dp,
+    viewportLayout: ConversationViewportLayout,
+    composerTop: Float,
     onSteps: (TranscriptItem.Thinking) -> Unit,
     onFile: (FileRef) -> Unit,
     onResume: () -> Unit,
@@ -354,6 +365,8 @@ private fun Transcript(
     onParent: (String) -> Unit,
 ) {
     val items = state.items
+    val bottomPadding = with(LocalDensity.current) { viewportLayout.composerHeight.toDp() }
+    val blockSpacingPx = with(LocalDensity.current) { ConversationTranscriptMetrics.blockSpacing.toPx() }
     if (items.isEmpty() && state.queued.isEmpty() && !state.phase.isActive) {
         EmptyState(state.temporary)
         return
@@ -374,26 +387,60 @@ private fun Transcript(
     val lastUserId = items.lastOrNull { it is TranscriptItem.UserText || it is TranscriptItem.UserSkill }?.id
     var seenUserId by remember { mutableStateOf(lastUserId.takeUnless { items.size <= 1 && state.phase.isActive }) }
     val pin = rememberTranscriptPin(list)
+    var handoff by remember { mutableStateOf<ConversationSendHandoff>(ConversationSendHandoff.Idle) }
+    val rise = remember { Animatable(0f) }
+    val reveal = remember { Animatable(1f) }
     LaunchedEffect(lastUserId) {
         if (lastUserId == null || lastUserId == seenUserId) return@LaunchedEffect
         seenUserId = lastUserId
+        handoff = ConversationSendHandoff.WaitingForAnchor(ConversationSendHandoff.Capture(lastUserId, composerTop, readingHistory = list.canScrollForward))
+        reveal.snapTo(ConversationSendHandoff.REVEAL_START_OPACITY)
         val index = items.indexOfFirst { it.id == lastUserId }
         if (index >= 0) pin.pin(lastUserId, leadingRows + index)
     }
+    LaunchedEffect(handoff) {
+        val positioned = handoff as? ConversationSendHandoff.Positioned ?: return@LaunchedEffect
+        val id = positioned.capture.submissionID
+        OxLog.info("ConversationUX.sendHandoff", "conversation" to state.conversationId, "phase" to "animating", "submission" to id, "rise" to positioned.offset.toInt())
+        rise.snapTo(positioned.offset)
+        handoff = ConversationSendHandoff.Animating(id)
+        coroutineScope {
+            launch { reveal.animateTo(1f, ConversationSendHandoff.reveal) }
+            rise.animateTo(0f, ConversationSendHandoff.rise)
+        }
+        if (handoff.submissionID == id) handoff = ConversationSendHandoff.Idle
+        OxLog.info("ConversationUX.sendHandoff", "conversation" to state.conversationId, "phase" to "settled", "submission" to id)
+    }
     StickToEndEffect(list, pinned = pin.key != null && state.phase.isActive)
     val awayFromBottom by remember { derivedStateOf { list.canScrollForward } }
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().onSizeChanged { size ->
+        viewportLayout.measureViewport(size.height.toFloat(), bottomMargin = viewportLayout.composerHeight, focused = false)
+    }) {
         LazyColumn(
             state = list,
             modifier = Modifier.fillMaxSize().testTag("conversation.transcript"),
             contentPadding = PaddingValues(start = OxSpacing.lg, end = OxSpacing.lg, top = 112.dp, bottom = bottomPadding + OxSpacing.md),
-            verticalArrangement = Arrangement.spacedBy(OxSpacing.transcript),
+            verticalArrangement = Arrangement.spacedBy(ConversationTranscriptMetrics.blockSpacing),
         ) {
             state.parentId?.let { parent ->
                 item(key = "parent") { ParentLink(state.parentTitle, onClick = { onParent(parent) }) }
             }
             items(items, key = { it.id }) { item ->
-                Box(Modifier.fillMaxWidth().widthIn(max = OxSpacing.readable).animateItem(fadeInSpec = rowFade, placementSpec = null, fadeOutSpec = null)) {
+                val rising = item.id == handoff.submissionID
+                Box(
+                    Modifier.fillMaxWidth().widthIn(max = OxSpacing.readable).animateItem(fadeInSpec = rowFade, placementSpec = null, fadeOutSpec = null)
+                        .then(if (rising) Modifier.graphicsLayer {
+                            translationY = rise.value
+                            alpha = reveal.value
+                        }.onGloballyPositioned { coordinates ->
+                            val current = handoff as? ConversationSendHandoff.WaitingForAnchor ?: return@onGloballyPositioned
+                            val frame = coordinates.boundsInRoot()
+                            val measured = current.measure(frame, item.id) as ConversationSendHandoff.WaitingForAnchor
+                            val capture = measured.capture
+                            val start = capture.originY - blockSpacingPx
+                            handoff = ConversationSendHandoff.Positioned(capture, offset = if (capture.readingHistory) 0f else maxOf(0f, start - frame.top), anchorTop = frame.top)
+                        } else Modifier),
+                ) {
                     TranscriptRow(item, turnEnd = item.id in turnEnds, live = item.id == liveId, actions = actions, onSteps = onSteps, onFile = onFile)
                 }
             }

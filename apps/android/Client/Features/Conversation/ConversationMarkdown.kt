@@ -1,5 +1,26 @@
 package ai.openox.ox.client.features.conversation
 
+import ai.openox.ox.R
+import ai.openox.ox.client.ui.OxSpacing
+import ai.openox.ox.diagnostics.OxLog
+import android.content.ClipData
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.stringResource
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import ai.openox.ox.client.ui.LocalOxColors
 import ai.openox.ox.platform.markdown.MarkdownBlock
 import ai.openox.ox.platform.models.DiffDocument
@@ -39,7 +60,7 @@ import kotlinx.coroutines.flow.first
 import org.intellij.markdown.MarkdownElementTypes
 
 @Composable
-fun OxMarkdown(content: String) {
+fun OxMarkdown(content: String, accessibilityIdentifier: String = "markdown") {
     val colors = LocalOxColors.current
     val body = MaterialTheme.typography.bodyLarge
     val heading = body.copy(fontWeight = FontWeight.SemiBold)
@@ -81,74 +102,56 @@ fun OxMarkdown(content: String) {
         }
     }
     val blocks = remember(content) { MarkdownBlocks.split(content) }
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        blocks.forEach { block ->
-            val diff = remember(block) { (MarkdownBlock.parse(block).singleOrNull() as? MarkdownBlock.Code)?.takeIf { DiffDocument.supports(it.language) } }
-            if (diff != null) {
-                DiffCodeBlock(diff.body)
-            } else {
-                val parsed = remember(block) { parseMarkdown(block) }
-                Markdown(parsed, colors = markdownColors, typography = typography, annotator = literalCode, animations = staticText)
+    CompositionLocalProvider(LocalUriHandler provides rememberConversationUriHandler()) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            blocks.forEachIndexed { index, block ->
+                val code = remember(block) { MarkdownBlock.parse(block).singleOrNull() as? MarkdownBlock.Code }
+                if (code != null) {
+                    MarkdownCodeBlock(code, "$accessibilityIdentifier.block.$index")
+                } else {
+                    val parsed = remember(block) { parseMarkdown(block) }
+                    Markdown(parsed, colors = markdownColors, typography = typography, annotator = literalCode, animations = staticText)
+                }
             }
         }
     }
 }
 
-/** A diff or patch fence with per-file headers, change counts, line numbers and colored lines, as iOS DiffCodeBlockBody. */
 @Composable
-private fun DiffCodeBlock(code: String) {
-    val colors = LocalOxColors.current
-    val document = remember(code) { DiffDocument(code) }
-    val style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 18.sp)
-    Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(colors.codeSurface).border(1.dp, colors.codeBorder, RoundedCornerShape(12.dp))
-            .padding(vertical = 10.dp).testTag("conversation.diff"),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+private fun MarkdownCodeBlock(code: MarkdownBlock.Code, accessibilityIdentifier: String) {
+    CodeBlockSurface(
+        scrollsHorizontally = !DiffDocument.supports(code.language),
+        header = {
+            CodeBlockHeader(code.language, code.body) { CodeBlockCopyButton(code.body, "$accessibilityIdentifier.copy") }
+        },
     ) {
-        if (document.files.isEmpty()) DiffLines(document.codeLines, style)
-        document.files.forEach { file ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(file.path ?: "File", style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.weight(1f))
-                if (file.additions > 0) Text("+${file.additions}", style = style, color = DIFF_ADDITION, modifier = Modifier.padding(start = 8.dp))
-                if (file.deletions > 0) Text("−${file.deletions}", style = style, color = DIFF_DELETION, modifier = Modifier.padding(start = 8.dp))
-            }
-            when {
-                file.change == DiffDocument.File.Change.Binary -> Text("Binary file changed", style = MaterialTheme.typography.bodySmall, color = colors.muted, modifier = Modifier.padding(horizontal = 14.dp))
-                file.hunks.all { it.lines.isEmpty() } -> Text("No text changes", style = MaterialTheme.typography.bodySmall, color = colors.muted, modifier = Modifier.padding(horizontal = 14.dp))
-                else -> file.hunks.filter { it.lines.isNotEmpty() }.forEach { DiffLines(it.lines, style) }
-            }
-        }
+        if (DiffDocument.supports(code.language)) DiffCodeBlockBody(code.body, accessibilityIdentifier)
+        else SelectableText(code = code.body, language = code.language)
     }
 }
 
 @Composable
-private fun DiffLines(lines: List<DiffDocument.CodeLine>, style: androidx.compose.ui.text.TextStyle) {
-    val muted = LocalOxColors.current.muted
-    val digits = (lines.maxOfOrNull { maxOf(it.oldNumber ?: 0, it.newNumber ?: 0) } ?: 0).toString().length
-    val numbered = lines.any { it.oldNumber != null || it.newNumber != null }
-    val text = remember(lines) {
-        androidx.compose.ui.text.buildAnnotatedString {
-            lines.forEachIndexed { index, line ->
-                if (numbered) withStyle(androidx.compose.ui.text.SpanStyle(color = muted)) {
-                    append("${(line.oldNumber?.toString() ?: "").padStart(digits)} ${(line.newNumber?.toString() ?: "").padStart(digits)}  ")
-                }
-                val (marker, color) = when (line.kind) {
-                    DiffDocument.Kind.Addition -> "+" to DIFF_ADDITION
-                    DiffDocument.Kind.Deletion -> "-" to DIFF_DELETION
-                    else -> " " to androidx.compose.ui.graphics.Color.Unspecified
-                }
-                withStyle(androidx.compose.ui.text.SpanStyle(color = color)) { append(marker + line.text) }
-                if (index < lines.lastIndex) append('\n')
-            }
+private fun CodeBlockCopyButton(code: String, accessibilityIdentifier: String) {
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    var copied by remember { mutableStateOf(false) }
+    LaunchedEffect(copied) {
+        if (copied) {
+            delay(1_500)
+            copied = false
         }
     }
-    androidx.compose.foundation.text.selection.SelectionContainer {
-        Text(text, style = style, softWrap = false, modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp))
+    Box(
+        Modifier.size(OxSpacing.touch, 22.dp).clickable(enabled = !copied) {
+            scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Ox", code))) }
+            copied = true
+            OxLog.info("MarkdownText.copyCodeBlock", "chars" to code.length)
+        }.testTag(accessibilityIdentifier),
+        contentAlignment = Alignment.TopEnd,
+    ) {
+        Icon(if (copied) Icons.Filled.Check else Icons.Outlined.ContentCopy, stringResource(R.string.copy_code), modifier = Modifier.size(15.dp))
     }
 }
-
-private val DIFF_ADDITION = androidx.compose.ui.graphics.Color(0xFF34A853)
-private val DIFF_DELETION = androidx.compose.ui.graphics.Color(0xFFE5484D)
 
 private fun codeSpan(raw: String): String {
     val fence = raw.takeWhile { it == '`' }.length

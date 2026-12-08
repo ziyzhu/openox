@@ -5,11 +5,6 @@ import ai.openox.ox.client.ui.LocalOxColors
 import ai.openox.ox.client.ui.OxSheet
 import ai.openox.ox.client.ui.OxSpacing
 import ai.openox.ox.runtime.services.string
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -35,7 +30,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -54,25 +48,25 @@ fun StepsSheet(item: TranscriptItem.Thinking, onDismiss: () -> Unit) {
 
 @Composable
 internal fun ThinkingLine(item: TranscriptItem.Thinking, onSteps: (TranscriptItem.Thinking) -> Unit) {
-    val pulse = if (item.completed) null else {
-        rememberInfiniteTransition(label = "thinking").animateFloat(1f, 0.45f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "alpha")
-    }
     Row(
         modifier = Modifier
             .clickable(enabled = item.steps.isNotEmpty()) { onSteps(item) }
             .padding(vertical = OxSpacing.xs)
-            .graphicsLayer { alpha = pulse?.value ?: 1f }
             .testTag("conversation.thinking.${item.id}"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            thinkingLabel(item),
-            style = MaterialTheme.typography.bodyLarge,
-            color = LocalOxColors.current.muted,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false),
-        )
+        if (item.completed) {
+            Text(
+                thinkingLabel(item),
+                style = MaterialTheme.typography.bodyLarge,
+                color = LocalOxColors.current.muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+        } else {
+            ShimmerText(thinkingLabel(item), Modifier.weight(1f, fill = false), lineLimit = 1)
+        }
         if (item.steps.isNotEmpty()) {
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = LocalOxColors.current.muted, modifier = Modifier.size(22.dp))
         }
@@ -113,11 +107,16 @@ fun StepsList(steps: List<ThinkingStep>) {
                                 InvocationOutcome.Succeeded -> step.name
                                 is InvocationOutcome.Failed -> stringResource(R.string.invocation_failed, outcome.message)
                             }
-                            Text(
-                                status,
-                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                                color = if (step.outcome is InvocationOutcome.Failed) MaterialTheme.colorScheme.error else colors.muted,
-                            )
+                            val failure = step.outcome as? InvocationOutcome.Failed
+                            if (failure != null && failure.message.isNotBlank()) {
+                                CodeBlockView(failure.message, "invocation.${step.id}.error")
+                            } else {
+                                Text(
+                                    status,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                    color = if (step.outcome is InvocationOutcome.Failed) MaterialTheme.colorScheme.error else colors.muted,
+                                )
+                            }
                         }
                     }
                 }
