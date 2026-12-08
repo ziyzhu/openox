@@ -69,6 +69,14 @@ Swift counterpart at its mirrored path. Do not add exclusions; move or merge the
 5. Port the Client from `apps/ios/Client`, matching iOS screen by screen. Read
    [parity](references/parity.md) before judging UX.
 
+## Following main
+
+A port matches the Swift at the `syncedTo` commit recorded for it in `ports.json`.
+After rebasing the port onto `main`, run
+`bun .agents/skills/rewrite/scripts/port-status.ts <target> --stale` and clear its
+changed, added and deleted Swift files before porting new ones, then set `syncedTo`
+to the `main` commit the port was rebased onto in the same commit.
+
 ## CLI parity
 
 The `ox` CLI is the contract test for the Runtime and Profile server; it validates
