@@ -70,6 +70,7 @@ enum ProfileProtocol {
         case .sendConversation: handleSendConversation(try decode(SendConversationRequest.self), runtime: runtime, reply: reply)
         case .stopConversation: handleStopConversation(try decode(ConversationRequest.self), runtime: runtime, reply: reply)
         case .viewConversation: handleViewConversation(try decode(ConversationIDRequest.self), conversationManager: conversations, reply: reply)
+        case .conversationUsage: handleConversationUsage(try decode(ConversationIDRequest.self), conversationManager: conversations, reply: reply)
         case .renameConversation: handleRenameConversation(try decode(RenameConversationRequest.self), conversationManager: conversations, reply: reply)
         case .pinConversation: handlePinConversation(try decode(PinConversationRequest.self), conversationManager: conversations, reply: reply)
         case .deleteConversation: handleDeleteConversation(try decode(ConversationIDRequest.self), conversationManager: conversations, reply: reply)

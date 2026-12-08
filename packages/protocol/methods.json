@@ -217,6 +217,14 @@
         "$ref": "./schema.json#/definitions/ConversationViewResult"
       }
     },
+    "conversations.usage": {
+      "params": {
+        "$ref": "./schema.json#/definitions/ConversationIDRequest"
+      },
+      "result": {
+        "$ref": "./schema.json#/definitions/ConversationUsageResult"
+      }
+    },
     "conversations.rename": {
       "params": {
         "$ref": "./schema.json#/definitions/RenameConversationRequest"

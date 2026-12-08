@@ -226,4 +226,42 @@
     <string name="service_refresh_auth">Check sign-in</string>
     <string name="signed_in">Signed in</string>
     <string name="signed_out">Signed out</string>
+    <string name="usage">Usage</string>
+    <string name="usage_with_fill">Usage · %1$s</string>
+    <string name="usage_incomplete">Earlier messages couldn’t be loaded, so totals cover recent messages only.</string>
+    <string name="usage_no_calls">No model calls yet.</string>
+    <string name="usage_unreported">%1$s didn’t report usage for this conversation.</string>
+    <string name="usage_context">Context</string>
+    <string name="usage_layout_unavailable">Context breakdown isn’t available for this conversation yet.</string>
+    <string name="usage_whats_in_context">What’s in context</string>
+    <string name="usage_estimated">Estimated from text length.</string>
+    <string name="usage_breakdown">Context breakdown</string>
+    <string name="usage_this_conversation">This conversation</string>
+    <string name="usage_by_model">By model</string>
+    <string name="usage_input">Input</string>
+    <string name="usage_cached">Cached</string>
+    <string name="usage_cache_writes">Cache writes</string>
+    <string name="usage_output">Output</string>
+    <string name="usage_cost">Cost</string>
+    <string name="usage_model_calls">Model calls</string>
+    <string name="usage_summarized">Summarized</string>
+    <string name="usage_in_out">%1$s in · %2$s out</string>
+    <plurals name="usage_failed">
+        <item quantity="one">%1$d failed</item>
+        <item quantity="other">%1$d failed</item>
+    </plurals>
+    <plurals name="usage_unreported_calls">
+        <item quantity="one">%1$d unreported</item>
+        <item quantity="other">%1$d unreported</item>
+    </plurals>
+    <string name="usage_cost_partial">≥ %1$s</string>
+    <string name="usage_cost_billed">%1$s billed</string>
+    <string name="usage_category_system">System prompt</string>
+    <string name="usage_category_tools">Tool definitions</string>
+    <string name="usage_category_user">Your messages</string>
+    <string name="usage_category_assistant">Replies</string>
+    <string name="usage_category_thinking">Thinking</string>
+    <string name="usage_category_tool_results">Tool results</string>
+    <string name="usage_category_attachments">Images</string>
+    <string name="usage_category_summary">Summary of earlier</string>
 </resources>

@@ -1718,6 +1718,9 @@
         },
         "parentTitle": {
           "type": "string"
+        },
+        "contextFill": {
+          "$ref": "#/definitions/ContextFill"
         }
       },
       "additionalProperties": true
@@ -1730,6 +1733,166 @@
       "properties": {
         "data": {
           "$ref": "#/definitions/ConversationView"
+        }
+      },
+      "additionalProperties": true
+    },
+    "UsageTally": {
+      "type": "object",
+      "required": [
+        "calls",
+        "unreported",
+        "failed",
+        "input",
+        "cachedInput",
+        "output",
+        "costTotal",
+        "costedCalls"
+      ],
+      "properties": {
+        "calls": {
+          "type": "integer"
+        },
+        "unreported": {
+          "type": "integer"
+        },
+        "failed": {
+          "type": "integer"
+        },
+        "input": {
+          "type": "integer"
+        },
+        "cachedInput": {
+          "type": "integer"
+        },
+        "cacheWriteInput": {
+          "type": "integer"
+        },
+        "output": {
+          "type": "integer"
+        },
+        "cost": {
+          "type": "string",
+          "enum": [
+            "billed",
+            "estimated"
+          ]
+        },
+        "costTotal": {
+          "type": "number"
+        },
+        "costedCalls": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": true
+    },
+    "ModelUsage": {
+      "type": "object",
+      "required": [
+        "model",
+        "tally"
+      ],
+      "properties": {
+        "model": {
+          "type": "string"
+        },
+        "tally": {
+          "$ref": "#/definitions/UsageTally"
+        }
+      },
+      "additionalProperties": true
+    },
+    "ContextFill": {
+      "type": "object",
+      "required": [
+        "used",
+        "limit"
+      ],
+      "properties": {
+        "used": {
+          "type": "integer"
+        },
+        "limit": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": true
+    },
+    "ContextLayoutPart": {
+      "type": "object",
+      "required": [
+        "label",
+        "tokens"
+      ],
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "tokens": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": true
+    },
+    "ContextLayoutEntry": {
+      "type": "object",
+      "required": [
+        "id",
+        "tokens"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "tokens": {
+          "type": "integer"
+        },
+        "parts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ContextLayoutPart"
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "ConversationUsageResult": {
+      "type": "object",
+      "required": [
+        "complete",
+        "agentName",
+        "total",
+        "models",
+        "compactions"
+      ],
+      "properties": {
+        "complete": {
+          "type": "boolean"
+        },
+        "agentName": {
+          "type": "string"
+        },
+        "total": {
+          "$ref": "#/definitions/UsageTally"
+        },
+        "models": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ModelUsage"
+          }
+        },
+        "compactions": {
+          "type": "integer"
+        },
+        "contextFill": {
+          "$ref": "#/definitions/ContextFill"
+        },
+        "layout": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ContextLayoutEntry"
+          }
         }
       },
       "additionalProperties": true

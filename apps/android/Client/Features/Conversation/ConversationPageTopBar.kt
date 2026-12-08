@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DriveFileRenameOutline
@@ -65,6 +66,8 @@ internal fun Header(
     onExport: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
+    usageTitle: String?,
+    onShowUsage: () -> Unit,
 ) {
     val surface = LocalOxColors.current.conversationSurface
     Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(0f to surface, 0.7f to surface.copy(alpha = 0.92f), 1f to surface.copy(alpha = 0f)))) {
@@ -84,18 +87,32 @@ internal fun Header(
             if (state.conversationId == null) {
                 GlassCircle(stringResource(R.string.temporary_toggle), "conversation.temporaryToggle", onTemporary) { TemporaryGlyph(state.temporary) }
             } else {
-                MoreMenu(canRename, canDelete, onCopy, onExport, onRename, onDelete)
+                MoreMenu(canRename, canDelete, onCopy, onExport, onRename, onDelete, usageTitle, onShowUsage)
             }
         }
     }
 }
 
 @Composable
-private fun MoreMenu(canRename: Boolean, canDelete: Boolean, onCopy: () -> Unit, onExport: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit) {
+private fun MoreMenu(
+    canRename: Boolean,
+    canDelete: Boolean,
+    onCopy: () -> Unit,
+    onExport: () -> Unit,
+    onRename: () -> Unit,
+    onDelete: () -> Unit,
+    usageTitle: String?,
+    onShowUsage: () -> Unit,
+) {
     var open by remember { mutableStateOf(false) }
     Box {
         GlassCircleButton(Icons.Filled.MoreHoriz, stringResource(R.string.more), "conversation.more") { open = true }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = MaterialTheme.shapes.extraLarge, modifier = Modifier.automation()) {
+            usageTitle?.let { title ->
+                DropdownMenuItem(text = { Text(title) }, leadingIcon = { Icon(Icons.Outlined.BarChart, null) },
+                    onClick = { open = false; onShowUsage() }, modifier = Modifier.testTag("conversation.usage.open"))
+                HorizontalDivider()
+            }
             DropdownMenuItem(text = { Text(stringResource(R.string.copy)) }, leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) },
                 onClick = { open = false; onCopy() }, modifier = Modifier.testTag("conversation.copy"))
             DropdownMenuItem(text = { Text(stringResource(R.string.export)) }, leadingIcon = { Icon(Icons.Outlined.Share, null) },
