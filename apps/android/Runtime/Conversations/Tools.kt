@@ -5,7 +5,6 @@ import ai.openox.ox.runtime.agent.analyzeVision
 import ai.openox.ox.runtime.durable.AgentRuntimeException
 import ai.openox.ox.runtime.files.ProfileFiles
 import ai.openox.ox.runtime.modelproviders.ProviderFunctions
-import ai.openox.ox.runtime.schedules.ScheduleFunctions
 import ai.openox.ox.runtime.credentials.Secret
 import ai.openox.ox.runtime.credentials.SecretFunctions
 import ai.openox.ox.runtime.services.ServiceTools
@@ -49,7 +48,6 @@ internal class OxTools(
     private val search: WebSearch,
     private val conversations: suspend (conversation: Int, name: String, arguments: JsonObject) -> JsonElement,
     private val providerFunctions: ProviderFunctions,
-    private val scheduleFunctions: ScheduleFunctions,
     private val requireApproval: suspend (conversation: Int, action: String, args: JsonElement, purpose: String?) -> Unit,
     private val repositories: OxRepositories,
     /** Reads a Profile, conversation or granted-folder file's bytes, returning its filename and MIME type. */
@@ -171,7 +169,6 @@ internal class OxTools(
             JsonNull
         }
         "ox.web.search" -> budget.exempt { search.search(conversation, arguments) }
-        in ai.openox.ox.runtime.schedules.OxSchedules -> budget.exempt { scheduleFunctions.call(conversation, name, arguments) }
         in ai.openox.ox.runtime.modelproviders.OxProviders -> budget.exempt { providerFunctions.call(conversation, name, arguments) }
         "ox.web.fetch" -> {
             if (fetches.incrementAndGet() > ToolCatalog.MAX_FETCHES) throw OxFunctionError("limit_exceeded", "This execution already fetched ${ToolCatalog.MAX_FETCHES} resources")
@@ -301,7 +298,6 @@ internal class OxTools(
         /** Functions that apply their Action policy themselves, with a specific prompt. */
         val GATED_INSIDE = setOf(
             Actions.conversationDelete, Actions.providerDeauthenticate,
-            Actions.scheduleCreate, Actions.scheduleDelete, Actions.scheduleEnable, Actions.scheduleRun,
         )
         /** Functions iOS tracks under a different Action name; ls and find keep their iOS list and glob names. */
         val TRACKED_AS = mapOf(

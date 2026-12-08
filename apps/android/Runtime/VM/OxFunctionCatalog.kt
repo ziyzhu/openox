@@ -56,7 +56,6 @@ class ToolCatalog private constructor(
             "ox.conversation.model", "ox.conversation.setModel", "ox.conversation.delete",
             "ox.provider.schema", "ox.provider.list", "ox.provider.default", "ox.provider.get", "ox.provider.models", "ox.provider.generate",
             "ox.provider.validate", "ox.provider.save", "ox.provider.delete", "ox.provider.authenticate", "ox.provider.deauthenticate",
-            "ox.schedule.list", "ox.schedule.create", "ox.schedule.delete", "ox.schedule.enable", "ox.schedule.run", "ox.schedule.complete",
             "ox.web.browser.newPage", "ox.web.browser.goto", "ox.web.browser.reload", "ox.web.browser.goBack", "ox.web.browser.goForward",
             "ox.web.browser.waitForURL", "ox.web.browser.frames", "ox.web.browser.evaluate", "ox.web.browser.snapshot", "ox.web.browser.showPage",
             "ox.web.browser.close", "ox.web.browser.pages", "ox.web.browser.screenshot", "ox.web.browser.pdf", "ox.web.browser.events",
@@ -68,7 +67,7 @@ class ToolCatalog private constructor(
             "ox.skill.share", "ox.skill.run", "ox.vision.analyze",
             "ox.secret.list", "ox.secret.add", "ox.secret.delete",
         )
-        private val CONTRACT_FILES = listOf("fs", "web", "conversation", "service", "repository", "user", "skill", "secret", "provider", "schedule", "vision")
+        private val CONTRACT_FILES = listOf("fs", "web", "conversation", "service", "repository", "user", "skill", "secret", "provider", "vision")
 
         suspend fun load(assets: AssetManager): ToolCatalog {
             val started = System.nanoTime()

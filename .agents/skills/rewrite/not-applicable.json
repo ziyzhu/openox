@@ -29,7 +29,6 @@
     "apps/shared/Runtime/Storage/ProfileMigrator+Durable.swift": "Stages legacy iOS Profiles into Pi Durable; see ProfileMigrator+Conversations.",
     "apps/shared/Runtime/Storage/ProfileMigrator+Publication.swift": "Publishes migrated iOS Profiles to iCloud/public locations; see StorageRoot.",
     "apps/shared/Runtime/Storage/ProfileMigrator+ResponsePreferences.swift": "Earlier iOS response-preference files; see ProfileMigrator+Conversations.",
-    "apps/shared/Runtime/Storage/ProfileMigrator+Schedules.swift": "Earlier iOS schedule files; see ProfileMigrator+Conversations.",
     "apps/shared/Runtime/Storage/ProfileMigrator+Skills.swift": "Earlier iOS skill catalog layouts; see ProfileMigrator+Conversations.",
     "apps/shared/Runtime/Storage/RepositoryMigrator.swift": "Earlier iOS service-repository and remote-MCP storage; see ApplicationStorageMigrator.",
     "apps/shared/Runtime/Storage/StorageMigrationSupport.swift": "Copy and inventory helpers for the iOS migrators above.",

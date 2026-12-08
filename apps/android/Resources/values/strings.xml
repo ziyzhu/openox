@@ -41,7 +41,6 @@
     <string name="status_awaiting_verification">Awaiting verification</string>
     <string name="status_awaiting_payment">Awaiting payment</string>
     <string name="status_pinned">Pinned</string>
-    <string name="status_scheduled">Scheduled</string>
     <string name="status_unread">Unread</string>
     <string name="status_plowing">Plowing</string>
     <string name="status_failed">Failed</string>

@@ -1,9 +1,6 @@
 package ai.openox.ox.runtime
 
 import ai.openox.ox.BuildConfig
-import ai.openox.ox.runtime.conversations.ScheduleScheduler
-import ai.openox.ox.runtime.schedules.ScheduleFunctions
-import ai.openox.ox.runtime.schedules.Schedules
 import ai.openox.ox.android.remote.HostError
 import ai.openox.ox.android.remote.HostLink
 import ai.openox.ox.diagnostics.LogFile
@@ -306,8 +303,6 @@ class LocalHost private constructor(context: Context) : HostLink {
     }
     internal val secrets by lazy { Secret(application, File(paths.profileConfiguration(profileId), "secrets.json")) }
     internal val redactions = java.util.concurrent.ConcurrentHashMap<Int, MutableSet<String>>()
-    internal val schedules by lazy { Schedules(runtime, profileId) }
-    internal val scheduler by lazy { ScheduleScheduler(this) }
     internal val catalog = scope.async(start = CoroutineStart.LAZY) {
         ai.openox.ox.runtime.agent.ModelPromptRenderer.install(application.assets)
         ai.openox.ox.runtime.services.web.WebsitePublicSuffixList.install(application.assets)
@@ -373,13 +368,6 @@ class LocalHost private constructor(context: Context) : HostLink {
                 credential = { conversation, entry -> providerCredential(conversation, entry) },
                 signIn = { conversation, entry -> providerSignIn(conversation, entry) },
                 chooseAccount = { conversation, entry -> providerChoosesAccount(conversation, entry) },
-            ),
-            scheduleFunctions = ScheduleFunctions(
-                schedules = schedules,
-                conversationID = { identifier(it) },
-                approve = { conversation, action, prompt -> approves(conversation, action, prompt) },
-                runNow = { id -> scheduler.runNow(id) },
-                requireServices = { domains -> domains.forEach { services.resolveExisting(it) } },
             ),
             requireApproval = { conversation, action, args, purpose -> requireApproval(conversation, action, args, purpose) },
             repositories = repositoryFunctions,
@@ -451,14 +439,7 @@ class LocalHost private constructor(context: Context) : HostLink {
         private var instance: LocalHost? = null
 
         fun get(context: Context): LocalHost = instance ?: synchronized(this) {
-            instance ?: LocalHost(context.applicationContext.also(Device::attach)).also {
-                instance = it
-                it.scope.launch {
-                    it.profile.await()
-                    it.schedules.onChange = { it.scheduler.refresh() }
-                    it.scheduler.refresh()
-                }
-            }
+            instance ?: LocalHost(context.applicationContext.also(Device::attach)).also { instance = it }
         }
 
         fun shared(context: Context): LocalHost? {
