@@ -1,6 +1,8 @@
-package ai.openox.ox.android
+package ai.openox.ox.runtime.services
 
+import ai.openox.ox.android.MainActivity
 import ai.openox.ox.diagnostics.OxLog
+import ai.openox.ox.platform.models.L10n
 import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
@@ -74,9 +76,9 @@ object OAuthWebLogin {
     /** Android blocks a background app from reopening itself, so the page returns the user to Ox through its URL scheme. */
     private fun donePage(scheme: String): String {
         val back = "$scheme://oauth-return"
-        return "<!doctype html><meta name=viewport content=\"width=device-width\"><title>Ox</title>" +
-            "<body style=\"font-family:sans-serif;padding:24px\"><h3>You can return to Ox.</h3>" +
-            "<p><a href=\"$back\" style=\"font-size:18px\">Return to Ox</a></p><script>location.href=\"$back\"</script>"
+        return "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Ox</title></head>" +
+            "<body style=\"font:400 17px/1.45 sans-serif;text-align:center;padding:3rem 1.5rem;color:#000000;background:#f5f5f5\">" +
+            "<h2>${L10n.string("Log in")}</h2><p><a href=\"$back\">${L10n.string("Return to Ox to continue.")}</a></p><script>location.href=\"$back\"</script></body></html>"
     }
 
     private const val FOREGROUND_MS = 120_000L

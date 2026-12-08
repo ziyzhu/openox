@@ -262,7 +262,7 @@ class LocalHost private constructor(context: Context) : HostLink {
             mcp = McpServices(
                 repository = repository,
                 oauth = RemoteMCPOAuth(ProviderKeys(application, "mcp-oauth"), providers.http) { authorize, redirect ->
-                    ai.openox.ox.android.OAuthWebLogin.present(application, authorize, redirect)
+                    ai.openox.ox.runtime.services.OAuthWebLogin.present(application, authorize, redirect)
                 },
                 http = providers.http,
                 names = { runCatching { ServicePreferences.load(File(activeProfile.stateRoot, "services.json")).names }.getOrDefault(emptyMap()) },

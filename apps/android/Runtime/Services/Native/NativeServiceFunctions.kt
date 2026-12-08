@@ -4,7 +4,6 @@ import ai.openox.ox.diagnostics.OxLog
 import ai.openox.ox.platform.models.L10n
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -12,9 +11,9 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 
 /** Each native action's argument checks and provider call, as iOS NativeServiceFunctions. */
-private fun fail(message: String): Nothing = throw ai.openox.ox.runtime.vm.OxFunctionError("invalid_arguments", message)
+internal fun fail(message: String): Nothing = throw ai.openox.ox.runtime.vm.OxFunctionError("invalid_arguments", message)
 
-private inline fun <T> provider(body: () -> T): T = try {
+internal inline fun <T> provider(body: () -> T): T = try {
     body()
 } catch (error: ai.openox.ox.runtime.vm.OxFunctionError) {
     throw error
@@ -46,16 +45,6 @@ internal suspend fun NativeServiceOperations.addReminder(options: JsonObject?): 
 internal suspend fun NativeServiceOperations.searchContacts(query: String?): JsonElement {
     val clean = query?.trim()?.takeIf { it.isNotEmpty() } ?: fail("ios:contacts:search: 'query' is required.")
     return provider { contacts.search(clean) }
-}
-
-internal suspend fun NativeServiceOperations.scheduleNotification(title: String?, body: String?, fireAt: String?, inSeconds: Double?): JsonElement {
-    val clean = title?.trim()?.takeIf { it.isNotEmpty() } ?: fail("ios:notifications:schedule: 'title' is required.")
-    return provider { notifications.schedule(clean, body, fireAt, inSeconds) }
-}
-
-internal fun NativeServiceOperations.cancelNotification(id: String?): JsonElement {
-    notifications.cancel(id?.trim()?.takeIf { it.isNotEmpty() } ?: fail("ios:notifications:cancel: 'id' is required."))
-    return JsonNull
 }
 
 /** Confirms in Ox, then opens the SMS composer with recipients resolved from Contacts, as iOS composeMessage. */

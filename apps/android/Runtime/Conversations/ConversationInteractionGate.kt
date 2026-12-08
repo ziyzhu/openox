@@ -134,7 +134,7 @@ internal suspend fun LocalHost.providerSignIn(conversation: Int, entry: Provider
             }
         }
     }
-    val browser: suspend (android.net.Uri, String) -> android.net.Uri? = { authorize, redirect -> ai.openox.ox.android.OAuthWebLogin.present(application, authorize, redirect) }
+    val browser: suspend (android.net.Uri, String) -> android.net.Uri? = { authorize, redirect -> ai.openox.ox.runtime.services.OAuthWebLogin.present(application, authorize, redirect) }
     when (definition.auth.adapter) {
         OpenRouterSubscriptionAccount.PROVIDER_ID, XAISubscriptionAccount.PROVIDER_ID -> return try {
             (if (definition.auth.adapter == XAISubscriptionAccount.PROVIDER_ID) providers.xai.login(browser) else providers.openRouter.login(browser)).also { providers.refresh() }
