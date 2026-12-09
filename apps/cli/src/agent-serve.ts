@@ -210,7 +210,7 @@ export class AgentServer {
     const push = new PushRegistry(options.stateDirectory);
     const [version, extensionPath, home] = await Promise.all([piVersion(options.pi), writePiExtension(options.stateDirectory), realpath(homedir()), push.load()]);
     const server = new AgentServer(options, version, extensionPath, push, home);
-    agentLog("serve.start", { url: server.url, tailnet: options.tailnet !== undefined, pi: version, piSource: options.pi.source, approval: options.approval });
+    agentLog("serve.start", { url: server.url, tailnet: options.tailnet !== undefined, pi: version, piSource: options.pi.source, piExecutable: options.pi.argv[0], approval: options.approval });
     return server;
   }
 

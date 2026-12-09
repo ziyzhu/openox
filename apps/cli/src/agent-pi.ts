@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import packageMetadata from "../package.json";
@@ -23,10 +23,15 @@ export function piCommand(): PiCommand {
   const override = process.env.OX_AGENT_PI;
   if (override) return { argv: [override], source: "override" };
   const bundled = bundledPi();
-  if (bundled) return { argv: [process.execPath, bundled], source: "bundled" };
+  if (bundled) return { argv: [bunRuntime(), bundled], source: "bundled" };
   const found = Bun.which("pi");
   if (found) return { argv: [found], source: "path" };
   throw new Error(`pi was not found; reinstall the ox CLI with npm, install pi ${PI_MINIMUM_VERSION} or later on PATH, or set OX_AGENT_PI to its executable`);
+}
+
+function bunRuntime(): string {
+  const onPath = Bun.which("bun");
+  return onPath && realpathSync(onPath) === process.execPath ? onPath : process.execPath;
 }
 
 function bundledPi(): string | undefined {
