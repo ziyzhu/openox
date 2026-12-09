@@ -25,3 +25,4 @@ hars/*
 docs/LOC.html
 apps/cli/dist/
 packages/services/dist/
+*.bun-build
