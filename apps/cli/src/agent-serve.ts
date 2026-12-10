@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { mkdir, open, readFile, realpath, rename, stat } from "node:fs/promises";
 import { homedir, hostname } from "node:os";
-import { basename, isAbsolute, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import type { ServerWebSocket } from "bun";
 import { Value } from "typebox/value";
 import {
@@ -16,6 +16,7 @@ import {
   type AgentMethodName,
   type AgentModel,
   type AgentContextLayout,
+  type AgentForkRequest,
   type AgentModelRef,
   type AgentPromptNotification,
   type AgentPushRegistration,
@@ -81,6 +82,14 @@ type PiState = {
   isStreaming?: boolean;
   sessionId?: string;
   sessionName?: string;
+};
+type PiSessionEntry = { type: string; id: string; parentId: string | null; customType?: string; message?: { role?: unknown; timestamp?: unknown } };
+type PiSessionManager = {
+  getBranch(): PiSessionEntry[];
+  getLeafId(): string | null;
+  createBranchedSession(leafId: string): string | undefined;
+  appendCustomEntry(customType: string, data: unknown): string;
+  getSessionId(): string;
 };
 type Handler = (params: never, socket: AgentSocket) => Promise<unknown>;
 type NewParams = { cwd?: string | null; model?: AgentModelRef | null; thinkingLevel?: string | null; context: AgentContext; tools: AgentTool[] };
@@ -152,6 +161,7 @@ export class AgentServer {
     "conversations.setThinking": (params: { id: string; level: string }) => this.command(params.id, "set_thinking_level", { level: params.level }),
     "conversations.compact": (params: { id: string }) => this.command(params.id, "compact"),
     "conversations.rename": (params: { id: string; title: string }) => this.rename(params.id, params.title),
+    "conversations.fork": (params: AgentForkRequest) => this.fork(params),
     "conversations.context": async (params: { id: string }) => this.known(params.id).layout ?? { categories: [] },
     "files.write": (params: AgentFileWriteRequest) => this.writeFile(params),
     "files.read": (params: AgentFileReadRequest) => this.readFile(params),
@@ -568,6 +578,25 @@ export class AgentServer {
     await this.command(id, "set_session_name", { name: title });
     this.retitle(this.known(id), title);
     return {};
+  }
+
+  private async fork(params: AgentForkRequest) {
+    const source = await this.sessions.find(params.id);
+    if (!source) throw new RPCError(UNKNOWN_CONVERSATION, `Conversation ${params.id} has no saved history`);
+    const { SessionManager } = await import("@earendil-works/pi-coding-agent" as string) as { SessionManager: { open(path: string, sessionDir: string, cwd: string): PiSessionManager } };
+    const manager = SessionManager.open(source.path, dirname(source.path), source.cwd);
+    const branch = manager.getBranch();
+    const message = (entry: PiSessionEntry) => entry.type === "message" ? entry.message : undefined;
+    const kept = branch.findIndex((entry) => message(entry)?.role === "assistant" && message(entry)?.timestamp === params.through);
+    if (kept === -1) throw new RPCError(-32602, "conversations.fork found no reply with that timestamp on the conversation's current branch");
+    const next = branch.slice(kept + 1).find((entry) => message(entry)?.role === "user");
+    const leaf = next ? next.parentId : manager.getLeafId();
+    if (!leaf || !manager.createBranchedSession(leaf)) throw new RPCError(PI_FAILURE, "pi could not copy the conversation");
+    const path = manager.getBranch();
+    if (!path.some((entry) => entry.type === "custom" && entry.customType === ORIGIN_ENTRY)) manager.appendCustomEntry(ORIGIN_ENTRY, { origin: "ox" });
+    const id = manager.getSessionId();
+    agentLog("conversation.fork", { conversation: params.id, fork: id, entries: path.length, latest: next === undefined });
+    return { id, cwd: source.cwd };
   }
 
   private async command(id: string, type: string, fields: Record<string, unknown> = {}) {

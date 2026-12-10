@@ -68,6 +68,13 @@ export const AgentSchemas = {
     delivered: optional(B({ description: "Whether the send named by pendingMessageId reached this agent; absent when none was named." })),
   }),
   AgentConversationRequest: object("AgentConversationRequest", { id: conversationId() }),
+  AgentForkRequest: object("AgentForkRequest", {
+    id: conversationId(),
+    through: I({ minimum: 0, description: "Timestamp (ms) of the last assistant message to keep; the fork keeps the conversation's current branch up to the next user message." }),
+  }),
+  AgentForkResult: object("AgentForkResult", {
+    id: conversationId(), cwd: S({ description: "The fork's working folder, the same as the source's." }),
+  }),
   AgentContextLayout: object("AgentContextLayout", {
     categories: A(Type.Object({
       id: S({ description: "system, tools, user, assistant, thinking, toolResults, attachments, or summary." }),
@@ -183,6 +190,7 @@ export const AgentMethods = {
   "conversations.setThinking": method("AgentSetThinkingRequest", "AgentEmptyResult"),
   "conversations.compact": method("AgentConversationRequest", "AgentEmptyResult"),
   "conversations.rename": method("AgentRenameRequest", "AgentEmptyResult"),
+  "conversations.fork": method("AgentForkRequest", "AgentForkResult"),
   "conversations.context": method("AgentConversationRequest", "AgentContextLayout"),
   "files.write": method("AgentFileWriteRequest", "AgentFileWriteResult"),
   "files.read": method("AgentFileReadRequest", "AgentFileReadResult"),
@@ -220,6 +228,7 @@ export type AgentConversationRow = Static<typeof AgentSchemas.AgentConversationR
 export type AgentNewRequest = Static<typeof AgentSchemas.AgentNewRequest>;
 export type AgentOpenRequest = Static<typeof AgentSchemas.AgentOpenRequest>;
 export type AgentOpenResult = Static<typeof AgentSchemas.AgentOpenResult>;
+export type AgentForkRequest = Static<typeof AgentSchemas.AgentForkRequest>;
 export type AgentSendRequest = Static<typeof AgentSchemas.AgentSendRequest>;
 export type AgentFileWriteRequest = Static<typeof AgentSchemas.AgentFileWriteRequest>;
 export type AgentFileReadRequest = Static<typeof AgentSchemas.AgentFileReadRequest>;

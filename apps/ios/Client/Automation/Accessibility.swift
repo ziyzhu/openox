@@ -273,7 +273,6 @@ nonisolated enum A11yID {
             static let copy = "conversation.message.copy"
             static let share = "conversation.message.share"
             static let branch = "conversation.message.branch"
-            static let retry = "conversation.message.retry"
             static let editQueued = "conversation.message.editQueued"
             static let cancelQueued = "conversation.message.cancelQueued"
             static let contextCompaction = "conversation.contextCompacted"
@@ -407,7 +406,6 @@ enum A11yLabel {
     static var shareFile: String { L10n.string("Share file", comment: "") }
     static var copyCode: String { L10n.string("Copy code", comment: "") }
     static var branchMessage: String { L10n.string("Branch from this reply", comment: "") }
-    static var retryMessage: String { L10n.string("Regenerate reply", comment: "") }
 
     static func remove(_ name: String) -> String { String(format: L10n.string("Remove %@", comment: ""), name) }
 }

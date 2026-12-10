@@ -63,7 +63,7 @@ conversations.setModel      {id, provider, model}
 conversations.setThinking   {id, level}
 conversations.compact       {id}
 conversations.rename        {id, title}
-conversations.fork          {id, entryId} → {id}
+conversations.fork          {id, through} → {id, cwd}
 notify conversations.event   {id, event}       agent_start, agent_settled, turn_*, message_*, tool_execution_*, compaction_*, queue_update
 notify conversations.prompt  {id, promptId, method: confirm|select|input|editor, title, options?, toolCallId?}
 notify conversations.changed {id, state, title}
@@ -205,7 +205,7 @@ The Host notifies locally while it runs. `ox agent serve` sends a push when no H
 - Settings: "Default model" becomes "Default agent". A new Agents page mirrors `HostPickerView`: Ox (local) first, remote agents with machine, folder and probe status, "Add Remote Agent". Notifications lists which kinds to push.
 - Sidebar: one list; agent icon on non-Ox rows; "Offline" label. Each remote agent can show its pi sessions started in a terminal.
 - Session busy in a terminal: "Running in Terminal" banner and read-only transcript until it is idle.
-- A remote conversation hides child chips and edit/fork when `fork` is unsupported; services, skills, files and secrets stay, since they run on the Host.
+- A remote conversation hides child chips and edit when `fork` is unsupported; services, skills, files and secrets stay, since they run on the Host.
 - pi's tool calls render generically: name, argument summary, result; `edit` through `DiffCodeBlockBody`; `bash` output as code; `read`, `grep`, `find`, `ls` as one-line rows. Ox's `execute` keeps its own card.
 - Agent prompts render as an inline card on the matching tool call and set `.permissionNeeded`.
 - Composer: `/` suggestions from pi's commands; long-press send for follow-up; queued messages as chips.
@@ -314,7 +314,8 @@ Later, if wanted: let the built-in agent use a remote machine's pi providers (fo
 
 ## Implementation status
 
-- Shipped: `AgentConnection` split as `Conversation.submit` → `submitRemote` for remote bindings; `RemoteAgentClient` (WebSocket JSON-RPC), `RemoteAgentDirectory` (`remote-agents.json`, probe status, models, default agent); `RemoteAgentEvents` maps pi RPC events onto `AgentEvent` using the `AssistantPartial` stream shared with `DurableAgentHost`; `composeContext` renders Ox sections for remote pi; `execute` runs on the Host through `tools.call`; `agents.*` and `agentEndpoint` on `conversations.new`; `ox agent serve`, `ox agent describe`, `ox profile agents`, `ox conversation new --agent`; agent button, `AgentPickerSheet`, Settings → Agents and Default agent, sidebar marker; branch, retry and edit hidden for remote conversations.
+- Shipped: `AgentConnection` split as `Conversation.submit` → `submitRemote` for remote bindings; `RemoteAgentClient` (WebSocket JSON-RPC), `RemoteAgentDirectory` (`remote-agents.json`, probe status, models, default agent); `RemoteAgentEvents` maps pi RPC events onto `AgentEvent` using the `AssistantPartial` stream shared with `DurableAgentHost`; `composeContext` renders Ox sections for remote pi; `execute` runs on the Host through `tools.call`; `agents.*` and `agentEndpoint` on `conversations.new`; `ox agent serve`, `ox agent describe`, `ox profile agents`, `ox conversation new --agent`; agent button, `AgentPickerSheet`, Settings → Agents and Default agent, sidebar marker; edit hidden for remote conversations; the reply regenerate button was removed.
+- Branch: `conversations.fork {id, through}` copies pi's current branch up to the reply with that timestamp into a new session in the same folder, using pi's `SessionManager.createBranchedSession`; the Host forks its own record as for the built-in agent and binds the copy to the new pi session.
 - Ox sections are sent to pi as `ox_<key>`: pi rejects a custom `preamble` section and would replace its own `rules` and `skills`.
 - Remote turns are recorded as `ox.native.turn` entries after each run, because the projection restores turns only from entries that carry model messages.
 - Step 1 (renaming the local agent's actions to pi names) was skipped: both connections already meet at `AgentEvent`, and the rename would only churn the durable bridge.

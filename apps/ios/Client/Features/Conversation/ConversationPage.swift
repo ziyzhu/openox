@@ -129,16 +129,11 @@ struct ConversationPage: View {
     private enum AlertPresentation: Equatable {
         case deleteConversation
         case branch(UUID)
-        case retry(UUID)
 
         var deletesConversation: Bool { self == .deleteConversation }
 
         var branchBlockID: UUID? {
             if case .branch(let id) = self { id } else { nil }
-        }
-
-        var retryBlockID: UUID? {
-            if case .retry(let id) = self { id } else { nil }
         }
     }
     @State private var alertPresentation: AlertPresentation?
@@ -580,19 +575,6 @@ struct ConversationPage: View {
         } message: { _ in
             Text("Forks this conversation at this reply and switches to the new one. The original stays put.")
         }
-        .alert(
-            "Regenerate this reply?",
-            isPresented: presentsAlert { $0.retryBlockID != nil },
-            presenting: alertPresentation?.retryBlockID
-        ) { id in
-            Button("Cancel", role: .cancel) {}
-            Button("Regenerate", role: .destructive) {
-                Log.ui.info("ConversationPage.retry conversation=\(conversation.id) atBlock=\(id)")
-                Task { anchorSubmission(await conversation.retry(at: id)?.id) }
-            }
-        } message: { _ in
-            Text("Creates a new branch from this prompt. The original conversation is kept.")
-        }
         .fileMutationAlerts(
             $fileMutation,
             onRename: renameFile,
@@ -845,9 +827,7 @@ struct ConversationPage: View {
             onCopy: { text in copyMessage(text, blockId: sourceBlockID) },
             isCopied: copiedBlockId == sourceBlockID,
             canMutate: !conversation.isBusy && !conversation.isTemporary && conversation.remoteAgent == nil,
-            canBranch: conversation.remoteAgent == nil,
             onBranch: { alertPresentation = .branch(sourceBlockID) },
-            onRetry: { alertPresentation = .retry(sourceBlockID) },
             onEdit: {
                 if let editableBlock { beginEditing(editableBlock) }
             }

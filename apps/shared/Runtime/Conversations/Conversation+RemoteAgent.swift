@@ -99,6 +99,34 @@ extension Conversation {
         Log.session.info("Conversation.remote applied id=\(id) model=\(binding.model?.id ?? "default") thinking=\(binding.thinkingLevel ?? "default")")
     }
 
+    func forkRemote(through turns: [Turn]) async throws -> RemoteAgentBinding {
+        guard let binding = remoteAgent, let conversationID = binding.conversationID else {
+            throw RuntimeError.bridge(String(localized: "This conversation hasn't reached the agent yet."))
+        }
+        let reply = turns.reversed().lazy.compactMap { turn -> AssistantMessage? in
+            guard case .agent(let agent, _) = turn else { return nil }
+            return agent.generations.last(where: { $0.assistantMessage != nil })?.assistantMessage
+        }.first
+        guard let reply else { throw RuntimeError.bridge(String(localized: "There's no reply to branch from yet.")) }
+        let through = Int((reply.timestamp.timeIntervalSince1970 * 1000).rounded())
+        let forked: [String: JSONValue]
+        do {
+            forked = try await RemoteAgentDirectory.shared.client(for: binding.endpoint).call("conversations.fork", .object([
+                "id": .string(conversationID), "through": .int(through),
+            ]), timeout: .seconds(30)).objectValue ?? [:]
+        } catch RemoteAgentError.remote(_, code: -32601) {
+            throw RuntimeError.bridge(String(localized: "Update ox on \(remoteAgentName ?? binding.endpoint.host() ?? "the agent's machine") to branch this conversation."))
+        }
+        guard let forkID = forked["id"]?.stringValue else { throw RemoteAgentError.invalidResponse("conversations.fork") }
+        var next = binding
+        next.conversationID = forkID
+        next.cwd = forked["cwd"]?.stringValue ?? binding.cwd
+        next.lastSeq = nil
+        next.detached = nil
+        Log.session.info("Conversation.remote forked id=\(id) conversation=\(conversationID) fork=\(forkID)")
+        return next
+    }
+
     static func clampedThinkingLevel(_ level: String, to levels: [String]) -> String? {
         let order = ["off", "minimal", "low", "medium", "high", "xhigh", "max"]
         guard let requested = order.firstIndex(of: level) else { return levels.first }

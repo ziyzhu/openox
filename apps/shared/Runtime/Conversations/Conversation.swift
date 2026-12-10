@@ -1290,24 +1290,14 @@ final class Conversation: Identifiable {
     }
 
     @discardableResult
-    func retry(at blockId: UUID) async -> SubmissionReceipt? {
-        await rerun(at: blockId, replacingText: nil)
-    }
-
-    @discardableResult
     func editAndRerun(at blockId: UUID, newText: String) async -> SubmissionReceipt? {
-        await rerun(at: blockId, replacingText: newText)
-    }
-
-    private func rerun(at blockId: UUID, replacingText: String?) async -> SubmissionReceipt? {
         guard (try? await loadCompleteHistory()) != nil,
               let target = document.turnIndex(containingBlock: blockId),
               let cut = document.lastUserTurn(through: target) else {
             Log.session.warning("Conversation.rerun no cut for block=\(blockId)")
             return nil
         }
-        let text = replacingText ?? cut.turn.intent
-        Log.session.info("Conversation.rerun id=\(id) at=\(blockId) cutEntry=\(cut.index) edited=\(replacingText != nil)")
+        Log.session.info("Conversation.rerun id=\(id) at=\(blockId) cutEntry=\(cut.index)")
         cancelAll()
         let snapshot = continuation(
             before: cut.index,
@@ -1316,20 +1306,25 @@ final class Conversation: Identifiable {
             skillInvocation: cut.turn.skillInvocation
         )
         guard let replacement = conversationManager?.replaceForRerun(from: self, snapshot: snapshot) else { return nil }
-        return replacement.enqueue(
-            text,
-            attachments: cut.turn.attachments,
-            skillInvocation: replacingText == nil ? cut.turn.skillInvocation : nil
-        )
+        return replacement.enqueue(newText, attachments: cut.turn.attachments)
     }
 
-    func branchSnapshot(at blockId: UUID) -> ConversationContinuation? {
-        guard remoteAgent == nil, let target = document.turnIndex(containingBlock: blockId) else { return nil }
+    func branchSnapshot(at blockId: UUID) async -> ConversationContinuation? {
+        guard let target = document.turnIndex(containingBlock: blockId) else { return nil }
+        var binding: RemoteAgentBinding?
+        if remoteAgent != nil {
+            do { binding = try await forkRemote(through: Array(document.turns[...target])) } catch {
+                Log.session.error("Conversation.remote fork failed id=\(id) error=\(LogPrivacy.text(error.localizedDescription, limit: 200))")
+                notice = .outsideTurn(String(localized: "Couldn't branch: \(error.localizedDescription)"))
+                return nil
+            }
+        }
         return continuation(
             before: target + 1,
             intent: "",
             attachments: [],
-            skillInvocation: nil
+            skillInvocation: nil,
+            remoteAgent: binding
         )
     }
 
@@ -1365,7 +1360,8 @@ final class Conversation: Identifiable {
         before index: Int,
         intent: String,
         attachments: [FileItem],
-        skillInvocation: UserSkillInvocation?
+        skillInvocation: UserSkillInvocation?,
+        remoteAgent: RemoteAgentBinding? = nil
     ) -> ConversationContinuation {
         let branchedMeta = ConversationMeta(
             id: UUID(),
@@ -1376,7 +1372,8 @@ final class Conversation: Identifiable {
             model: modelSelection,
             monoRepositoryHash: monoRepositoryHash,
             attachedServiceDomains: serviceAttachments.domains,
-            preview: nil
+            preview: nil,
+            remoteAgent: remoteAgent
         )
         return ConversationContinuation(
             meta: branchedMeta,

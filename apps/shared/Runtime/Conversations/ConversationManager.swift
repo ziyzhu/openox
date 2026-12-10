@@ -707,7 +707,7 @@ final class ConversationManager {
     @discardableResult
     func branch(from conversation: Conversation, atBlock blockID: UUID) async -> Conversation? {
         guard (try? await conversation.loadCompleteHistory()) != nil,
-              let result = conversation.branchSnapshot(at: blockID) else {
+              let result = await conversation.branchSnapshot(at: blockID) else {
             Log.session.warning("ConversationManager.branch failed block=\(blockID)")
             return nil
         }
