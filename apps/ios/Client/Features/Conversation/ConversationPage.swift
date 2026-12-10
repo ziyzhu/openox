@@ -319,7 +319,6 @@ struct ConversationPage: View {
         let requestedSourceRange = projection.sourceRange
         let requestedSourceIDs = projection.sourceBlockIDs
         let blocks = projection.blocks.filter { !isEndedHandoff($0) }
-        let endedHandoffCount = projection.blocks.count - blocks.count
         let dockedPrompt: Conversation.PendingPrompt? = if case .prompt(let prompt) = activeInteraction { prompt } else { nil }
         let transcript = transcript(
             blocks: blocks,
@@ -331,11 +330,6 @@ struct ConversationPage: View {
         )
             .opacity(hidesTranscript ? 0 : 1)
             .toast($toast, accessibilityIdentifier: A11yID.ConversationControls.toast)
-            .onChange(of: endedHandoffCount) { old, new in
-                guard new > old else { return }
-                viewportLayout.holdAnchorFloor(scroller.anchorContentHeight)
-                Log.ui.info("ConversationUX.floor conversation=\(conversation.id) phase=hold endedHandoffs=\(new) anchorContent=\(Int(scroller.anchorContentHeight)) floor=\(Int(viewportLayout.anchorFloor)) contentFloor=\(Int(viewportLayout.contentFloorHeight))")
-            }
             .task(id: MessageFilesKey(conversation: conversation.id, blocks: conversation.transcriptBlockCount,
                                       isBusy: conversation.isBusy, files: conversation.filesRevision)) {
                 guard !conversation.isBusy else { return }
@@ -1336,8 +1330,10 @@ struct ConversationPage: View {
                         queuedRows
                     }
                 }
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
-                    scroller.measureAnchorContent($0)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { old, new in
+                    scroller.measureAnchorContent(new)
+                    guard new < old, viewportLayout.holdAnchorFloor(old) else { return }
+                    Log.ui.info("ConversationUX.floor conversation=\(conversation.id) phase=hold anchorContent=\(Int(old))->\(Int(new)) floor=\(Int(viewportLayout.anchorFloor)) contentFloor=\(Int(viewportLayout.contentFloorHeight))")
                 }
                 .offset(y: sendRiseOffset)
                 .animation(reduceMotion ? nil : ConversationSendHandoff.reveal) { $0.opacity(sendRiseOpacity) }
@@ -1735,6 +1731,7 @@ struct ConversationPage: View {
     }
 
     private func anchorSubmission(_ id: UUID?) {
+        if id != latestSubmissionID { releaseAnchorFloor(reason: "anchor") }
         latestSubmissionID = id
         guard let handoffID = sendHandoff.submissionID, handoffID != id else { return }
         Log.ui.info("ConversationUX.sendHandoff conversation=\(conversation.id) phase=superseded submission=\(handoffID) anchor=\(id?.uuidString ?? "none")")

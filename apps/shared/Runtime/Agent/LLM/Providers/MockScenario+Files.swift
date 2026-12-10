@@ -88,10 +88,14 @@ extension Scenario {
             guard !result.isError else { return [.stop(.stop)] }
             return [.say("The live verification page is above. Choose Done or Cancel to continue in the next turn."), .stop(.stop)]
         }
-        let domain = "archive.ph"
         return [
             .say("Complete human verification on the existing capture page.\n"),
-            execute("console.log(await ox.service.showPage({ name: \"web:\(domain):createCapture\", input: { url: \"https://example.com/\" }, purpose: \"Complete verification\" }));"),
+            execute("""
+            const { pageId } = await ox.web.browser.newPage({ url: "https://example.com/", purpose: "Open verification page" });
+            console.log(await ox.web.browser.showPage({ pageId, purpose: "Complete verification" }));
+            const { frames } = await ox.web.browser.frames({ pageId, purpose: "Find verification page" });
+            console.log((await ox.web.browser.snapshot({ frameId: frames[0].id, purpose: "Check verification page" })).title);
+            """),
         ]
     }
 

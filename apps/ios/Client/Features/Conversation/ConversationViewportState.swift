@@ -8,6 +8,7 @@ final class ConversationViewportLayout {
     var contentFloorHeight: CGFloat = 0
     var anchorFloor: CGFloat = 0
     @ObservationIgnored private var restingFloorHeight: CGFloat = 0
+    @ObservationIgnored private var heldContentHeight: CGFloat = 0
 
     func measureComposerHeight(_ height: CGFloat) -> Bool {
         guard abs(composerHeight - height) > 0.5 else { return false }
@@ -19,14 +20,18 @@ final class ConversationViewportLayout {
         contentFloorHeight = max(0, height - bottomMargin)
         guard !focused else { return }
         restingFloorHeight = contentFloorHeight
-        anchorFloor = contentFloorHeight
+        anchorFloor = max(restingFloorHeight, heldContentHeight)
     }
 
-    func holdAnchorFloor(_ height: CGFloat) {
-        anchorFloor = max(anchorFloor, height)
+    func holdAnchorFloor(_ height: CGFloat) -> Bool {
+        guard height > anchorFloor + 0.5 else { return false }
+        heldContentHeight = height
+        anchorFloor = height
+        return true
     }
 
     func releaseAnchorFloor() -> CGFloat? {
+        heldContentHeight = 0
         let released = anchorFloor - restingFloorHeight
         guard released > 0.5 else { return nil }
         anchorFloor = restingFloorHeight
