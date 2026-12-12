@@ -249,7 +249,7 @@ extension BrowserSession {
             Log.webView.info("Service.navigation ignored-stale-failure domain=\(domain) session=\(session.logLabel)")
             return
         }
-        Log.webView.error("Service.navigation failed domain=\(domain) session=\(session.logLabel) nav=\(load.generation) error=\(LogPrivacy.text(error.localizedDescription))")
+        Log.webView.error("Service.navigation failed domain=\(domain) session=\(session.logLabel) nav=\(load.generation)", error: error)
     }
 
     func receive(_ event: BrowserSession.NavigationEvent, from session: BrowserSession) async {

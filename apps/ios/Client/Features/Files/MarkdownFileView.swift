@@ -140,7 +140,7 @@ struct MarkdownFileView: View {
         } catch {
             guard !Task.isCancelled else { return }
             phase = .failed(error.localizedDescription)
-            Log.ui.error("MarkdownFileView.load filename=\(file.fileName) error=\(error.localizedDescription)")
+            Log.ui.error("MarkdownFileView.load filename=\(file.fileName)", error: error)
         }
     }
 
@@ -182,7 +182,7 @@ struct MarkdownFileView: View {
                 isSaving = false
                 saveError = error.localizedDescription
                 Haptics.error(.fileSaveFailed)
-                Log.ui.error("MarkdownFileView.save filename=\(file.fileName) error=\(error.localizedDescription)")
+                Log.ui.error("MarkdownFileView.save filename=\(file.fileName)", error: error)
             }
         }
     }

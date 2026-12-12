@@ -220,7 +220,7 @@ final class RemoteAgentClient {
             pendingStops.remove(conversationID)
             Log.agent.info("RemoteAgent.stop delivered endpoint=\(endpoint.absoluteString) conversation=\(conversationID)")
         } catch {
-            Log.agent.warning("RemoteAgent.stop pending endpoint=\(endpoint.absoluteString) conversation=\(conversationID) error=\(LogPrivacy.text(error.localizedDescription, limit: 200))")
+            Log.agent.warning("RemoteAgent.stop pending endpoint=\(endpoint.absoluteString) conversation=\(conversationID)", error: error)
         }
     }
 
@@ -412,7 +412,7 @@ final class RemoteAgentClient {
             guard let self else { return }
             let socket = connectedSocket()
             do { try await socket.send(.data(try await response.encoded())) }
-            catch { Log.agent.error("RemoteAgent.request reply failed method=\(method) reconnected=\(socket !== task) error=\(error.localizedDescription)") }
+            catch { Log.agent.error("RemoteAgent.request reply failed method=\(method) reconnected=\(socket !== task)", error: error) }
         }
     }
 

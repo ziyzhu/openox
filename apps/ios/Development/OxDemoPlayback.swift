@@ -291,7 +291,7 @@ final class OxDemoPlayback {
             } catch is CancellationError {
                 Log.ui.info("Demo.playback cancelled")
             } catch {
-                Log.ui.error("Demo.playback failed error=\(error.localizedDescription)")
+                Log.ui.error("Demo.playback failed", error: error)
             }
         }
     }

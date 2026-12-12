@@ -161,7 +161,7 @@ extension Repository {
         do {
             try Secret.removeRepositoryToken(repositoryID: repositoryID)
         } catch {
-            Log.service.warning("Repository.remove token cleanup failed id=\(repositoryID) error=\(error.localizedDescription)")
+            Log.service.warning("Repository.remove token cleanup failed id=\(repositoryID)", error: error)
         }
         Log.service.info("Repository.remove id=\(repositoryID)")
     }
@@ -274,7 +274,7 @@ extension Repository {
             do {
                 try manager.removeItem(at: backup)
             } catch {
-                Log.service.warning("Repository.snapshot backup cleanup failed error=\(error.localizedDescription)")
+                Log.service.warning("Repository.snapshot backup cleanup failed", error: error)
             }
         }
         Log.service.info("Repository.snapshot installed provenance=\(provenance.rawValue) id=\(repositoryID) folder=\(destination.lastPathComponent)")

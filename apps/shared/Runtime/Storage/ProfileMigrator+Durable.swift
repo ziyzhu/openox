@@ -165,7 +165,7 @@ extension ProfileMigrator {
                 "sourceInventory": .from(prepared.inventory), "profileID": .string(profile.id.uuidString)])
         } catch {
             await runtime.dispose()
-            Log.app.error("StorageMigrator.pi stage failed id=\(profile.id) sourcePreserved=true error=\(error.localizedDescription)")
+            Log.app.error("StorageMigrator.pi stage failed id=\(profile.id) sourcePreserved=true", error: error)
             throw error
         }
     }

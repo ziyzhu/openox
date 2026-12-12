@@ -66,8 +66,13 @@ enum ProfileRPC {
                 reply.failure("Parameters must be an object", code: -32602)
                 return
             }
-            do { try ProfileProtocol.invoke(method, params: params, runtime: runtime, download: download, reply: reply) }
-            catch { reply.failure("Invalid params", code: -32602) }
+            LogContext.$request.withValue(reply.logRequest) {
+                do { try ProfileProtocol.invoke(method, params: params, runtime: runtime, download: download, reply: reply) }
+                catch {
+                    Log.app.warning("ProfileRPC.invalidParams method=\(name)", error: error)
+                    reply.failure("Invalid params", code: -32602)
+                }
+            }
         }
         return fields["id"] == nil ? nil : response
     }
@@ -89,12 +94,19 @@ enum ProfileRPC {
         private let requestID: JSONValue
         private let method: String
         private var completion: ((JSONValue) -> Void)?
+        private let startedAt = ContinuousClock.now
         var id: String { requestID.jsonString() }
+        let logRequest: LogRequest?
 
         init(requestID: JSONValue, method: String, completion: @escaping (JSONValue) -> Void) {
             self.requestID = requestID
             self.method = method
             self.completion = completion
+            switch requestID {
+            case .string(let value): logRequest = LogRequest(id: String(value.prefix(64)))
+            case .int(let value): logRequest = LogRequest(id: String(value))
+            default: logRequest = nil
+            }
         }
 
         func success() { success(JSONValue.object([:])) }
@@ -138,8 +150,18 @@ enum ProfileRPC {
                 return
             }
             self.completion = nil
-            let code = value.objectValue?["error"]?.objectValue?["code"]?.intValue ?? 0
-            Log.app.debug("ProfileRPC completed method=\(method) code=\(code)")
+            let error = value.objectValue?["error"]?.objectValue
+            let code = error?["code"]?.intValue ?? 0
+            let durationMs = TurnLatencyTrace.milliseconds(startedAt.duration(to: .now))
+            LogContext.$request.withValue(logRequest) {
+                if code == 0 {
+                    Log.app.debug("ProfileRPC.completed method=\(method) durationMs=\(durationMs)")
+                } else {
+                    let message = LogPrivacy.text(error?["message"]?.stringValue ?? "", limit: 300)
+                    Log.app.warning("ProfileRPC.failed method=\(method) code=\(code) durationMs=\(durationMs) message=\"\(message)\"")
+                }
+            }
+            logRequest?.finish()
             completion(value)
         }
     }

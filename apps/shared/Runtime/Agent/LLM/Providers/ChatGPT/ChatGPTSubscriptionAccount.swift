@@ -38,7 +38,7 @@ final class ChatGPTSubscriptionAccount: SubscriptionAccount, @unchecked Sendable
             } else {
                 store.clear(refresh)
             }
-            Log.network.error("ChatGPTAccount.refresh failed: \(LogPrivacy.text(error.localizedDescription, limit: 2_048))")
+            Log.network.error("ChatGPTAccount.refresh failed", error: error)
             throw error
         }
     }
@@ -82,7 +82,7 @@ final class ChatGPTSubscriptionAccount: SubscriptionAccount, @unchecked Sendable
             Log.network.info("ChatGPTAccount.login success")
             return true
         } catch {
-            Log.network.error("ChatGPTAccount.login failed: \(LogPrivacy.text(error.localizedDescription, limit: 2_048))")
+            Log.network.error("ChatGPTAccount.login failed", error: error)
             throw error
         }
     }

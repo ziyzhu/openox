@@ -297,7 +297,7 @@ nonisolated final class DurableRuntime: @unchecked Sendable {
                     do {
                         _ = try database.perform("close", sql: "", params: [])
                         files?.close()
-                    } catch { Log.agent.error("PiDurable database disposal failed: \(error.localizedDescription)") }
+                    } catch { Log.agent.error("PiDurable database disposal failed", error: error) }
                     continuation.resume()
                 }
             }
@@ -354,10 +354,10 @@ nonisolated final class DurableRuntime: @unchecked Sendable {
         let clear: @convention(block) (Int) -> Void = { [weak self] id in self?.clearTimer(id) }
         let log: @convention(block) (String, String) -> Void = { level, message in
             switch level {
-            case "error": Log.agent.error("PiDurable: \(message)")
-            case "warning": Log.agent.warning("PiDurable: \(message)")
-            case "info": Log.agent.info("PiDurable: \(message)")
-            default: Log.agent.debug("PiDurable: \(message)")
+            case "error": Log.agent.error("PiDurable.log \(message)")
+            case "warning": Log.agent.warning("PiDurable.log \(message)")
+            case "info": Log.agent.info("PiDurable.log \(message)")
+            default: Log.agent.debug("PiDurable.log \(message)")
             }
         }
         let randomBytes: @convention(block) (Int) -> [UInt8]? = { count in

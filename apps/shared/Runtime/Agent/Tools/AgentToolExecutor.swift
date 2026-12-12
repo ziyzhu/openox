@@ -48,7 +48,7 @@ nonisolated enum AgentToolExecutor {
                 activatedSkills: result.activatedSkills
             ), result.terminate)
         } catch {
-            Log.agent.error("executeTool: tool=\(toolCall.name) id=\(toolCall.id) threw: \(error.localizedDescription)")
+            Log.agent.error("executeTool: tool=\(toolCall.name) id=\(toolCall.id) threw", error: error)
             executed = (errorResult(toolCall, error.localizedDescription), false)
         }
 

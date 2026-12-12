@@ -83,7 +83,7 @@ final class LocationProvider: NSObject, CLLocationManagerDelegate {
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
-        Log.service.error("MacLocation.failed error=\(error.localizedDescription)")
+        Log.service.error("MacLocation.failed", error: error)
         complete(.failure(error))
     }
 

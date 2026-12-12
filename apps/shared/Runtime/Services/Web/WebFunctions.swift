@@ -44,7 +44,7 @@ extension Conversation {
         do {
             try await Task { try await recordDurableTurns(recorded) }.value
         } catch {
-            Log.session.error("Conversation.runPage record failed id=\(id) error=\(error.localizedDescription)")
+            Log.session.error("Conversation.runPage record failed id=\(id)", error: error)
             return error.localizedDescription
         }
         Log.session.info("Conversation.runPage end id=\(id) navigated=\(!result.isError) stopped=\(stopped)")

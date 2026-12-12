@@ -75,8 +75,8 @@ private struct OxApplicationView: View {
         client = OxClient(runtime: runtime)
         _profileServer = State(initialValue: ProfileServer(runtime: runtime, access: access))
         AppRegion.shared.start()
-        Log.app.info("Device.launch id=\(Device.id) internal=\(Device.isInternal)")
-        PerfMonitor.shared.start()
+        Log.app.info("Device.identity id=\(Device.id) internal=\(Device.isInternal)")
+        PerfMonitor.shared.start(host: Device.hostKind, mode: Device.hostMode)
     }
 
     var body: some View {
@@ -173,7 +173,7 @@ private struct OxApplicationView: View {
                 } catch {
                     guard !Task.isCancelled, incomingURLToOpen == url else { return }
                     incomingWebLink = .failed(url)
-                    Log.ui.error("Browser.externalLink preparationFailed error=\(LogPrivacy.text(error.localizedDescription))")
+                    Log.ui.error("Browser.externalLink preparationFailed", error: error)
                 }
             }
             .task { await AppRegion.shared.refresh() }
@@ -232,7 +232,7 @@ private struct OxApplicationView: View {
     private func finishWhatsNew() {
         whatsNewLaunch = .finished
         do { try appState.update { $0.whatsNewSeenVersion = WhatsNew.appVersion } }
-        catch { Log.app.error("WhatsNew.save failed error=\(error.localizedDescription)") }
+        catch { Log.app.error("WhatsNew.save failed", error: error) }
     }
 
     @ViewBuilder
@@ -247,7 +247,7 @@ private struct OxApplicationView: View {
                         $0.whatsNewSeenVersion = WhatsNew.appVersion
                     }
                 }
-                catch { Log.app.error("Onboarding.save failed error=\(error.localizedDescription)") }
+                catch { Log.app.error("Onboarding.save failed", error: error) }
             }
         }
     }

@@ -118,7 +118,7 @@ actor DurableProfileStore {
         } catch {
             await session.runtime.dispose()
             sessions[root] = nil
-            Log.agent.error("PiDurable Profile close failed; native owner disposed, explicit reopen required profile=\(scope.profileID?.uuidString ?? "nil") error=\(error.localizedDescription)")
+            Log.agent.error("PiDurable Profile close failed; native owner disposed, explicit reopen required profile=\(scope.profileID?.uuidString ?? "nil")", error: error)
             throw error
         }
         await session.runtime.dispose()

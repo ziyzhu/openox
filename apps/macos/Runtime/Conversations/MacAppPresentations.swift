@@ -75,7 +75,7 @@ final class MacAppPresentations: ServiceHandoffPresenting, ProviderAuthenticatin
         } catch is CancellationError {
             session.complete(.cancelled)
         } catch {
-            Log.service.error("MacPresentation.provider failed provider=\(session.definition.id) error=\(error.localizedDescription)")
+            Log.service.error("MacPresentation.provider failed provider=\(session.definition.id)", error: error)
             session.complete(.failed)
         }
         return await session.run()

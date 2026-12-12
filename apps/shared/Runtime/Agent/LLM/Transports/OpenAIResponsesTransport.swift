@@ -110,7 +110,7 @@ public struct OpenAIResponsesTransport: ProviderClient {
                 throw error
             }
         } catch {
-            if !Task.isCancelled { Log.network.warning("\(displayName).warmup outcome=unavailable session=\(sessionID) error=\(LogPrivacy.text(error.localizedDescription, limit: 2_048))") }
+            if !Task.isCancelled { Log.network.warning("\(displayName).warmup outcome=unavailable session=\(sessionID)", error: error) }
             return .unavailable
         }
     }
@@ -175,7 +175,7 @@ public struct OpenAIResponsesTransport: ProviderClient {
                         } catch let failure as OpenAIResponsesWebSocketFailure {
                             if reconnectAvailable, failure.connectionReused, !failure.eventsReceived {
                                 reconnectAvailable = false
-                                Log.network.warning("\(label) reused WebSocket failed before stream start; reconnecting error=\(LogPrivacy.text(failure.underlying.localizedDescription, limit: 2_048))")
+                                Log.network.warning("\(label) reused WebSocket failed before stream start; reconnecting", error: failure.underlying)
                                 continue
                             }
                             try Task.checkCancellation()
@@ -184,7 +184,7 @@ public struct OpenAIResponsesTransport: ProviderClient {
                                 message: failure.underlying.localizedDescription
                             )
                             if failure.eventsReceived { throw failure.underlying }
-                            Log.network.warning("\(label) WebSocket failed before stream start; falling back to SSE error=\(LogPrivacy.text(failure.underlying.localizedDescription, limit: 2_048))")
+                            Log.network.warning("\(label) WebSocket failed before stream start; falling back to SSE", error: failure.underlying)
                             break
                         }
                     }

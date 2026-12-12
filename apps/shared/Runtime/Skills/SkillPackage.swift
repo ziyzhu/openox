@@ -176,7 +176,7 @@ final class SkillImportCoordinator {
                 guard !Task.isCancelled else { return }
                 state = .idle
                 errorMessage = error.localizedDescription
-                Log.ui.error("SkillImport.open request=\(request) source=\(url.lastPathComponent) failed=\(error.localizedDescription)")
+                Log.ui.error("SkillImport.open request=\(request) source=\(url.lastPathComponent) failed", error: error)
             }
         })
     }
@@ -223,7 +223,7 @@ final class SkillImportCoordinator {
             } catch {
                 state = .reviewing(proposal)
                 errorMessage = error.localizedDescription
-                Log.ui.error("SkillImport.save name=\(proposal.skill.name) failed=\(error.localizedDescription)")
+                Log.ui.error("SkillImport.save name=\(proposal.skill.name) failed", error: error)
             }
         }
     }

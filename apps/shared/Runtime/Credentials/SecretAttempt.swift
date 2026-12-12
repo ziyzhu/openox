@@ -40,7 +40,7 @@ nonisolated struct SecretUse: Equatable, Sendable {
             try Secret.setAccess(key: key, consumer: consumerNamespace, policy: .allow)
             return true
         } catch {
-            Log.service.error("SecretUse.allow key=\(key) consumer=\(consumerNamespace) error=\(error.localizedDescription)")
+            Log.service.error("SecretUse.allow key=\(key) consumer=\(consumerNamespace)", error: error)
             return false
         }
     }

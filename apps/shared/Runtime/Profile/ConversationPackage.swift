@@ -640,7 +640,7 @@ final class ConversationImportCoordinator {
                 guard !Task.isCancelled else { return }
                 state = .idle
                 errorMessage = error.localizedDescription
-                Log.ui.error("ConversationImport.open request=\(request) source=\(url.lastPathComponent) failed=\(error.localizedDescription)")
+                Log.ui.error("ConversationImport.open request=\(request) source=\(url.lastPathComponent) failed", error: error)
             }
         })
     }
@@ -656,7 +656,7 @@ final class ConversationImportCoordinator {
             } catch {
                 state = .reviewing(proposal)
                 errorMessage = error.localizedDescription
-                Log.ui.error("ConversationImport.save title=\(proposal.header.title) failed=\(error.localizedDescription)")
+                Log.ui.error("ConversationImport.save title=\(proposal.header.title) failed", error: error)
             }
         }
     }

@@ -20,7 +20,7 @@ final class MacStreamFrameDriver: StreamFrameDriving {
                 }
             } catch is CancellationError {
             } catch {
-                Log.session.error("StreamFrameDriver failed error=\(error.localizedDescription)")
+                Log.session.error("StreamFrameDriver failed", error: error)
             }
         }
         return true

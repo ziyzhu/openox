@@ -107,7 +107,7 @@ final class StorageRoot {
         catch {
             if (error as? StorageMigrationError)?.requiresUserAction == true { throw error }
             guard let fallback = profiles.first(where: { $0.id != chosen.id && $0.version == ProfileSchema.current }) else { throw error }
-            Log.app.error("StorageRoot.resolve deferred id=\(chosen.id) version=\(chosen.version) fallback=\(fallback.id) retry=nextLaunch error=\(error.localizedDescription)")
+            Log.app.error("StorageRoot.resolve deferred id=\(chosen.id) version=\(chosen.version) fallback=\(fallback.id) retry=nextLaunch", error: error)
             migrated = try await migrate(fallback)
         }
         update(migrated.id) { $0 = migrated }
@@ -143,7 +143,7 @@ final class StorageRoot {
         do { migrated = try await migrate(profile) }
         catch {
             if (error as? StorageMigrationError)?.requiresUserAction == true { throw error }
-            Log.app.error("StorageRoot.switch deferred id=\(profile.id) version=\(profile.version) retained=\(self.activeId?.uuidString ?? "none") retry=nextSwitch error=\(error.localizedDescription)")
+            Log.app.error("StorageRoot.switch deferred id=\(profile.id) version=\(profile.version) retained=\(self.activeId?.uuidString ?? "none") retry=nextSwitch", error: error)
             return
         }
         Log.app.info("StorageRoot.switch prepared id=\(profile.id) durationMs=\(Int(Date().timeIntervalSince(startedAt) * 1_000))")
@@ -171,7 +171,7 @@ final class StorageRoot {
             try await activate(created)
             try await publishProfileChange()
         } catch {
-            Log.app.error("StorageRoot.create name=\(Self.cleanName(name)) location=\(location.rawValue) failed: \(error.localizedDescription)")
+            Log.app.error("StorageRoot.create name=\(Self.cleanName(name)) location=\(location.rawValue) failed", error: error)
             throw error
         }
     }
@@ -204,7 +204,7 @@ final class StorageRoot {
             return folder
         } catch {
             if active { try? await profileDidChange?() }
-            Log.app.error("StorageRoot.export failed profile=\(profile.id) error=\(error.localizedDescription)")
+            Log.app.error("StorageRoot.export failed profile=\(profile.id)", error: error)
             throw error
         }
     }
@@ -242,7 +242,7 @@ final class StorageRoot {
             Log.app.info("StorageRoot.open id=\(migrated.id) name=\(migrated.name)")
             return migrated
         } catch {
-            Log.app.error("StorageRoot.open name=\(url.lastPathComponent) failed: \(error.localizedDescription)")
+            Log.app.error("StorageRoot.open name=\(url.lastPathComponent) failed", error: error)
             throw error
         }
     }
@@ -275,7 +275,7 @@ final class StorageRoot {
             }
             if active { try? await profileDidChange?() }
             if active { LogFile.shared.activate(in: activeScope) }
-            Log.app.error("StorageRoot.move failed id=\(profile.id) error=\(error.localizedDescription)")
+            Log.app.error("StorageRoot.move failed id=\(profile.id)", error: error)
             throw error
         }
     }
@@ -304,7 +304,7 @@ final class StorageRoot {
             }
             sortProfiles()
         } catch {
-            Log.app.error("StorageRoot.rename id=\(profile.id) failed: \(error.localizedDescription)")
+            Log.app.error("StorageRoot.rename id=\(profile.id) failed", error: error)
             throw error
         }
     }
@@ -326,7 +326,7 @@ final class StorageRoot {
             }
             Log.app.info("StorageRoot.move id=\(profile.id) name=\(moved.name) location=\(location.rawValue)")
         } catch {
-            Log.app.error("StorageRoot.move id=\(profile.id) -> \(location.rawValue) failed: \(error.localizedDescription)")
+            Log.app.error("StorageRoot.move id=\(profile.id) -> \(location.rawValue) failed", error: error)
             throw error
         }
     }
@@ -349,7 +349,7 @@ final class StorageRoot {
             guard profile.id == activeId else { return }
             await fallbackToAnyProfile()
         } catch {
-            Log.app.error("StorageRoot.remove id=\(profile.id) failed: \(error.localizedDescription)")
+            Log.app.error("StorageRoot.remove id=\(profile.id) failed", error: error)
         }
     }
 
@@ -379,7 +379,7 @@ final class StorageRoot {
                     try await activate(migrated)
                     try await publishProfileChange()
                 } catch {
-                    Log.app.error("StorageRoot.reconcile id=\(current.id) failed: \(error.localizedDescription)")
+                    Log.app.error("StorageRoot.reconcile id=\(current.id) failed", error: error)
                 }
             }
             return
@@ -395,7 +395,7 @@ final class StorageRoot {
                 try await activate(migrated)
                 try await publishProfileChange()
             } catch {
-                Log.app.error("StorageRoot.fallback id=\(next.id) failed: \(error.localizedDescription)")
+                Log.app.error("StorageRoot.fallback id=\(next.id) failed", error: error)
             }
         } else if let seeded = await seedDefaultProfile() {
             do {
@@ -403,7 +403,7 @@ final class StorageRoot {
                 profiles = [migrated]
                 try await activate(migrated)
                 try await publishProfileChange()
-            } catch { Log.app.error("StorageRoot.seed activation failed=\(error.localizedDescription)") }
+            } catch { Log.app.error("StorageRoot.seed activation failed", error: error) }
         }
     }
 
@@ -414,7 +414,7 @@ final class StorageRoot {
             let created = try await ProfileMigrator.createFreshProfile(name: Self.defaultName, base: base, unique: true)
             return created
         } catch {
-            Log.app.error("StorageRoot.seed name=\(Self.defaultName) location=\(location.rawValue) failed: \(error.localizedDescription)")
+            Log.app.error("StorageRoot.seed name=\(Self.defaultName) location=\(location.rawValue) failed", error: error)
             return nil
         }
     }

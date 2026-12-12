@@ -600,7 +600,7 @@ struct ConversationPage: View {
             switch result {
             case .success(let urls): ingestFileURLs(urls)
             case .failure(let err):
-                Log.ui.error("ConversationPage.fileImporter error=\(err.localizedDescription)")
+                Log.ui.error("ConversationPage.fileImporter", error: err)
                 showAttachmentError(err)
             }
         }
@@ -1601,7 +1601,7 @@ struct ConversationPage: View {
                 Log.ui.info("ConversationPage.copyTranscript conversation=\(conversation.id) blocks=\(blockCount) chars=\(text.count)")
                 showCopiedToast()
             } catch {
-                Log.ui.error("ConversationPage.copyTranscript conversation=\(conversation.id) encode failed: \(error.localizedDescription)")
+                Log.ui.error("ConversationPage.copyTranscript conversation=\(conversation.id) encode failed", error: error)
             }
         }
     }
@@ -1650,7 +1650,7 @@ struct ConversationPage: View {
                 guard let message = try await composer.takeMessage(in: conversation, text: skillInvocation?.expandedIntent) else { return }
                 enqueue(message, skillInvocation: skillInvocation)
             } catch {
-                Log.ui.error("ConversationPage.send failed conversation=\(conversation.id) error=\(error.localizedDescription)")
+                Log.ui.error("ConversationPage.send failed conversation=\(conversation.id)", error: error)
                 showAttachmentError(error)
             }
         }
@@ -1852,7 +1852,7 @@ struct ConversationPage: View {
                 fileRevision += 1
                 Log.ui.info("ConversationPage.renameFile conversation=\(conversation.id) from=\(file.fileName) to=\(renamed.fileName)")
             } catch {
-                Log.ui.error("ConversationPage.renameFile conversation=\(conversation.id) from=\(file.fileName) error=\(error.localizedDescription)")
+                Log.ui.error("ConversationPage.renameFile conversation=\(conversation.id) from=\(file.fileName)", error: error)
                 fileMutation = .renameFailed(error.localizedDescription)
             }
         }
@@ -1865,7 +1865,7 @@ struct ConversationPage: View {
                 fileRevision += 1
                 Log.ui.info("ConversationPage.deleteFile conversation=\(conversation.id) file=\(file.fileName)")
             } catch {
-                Log.ui.error("ConversationPage.deleteFile conversation=\(conversation.id) file=\(file.fileName) error=\(error.localizedDescription)")
+                Log.ui.error("ConversationPage.deleteFile conversation=\(conversation.id) file=\(file.fileName)", error: error)
                 fileMutation = .deleteFailed(error.localizedDescription)
             }
         }
@@ -1881,7 +1881,7 @@ struct ConversationPage: View {
                 try await operation()
             }.value
         }) { error in
-            Log.ui.error("ConversationPage.attach \(source) error=\(error.localizedDescription)")
+            Log.ui.error("ConversationPage.attach \(source)", error: error)
             showAttachmentError(error)
         }
     }

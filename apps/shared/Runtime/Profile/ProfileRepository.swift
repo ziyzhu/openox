@@ -103,7 +103,7 @@ actor ProfileRepository {
                 cursor = page.next
             } while cursor != .null
             return result
-        } catch { Log.session.error("ProfileRepository.list failed=\(error.localizedDescription)"); return [] }
+        } catch { Log.session.error("ProfileRepository.list failed", error: error); return [] }
     }
 
     func conversationSummaryPage(in scope: ProfileScope, limit: Int, after cursor: JSONValue) async throws -> (summaries: [ConversationMeta], next: JSONValue) {
@@ -119,7 +119,7 @@ actor ProfileRepository {
             let reference = try DurableProfileStore.shared.reference(for: id, in: scope)
             let found = try await DurableProfileStore.shared.command(scope: scope, value: .object(["action": .string("applicationSummary"), "reference": reference.value]))
             return try found.objectValue?["item"].flatMap { try summary($0, in: scope) }
-        } catch { Log.session.error("ProfileRepository.summary conversation=\(id) failed=\(error.localizedDescription)"); return nil }
+        } catch { Log.session.error("ProfileRepository.summary conversation=\(id) failed", error: error); return nil }
     }
 
     private func summary(_ item: JSONValue, in scope: ProfileScope) throws -> ConversationMeta? {
@@ -133,7 +133,7 @@ actor ProfileRepository {
                           reserving reserved: Set<TurnID> = []) async -> ConversationLoadResult? {
         guard deleted[scope]?.contains(id) != true else { return nil }
         do { return try await load(DurableProfileStore.shared.reference(for: id, in: scope), scope: scope, history: history, reserved: reserved) }
-        catch { Log.session.error("ProfileRepository.load conversation=\(id) failed=\(error.localizedDescription)"); return nil }
+        catch { Log.session.error("ProfileRepository.load conversation=\(id) failed", error: error); return nil }
     }
 
     private func load(_ reference: DurableConversationReference, scope: ProfileScope, history: ConversationHistoryRequest?,
@@ -224,7 +224,7 @@ actor ProfileRepository {
             }
             _ = try await DurableProfileStore.shared.command(scope: scope, value: .object(command))
             return ConversationSaveReceipt(saveID: request.saveID, succeeded: true)
-        } catch { Log.session.error("ProfileRepository.save conversation=\(request.conversationID) failed=\(error.localizedDescription)"); return ConversationSaveReceipt(saveID: request.saveID, succeeded: false) }
+        } catch { Log.session.error("ProfileRepository.save conversation=\(request.conversationID) failed", error: error); return ConversationSaveReceipt(saveID: request.saveID, succeeded: false) }
     }
 
     func deleteConversation(_ id: ConversationID, in scope: ProfileScope) async throws {
@@ -289,7 +289,7 @@ actor ProfileRepository {
             return try await load(reference, scope: scope, history: nil, reserved: []).state
         } catch {
             do { try await deleteConversation(reference.compatibilityID, in: scope) }
-            catch { Log.app.error("ProfileRepository.import cleanup failed conversation=\(reference.conversationID) error=\(error.localizedDescription)") }
+            catch { Log.app.error("ProfileRepository.import cleanup failed conversation=\(reference.conversationID)", error: error) }
             throw error
         }
     }

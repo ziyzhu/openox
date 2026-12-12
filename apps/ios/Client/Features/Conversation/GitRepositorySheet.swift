@@ -88,7 +88,7 @@ struct GitRepositorySheet: View {
                 dismiss()
                 return
             } catch {
-                Log.ui.info("GitRepositorySheet.poll failed error=\(LogPrivacy.text(error.localizedDescription, limit: 200))")
+                Log.ui.info("GitRepositorySheet.poll failed", error: error)
                 load = .stale(status, Self.failureMessage(error))
             }
             try? await Task.sleep(for: Self.refreshInterval)
@@ -104,7 +104,7 @@ struct GitRepositorySheet: View {
                 load = .live(try await conversation.switchRemoteBranch(root, to: branch))
                 Log.ui.info("GitRepositorySheet.switch ok")
             } catch {
-                Log.ui.info("GitRepositorySheet.switch failed error=\(LogPrivacy.text(error.localizedDescription, limit: 200))")
+                Log.ui.info("GitRepositorySheet.switch failed", error: error)
                 switchError = error.localizedDescription
             }
         }
@@ -440,7 +440,7 @@ private struct GitCommitRow: View {
                 guard files == .loading else { return }
                 files = .loaded(loaded)
             } catch {
-                Log.ui.info("GitRepositorySheet.commit failed error=\(LogPrivacy.text(error.localizedDescription, limit: 200))")
+                Log.ui.info("GitRepositorySheet.commit failed", error: error)
                 guard files == .loading else { return }
                 files = .failed(error.localizedDescription)
             }

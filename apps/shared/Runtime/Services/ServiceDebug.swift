@@ -123,7 +123,7 @@ extension Service {
                     Log.service.info("Service.debugEvaluate result id=\(evaluation) domain=\(self.domain) session=\(page.logLabel) value=\(value.logShape)")
                     return .success(value)
                 } catch {
-                    Log.service.error("Service.debugEvaluate error id=\(evaluation) domain=\(self.domain) session=\(page.logLabel) error=\(LogPrivacy.text(error.localizedDescription))")
+                    Log.service.error("Service.debugEvaluate error id=\(evaluation) domain=\(self.domain) session=\(page.logLabel)", error: error)
                     return .failure(error)
                 }
             }

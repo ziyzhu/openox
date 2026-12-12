@@ -190,7 +190,7 @@ extension Service {
                 await evaluate(in: page, startingNavigation: page.navigationGeneration)
             }
         } catch {
-            Log.service.error("Service.invoke page-failed id=\(invocation) name=\(name) error=\(LogPrivacy.text(error.localizedDescription))")
+            Log.service.error("Service.invoke page-failed id=\(invocation) name=\(name)", error: error)
             return .failure(error)
         }
     }
@@ -220,7 +220,7 @@ extension Service {
                 Log.service.info("Service.dangerousBrowser result id=\(invocation) domain=\(self.domain) session=\(page.logLabel) nav=\(startingNavigation)->\(page.navigationGeneration)/\(page.finishedNavigationGeneration) ms=\(Int(Date().timeIntervalSince(started) * 1000)) value=\(value.logShape)")
                 return value
             } catch {
-                Log.service.error("Service.dangerousBrowser error id=\(invocation) domain=\(self.domain) session=\(page.logLabel) nav=\(startingNavigation)->\(page.navigationGeneration)/\(page.finishedNavigationGeneration) ms=\(Int(Date().timeIntervalSince(started) * 1000)) error=\(LogPrivacy.text(error.localizedDescription))")
+                Log.service.error("Service.dangerousBrowser error id=\(invocation) domain=\(self.domain) session=\(page.logLabel) nav=\(startingNavigation)->\(page.navigationGeneration)/\(page.finishedNavigationGeneration) ms=\(Int(Date().timeIntervalSince(started) * 1000))", error: error)
                 throw error
             }
         }

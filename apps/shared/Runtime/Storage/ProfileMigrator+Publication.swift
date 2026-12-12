@@ -47,7 +47,7 @@ extension ProfileMigrator {
             return created
         } catch {
             await runtime.dispose()
-            Log.app.error("StorageMigrator.fresh failed stage=\(stage.lastPathComponent) error=\(error.localizedDescription)")
+            Log.app.error("StorageMigrator.fresh failed stage=\(stage.lastPathComponent)", error: error)
             throw error
         }
     }
@@ -185,7 +185,7 @@ extension ProfileMigrator {
             Log.app.info("ProfileMigrator.files prepared profile=\(profileID) result=\(result.jsonString())")
         } catch {
             await runtime.dispose()
-            Log.app.error("ProfileMigrator.files failed profile=\(profileID) error=\(error.localizedDescription)")
+            Log.app.error("ProfileMigrator.files failed profile=\(profileID)", error: error)
             throw error
         }
     }
@@ -265,7 +265,7 @@ extension ProfileMigrator {
         try writePublicProfileJournal(journal, profileID: profile.id)
         try publishPublicProfileJournal(journal)
         do { try manager.removeItem(at: sourceCopy) }
-        catch { Log.app.warning("StorageMigrator.publicFiles sourceCopy cleanup deferred error=\(error.localizedDescription)") }
+        catch { Log.app.warning("StorageMigrator.publicFiles sourceCopy cleanup deferred", error: error) }
         guard let published = ProfileIO.profile(at: destination, location: .local) else { throw StorageMigrationError.profileMigrationFailed(profile.name) }
         return published
     }

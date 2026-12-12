@@ -50,7 +50,7 @@ actor FaviconCache {
             try data.write(to: file, options: .atomic)
             Log.service.info("Service.icon stored file=\(file.lastPathComponent.prefix(12)) bytes=\(data.count)")
         } catch {
-            Log.service.error("Service.icon store failed error=\(LogPrivacy.text(error.localizedDescription))")
+            Log.service.error("Service.icon store failed", error: error)
         }
         return data
     }

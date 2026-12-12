@@ -16,7 +16,7 @@ nonisolated struct IOSNativeServiceCatalog: NativeServiceCatalog {
             do {
                 manifest = try JSONDecoder().decode(IOSCatalogManifest.self, from: file.data)
             } catch {
-                Log.service.error("ServiceManager.listIOSServices decode id=\(file.id) error=\(error.localizedDescription)")
+                Log.service.error("ServiceManager.listIOSServices decode id=\(file.id)", error: error)
                 return nil
             }
             guard manifest.domain == file.id,
@@ -31,7 +31,7 @@ nonisolated struct IOSNativeServiceCatalog: NativeServiceCatalog {
                     repositoryID: file.repositoryID
                 )
             } catch {
-                Log.service.error("ServiceManager.listIOSServices invalid id=\(file.id) error=\(error.localizedDescription)")
+                Log.service.error("ServiceManager.listIOSServices invalid id=\(file.id)", error: error)
                 return nil
             }
         }

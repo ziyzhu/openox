@@ -152,7 +152,7 @@ extension Conversation {
                         do {
                             _ = try await route.session.runtime.command(.object(["action": .string("abort"),
                                 "conversationID": .int(route.conversationID)]))
-                        } catch { Log.agent.error("PiDurable abort failed conversation=\(route.conversationID) error=\(error.localizedDescription)") }
+                        } catch { Log.agent.error("PiDurable abort failed conversation=\(route.conversationID)", error: error) }
                     })
                 }
             }

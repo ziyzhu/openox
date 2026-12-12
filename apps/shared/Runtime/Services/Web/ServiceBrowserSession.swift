@@ -182,7 +182,7 @@ final class ServiceBrowserSession {
                         continue
                     }
                     errorMessage = error.localizedDescription
-                    Log.ui.error("ServiceBrowser.navigation failed domain=\(serviceDomain) error=\(LogPrivacy.text(error.localizedDescription))")
+                    Log.ui.error("ServiceBrowser.navigation failed domain=\(serviceDomain)", error: error)
                     return
                 }
             }

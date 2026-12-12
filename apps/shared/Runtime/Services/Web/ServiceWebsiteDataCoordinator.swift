@@ -182,7 +182,7 @@ final class ServiceWebsiteDataCoordinator {
             try await WKWebsiteDataStore.remove(forIdentifier: identifier)
             Log.service.info("ServiceManager.dataStore removed profile=\(profileID)")
         } catch {
-            Log.service.error("ServiceManager.dataStore remove failed profile=\(profileID) error=\(error.localizedDescription)")
+            Log.service.error("ServiceManager.dataStore remove failed profile=\(profileID)", error: error)
         }
     }
 

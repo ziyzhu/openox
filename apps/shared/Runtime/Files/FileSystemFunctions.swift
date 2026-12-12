@@ -373,7 +373,7 @@ extension Conversation {
             Log.session.info("Conversation.remote download id=\(id) bytes=\(size) durationMs=\(TurnLatencyTrace.milliseconds(startedAt.duration(to: .now)))")
             return await durableFile(path: local)?.file
         } catch {
-            Log.session.error("Conversation.remote download failed id=\(id) offset=\(offset) error=\(LogPrivacy.text(error.localizedDescription, limit: 200))")
+            Log.session.error("Conversation.remote download failed id=\(id) offset=\(offset)", error: error)
             return nil
         }
     }
@@ -404,7 +404,7 @@ extension Conversation {
             let url = try DeviceFolderStore.shared.repositoryRoot(grantID: grantID, relativePath: components, profileId: scope.profileID)
             return FileItem(fileName: path, directory: url.deletingLastPathComponent(), relativePath: url.lastPathComponent, virtualPath: "/" + path)
         } catch {
-            Log.session.warning("Conversation.messageFile device grant=\(grantID) error=\(error.localizedDescription)")
+            Log.session.warning("Conversation.messageFile device grant=\(grantID)", error: error)
             return nil
         }
     }
@@ -437,7 +437,7 @@ extension Conversation {
                 cursor = result.objectValue?["next"]?.stringValue
             } while cursor != nil && listed.count < Self.folderFilesLimit
         } catch {
-            Log.session.error("Conversation.folderFiles conversation=\(id) error=\(error.localizedDescription)")
+            Log.session.error("Conversation.folderFiles conversation=\(id)", error: error)
             return nil
         }
         let root = route.fileScope?.root ?? scope.root

@@ -108,7 +108,7 @@ nonisolated enum ProfileIO {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         guard let data, let config = try? decoder.decode(ProfileConfig.self, from: data) else {
-            if let coordError { Log.app.info("ProfileIO.readConfig \(folder.lastPathComponent): \(coordError.localizedDescription)") }
+            if let coordError { Log.app.info("ProfileIO.readConfig \(folder.lastPathComponent)", error: coordError) }
             return nil
         }
         return config

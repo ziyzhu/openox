@@ -12,7 +12,7 @@ nonisolated enum ApplicationStorageMigrator {
         Log.app.info("StorageMigrator.application start")
         do { try migrateConfigurationLocations() }
         catch {
-            Log.app.error("StorageMigrator.configurationLocations deferred error=\(error.localizedDescription)")
+            Log.app.error("StorageMigrator.configurationLocations deferred", error: error)
             return
         }
         migrateExternalProfiles(
@@ -29,7 +29,7 @@ nonisolated enum ApplicationStorageMigrator {
         )
         do { try migrateEarlyStateStorage() }
         catch {
-            Log.app.error("StorageMigrator.appState deferred error=\(error.localizedDescription)")
+            Log.app.error("StorageMigrator.appState deferred", error: error)
             return
         }
         let inProfiles = CredentialMigrator.configurationInProfiles
@@ -37,12 +37,12 @@ nonisolated enum ApplicationStorageMigrator {
             migrateCustomLLMProviders(defaults: .standard, key: ProviderRegistry.customProvidersKey)
             migrateDefaultModel(defaults: .standard, fallbackRegion: AppRegion.shared.region)
             do { try removeRetiredGemma() }
-            catch { Log.app.error("StorageMigrator.retiredGemma failed error=\(error.localizedDescription)") }
+            catch { Log.app.error("StorageMigrator.retiredGemma failed", error: error) }
             do { try migrateProviderCatalog(defaults: .standard) }
-            catch { Log.app.error("StorageMigrator.providerCatalog failed error=\(error.localizedDescription)") }
+            catch { Log.app.error("StorageMigrator.providerCatalog failed", error: error) }
         }
         do { try migrateProviderStorage() }
-        catch { Log.app.error("StorageMigrator.providerStorage failed source=preferences target=providers.json error=\(error.localizedDescription)") }
+        catch { Log.app.error("StorageMigrator.providerStorage failed source=preferences target=providers.json", error: error) }
         migrateDiscoveredModels()
         if !inProfiles { migrateActionApprovalPolicies() }
         migrateFilesPolicies()
@@ -52,7 +52,7 @@ nonisolated enum ApplicationStorageMigrator {
             try migratePolicyStorage()
             try migrateStateAndServiceStorage()
         } catch {
-            Log.app.error("StorageMigrator.configuration deferred error=\(error.localizedDescription)")
+            Log.app.error("StorageMigrator.configuration deferred", error: error)
         }
         CredentialMigrator.removeLegacyRepositoryAuthorization()
         Log.app.info("StorageMigrator.application done")
@@ -104,7 +104,7 @@ nonisolated enum ApplicationStorageMigrator {
             defaults.synchronize()
             Log.app.info("StorageMigrator.discoveredModels done source=preferences target=cache")
         } catch {
-            Log.app.warning("StorageMigrator.discoveredModels deferred source=preferences target=cache error=\(error.localizedDescription)")
+            Log.app.warning("StorageMigrator.discoveredModels deferred source=preferences target=cache", error: error)
         }
     }
 
@@ -184,7 +184,7 @@ nonisolated enum ApplicationStorageMigrator {
                 defaults.synchronize()
                 Log.app.info("StorageMigrator.actionPolicies current format=\(configuration.format) migrated=\(migratedFormat) actions=\(configuration.actions.count) renamed=\(renamedCount) removed=\(originalCount - configuration.actions.count)")
             } catch {
-                Log.app.error("StorageMigrator.actionPolicies invalid preserved=true error=\(error.localizedDescription)")
+                Log.app.error("StorageMigrator.actionPolicies invalid preserved=true", error: error)
             }
             return
         }
@@ -211,7 +211,7 @@ nonisolated enum ApplicationStorageMigrator {
             defaults.synchronize()
             Log.app.info("StorageMigrator.actionPolicies migrated actions=\(configuration.actions.count) retired=\(legacy.count - retained.count) default=\(configuration.defaultPolicy?.rawValue ?? "automatic")")
         } catch {
-            Log.app.error("StorageMigrator.actionPolicies encode failed legacyPreserved=true error=\(error.localizedDescription)")
+            Log.app.error("StorageMigrator.actionPolicies encode failed legacyPreserved=true", error: error)
         }
     }
 
@@ -234,7 +234,7 @@ nonisolated enum ApplicationStorageMigrator {
             guard changed > 0 else { return }
             try JSONSerialization.data(withJSONObject: records, options: [.prettyPrinted, .sortedKeys]).write(to: url, options: .atomic)
             Log.app.info("StorageMigrator.folderOwnership unassigned=\(changed) bookmarksPreserved=true")
-        } catch { Log.app.error("StorageMigrator.folderOwnership failed error=\(error.localizedDescription)") }
+        } catch { Log.app.error("StorageMigrator.folderOwnership failed", error: error) }
     }
 
     private static func migrateFilesPolicies(defaults: UserDefaults = .standard) {
@@ -253,7 +253,7 @@ nonisolated enum ApplicationStorageMigrator {
             defaults.set(try JSONEncoder().encode(configuration), forKey: ServiceManager.actionPoliciesKey)
             defaults.synchronize()
             Log.app.info("StorageMigrator.filesPolicies migrated=true")
-        } catch { Log.app.error("StorageMigrator.filesPolicies failed error=\(error.localizedDescription)") }
+        } catch { Log.app.error("StorageMigrator.filesPolicies failed", error: error) }
     }
 
     private static func canonicalApprovalAction(_ action: String) -> String {
@@ -390,7 +390,7 @@ nonisolated enum ApplicationStorageMigrator {
             let data = try Data(contentsOf: url)
             _ = try JSONDecoder().decode(type, from: data)
         } catch {
-            Log.app.error("StorageMigrator.validate component=\(component) failed=\(error.localizedDescription)")
+            Log.app.error("StorageMigrator.validate component=\(component) failed", error: error)
             throw StorageMigrationError.invalidApplicationStorage(component)
         }
     }
@@ -407,7 +407,7 @@ nonisolated enum ApplicationStorageMigrator {
             do {
                 try removeLegacyFile(legacyURL, directory: legacyDirectory)
             } catch {
-                Log.app.error("StorageMigrator.externalProfiles cleanup failed: \(error.localizedDescription)")
+                Log.app.error("StorageMigrator.externalProfiles cleanup failed", error: error)
             }
             return
         }
@@ -430,7 +430,7 @@ nonisolated enum ApplicationStorageMigrator {
             try removeLegacyFile(legacyURL, directory: legacyDirectory)
             Log.app.info("StorageMigrator.externalProfiles migrated=\(records.count) discardedManaged=\(legacy.count - records.count)")
         } catch {
-            Log.app.error("StorageMigrator.externalProfiles failed: \(error.localizedDescription)")
+            Log.app.error("StorageMigrator.externalProfiles failed", error: error)
         }
     }
 
@@ -444,7 +444,7 @@ nonisolated enum ApplicationStorageMigrator {
             do {
                 try removeLegacyFile(legacyURL, directory: legacyDirectory)
             } catch {
-                Log.app.error("StorageMigrator.deviceFolderGrants cleanup failed: \(error.localizedDescription)")
+                Log.app.error("StorageMigrator.deviceFolderGrants cleanup failed", error: error)
             }
             return
         }
@@ -458,7 +458,7 @@ nonisolated enum ApplicationStorageMigrator {
             try removeLegacyFile(legacyURL, directory: legacyDirectory)
             Log.app.info("StorageMigrator.deviceFolderGrants migrated=\(grants.count)")
         } catch {
-            Log.app.error("StorageMigrator.deviceFolderGrants failed: \(error.localizedDescription)")
+            Log.app.error("StorageMigrator.deviceFolderGrants failed", error: error)
         }
     }
 
@@ -481,7 +481,7 @@ nonisolated enum ApplicationStorageMigrator {
             defaults.removeObject(forKey: legacyKey)
             Log.app.info("StorageMigrator.remoteMCPServers migrated=\(migrated.count)")
         } catch {
-            Log.app.error("StorageMigrator.remoteMCPServers failed: \(error.localizedDescription)")
+            Log.app.error("StorageMigrator.remoteMCPServers failed", error: error)
         }
     }
 
@@ -498,7 +498,7 @@ nonisolated enum ApplicationStorageMigrator {
                 Log.app.info("StorageMigrator.customLLMProviders removed legacy models providers=\(providers.count)")
             }
         } catch {
-            Log.app.error("StorageMigrator.customLLMProviders failed error=\(error.localizedDescription)")
+            Log.app.error("StorageMigrator.customLLMProviders failed", error: error)
         }
     }
 
@@ -562,7 +562,7 @@ nonisolated enum ApplicationStorageMigrator {
             legacyKeys.forEach { defaults.removeObject(forKey: $0) }
             Log.app.info("StorageMigrator.defaultModel migrated complete=\(selection != nil)")
         } catch {
-            Log.app.error("StorageMigrator.defaultModel failed error=\(error.localizedDescription)")
+            Log.app.error("StorageMigrator.defaultModel failed", error: error)
         }
     }
 

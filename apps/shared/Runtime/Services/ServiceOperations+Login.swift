@@ -57,7 +57,7 @@ extension ServiceOperations {
             } catch Service.EvalError.contextInvalidated where attempt < 2 {
                 continue
             } catch {
-                Log.service.info("Service.login observation unavailable domain=\(service.domain) error=\(error.localizedDescription)")
+                Log.service.info("Service.login observation unavailable domain=\(service.domain)", error: error)
                 break
             }
         }
@@ -110,7 +110,7 @@ extension ServiceOperations {
             for consumer in consumers { try Secret.setAccess(key: key, consumer: consumer, policy: .allow) }
             Log.service.info("Service.login remember saved domain=\(service.domain) owner=\(owner) updated=\(existing != nil)")
         } catch {
-            Log.service.error("Service.login remember access error=\(error.localizedDescription)")
+            Log.service.error("Service.login remember access", error: error)
         }
     }
 }

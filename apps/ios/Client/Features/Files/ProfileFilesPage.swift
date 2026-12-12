@@ -196,7 +196,7 @@ struct ProfileFilesPage: View {
             }
             catch {
                 errorMessage = error.localizedDescription
-                Log.ui.error("ProfileFiles operation=\(name) profile=\(profileId) error=\(error.localizedDescription)")
+                Log.ui.error("ProfileFiles operation=\(name) profile=\(profileId)", error: error)
             }
         }
     }

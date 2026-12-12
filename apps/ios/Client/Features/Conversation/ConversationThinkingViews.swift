@@ -736,7 +736,7 @@ private struct SourceFileView: View {
             } catch is CancellationError {
             } catch {
                 content = .failed(error.localizedDescription)
-                Log.ui.warning("SourceFileView.open disposition=failed path=\(path) error=\(error.localizedDescription)")
+                Log.ui.warning("SourceFileView.open disposition=failed path=\(path)", error: error)
             }
         }
     }

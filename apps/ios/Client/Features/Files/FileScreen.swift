@@ -310,7 +310,7 @@ struct FileZoomPreviewScreen: View {
             return
         } catch {
             loadState = .unavailable
-            Log.ui.error("FileZoomPreviewScreen.read file=\(file.fileName) error=\(error.localizedDescription)")
+            Log.ui.error("FileZoomPreviewScreen.read file=\(file.fileName)", error: error)
         }
         Log.ui.info("FileZoomPreviewScreen.ready filename=\(file.fileName) kind=\(file.kind.rawValue) success=\(loadState == .ready) elapsed=\(ContinuousClock.now - started)")
     }

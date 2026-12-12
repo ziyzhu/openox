@@ -131,7 +131,7 @@ final class LocationProvider {
         } catch let error as LocationError {
             throw error
         } catch {
-            Log.agent.error("location.auth failed \(error.localizedDescription)")
+            Log.agent.error("location.auth failed", error: error)
             throw LocationError.unavailable(error.localizedDescription)
         }
         throw LocationError.unavailable("authorization ended without a result")
@@ -178,7 +178,7 @@ final class LocationProvider {
         } catch let error as LocationError {
             throw error
         } catch {
-            Log.agent.error("location.fail \(error.localizedDescription)")
+            Log.agent.error("location.fail", error: error)
             throw LocationError.unavailable(error.localizedDescription)
         }
         throw LocationError.unavailable("no fix returned")
@@ -189,7 +189,7 @@ final class LocationProvider {
         do {
             return try await request.mapItems.first
         } catch {
-            Log.agent.warning("location.geocode failed \(error.localizedDescription)")
+            Log.agent.warning("location.geocode failed", error: error)
             return nil
         }
     }

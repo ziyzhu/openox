@@ -30,7 +30,7 @@ final class SecretBridge: NSObject, WKScriptMessageHandlerWithReply {
             attempt.keepRendering(page)
             return (value.toAny(), nil)
         } catch {
-            Log.service.error("SecretBridge.retrieve domain=\(caller.domain) host=\(host) error=\(error.localizedDescription)")
+            Log.service.error("SecretBridge.retrieve domain=\(caller.domain) host=\(host)", error: error)
             return (nil, error.localizedDescription)
         }
     }

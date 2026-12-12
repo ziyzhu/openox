@@ -83,7 +83,7 @@ private final class DeviceAuthorizationSession: NSObject, SFSafariViewController
             do {
                 finish(try await poll())
             } catch {
-                Log.network.error("Device authorization failed: \(error.localizedDescription)")
+                Log.network.error("Device authorization failed", error: error)
                 finish(false)
             }
         }
@@ -153,7 +153,7 @@ private final class LoopbackOAuthSession: NSObject, SFSafariViewControllerDelega
                 },
                 onFailure: { [weak self] error in
                     Task { @MainActor in
-                        Log.ui.error("OAuthWebLogin: loopback listener failed: \(error.localizedDescription)")
+                        Log.ui.error("OAuthWebLogin: loopback listener failed", error: error)
                         self?.finish(nil)
                     }
                 },
@@ -162,7 +162,7 @@ private final class LoopbackOAuthSession: NSObject, SFSafariViewControllerDelega
                 }
             )
         } catch {
-            Log.ui.error("OAuthWebLogin: loopback listener failed: \(error.localizedDescription)")
+            Log.ui.error("OAuthWebLogin: loopback listener failed", error: error)
             finish(nil)
             return
         }
@@ -275,7 +275,7 @@ private final class LoopbackRedirectListener {
                 onReady()
             case .failed(let error):
                 self.finished = true
-                Log.network.error("Loopback listener failed: \(error.localizedDescription)")
+                Log.network.error("Loopback listener failed", error: error)
                 onFailure(error)
             default:
                 break

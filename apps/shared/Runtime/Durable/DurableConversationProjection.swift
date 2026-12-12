@@ -69,7 +69,7 @@ nonisolated enum DurableConversationProjection {
                 let turn = try decoder.decode(Turn.self, from: json)
                 if seen.insert(turn.id).inserted { latest.append(turn) }
             } catch {
-                Log.session.warning("PiDurable presentation annotation ignored entry=\(fields["id"]?.intValue ?? -1) error=\(error.localizedDescription)")
+                Log.session.warning("PiDurable presentation annotation ignored entry=\(fields["id"]?.intValue ?? -1)", error: error)
             }
         }
         if storedBytes > 0 {

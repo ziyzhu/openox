@@ -251,6 +251,42 @@
               "type": "null"
             }
           ]
+        },
+        "launch": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "conversation": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "request": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": true
@@ -1806,6 +1842,39 @@
       },
       "additionalProperties": true
     },
+    "LogError": {
+      "type": "object",
+      "required": [
+        "type",
+        "domain",
+        "code",
+        "message"
+      ],
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "domain": {
+          "type": "string"
+        },
+        "code": {
+          "type": "integer"
+        },
+        "message": {
+          "type": "string"
+        },
+        "detail": {
+          "type": "string"
+        },
+        "underlying": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/LogError"
+          }
+        }
+      },
+      "additionalProperties": true
+    },
     "LogRow": {
       "type": "object",
       "required": [
@@ -1838,6 +1907,24 @@
         },
         "message": {
           "type": "string"
+        },
+        "launch": {
+          "type": "string"
+        },
+        "conversation": {
+          "type": "string"
+        },
+        "submission": {
+          "type": "string"
+        },
+        "turn": {
+          "type": "string"
+        },
+        "request": {
+          "type": "string"
+        },
+        "error": {
+          "$ref": "#/definitions/LogError"
         }
       },
       "additionalProperties": true

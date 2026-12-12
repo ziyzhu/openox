@@ -148,7 +148,7 @@ struct RepositoriesView: View {
                 do {
                     try await manager.setRepositoryEnabled(repository.id, enabled: !repository.isEnabled, locale: locale)
                 } catch {
-                    Log.ui.error("Repositories.enable id=\(repository.id) failed=\(error.localizedDescription)")
+                    Log.ui.error("Repositories.enable id=\(repository.id) failed", error: error)
                 }
             }
         } label: {
@@ -478,7 +478,7 @@ struct RepositoryDetailView: View {
             defaultFilename: "Local Repository"
         ) { result in
             if case .failure(let error) = result {
-                Log.ui.error("Repository.export save failed=\(error.localizedDescription)")
+                Log.ui.error("Repository.export save failed", error: error)
                 localExportError = error.localizedDescription
             }
             localExport = nil
@@ -550,7 +550,7 @@ struct RepositoryDetailView: View {
                 do {
                     try await manager.setServiceEnabled(reference.runtimeID, in: repositoryID, enabled: !reference.isEnabled, locale: locale)
                 } catch {
-                    Log.ui.error("Repository.serviceEnable repository=\(repositoryID) service=\(reference.runtimeID) failed=\(error.localizedDescription)")
+                    Log.ui.error("Repository.serviceEnable repository=\(repositoryID) service=\(reference.runtimeID) failed", error: error)
                 }
             }
         } label: {
@@ -648,7 +648,7 @@ struct RepositoryDetailView: View {
                 localExport = LocalRepositoryExport(file: try await manager.exportLocalRepository())
                 presentingLocalExport = true
             } catch {
-                Log.ui.error("Repository.export prepare failed=\(error.localizedDescription)")
+                Log.ui.error("Repository.export prepare failed", error: error)
                 localExportError = error.localizedDescription
             }
         }

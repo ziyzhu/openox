@@ -160,7 +160,7 @@ final class BrowserDownloads: NSObject, WKDownloadDelegate {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         } catch {
             downloads[key] = nil
-            Log.webView.error("BrowserDownloads.stage failed error=\(error.localizedDescription)")
+            Log.webView.error("BrowserDownloads.stage failed", error: error)
             owner.report(.failed(id: id, suggestedFilename: name, reason: error.localizedDescription))
             return nil
         }
@@ -187,10 +187,10 @@ final class BrowserDownloads: NSObject, WKDownloadDelegate {
                 owner.report(.cancelled(id: staged.id, suggestedFilename: staged.suggestedFilename))
                 return
             }
-            Log.webView.error("BrowserDownloads.failed id=\(staged.id.uuidString.prefix(8)) error=\(error.localizedDescription)")
+            Log.webView.error("BrowserDownloads.failed id=\(staged.id.uuidString.prefix(8))", error: error)
             owner.report(.failed(id: staged.id, suggestedFilename: staged.suggestedFilename, reason: error.localizedDescription))
         case .pending(let owner, let url):
-            Log.webView.error("BrowserDownloads.failed stage=pending error=\(error.localizedDescription)")
+            Log.webView.error("BrowserDownloads.failed stage=pending", error: error)
             owner.report(.failed(id: UUID(), suggestedFilename: url?.lastPathComponent ?? "", reason: error.localizedDescription))
         case nil:
             return
@@ -230,7 +230,7 @@ final class BrowserDownloads: NSObject, WKDownloadDelegate {
             Log.webView.info("BrowserDownloads.saved id=\(staged.id.uuidString.prefix(8)) conversation=\(conversation.id) bytes=\(bytes) ms=\(ms)")
             owner.report(.saved(id: staged.id, file: file, bytes: bytes))
         } catch {
-            Log.webView.error("BrowserDownloads.publish id=\(staged.id.uuidString.prefix(8)) conversation=\(conversation.id) bytes=\(bytes) error=\(error.localizedDescription)")
+            Log.webView.error("BrowserDownloads.publish id=\(staged.id.uuidString.prefix(8)) conversation=\(conversation.id) bytes=\(bytes)", error: error)
             owner.report(.failed(id: staged.id, suggestedFilename: staged.suggestedFilename, reason: error.localizedDescription))
         }
     }

@@ -319,7 +319,7 @@ struct ConversationComposer: View, Equatable {
                 guard opportunity.isEligible, !hasShownImportMemory, importMemoryIntentDisplays < 3 else { return }
                 hasShownImportMemory = true
                 do { try appState.update { $0.memoryIntentDisplays = min(3, $0.memoryIntentDisplays + 1) } }
-                catch { Log.app.error("ConversationComposer.starterCount save failed error=\(error.localizedDescription)") }
+                catch { Log.app.error("ConversationComposer.starterCount save failed", error: error) }
                 Log.ui.info("ConversationComposer.importMemoryIntent shown conversation=\(sessionID) display=\(importMemoryIntentDisplays)")
             }
             .onChange(of: speech.isPresented) { _, isPresented in

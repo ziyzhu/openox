@@ -112,7 +112,7 @@ struct ProfileSettingsView: View {
                             try await storage.switchTo(profile)
                         } catch {
                             operationErrorMessage = error.localizedDescription
-                            Log.ui.error("ProfileSettings.select id=\(profile.id) failed: \(error.localizedDescription)")
+                            Log.ui.error("ProfileSettings.select id=\(profile.id) failed", error: error)
                         }
                     }
                 }
@@ -172,7 +172,7 @@ struct ProfileSettingsView: View {
             do {
                 try await storage.rename(profile, to: name)
             } catch {
-                Log.ui.error("ProfileSettings.rename id=\(profile.id) error=\(error.localizedDescription)")
+                Log.ui.error("ProfileSettings.rename id=\(profile.id)", error: error)
                 operationErrorMessage = error.localizedDescription
             }
         }
@@ -465,7 +465,7 @@ private struct ProfileContentDestination: View {
         } catch {
             guard !Task.isCancelled else { return }
             content = .failed(error.localizedDescription)
-            Log.ui.error("ProfileSettings.content failed=\(error.localizedDescription)")
+            Log.ui.error("ProfileSettings.content failed", error: error)
         }
     }
 }

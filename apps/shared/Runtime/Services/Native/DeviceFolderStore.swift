@@ -59,7 +59,7 @@ final class DeviceFolderStore {
         } catch {
             grants = []
             preparation = .failure(error)
-            Log.app.error("DeviceFolderStore preparation failed sourcePreserved=true error=\(error.localizedDescription)")
+            Log.app.error("DeviceFolderStore preparation failed sourcePreserved=true", error: error)
         }
     }
 

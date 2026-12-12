@@ -47,7 +47,7 @@ extension Repository {
                     Source(actions: try String(contentsOf: url, encoding: .utf8), version: try Self.sourceVersion(domain: domain, source: source))
                 }
             } catch {
-                Log.service.error("Repository.mounted source unavailable domain=\(domain) error=\(error.localizedDescription)")
+                Log.service.error("Repository.mounted source unavailable domain=\(domain)", error: error)
                 return nil
             }
         }

@@ -87,13 +87,16 @@ nonisolated final class PerfMonitor: @unchecked Sendable {
     private var lastLogged: ProcessStats.Sample?
     private var lastLoggedAt = Date.distantPast
 
-    func start() {
+    func start(host: String, mode: String) {
         guard task == nil else { return }
         let info = ProcessInfo.processInfo
         let bundle = Bundle.main
         let version = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
         let build = bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown"
-        Log.perf.info("Perf.start version=\(version) build=\(build) cores=\(info.activeProcessorCount) thermal=\(info.thermalState.name) lowPower=\(info.isLowPowerModeEnabled)")
+        var system = utsname()
+        uname(&system)
+        let machine = withUnsafeBytes(of: system.machine) { String(decoding: $0.prefix(while: { $0 != 0 }), as: UTF8.self) }
+        Log.app.info("App.launch launch=\(Logger.launchID) version=\(version) build=\(build) host=\(host) mode=\(mode) os=\(info.operatingSystemVersionString.replacingOccurrences(of: " ", with: "_")) machine=\(machine) cores=\(info.activeProcessorCount) memoryMB=\(info.physicalMemory / 1_048_576) thermal=\(info.thermalState.name) lowPower=\(info.isLowPowerModeEnabled)")
         watchMemoryPressure()
         watchProcessInfo()
         task = Task.detached(priority: .utility) { [weak self] in

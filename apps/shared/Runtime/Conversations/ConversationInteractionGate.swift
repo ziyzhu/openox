@@ -354,7 +354,7 @@ final class ConversationInteractionGate {
                 )
                 Log.session.info("Conversation.attentionNotify id=\(key) attention=\(attention.rawValue) delivered=\(delivered)")
             } catch {
-                Log.session.error("Conversation.attentionNotify failed id=\(key) error=\(error.localizedDescription)")
+                Log.session.error("Conversation.attentionNotify failed id=\(key)", error: error)
             }
         }
     }

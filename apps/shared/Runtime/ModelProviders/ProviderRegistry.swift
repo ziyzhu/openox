@@ -74,7 +74,7 @@ final class ProviderRegistry {
         } catch {
             catalog = ProviderCatalog()
             catalogAvailable = false
-            Log.agent.error("ProviderRegistry catalog unavailable error=\(error.localizedDescription)")
+            Log.agent.error("ProviderRegistry catalog unavailable", error: error)
         }
         rebuildClients()
         Log.agent.info("ProviderRegistry ready definitions=\(definitions.count) default=\(defaultModel?.providerID ?? "unconfigured")")
@@ -87,7 +87,7 @@ final class ProviderRegistry {
         } catch {
             catalog = ProviderCatalog()
             catalogAvailable = false
-            Log.agent.error("ProviderRegistry catalog unavailable error=\(error.localizedDescription)")
+            Log.agent.error("ProviderRegistry catalog unavailable", error: error)
         }
         rebuildClients()
         Log.agent.info("ProviderRegistry reloaded default=\(defaultModel?.providerID ?? "unconfigured")")
@@ -142,7 +142,7 @@ final class ProviderRegistry {
             try FileManager.default.createDirectory(at: AppStoragePaths.caches, withIntermediateDirectories: true)
             try JSONEncoder().encode(discovered).write(to: AppStoragePaths.discoveredModels, options: .atomic)
         } catch {
-            Log.agent.warning("ProviderRegistry.discover cacheWriteFailed provider=\(id) error=\(error.localizedDescription)")
+            Log.agent.warning("ProviderRegistry.discover cacheWriteFailed provider=\(id)", error: error)
         }
         rebuildClients()
         Log.agent.info("ProviderRegistry.discover provider=\(id) models=\(models.count)")
@@ -153,7 +153,7 @@ final class ProviderRegistry {
         guard canDiscoverModels(id: id), ["authenticated", "credential-stored"].contains(authenticationStatus(id: id)),
               discovered[id].map({ Date().timeIntervalSince($0.fetchedAt) > Self.discoveryInterval }) ?? true else { return }
         do { try await refreshModels(id: id) }
-        catch { Log.agent.warning("ProviderRegistry.discover provider=\(id) error=\(error.localizedDescription)") }
+        catch { Log.agent.warning("ProviderRegistry.discover provider=\(id)", error: error) }
     }
 
     private func refreshModelCatalogIfStale() async {
@@ -168,7 +168,7 @@ final class ProviderRegistry {
                 try await next.save()
                 Log.agent.info("ProviderRegistry.modelCatalog catalogs=\(next.catalogs.count) models=\(next.catalogs.values.reduce(0) { $0 + $1.count })")
             } catch {
-                Log.agent.warning("ProviderRegistry.modelCatalog error=\(error.localizedDescription)")
+                Log.agent.warning("ProviderRegistry.modelCatalog", error: error)
             }
         }
         modelCatalogRefresh = refresh
@@ -291,7 +291,7 @@ final class ProviderRegistry {
     func select(_ model: ProviderModel, in clientID: String, region: LLMRegion) {
         do {
             try setDefaultModel(ModelSelection(providerID: clientID, modelID: model.id, reasoningEffort: model.selectedReasoningEffort))
-        } catch { Log.agent.error("ProviderRegistry.select failed error=\(error.localizedDescription)") }
+        } catch { Log.agent.error("ProviderRegistry.select failed", error: error) }
     }
 
     func save(_ definition: ProviderDefinition) throws {
@@ -359,7 +359,7 @@ final class ProviderRegistry {
 
     func deauthenticate(_ definition: ProviderDefinition) {
         do { try Secret.unbind(.provider, id: definition.credentialID) }
-        catch { Log.agent.error("ProviderRegistry.deauthenticate secret unavailable error=\(error.localizedDescription)") }
+        catch { Log.agent.error("ProviderRegistry.deauthenticate secret unavailable", error: error) }
         if let account = client(id: definition.id)?.subscriptionAccount { account.signOut() }
         else if definition.auth.kind == .oauth { ProviderOAuthAccount(definition).signOut() }
         Log.agent.info("ProviderRegistry.deauthenticate provider=\(definition.id)")
@@ -388,7 +388,7 @@ final class ProviderRegistry {
         if MockLLMClient.isEnabled { resolved.append(MockLLMClient()) }
         for definition in catalogDefinitions {
             do { resolved.append(try ProviderClientFactory.make(definition, presentation: presentation(for: definition))) }
-            catch { Log.agent.error("ProviderRegistry.resolve provider=\(definition.id) error=\(error.localizedDescription)") }
+            catch { Log.agent.error("ProviderRegistry.resolve provider=\(definition.id)", error: error) }
         }
         allClients = resolved
     }
@@ -406,12 +406,12 @@ final class ProviderRegistry {
 
     func upsert(_ provider: CustomLLMProvider) {
         do { try save(provider.definition) }
-        catch { Log.agent.error("ProviderRegistry.custom save failed error=\(error.localizedDescription)") }
+        catch { Log.agent.error("ProviderRegistry.custom save failed", error: error) }
     }
 
     func remove(_ provider: CustomLLMProvider) {
         do { try delete(id: provider.clientID) }
-        catch { Log.agent.error("ProviderRegistry.custom delete failed error=\(error.localizedDescription)") }
+        catch { Log.agent.error("ProviderRegistry.custom delete failed", error: error) }
     }
 }
 

@@ -131,11 +131,18 @@ extension Conversation {
                     try Task.checkCancellation()
                     let message = LogPrivacy.text(entry.message, limit: Int.max)
                     let scalars = message.unicodeScalars.prefix(2_049)
-                    text += JSONValue.object([
+                    var fields: [String: JSONValue] = [
                         "timestamp": .string(formatter.string(from: entry.date)),
                         "level": .string(entry.level.name), "category": .string(entry.category),
                         "message": .string(String(String.UnicodeScalarView(scalars.prefix(2_048)))), "truncated": .bool(scalars.count > 2_048),
-                    ]).jsonString() + "\n"
+                    ]
+                    let correlation = entry.correlation
+                    for (key, value) in [("launch", correlation.launch), ("conversation", correlation.conversation),
+                                         ("turn", correlation.turn), ("request", correlation.request)] {
+                        if let value { fields[key] = .string(value) }
+                    }
+                    if let error = entry.error { fields["error"] = .string(String(error.summary.prefix(1_024))) }
+                    text += JSONValue.object(fields).jsonString() + "\n"
                     guard text.utf8.count <= 32 * 1024 * 1024 else { throw RuntimeError.bridge("Diagnostic view exceeds its safety limit") }
                 }
                 return text

@@ -27,7 +27,7 @@ final class AppLocale {
         get { Language(rawValue: settings.language) ?? .system }
         set {
             do { try setLanguage(newValue) }
-            catch { Log.app.error("AppLocale.save failed error=\(error.localizedDescription)") }
+            catch { Log.app.error("AppLocale.save failed", error: error) }
         }
     }
 

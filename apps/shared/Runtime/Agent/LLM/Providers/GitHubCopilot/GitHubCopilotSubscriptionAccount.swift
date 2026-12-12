@@ -44,7 +44,7 @@ nonisolated final class GitHubCopilotSubscriptionAccount: SubscriptionAccount, @
             throw CancellationError()
         } catch {
             store.clear(refresh)
-            Log.network.error("GitHubCopilotAccount models refresh failed: \(LogPrivacy.text(error.localizedDescription, limit: 2_048))")
+            Log.network.error("GitHubCopilotAccount models refresh failed", error: error)
             throw error
         }
     }
@@ -63,7 +63,7 @@ nonisolated final class GitHubCopilotSubscriptionAccount: SubscriptionAccount, @
             Log.network.info("GitHubCopilotAccount.login \(accepted ? "success" : "cancelled")")
             return accepted && isSignedIn
         } catch {
-            Log.network.error("GitHubCopilotAccount.login failed: \(LogPrivacy.text(error.localizedDescription, limit: 2_048))")
+            Log.network.error("GitHubCopilotAccount.login failed", error: error)
             throw error
         }
     }

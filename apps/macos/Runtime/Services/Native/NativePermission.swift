@@ -60,7 +60,7 @@ enum NativePermission: String, Decodable, Equatable, Sendable {
             do {
                 _ = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
             } catch {
-                Log.service.error("NativePermission.request permission=\(rawValue) error=\(error.localizedDescription)")
+                Log.service.error("NativePermission.request permission=\(rawValue)", error: error)
             }
         case .bluetooth, .health: break
         }

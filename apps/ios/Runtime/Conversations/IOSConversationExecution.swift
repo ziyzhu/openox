@@ -70,7 +70,7 @@ struct IOSConversationFeedback: ConversationFeedback {
                         Log.session.info("Conversation.notify skipped id=\(conversationId) reason=notAuthorized")
                     }
                 } catch {
-                    Log.session.error("Conversation.notify add failed id=\(conversationId) err=\(error.localizedDescription)")
+                    Log.session.error("Conversation.notify add failed id=\(conversationId)", error: error)
                 }
             }
         }

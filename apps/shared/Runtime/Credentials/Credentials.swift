@@ -32,7 +32,7 @@ nonisolated enum Credentials {
                 cache[key] = value ?? ""
                 return value
             } catch {
-                Log.agent.error("Credentials.read failed account=\(account) error=\(error.localizedDescription)")
+                Log.agent.error("Credentials.read failed account=\(account)", error: error)
                 return nil
             }
         }

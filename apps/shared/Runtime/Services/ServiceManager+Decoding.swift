@@ -29,7 +29,7 @@ extension ServiceManager {
                 }
                 return Listing(definition: definition)
             } catch {
-                Log.service.error("ServiceManager.listServices invalid domain=\(file.domain) error=\(error.localizedDescription)")
+                Log.service.error("ServiceManager.listServices invalid domain=\(file.domain)", error: error)
                 return nil
             }
         }
@@ -53,7 +53,7 @@ extension ServiceManager {
                     repositoryID: file.repositoryID
                 )
             } catch {
-                Log.service.error("ServiceManager.listMCPServices invalid id=\(file.id) error=\(error.localizedDescription)")
+                Log.service.error("ServiceManager.listMCPServices invalid id=\(file.id)", error: error)
                 return nil
             }
         }

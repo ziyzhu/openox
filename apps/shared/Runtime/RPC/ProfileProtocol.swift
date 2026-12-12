@@ -19,7 +19,7 @@ enum ProfileProtocol {
             let response = await ProfileRPC.handle(data, runtime: runtime, download: download, admit: admit)
             guard let response else { return }
             do { reply(try await response.encoded()) }
-            catch { Log.app.error("ProfileRPC response encoding failed error=\(error.localizedDescription)") }
+            catch { Log.app.error("ProfileRPC response encoding failed", error: error) }
         }
     }
 

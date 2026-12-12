@@ -28,7 +28,7 @@ extension Conversation {
                         "action": .string("fileDiscard"), "reference": route.runtimeReference, "path": .string(file.fileName),
                     ]))
                 } catch {
-                    Log.session.error("Conversation.importAttachments rollback conversation=\(id) file=\(file.fileName) error=\(error.localizedDescription)")
+                    Log.session.error("Conversation.importAttachments rollback conversation=\(id) file=\(file.fileName)", error: error)
                 }
             }
             throw error
@@ -138,7 +138,7 @@ nonisolated public enum FileImporter {
                 } catch let error as CocoaError where error.code == .fileNoSuchFile {
                     return
                 } catch {
-                    Log.session.error("FileImporter.stage cleanup draft=\(directory.lastPathComponent) error=\(error.localizedDescription)")
+                    Log.session.error("FileImporter.stage cleanup draft=\(directory.lastPathComponent)", error: error)
                 }
             }
         }

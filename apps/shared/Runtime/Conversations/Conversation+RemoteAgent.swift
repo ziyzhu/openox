@@ -261,7 +261,7 @@ extension Conversation {
             try await Task { try await recordDurableTurns(recorded) }.value
             Log.session.info("Conversation.remote recorded id=\(id) part=\(part) turns=\(recorded.count)")
         } catch {
-            Log.session.error("Conversation.remote record failed id=\(id) part=\(part) error=\(error.localizedDescription)")
+            Log.session.error("Conversation.remote record failed id=\(id) part=\(part)", error: error)
         }
     }
 
@@ -391,7 +391,7 @@ extension Conversation {
             Log.session.info("Conversation.remote unsteer id=\(id) conversation=\(conversationID) requested=\(submissionIDs.count) withdrawn=\(withdrawn.count)")
             return withdrawn
         } catch {
-            Log.session.error("Conversation.remote unsteer failed id=\(id) conversation=\(conversationID) requested=\(submissionIDs.count) error=\(LogPrivacy.text(error.localizedDescription, limit: 200))")
+            Log.session.error("Conversation.remote unsteer failed id=\(id) conversation=\(conversationID) requested=\(submissionIDs.count)", error: error)
             return nil
         }
     }
@@ -681,7 +681,7 @@ extension Conversation {
                 if verdict == .skipAhead { lastSeq = seq }
                 return delivered == false || (delivered == nil && verdict == .notDelivered) ? await deliverRemote(session) : nil
             } catch {
-                Log.session.info("Conversation.remote attach retry id=\(id) attempt=\(attempt) error=\(LogPrivacy.text(error.localizedDescription, limit: 200))")
+                Log.session.info("Conversation.remote attach retry id=\(id) attempt=\(attempt)", error: error)
                 await session.awaitRetry()
             }
         }
@@ -728,7 +728,7 @@ extension Conversation {
             Log.session.info("Conversation.remote recovered id=\(id) messages=\(reply.count) assistants=\(stamps.count) replaced=\(existing != nil)")
             return true
         } catch {
-            Log.session.error("Conversation.remote recovery failed id=\(id) error=\(LogPrivacy.text(error.localizedDescription, limit: 200))")
+            Log.session.error("Conversation.remote recovery failed id=\(id)", error: error)
             return false
         }
     }
@@ -769,7 +769,7 @@ extension Conversation {
         case let error as URLError: error.code != .cancelled
         default: false
         }
-        Log.session.error("Conversation.remote failed id=\(id) unreachable=\(unreachable) error=\(LogPrivacy.text(error.localizedDescription, limit: 300))")
+        Log.session.error("Conversation.remote failed id=\(id) unreachable=\(unreachable)", error: error)
         guard unreachable else { return ConversationRunResult(outcome: .failed(message: error.localizedDescription, kind: .provider)) }
         let name = remoteAgentName ?? String(localized: "The agent")
         return ConversationRunResult(outcome: .failed(
@@ -794,7 +794,7 @@ extension Conversation {
             Log.session.info("Conversation.remote tool id=\(id) name=\(name) isError=\(result.isError) durationMs=\(TurnLatencyTrace.milliseconds(startedAt.duration(to: .now)))")
             return await remoteToolContent(result, client: client, conversationID: fields["id"]?.stringValue ?? "")
         } catch {
-            Log.session.error("Conversation.remote tool failed id=\(id) name=\(name) error=\(error.localizedDescription)")
+            Log.session.error("Conversation.remote tool failed id=\(id) name=\(name)", error: error)
             return Self.remoteToolFailure(error.localizedDescription)
         }
     }
@@ -845,7 +845,7 @@ extension Conversation {
             guard case .compressed = transmitted.source else { return "A copy is on this machine at \(path)" }
             return "A copy is on this machine at \(path) (compressed to 720p MP4)"
         } catch {
-            Log.session.error("Conversation.remote upload unreadable id=\(id) file=\(file.fileName) error=\(error.localizedDescription)")
+            Log.session.error("Conversation.remote upload unreadable id=\(id) file=\(file.fileName)", error: error)
             return nil
         }
     }
@@ -878,7 +878,7 @@ extension Conversation {
             } while offset < size
             Log.session.error("Conversation.remote upload incomplete id=\(id) bytes=\(size)")
         } catch {
-            Log.session.error("Conversation.remote upload failed id=\(id) bytes=\(size) offset=\(offset) error=\(LogPrivacy.text(error.localizedDescription, limit: 200))")
+            Log.session.error("Conversation.remote upload failed id=\(id) bytes=\(size) offset=\(offset)", error: error)
         }
         return nil
     }
@@ -902,7 +902,7 @@ extension Conversation {
                 adopted += DurableMessageCodec.blocks([.attachment(file)])
                 Log.session.info("Conversation.remote image adopted id=\(id) file=\(file.fileName) bytes=\(data.count)")
             } catch {
-                Log.session.error("Conversation.remote image failed id=\(id) bytes=\(data.count) error=\(error.localizedDescription)")
+                Log.session.error("Conversation.remote image failed id=\(id) bytes=\(data.count)", error: error)
                 adopted.append(block)
             }
         }
@@ -948,7 +948,7 @@ extension Conversation {
             response["value"] = .string(await presentInput(request)?["answer"] ?? Self.abortedAnswer)
         }
         do { _ = try await client.call("conversations.respond", .object(response)) }
-        catch { Log.session.error("Conversation.remote respond failed id=\(id) error=\(error.localizedDescription)") }
+        catch { Log.session.error("Conversation.remote respond failed id=\(id)", error: error) }
     }
 }
 

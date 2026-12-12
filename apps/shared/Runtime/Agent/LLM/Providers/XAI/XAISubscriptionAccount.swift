@@ -35,7 +35,7 @@ nonisolated final class XAISubscriptionAccount: SubscriptionAccount, @unchecked 
             throw CancellationError()
         } catch {
             store.clear(refresh)
-            Log.network.error("XAIAccount.validToken refresh failed: \(LogPrivacy.text(error.localizedDescription, limit: 2_048))")
+            Log.network.error("XAIAccount.validToken refresh failed", error: error)
             if forceRefresh { throw error }
             guard let latest = store.current() else { throw XAIError(message: "Not logged in to xAI") }
             return latest.accessToken
@@ -66,7 +66,7 @@ nonisolated final class XAISubscriptionAccount: SubscriptionAccount, @unchecked 
             Log.network.info("XAIAccount.login success")
             return true
         } catch {
-            Log.network.error("XAIAccount.login failed: \(LogPrivacy.text(error.localizedDescription, limit: 2_048))")
+            Log.network.error("XAIAccount.login failed", error: error)
             throw error
         }
     }

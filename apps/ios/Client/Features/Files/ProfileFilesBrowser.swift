@@ -140,7 +140,7 @@ private struct ProfileFilesBrowser: ViewModifier {
             } catch is CancellationError {
             } catch {
                 errorMessage = error.localizedDescription
-                Log.ui.error("ProfileFiles.browser open failed profile=\(scope.profileID?.uuidString ?? "temporary") error=\(error.localizedDescription)")
+                Log.ui.error("ProfileFiles.browser open failed profile=\(scope.profileID?.uuidString ?? "temporary")", error: error)
             }
         }
     }

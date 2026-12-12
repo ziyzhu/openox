@@ -322,7 +322,7 @@ actor DurableAgentHost {
                     content.append(try DurableMessageCodec.transientReference(attachment, receipt: receipt, profileID: profileID!))
                 }
             } catch {
-                Log.agent.error("PiDurable media publication failed durable=\(conversationID) call=\(callID) error=\(error.localizedDescription)")
+                Log.agent.error("PiDurable media publication failed durable=\(conversationID) call=\(callID)", error: error)
                 throw RuntimeError.bridge("Native tool completed but its media could not be committed: \(error.localizedDescription). Inspect before retrying")
             }
             var value: [String: JSONValue] = ["content": .array(content), "isError": .bool(message.isError),

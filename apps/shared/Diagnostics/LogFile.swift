@@ -8,6 +8,7 @@ nonisolated final class LogFile: @unchecked Sendable {
     private static let maxBytes: UInt64 = 10 * 1024 * 1024
     private static let compactBytes = 5 * 1024 * 1024
     private static let flushThreshold = 64
+    private static let inactiveCapacity = 2_000
     private static let flushDelay: TimeInterval = 2
 
     private var fileURL: URL?
@@ -23,6 +24,7 @@ nonisolated final class LogFile: @unchecked Sendable {
     }()
 
     private var pending: [Data] = []
+    private var droppedWhileInactive = 0
     private var flushScheduled = false
     private var handle: FileHandle?
 
@@ -42,15 +44,29 @@ nonisolated final class LogFile: @unchecked Sendable {
         let thread: String
         let loc: String
         let msg: String
+        let launch: String?
+        let conversation: String?
+        let submission: String?
+        let turn: String?
+        let request: String?
+        let error: LogError?
     }
 
-    func append(date: Date, level: Logger.Level, category: String, thread: String, location: String, message: String) {
+    func append(_ entry: LogEntry) {
         queue.async {
-            let line = Line(ts: self.timestamp.string(from: date), level: level.name, category: category, thread: thread, loc: location, msg: message)
+            let correlation = entry.correlation
+            let line = Line(ts: self.timestamp.string(from: entry.date), level: entry.level.name, category: entry.category,
+                            thread: entry.thread, loc: entry.location, msg: entry.message, launch: correlation.launch,
+                            conversation: correlation.conversation, submission: correlation.submission, turn: correlation.turn,
+                            request: correlation.request, error: entry.error)
             guard let data = try? self.encoder.encode(line) else { return }
             self.pending.append(data)
-            if self.fileURL == nil, self.pending.count > Self.flushThreshold {
-                self.pending.removeFirst()
+            if self.fileURL == nil {
+                if self.pending.count > Self.inactiveCapacity {
+                    self.pending.removeFirst()
+                    self.droppedWhileInactive += 1
+                }
+                return
             }
             if self.pending.count >= Self.flushThreshold {
                 self.flush()
@@ -72,8 +88,21 @@ nonisolated final class LogFile: @unchecked Sendable {
             try? handle?.close()
             handle = nil
             fileURL = destination
+            if droppedWhileInactive > 0 {
+                pending.insert(marker("LogFile.inactiveOverflow dropped=\(droppedWhileInactive) capacity=\(Self.inactiveCapacity)",
+                                      before: pending.first), at: 0)
+                droppedWhileInactive = 0
+            }
             flush()
         }
+    }
+
+    private func marker(_ message: String, before next: Data? = nil) -> Data {
+        let ts = next.flatMap { try? decoder.decode(Line.self, from: $0) }?.ts ?? timestamp.string(from: Date())
+        let line = Line(ts: ts, level: Logger.Level.warning.name, category: "LogFile", thread: "logfile",
+                        loc: "[LogFile.swift]", msg: message, launch: Logger.launchID, conversation: nil, submission: nil,
+                        turn: nil, request: nil, error: nil)
+        return (try? encoder.encode(line)) ?? Data()
     }
 
     func suspend(in scope: ProfileScope) {
@@ -105,6 +134,9 @@ nonisolated final class LogFile: @unchecked Sendable {
         let category: String?
         let query: String?
         let since: Date?
+        let launch: String?
+        let conversation: String?
+        let request: String?
     }
 
     private struct Cursor: Codable {
@@ -136,7 +168,8 @@ nonisolated final class LogFile: @unchecked Sendable {
     }
 
     func page(in scope: ProfileScope, limit: Int = 2_000, cursor: String? = nil, level: Logger.Level = .debug,
-              category: String? = nil, query: String? = nil, since: Date? = nil) async throws -> Page {
+              category: String? = nil, query: String? = nil, since: Date? = nil,
+              correlation: LogCorrelation = LogCorrelation()) async throws -> Page {
         try await read(at: Self.url(in: scope)) { data, fileURL in
             guard (1...2_000).contains(limit) else { throw ReadError.invalidLimit }
             if data.isEmpty {
@@ -150,7 +183,9 @@ nonisolated final class LogFile: @unchecked Sendable {
             let file = Self.digest(Data(fileURL.path.utf8)) + ":" + inode
             let encoder = JSONEncoder()
             encoder.outputFormatting = .sortedKeys
-            let filters = Self.digest(try encoder.encode(Filters(level: level.name, category: category, query: query, since: since)))
+            let filters = Self.digest(try encoder.encode(Filters(level: level.name, category: category, query: query, since: since,
+                                                                     launch: correlation.launch, conversation: correlation.conversation,
+                                                                     request: correlation.request)))
             var before = data.count
             if let cursor {
                 guard cursor.count <= 2_048, let encoded = Data(base64Encoded: cursor),
@@ -169,7 +204,8 @@ nonisolated final class LogFile: @unchecked Sendable {
                 guard let entry = self.entry(line), entry.level >= level,
                       category == nil || category == entry.category,
                       since.map({ entry.date >= $0 }) ?? true,
-                      query.map({ entry.message.localizedCaseInsensitiveContains($0) || entry.category.localizedCaseInsensitiveContains($0) }) ?? true else { continue }
+                      Self.matches(entry, correlation),
+                      query.map({ entry.matches($0) }) ?? true else { continue }
                 if entries.count == limit {
                     hasMore = true
                     break
@@ -187,6 +223,16 @@ nonisolated final class LogFile: @unchecked Sendable {
         }
     }
 
+    private static func matches(_ entry: LogEntry, _ filter: LogCorrelation) -> Bool {
+        func same(_ expected: String?, _ actual: String?) -> Bool {
+            guard let expected else { return true }
+            return actual?.caseInsensitiveCompare(expected) == .orderedSame || entry.message.localizedCaseInsensitiveContains(expected)
+        }
+        return same(filter.launch, entry.correlation.launch)
+            && same(filter.conversation, entry.correlation.conversation)
+            && same(filter.request, entry.correlation.request)
+    }
+
     private static func digest(_ data: Data) -> String {
         Data(SHA256.hash(data: data)).base64EncodedString()
     }
@@ -195,8 +241,10 @@ nonisolated final class LogFile: @unchecked Sendable {
         let levels: [String: Logger.Level] = ["debug": .debug, "info": .info, "warning": .warning, "error": .error]
         guard let line = try? decoder.decode(Line.self, from: data),
               let date = timestamp.date(from: line.ts), let level = levels[line.level] else { return nil }
+        let correlation = LogCorrelation(launch: line.launch, conversation: line.conversation, submission: line.submission,
+                                         turn: line.turn, request: line.request)
         return LogEntry(id: data.startIndex + 1, date: date, level: level, category: line.category,
-                        thread: line.thread, location: line.loc, message: line.msg)
+                        thread: line.thread, location: line.loc, message: line.msg, correlation: correlation, error: line.error)
     }
 
     private func read<T: Sendable>(at fileURL: URL, _ body: @escaping @Sendable (Data, URL) throws -> T) async throws -> T {
@@ -259,7 +307,11 @@ nonisolated final class LogFile: @unchecked Sendable {
         let data = try Data(contentsOf: fileURL)
         let cut = data.count - Self.compactBytes
         let start = data[cut...].firstIndex(of: 0x0A).map { $0 + 1 } ?? cut
-        try data[start...].write(to: fileURL, options: .atomic)
+        let oldest = Data(data[start...].prefix(while: { $0 != 0x0A }))
+        var compacted = marker("LogFile.compacted droppedBytes=\(start) keptBytes=\(data.count - start)", before: oldest)
+        compacted.append(0x0A)
+        compacted.append(data[start...])
+        try compacted.write(to: fileURL, options: .atomic)
         try AppStoragePaths.excludeFromBackup(fileURL)
     }
 }

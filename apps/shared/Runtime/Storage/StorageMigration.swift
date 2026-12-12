@@ -100,6 +100,6 @@ nonisolated enum StorageMigrator {
     }
 
     private static func logDeferred(_ step: String, _ error: Error) {
-        Log.app.error("StorageMigrator.deferred step=\(step) sourcePreserved=true retry=nextLaunch error=\(error.localizedDescription)")
+        Log.app.error("StorageMigrator.deferred step=\(step) sourcePreserved=true retry=nextLaunch", error: error)
     }
 }

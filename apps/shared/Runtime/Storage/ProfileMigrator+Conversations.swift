@@ -200,7 +200,7 @@ nonisolated extension ProfileMigrator {
                 turns = try lines.map { try decoder.decode(Turn.self, from: $0) }
             } catch {
                 unreadable += 1
-                Log.app.warning("StorageMigrator.redundantAgentContexts retained=unreadable conversation=\(directory.lastPathComponent) error=\(error.localizedDescription)")
+                Log.app.warning("StorageMigrator.redundantAgentContexts retained=unreadable conversation=\(directory.lastPathComponent)", error: error)
                 continue
             }
             if turns.requiresContextCheckpoint {

@@ -135,7 +135,7 @@ final class Conversation: Identifiable {
         } catch {
             modelSelectionChange = .failed(selection, error.localizedDescription)
             notice = .outsideTurn(error.localizedDescription)
-            Log.session.error("Conversation.modelChange failed id=\(id) error=\(error.localizedDescription)")
+            Log.session.error("Conversation.modelChange failed id=\(id)", error: error)
         }
     }
 
@@ -189,7 +189,7 @@ final class Conversation: Identifiable {
                 try Task.checkCancellation()
                 guard execution.foregroundExecutionAvailable else { return }
             } catch {
-                if !Task.isCancelled { Log.agent.warning("LLM.prepare context unavailable conversation=\(self.id) error=\(error.localizedDescription)") }
+                if !Task.isCancelled { Log.agent.warning("LLM.prepare context unavailable conversation=\(self.id)", error: error) }
                 return
             }
             let fingerprint = promptCacheKey(model: model, systemPrompt: systemPrompt, tools: tools)
@@ -509,7 +509,7 @@ final class Conversation: Identifiable {
                     _ = try request.resolve(values, scope: id)
                     return true
                 } catch {
-                    Log.service.error("Conversation.rememberSecret failed error=\(error.localizedDescription)")
+                    Log.service.error("Conversation.rememberSecret failed", error: error)
                     return false
                 }
             }
@@ -639,7 +639,7 @@ final class Conversation: Identifiable {
                 guard !Task.isCancelled, let files = listing.files else { return }
                 document.refreshFiles(files)
             } catch {
-                Log.session.warning("Conversation.files refresh failed id=\(id) error=\(error.localizedDescription)")
+                Log.session.warning("Conversation.files refresh failed id=\(id)", error: error)
             }
         }
     }
@@ -1314,7 +1314,7 @@ final class Conversation: Identifiable {
         var binding: RemoteAgentBinding?
         if remoteAgent != nil {
             do { binding = try await forkRemote(through: Array(document.turns[...target])) } catch {
-                Log.session.error("Conversation.remote fork failed id=\(id) error=\(LogPrivacy.text(error.localizedDescription, limit: 200))")
+                Log.session.error("Conversation.remote fork failed id=\(id)", error: error)
                 notice = .outsideTurn(String(localized: "Couldn't branch: \(error.localizedDescription)"))
                 return nil
             }
@@ -1621,7 +1621,7 @@ final class Conversation: Identifiable {
         do {
             note = try ModelPromptRenderer.shared.render(.runtimeEvent, input: event)
         } catch {
-            Log.session.error("Conversation.enqueueSystemEvent rendering failed id=\(id) source=\(source.logLabel) error=\(error.localizedDescription)")
+            Log.session.error("Conversation.enqueueSystemEvent rendering failed id=\(id) source=\(source.logLabel)", error: error)
             return
         }
         Log.session.info("Conversation.enqueueSystemEvent id=\(id) source=\(source.logLabel) queueDepth=\(submissions.count)")
@@ -1763,7 +1763,7 @@ final class Conversation: Identifiable {
             } catch {
                 submissionPresentation = .completed
                 notice = .outsideTurn(error.localizedDescription)
-                Log.session.error("Conversation.recovery failed conversation=\(id) \(label) error=\(error.localizedDescription)")
+                Log.session.error("Conversation.recovery failed conversation=\(id) \(label)", error: error)
             }
         }
         activeRun = Run(id: runID, task: task, phase: .thinking, activeSubmission: nil)
@@ -2080,7 +2080,7 @@ final class Conversation: Identifiable {
             turnSkills = skillsMount.entries(in: catalog).map(\.skill)
             skillConflicts = catalog.conflicts.filter { $0.selectedSourceID == nil }.map(\.name)
         } catch {
-            Log.session.warning("Conversation.runOne skills unavailable id=\(id) fallback=empty error=\(error.localizedDescription)")
+            Log.session.warning("Conversation.runOne skills unavailable id=\(id) fallback=empty", error: error)
         }
         return ConversationPromptState.turn(
             skills: turnSkills,

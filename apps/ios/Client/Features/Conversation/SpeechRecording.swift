@@ -153,7 +153,7 @@ final class OnDeviceSpeechRecording {
             Log.ui.info("SpeechInput.capture started sampleRate=\(inputFormat.sampleRate) channels=\(inputFormat.channelCount) \(phases.joined(separator: " "))")
         } catch where !(error is CancellationError) {
             let nsError = error as NSError
-            Log.ui.error("SpeechInput.start failed step=\(step) domain=\(nsError.domain) code=\(nsError.code) \(phases.joined(separator: " ")) error=\(error.localizedDescription)")
+            Log.ui.error("SpeechInput.start failed step=\(step) domain=\(nsError.domain) code=\(nsError.code) \(phases.joined(separator: " "))", error: error)
             guard !(error is SpeechInputError), ["audioSession", "engineSetup", "engineStart"].contains(step) else { throw error }
             throw SpeechInputError.microphoneUnavailable
         }

@@ -1016,7 +1016,7 @@ struct RootView: View {
                 } else {
                     transitionStartup(to: .deferred)
                 }
-                Log.app.error("RootView.startup failed domain=\(systemError.domain) code=\(systemError.code) recovery=\(recovery.map { String(describing: $0) } ?? "deferred") retry=foreground error=\(error.localizedDescription)")
+                Log.app.error("RootView.startup failed domain=\(systemError.domain) code=\(systemError.code) recovery=\(recovery.map { String(describing: $0) } ?? "deferred") retry=foreground", error: error)
             }
         }
     }
@@ -1081,7 +1081,7 @@ struct RootView: View {
         }
         do {
             if areas.contains(.memory) { try await UserMemory.shared.waitUntilCurrent() }
-        } catch { Log.app.error("RootView Profile reconciliation failed: \(error.localizedDescription)"); return }
+        } catch { Log.app.error("RootView Profile reconciliation failed", error: error); return }
         if areas.contains(.skills) {
             await Skills.shared.waitUntilCurrent()
         }

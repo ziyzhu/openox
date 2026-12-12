@@ -238,7 +238,7 @@ final class ServiceActionScheduler {
         queue.pending.removeAll()
         pending.forEach { $0.fail?(error) }
         if !pending.isEmpty {
-            Log.service.info("ServiceActionScheduler queue-failed domain=\(queue.page.domain) page=\(page.logLabel) count=\(pending.count) error=\(LogPrivacy.text(error.localizedDescription))")
+            Log.service.info("ServiceActionScheduler queue-failed domain=\(queue.page.domain) page=\(page.logLabel) count=\(pending.count)", error: error)
         }
     }
 

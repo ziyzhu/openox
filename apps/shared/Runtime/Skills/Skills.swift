@@ -375,7 +375,7 @@ final class Skills {
             } catch {
                 guard self?.scope == scope else { return }
                 self?.errorMessage = error.localizedDescription
-                Log.ui.error("Skills.refresh failed=\(error.localizedDescription)")
+                Log.ui.error("Skills.refresh failed", error: error)
             }
             self?.isLoaded = true
             if syncActive, self?.fixedScope != nil, StorageRoot.currentScope == scope { Self.shared.refresh() }

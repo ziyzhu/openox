@@ -71,7 +71,7 @@ private final class InlineCanvasSession {
             page.stopLoading()
         } catch {
             phase = .failed(error.localizedDescription)
-            Log.ui.error("InlineCanvas.failed filename=\(file.fileName) error=\(error.localizedDescription)")
+            Log.ui.error("InlineCanvas.failed filename=\(file.fileName)", error: error)
         }
     }
 

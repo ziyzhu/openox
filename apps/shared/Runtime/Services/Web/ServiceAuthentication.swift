@@ -170,7 +170,7 @@ final class ServiceAccess {
             do {
                 return try await operation()
             } catch {
-                Log.service.warning("Service.access request failed domain=\(service.domain) error=\(LogPrivacy.text(error.localizedDescription))")
+                Log.service.warning("Service.access request failed domain=\(service.domain)", error: error)
                 throw error
             }
         }
@@ -231,7 +231,7 @@ final class ServiceAccess {
                 next = .authorizationRequired
             } catch {
                 next = .unavailable(previous: previous.observation, error: error.localizedDescription)
-                Log.service.warning("Service.access unavailable domain=\(service.domain) reason=\(reason.rawValue) error=\(LogPrivacy.text(error.localizedDescription))")
+                Log.service.warning("Service.access unavailable domain=\(service.domain) reason=\(reason.rawValue)", error: error)
             }
             guard self.revision == revision else { return }
             service.setAuth(next)

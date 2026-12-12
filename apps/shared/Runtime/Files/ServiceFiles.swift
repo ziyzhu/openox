@@ -40,7 +40,7 @@ extension Conversation {
         } catch let error as ServiceFileFailure {
             return Self.serviceFileError(error.code, error.message)
         } catch {
-            Log.service.error("ServiceFiles.\(operation) failed path=\(LogPrivacy.text(path)) error=\(LogPrivacy.text(error.localizedDescription))")
+            Log.service.error("ServiceFiles.\(operation) failed path=\(LogPrivacy.text(path))", error: error)
             throw error
         }
         try Task.checkCancellation()

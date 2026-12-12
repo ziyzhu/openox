@@ -133,7 +133,7 @@ final class MacMenu: NSObject, NSMenuDelegate {
     private func runProfileOperation(_ title: String, _ operation: @escaping @MainActor () async throws -> Void) {
         Task {
             do { try await operation() } catch {
-                Log.ui.error("MacMenu.profile failed title=\(title) error=\(error.localizedDescription)")
+                Log.ui.error("MacMenu.profile failed title=\(title)", error: error)
                 NSApplication.shared.activate()
                 let alert = NSAlert()
                 alert.messageText = title

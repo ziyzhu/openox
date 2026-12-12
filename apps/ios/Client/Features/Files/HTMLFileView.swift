@@ -115,7 +115,7 @@ struct HTMLFileView: View {
         } catch {
             guard !Task.isCancelled else { return }
             phase = .failed(error.localizedDescription)
-            Log.ui.error("HTMLFileView.load filename=\(file.fileName) error=\(error.localizedDescription)")
+            Log.ui.error("HTMLFileView.load filename=\(file.fileName)", error: error)
         }
     }
 
@@ -246,7 +246,7 @@ private struct HTMLFileWebView: View {
             page.stopLoading()
         } catch {
             onNavigation(.failed(error.localizedDescription))
-            Log.ui.error("HTMLFileWebView.navigation error=\(error.localizedDescription)")
+            Log.ui.error("HTMLFileWebView.navigation", error: error)
         }
     }
 }
@@ -341,7 +341,7 @@ enum HTMLFilePage {
                 in: .page
             ))
         } catch {
-            Log.ui.error("Canvas.sdk unavailable error=\(error.localizedDescription)")
+            Log.ui.error("Canvas.sdk unavailable", error: error)
         }
         contentController.addScriptMessageHandler(mapHandler, contentWorld: .page, name: Self.mapHandler)
         contentController.addUserScript(WKUserScript(
@@ -423,7 +423,7 @@ private nonisolated struct FileResourceHandler: URLSchemeHandler, Sendable {
                     continuation.finish()
                 } catch {
                     continuation.finish(throwing: error)
-                    Log.ui.error("HTMLFileResource.fail error=\(error.localizedDescription)")
+                    Log.ui.error("HTMLFileResource.fail", error: error)
                 }
             }
             continuation.onTermination = { _ in task.cancel() }
@@ -470,7 +470,7 @@ private final class FileMapHandler: NSObject, WKScriptMessageHandlerWithReply {
                 Log.ui.info("HTMLFileMap.ready markers=\(request.markers.count) radius=\(Int(request.radius))")
             } catch {
                 replyHandler(nil, error.localizedDescription)
-                Log.ui.error("HTMLFileMap.fail error=\(error.localizedDescription)")
+                Log.ui.error("HTMLFileMap.fail", error: error)
             }
         }
     }

@@ -135,7 +135,7 @@ struct FileThumbnail: View {
                 }
             } catch is CancellationError {
             } catch {
-                Log.ui.error("FileThumbnail.read file=\(attachment.fileName) error=\(error.localizedDescription)")
+                Log.ui.error("FileThumbnail.read file=\(attachment.fileName)", error: error)
             }
         }
     }

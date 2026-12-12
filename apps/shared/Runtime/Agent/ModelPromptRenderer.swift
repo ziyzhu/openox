@@ -25,7 +25,7 @@ nonisolated final class ModelPromptRenderer: @unchecked Sendable {
                 guard let result, result.isString, let text = result.toString() else { throw RuntimeError.bridge("Prompt renderer returned invalid text") }
                 return text
             } catch {
-                Log.agent.error("PromptRenderer failed method=\(method.rawValue) error=\(error.localizedDescription)")
+                Log.agent.error("PromptRenderer failed method=\(method.rawValue)", error: error)
                 throw error
             }
         }

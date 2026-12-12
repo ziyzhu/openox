@@ -180,7 +180,7 @@ final class ServiceImportCoordinator {
                 guard !Task.isCancelled else { return }
                 state = .idle
                 errorMessage = error.localizedDescription
-                Log.ui.error("ServiceImport.open source=\(url.lastPathComponent) failed=\(error.localizedDescription)")
+                Log.ui.error("ServiceImport.open source=\(url.lastPathComponent) failed", error: error)
             }
         })
     }
@@ -200,7 +200,7 @@ final class ServiceImportCoordinator {
             } catch {
                 state = .reviewing(proposal)
                 errorMessage = error.localizedDescription
-                Log.ui.error("ServiceImport.save id=\(proposal.payload.domain) failed=\(error.localizedDescription)")
+                Log.ui.error("ServiceImport.save id=\(proposal.payload.domain) failed", error: error)
             }
         }
     }

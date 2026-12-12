@@ -5,7 +5,74 @@ import Synchronization
 nonisolated enum LogContext {
     @TaskLocal static var turnID: UUID?
     @TaskLocal static var conversationID: String?
+    @TaskLocal static var request: LogRequest?
     @TaskLocal static var latency: TurnLatencyTrace?
+
+    static var correlation: LogCorrelation {
+        LogCorrelation(
+            launch: Logger.launchID,
+            conversation: latency?.conversationID.uuidString ?? conversationID,
+            submission: latency?.submissionID.uuidString,
+            turn: (turnID ?? latency?.turnID)?.uuidString,
+            request: request?.activeID
+        )
+    }
+}
+
+nonisolated final class LogRequest: Sendable {
+    let id: String
+    private let active = Atomic<Bool>(true)
+
+    init(id: String) { self.id = id }
+
+    var activeID: String? { active.load(ordering: .relaxed) ? id : nil }
+
+    func finish() { active.store(false, ordering: .relaxed) }
+}
+
+nonisolated struct LogCorrelation: Codable, Sendable, Equatable {
+    var launch: String?
+    var conversation: String?
+    var submission: String?
+    var turn: String?
+    var request: String?
+
+    var description: String {
+        [("conversation", conversation), ("submission", submission), ("turn", turn), ("request", request)]
+            .compactMap { key, value in value.map { "\(key)=\($0)" } }
+            .joined(separator: " ")
+    }
+
+    func matches(_ needle: String) -> Bool {
+        [launch, conversation, submission, turn, request].contains { $0?.localizedCaseInsensitiveContains(needle) == true }
+    }
+}
+
+nonisolated struct LogError: Codable, Sendable, Equatable {
+    let type: String
+    let domain: String
+    let code: Int
+    let message: String
+    let detail: String?
+    let underlying: [LogError]?
+
+    init(_ error: any Error, depth: Int = 0) {
+        let bridged = error as NSError
+        let message = LogPrivacy.text(error.localizedDescription, limit: 300)
+        let detail = LogPrivacy.text(String(describing: error), limit: 600)
+        type = String(describing: Swift.type(of: error))
+        domain = bridged.domain
+        code = bridged.code
+        self.message = message
+        self.detail = detail == message ? nil : detail
+        let chain = depth < 3 ? bridged.underlyingErrors.map { LogError($0, depth: depth + 1) } : []
+        underlying = chain.isEmpty ? nil : chain
+    }
+
+    var summary: String {
+        let head = "\(type) \(domain)#\(code) \"\(message)\""
+        return ([head] + (underlying ?? []).map(\.summary)).joined(separator: " <- ")
+    }
 }
 
 nonisolated final class TurnLatencyTrace: @unchecked Sendable {
@@ -128,7 +195,7 @@ nonisolated final class TurnLatencyTrace: @unchecked Sendable {
         }
         guard let (event, previous) = event else { return }
         LogContext.$latency.withValue(self) {
-            Log.perf.info("AgentLatency.milestone name=\(event.label) elapsedMs=\(event.elapsedMs) previous=\(previous?.label ?? "none") segmentMs=\(previous.map { max(0, event.elapsedMs - $0.elapsedMs) } ?? 0)")
+            Log.perf.debug("AgentLatency.milestone name=\(event.label) elapsedMs=\(event.elapsedMs) previous=\(previous?.label ?? "none") segmentMs=\(previous.map { max(0, event.elapsedMs - $0.elapsedMs) } ?? 0)")
         }
     }
 
@@ -306,6 +373,8 @@ nonisolated final class Logger: @unchecked Sendable {
     }
 
     static let shared = Logger(category: "App")
+    static let launchID = String(UUID().uuidString.prefix(8)).lowercased()
+    static let launchedAt = Date()
 
     #if DEBUG
     var minLevel: Level = .debug
@@ -323,30 +392,29 @@ nonisolated final class Logger: @unchecked Sendable {
         self.oslog = os.Logger(subsystem: subsystem, category: category)
     }
 
-    func debug(_ msg: @autoclosure () -> String, file: String = #fileID, line: Int = #line)   { emit(.debug, msg, file, line) }
-    func info(_ msg: @autoclosure () -> String, file: String = #fileID, line: Int = #line)    { emit(.info, msg, file, line) }
-    func warning(_ msg: @autoclosure () -> String, file: String = #fileID, line: Int = #line) { emit(.warning, msg, file, line) }
-    func error(_ msg: @autoclosure () -> String, file: String = #fileID, line: Int = #line)   { emit(.error, msg, file, line) }
+    func debug(_ msg: @autoclosure () -> String, error: (any Error)? = nil, file: String = #fileID, line: Int = #line)   { emit(.debug, msg, error, file, line) }
+    func info(_ msg: @autoclosure () -> String, error: (any Error)? = nil, file: String = #fileID, line: Int = #line)    { emit(.info, msg, error, file, line) }
+    func warning(_ msg: @autoclosure () -> String, error: (any Error)? = nil, file: String = #fileID, line: Int = #line) { emit(.warning, msg, error, file, line) }
+    func error(_ msg: @autoclosure () -> String, error: (any Error)? = nil, file: String = #fileID, line: Int = #line)   { emit(.error, msg, error, file, line) }
 
-    private func emit(_ level: Level, _ msg: () -> String, _ file: String, _ line: Int) {
+    private func emit(_ level: Level, _ msg: () -> String, _ error: (any Error)?, _ file: String, _ line: Int) {
         guard isEnabled, level >= minLevel else { return }
         let message = msg()
-        let context = [
-            (LogContext.latency?.conversationID.uuidString ?? LogContext.conversationID).map { "conversation=\($0)" },
-            LogContext.latency.map { "submission=\($0.submissionID.uuidString)" },
-            (LogContext.turnID ?? LogContext.latency?.turnID).map { "turn=\($0.uuidString)" },
-        ].compactMap { $0 }.joined(separator: " ")
-        let msg = context.isEmpty ? message : "\(context) \(message)"
+        let correlation = LogContext.correlation
+        let failure = error.map { LogError($0) }
+        let rendered = [correlation.description, message, failure.map { "error=\($0.summary)" } ?? ""]
+            .filter { !$0.isEmpty }.joined(separator: " ")
         let loc = Self.loc(file, line)
         let thread = Self.currentThread()
         let date = Date()
         switch level {
-        case .debug:   oslog.debug("\(loc, privacy: .public) \(msg, privacy: .public)")
-        case .info:    oslog.info("\(loc, privacy: .public) \(msg, privacy: .public)")
-        case .warning: oslog.warning("\(loc, privacy: .public) \(msg, privacy: .public)")
-        case .error:   oslog.error("\(loc, privacy: .public) \(msg, privacy: .public)")
+        case .debug:   oslog.debug("\(loc, privacy: .public) \(rendered, privacy: .public)")
+        case .info:    oslog.info("\(loc, privacy: .public) \(rendered, privacy: .public)")
+        case .warning: oslog.warning("\(loc, privacy: .public) \(rendered, privacy: .public)")
+        case .error:   oslog.error("\(loc, privacy: .public) \(rendered, privacy: .public)")
         }
-        LogFile.shared.append(date: date, level: level, category: category, thread: thread, location: loc, message: msg)
+        LogFile.shared.append(LogEntry(id: 0, date: date, level: level, category: category, thread: thread, location: loc,
+                                       message: message, correlation: correlation, error: failure))
     }
 
     private static func loc(_ file: String, _ line: Int) -> String {
@@ -383,4 +451,11 @@ nonisolated struct LogEntry: Sendable {
     let thread: String
     let location: String
     let message: String
+    let correlation: LogCorrelation
+    let error: LogError?
+
+    func matches(_ needle: String) -> Bool {
+        message.localizedCaseInsensitiveContains(needle) || category.localizedCaseInsensitiveContains(needle)
+            || correlation.matches(needle) || error?.summary.localizedCaseInsensitiveContains(needle) == true
+    }
 }

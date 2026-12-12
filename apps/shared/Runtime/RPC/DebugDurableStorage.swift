@@ -44,7 +44,7 @@ private enum DurableStorageController {
         } catch {
             await runtime.dispose()
             do { try removeFixture(directory) }
-            catch { Log.agent.warning("PiDurable storage diagnostic cleanup failed: \(error.localizedDescription)") }
+            catch { Log.agent.warning("PiDurable storage diagnostic cleanup failed", error: error) }
             throw error
         }
     }

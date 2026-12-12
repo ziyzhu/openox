@@ -52,7 +52,7 @@ final class AppRegion {
         let previous = region
         region = detected
         do { try AppStateStore.shared.update { $0.region = detected.rawValue } }
-        catch { Log.app.error("AppRegion.save failed error=\(error.localizedDescription)") }
+        catch { Log.app.error("AppRegion.save failed", error: error) }
         Log.app.info("AppRegion detected region=\(detected.rawValue) changed=\(previous != detected)")
     }
 
@@ -64,7 +64,7 @@ final class AppRegion {
         monitoring = false
         region = value
         do { try AppStateStore.shared.update { $0.region = value.rawValue } }
-        catch { Log.app.error("AppRegion.save failed error=\(error.localizedDescription)") }
+        catch { Log.app.error("AppRegion.save failed", error: error) }
         Log.app.info("AppRegion test region=\(value.rawValue)")
     }
 

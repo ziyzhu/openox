@@ -115,7 +115,7 @@ private enum DurableConversationController {
             await session.runtime.dispose()
             sessions.removeValue(forKey: entry.key)
             if entry.key != ProfileProtocol.durableTemporarySessionID, let root = session.fileScope?.root { try FileManager.default.removeItem(at: root) }
-        } catch { Log.agent.error("PiDurable temporary close failed=\(error.localizedDescription)") }
+        } catch { Log.agent.error("PiDurable temporary close failed", error: error) }
     }
 
     #if DEBUG && targetEnvironment(simulator)

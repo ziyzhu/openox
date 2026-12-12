@@ -29,12 +29,12 @@ final class PushRegistration {
             ])
             Log.agent.info("PushRegistration.token bytes=\(token.count) environment=\(Self.environment)")
         } catch {
-            Log.agent.error("PushRegistration.key failed error=\(error.localizedDescription)")
+            Log.agent.error("PushRegistration.key failed", error: error)
         }
     }
 
     func failed(_ error: Error) {
-        Log.agent.warning("PushRegistration.token failed error=\(LogPrivacy.text(error.localizedDescription, limit: 200))")
+        Log.agent.warning("PushRegistration.token failed", error: error)
     }
 
     private static func loadOrCreateKey() throws -> Data {

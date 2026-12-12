@@ -33,7 +33,7 @@ nonisolated struct MountedRepositoryStore {
             }
         } catch {
             document = .failure(error)
-            Log.service.error("MountedRepositories settings unavailable error=\(error.localizedDescription)")
+            Log.service.error("MountedRepositories settings unavailable", error: error)
         }
     }
 

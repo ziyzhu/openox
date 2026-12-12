@@ -43,7 +43,7 @@ nonisolated enum VideoTransmission {
             Log.session.info("VideoTransmission.compressed bytes=\(before) compressedBytes=\(after) durationMs=\(durationMs)")
             return TransmittedFile(url: output, name: output.lastPathComponent, source: .compressed(directory: staging))
         } catch {
-            Log.session.error("VideoTransmission.failed error=\(error.localizedDescription)")
+            Log.session.error("VideoTransmission.failed", error: error)
             directory.map { FileStaging.cleanup($0, operation: "video-transmission") }
             return original
         }
@@ -76,7 +76,7 @@ nonisolated enum VideoTransmission {
             FileStaging.cleanup(directory, operation: "model-video")
             return (try Data(contentsOf: cached), outputName)
         } catch {
-            Log.session.error("VideoTransmission.modelInput failed error=\(error.localizedDescription)")
+            Log.session.error("VideoTransmission.modelInput failed", error: error)
             staging.map { FileStaging.cleanup($0, operation: "model-video") }
             return nil
         }

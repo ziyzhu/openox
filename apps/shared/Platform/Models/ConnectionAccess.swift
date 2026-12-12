@@ -25,7 +25,7 @@ final class ConnectionAccess {
         do {
             return try ConnectionSettings.load(for: profileID).allowConnections
         } catch {
-            Log.app.error("ConnectionAccess.load failed profile=\(profileID) error=\(error.localizedDescription)")
+            Log.app.error("ConnectionAccess.load failed profile=\(profileID)", error: error)
             return false
         }
     }
@@ -40,7 +40,7 @@ final class ConnectionAccess {
             next.allowConnections = value
             try next.save(for: profileID)
         } catch {
-            Log.app.error("ConnectionAccess.save failed profile=\(profileID) error=\(error.localizedDescription)")
+            Log.app.error("ConnectionAccess.save failed profile=\(profileID)", error: error)
             return false
         }
         Log.app.info("ConnectionAccess allowConnections=\(value) profile=\(profileID) active=\(active)")
@@ -63,7 +63,7 @@ final class ConnectionAccess {
         do {
             next = try id.map(ConnectionSettings.load(for:)) ?? ConnectionSettings()
         } catch {
-            Log.app.error("ConnectionAccess.load failed profile=\(id?.uuidString ?? "none") error=\(error.localizedDescription)")
+            Log.app.error("ConnectionAccess.load failed profile=\(id?.uuidString ?? "none")", error: error)
             next = ConnectionSettings()
         }
         guard id != profileID || next != settings else { return }

@@ -522,7 +522,7 @@ final class Service: NSObject, Identifiable {
                 self.setCapabilityState(.unavailable("authorization is required"), reason: reason)
             } catch {
                 self.setCapabilityState(.unavailable(error.localizedDescription), reason: reason)
-                Log.service.error("Service.capabilities failed domain=\(self.domain) reason=\(reason.rawValue) error=\(LogPrivacy.text(error.localizedDescription))")
+                Log.service.error("Service.capabilities failed domain=\(self.domain) reason=\(reason.rawValue)", error: error)
             }
         }
         capabilityTask = task

@@ -13,7 +13,7 @@ nonisolated struct MacNativeServiceCatalog: NativeServiceCatalog {
                 }
                 return try ServiceDefinition(iOS: manifest.localized(locale), repositoryID: file.repositoryID)
             } catch {
-                Log.service.error("MacNativeServiceCatalog decode id=\(file.id) error=\(error.localizedDescription)")
+                Log.service.error("MacNativeServiceCatalog decode id=\(file.id)", error: error)
                 return nil
             }
         }

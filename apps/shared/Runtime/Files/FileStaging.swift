@@ -26,7 +26,7 @@ nonisolated enum FileStaging {
         do {
             try manager.removeItem(at: url)
         } catch {
-            Log.app.error("FileStaging.cleanup operation=\(operation) item=\(url.lastPathComponent) failed: \(error.localizedDescription)")
+            Log.app.error("FileStaging.cleanup operation=\(operation) item=\(url.lastPathComponent) failed", error: error)
         }
     }
 }

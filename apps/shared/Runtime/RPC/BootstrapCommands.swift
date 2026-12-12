@@ -79,7 +79,7 @@ extension ProfileProtocol {
                 for file in created.reversed() {
                     _ = try? await ProfileRepository.shared.deleteFile(named: file.fileName, in: scope)
                 }
-                Log.app.error("ProfileRPC.debug.artifacts.bootstrap imported=\(created.count) failed=\(error.localizedDescription)")
+                Log.app.error("ProfileRPC.debug.artifacts.bootstrap imported=\(created.count) failed", error: error)
                 reply.failure(error.localizedDescription)
             }
         }
@@ -124,7 +124,7 @@ extension ProfileProtocol {
                 }
                 reply.success(WebsiteDataResult(data: data, bytes: data.count))
             } catch {
-                Log.service.error("ProfileProtocol.websiteData export failed scope=global error=\(error.localizedDescription)")
+                Log.service.error("ProfileProtocol.websiteData export failed scope=global", error: error)
                 reply.failure(error.localizedDescription)
             }
         }
@@ -149,7 +149,7 @@ extension ProfileProtocol {
                 try await serviceManager.restoreWebsiteData(command.data)
                 reply.success(WebsiteDataResult(data: nil, bytes: command.data.count))
             } catch {
-                Log.service.error("ProfileProtocol.websiteData restore failed scope=global error=\(error.localizedDescription)")
+                Log.service.error("ProfileProtocol.websiteData restore failed scope=global", error: error)
                 reply.failure(error.localizedDescription)
             }
         }

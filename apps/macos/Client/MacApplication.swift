@@ -31,7 +31,7 @@ final class MacApplication: NSObject, NSApplicationDelegate {
         self.runtime = runtime
         self.transport = transport
         menu = MacMenu(runtime: runtime, access: access)
-        PerfMonitor.shared.start()
+        PerfMonitor.shared.start(host: Device.hostKind, mode: Device.hostMode)
         for number in [SIGINT, SIGTERM] {
             signal(number, SIG_IGN)
             let source = DispatchSource.makeSignalSource(signal: number, queue: .main)
@@ -52,7 +52,7 @@ final class MacApplication: NSObject, NSApplicationDelegate {
                 transport.reconcile()
                 Log.app.info("MacApp prepared connectionsEnabled=\(access.allowsConnections)")
             } catch {
-                Log.app.error("MacApp preparation failed error=\(error.localizedDescription)")
+                Log.app.error("MacApp preparation failed", error: error)
             }
         }
     }

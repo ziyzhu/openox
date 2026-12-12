@@ -343,7 +343,7 @@ final class ConversationComposerModel {
         guard draftID == importingDraftID,
               draftAttachments.contains(where: { $0.id == .operation(id) }) else { return }
         draftAttachments.removeAll { $0.id == .operation(id) }
-        Log.ui.error("ConversationComposer.import failed draft=\(importingDraftID) import=\(id) error=\(error.localizedDescription)")
+        Log.ui.error("ConversationComposer.import failed draft=\(importingDraftID) import=\(id)", error: error)
     }
 }
 

@@ -71,7 +71,7 @@ struct ConversationUsageSheet: View {
         case .success(let value): layout = value.categories.isEmpty ? .unavailable : .loaded(value)
         case .failure(let error):
             layout = .unavailable
-            Log.ui.info("ConversationUsageSheet.layout unavailable conversation=\(conversation.id) error=\(LogPrivacy.text(error.localizedDescription, limit: 200))")
+            Log.ui.info("ConversationUsageSheet.layout unavailable conversation=\(conversation.id)", error: error)
         }
         Log.ui.info("ConversationUsageSheet.load conversation=\(conversation.id) complete=\(complete) calls=\(usage.total.calls) unreported=\(usage.total.unreported) models=\(usage.models.count)")
     }

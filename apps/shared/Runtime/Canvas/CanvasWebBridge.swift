@@ -43,7 +43,7 @@ final class CanvasWebBridge: NSObject, WKScriptMessageHandlerWithReply {
                 let result = try await canvas.call(function: function, arguments: value)
                 replyHandler(["ok": true, "value": result?.toAny() ?? NSNull()], nil)
             } catch {
-                Log.service.error("Canvas.bridge rejected caller=\(canvas.id) error=\(error.localizedDescription)")
+                Log.service.error("Canvas.bridge rejected caller=\(canvas.id)", error: error)
                 replyHandler(["ok": false, "error": error.localizedDescription], nil)
             }
         }

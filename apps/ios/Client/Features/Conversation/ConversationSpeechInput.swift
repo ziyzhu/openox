@@ -270,7 +270,7 @@ final class ConversationSpeechInput {
 
     private func fail(_ error: Error) {
         let nsError = error as NSError
-        Log.ui.error("SpeechInput.failed state=\(String(describing: state)) domain=\(nsError.domain) code=\(nsError.code) error=\(error.localizedDescription)")
+        Log.ui.error("SpeechInput.failed state=\(String(describing: state)) domain=\(nsError.domain) code=\(nsError.code)", error: error)
         let denied = error as? SpeechInputError == .microphonePermission
         stop(reason: "error", notice: Toast(
             message: error is SpeechInputError ? error.localizedDescription : SpeechInputError.unavailable.localizedDescription,

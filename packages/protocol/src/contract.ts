@@ -37,6 +37,8 @@ export const Schemas = {
     level: nullable(S({ enum: ["debug", "info", "warning", "error"] })),
     category: nullable(S({ minLength: 1, maxLength: 80 })), query: nullable(S({ minLength: 1, maxLength: 200 })),
     since: nullable(S({ minLength: 1, maxLength: 40 })),
+    launch: nullable(S({ minLength: 1, maxLength: 64 })), conversation: nullable(S({ minLength: 1, maxLength: 64 })),
+    request: nullable(S({ minLength: 1, maxLength: 64 })),
   }),
   ActionRequest: object("ActionRequest", {
     domain: S(), action: S(), args: nullable(json()), approve: nullable(B()),
@@ -150,7 +152,14 @@ export const Schemas = {
     maxTokensField: optional(S()), credentialID: S(), endpoint: optional(S()), models: A(R("ModelRow")),
   }),
   ListProvidersResult: object("ListProvidersResult", { region: S(), providers: A(R("ProviderRow")) }),
-  LogRow: object("LogRow", { seq: I(), time: S(), level: S(), category: S(), thread: S(), location: S(), message: S() }),
+  LogError: object("LogError", {
+    type: S(), domain: S(), code: I(), message: S(), detail: optional(S()), underlying: optional(A(R("LogError"))),
+  }),
+  LogRow: object("LogRow", {
+    seq: I(), time: S(), level: S(), category: S(), thread: S(), location: S(), message: S(),
+    launch: optional(S()), conversation: optional(S()), submission: optional(S()), turn: optional(S()), request: optional(S()),
+    error: optional(R("LogError")),
+  }),
   GetLogsResult: object("GetLogsResult", { logs: A(R("LogRow")), nextCursor: optional(S()), hasMore: optional(B()) }),
   ComposerFormattingResult: object("ComposerFormattingResult", {
     text: S(), hasForegroundColor: B(), visibleHasOrangeForeground: B(), visibleHasPrimaryForeground: B(), visibleHasMarkedText: B(),

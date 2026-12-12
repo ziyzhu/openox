@@ -316,7 +316,9 @@ extension ProfileProtocol {
                                                 "query": command.query, "since": command.since]
                 let query = try LogQuery(options: .object(fields.compactMapValues { $0.map(JSONValue.string) }))
                 let page = try await LogFile.shared.page(in: StorageRoot.shared.scope, limit: limit, cursor: command.cursor, level: query.level,
-                                                         category: query.category, query: query.query, since: query.since)
+                                                         category: query.category, query: query.query, since: query.since,
+                                                         correlation: LogCorrelation(launch: command.launch, conversation: command.conversation,
+                                                                                     request: command.request))
                 let formatter = ISO8601DateFormatter()
                 formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
                 let logs = page.entries.map {
@@ -327,7 +329,13 @@ extension ProfileProtocol {
                         category: $0.category,
                         thread: $0.thread,
                         location: $0.location,
-                        message: $0.message
+                        message: $0.message,
+                        launch: $0.correlation.launch,
+                        conversation: $0.correlation.conversation,
+                        submission: $0.correlation.submission,
+                        turn: $0.correlation.turn,
+                        request: $0.correlation.request,
+                        error: $0.error
                     )
                 }
                 reply.success(GetLogsResult(logs: logs, nextCursor: page.nextCursor, hasMore: page.nextCursor != nil))

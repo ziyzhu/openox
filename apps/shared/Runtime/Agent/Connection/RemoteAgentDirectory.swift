@@ -22,7 +22,7 @@ nonisolated struct RemoteAgentConfiguration: Codable, Equatable, Sendable {
             guard value.format == 1 else { throw StorageMigrationError.invalidApplicationStorage("Remote agent configuration") }
             return value
         } catch {
-            Log.agent.error("RemoteAgentConfiguration.load failed error=\(error.localizedDescription)")
+            Log.agent.error("RemoteAgentConfiguration.load failed", error: error)
             return Self()
         }
     }
@@ -311,7 +311,7 @@ final class RemoteAgentDirectory {
             if let status = statuses[endpoint], status.isOnline { described[endpoint] = (status, .now) }
         } catch {
             statuses[endpoint] = .offline(error.localizedDescription)
-            Log.agent.info("RemoteAgentDirectory.refresh endpoint=\(endpoint.absoluteString) online=false error=\(LogPrivacy.text(error.localizedDescription, limit: 200))")
+            Log.agent.info("RemoteAgentDirectory.refresh endpoint=\(endpoint.absoluteString) online=false", error: error)
             if client.isConnected { retry(endpoint) }
         }
     }
@@ -333,7 +333,7 @@ final class RemoteAgentDirectory {
             _ = try await client(for: endpoint).call("notifications.register", device, timeout: .seconds(10))
             Log.agent.info("RemoteAgentDirectory.push registered endpoint=\(endpoint.absoluteString)")
         } catch {
-            Log.agent.warning("RemoteAgentDirectory.push register failed endpoint=\(endpoint.absoluteString) error=\(LogPrivacy.text(error.localizedDescription, limit: 200))")
+            Log.agent.warning("RemoteAgentDirectory.push register failed endpoint=\(endpoint.absoluteString)", error: error)
         }
     }
 
@@ -345,7 +345,7 @@ final class RemoteAgentDirectory {
                 _ = try await client.call("notifications.unregister", .object(["token": token]), timeout: .seconds(5))
                 Log.agent.info("RemoteAgentDirectory.push unregistered endpoint=\(endpoint.absoluteString)")
             } catch {
-                Log.agent.warning("RemoteAgentDirectory.push unregister failed endpoint=\(endpoint.absoluteString) error=\(LogPrivacy.text(error.localizedDescription, limit: 200))")
+                Log.agent.warning("RemoteAgentDirectory.push unregister failed endpoint=\(endpoint.absoluteString)", error: error)
             }
         }
     }

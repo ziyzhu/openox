@@ -95,7 +95,7 @@ private enum MermaidDiagrams {
         } catch is CancellationError {
             return nil
         } catch {
-            Log.ui.error("MermaidDiagram.render failed chars=\(source.count) error=\(LogPrivacy.text(error.localizedDescription))")
+            Log.ui.error("MermaidDiagram.render failed chars=\(source.count)", error: error)
             return nil
         }
     }

@@ -136,7 +136,7 @@ struct ImageWidgetView: View {
         } catch {
             guard !Task.isCancelled else { return }
             state = .failed
-            Log.ui.error("ImageWidgetView.load failed source=\(image.source.artifact == nil ? "remote" : "file") error=\(LogPrivacy.text(error.localizedDescription))")
+            Log.ui.error("ImageWidgetView.load failed source=\(image.source.artifact == nil ? "remote" : "file")", error: error)
         }
     }
 }

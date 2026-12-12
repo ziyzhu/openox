@@ -85,7 +85,7 @@ final class TextFile {
                 Log.app.info("TextFile.reload name=\(name) profile=\(scope.profileID?.uuidString ?? "nil") bytes=\(loaded.utf8.count) changed=\(changed)")
             } catch {
                 if self?.scope == scope { self?.state = .failed(scope, error) }
-                Log.app.error("TextFile.read name=\(name) profile=\(scope.profileID?.uuidString ?? "nil") error=\(error.localizedDescription)")
+                Log.app.error("TextFile.read name=\(name) profile=\(scope.profileID?.uuidString ?? "nil")", error: error)
             }
         }
     }
@@ -121,7 +121,7 @@ final class TextFile {
                 Log.app.info("TextFile.write name=\(name) profile=\(scope.profileID?.uuidString ?? "nil") bytes=\(text.utf8.count)")
             } catch {
                 if self?.scope == scope { self?.state = .failed(scope, error) }
-                Log.app.error("TextFile.write name=\(name) profile=\(scope.profileID?.uuidString ?? "nil") error=\(error.localizedDescription)")
+                Log.app.error("TextFile.write name=\(name) profile=\(scope.profileID?.uuidString ?? "nil")", error: error)
             }
         }
     }

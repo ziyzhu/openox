@@ -60,7 +60,7 @@ struct FileCardView: View {
             } catch is CancellationError {
             } catch {
                 preview = .fallback
-                Log.ui.error("FileCardView.load file=\(file.fileName) error=\(error.localizedDescription)")
+                Log.ui.error("FileCardView.load file=\(file.fileName)", error: error)
             }
         }
     }

@@ -93,7 +93,7 @@ final class RemoteMCPService {
         do {
             token = try await RemoteMCPOAuth.accessToken(endpoint: endpoint)
         } catch {
-            Log.service.error("RemoteMCP.oauth refresh failed endpoint=\(LogPrivacy.url(endpoint.absoluteString)) error=\(error.localizedDescription)")
+            Log.service.error("RemoteMCP.oauth refresh failed endpoint=\(LogPrivacy.url(endpoint.absoluteString))", error: error)
         }
         var requiresAuthorization = RemoteMCPOAuth.hasCredential(endpoint: endpoint)
         var isAuthorized = false
@@ -212,7 +212,7 @@ final class RemoteMCPService {
             return connection.client
         } catch {
             activationTask = nil
-            Log.service.error("RemoteMCP.activate failed id=\(descriptor.id) error=\(error.localizedDescription)")
+            Log.service.error("RemoteMCP.activate failed id=\(descriptor.id)", error: error)
             throw error
         }
     }
@@ -226,7 +226,7 @@ final class RemoteMCPService {
             await toolsChanged?()
             Log.service.info("RemoteMCP.tools reloaded id=\(descriptor?.id ?? "unknown") tools=\(descriptor?.tools.count ?? 0)")
         } catch {
-            Log.service.error("RemoteMCP.tools reload failed error=\(LogPrivacy.text(error.localizedDescription))")
+            Log.service.error("RemoteMCP.tools reload failed", error: error)
         }
     }
 
@@ -303,11 +303,11 @@ final class RemoteMCPService {
                 return .success(result.value)
             } catch {
                 service.setAuth(.notAuthorized)
-                Log.service.error("RemoteMCP.invoke refresh failed name=\(name) error=\(error.localizedDescription)")
+                Log.service.error("RemoteMCP.invoke refresh failed name=\(name)", error: error)
                 return .failure(error)
             }
         } catch {
-            Log.service.error("RemoteMCP.invoke failed name=\(name) error=\(error.localizedDescription)")
+            Log.service.error("RemoteMCP.invoke failed name=\(name)", error: error)
             return .failure(error)
         }
     }

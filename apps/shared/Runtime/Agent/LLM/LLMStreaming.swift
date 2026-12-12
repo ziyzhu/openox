@@ -56,7 +56,7 @@ nonisolated enum StreamingHTTP {
             _ = try await URLSession.shared.data(for: request, delegate: ConnectionMetrics(label: label))
             return true
         } catch {
-            if !Task.isCancelled { Log.network.warning("\(label) preconnect failed error=\(LogPrivacy.text(error.localizedDescription, limit: 2_048))") }
+            if !Task.isCancelled { Log.network.warning("\(label) preconnect failed", error: error) }
             return false
         }
     }

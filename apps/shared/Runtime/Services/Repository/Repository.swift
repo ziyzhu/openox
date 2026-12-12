@@ -405,7 +405,7 @@ actor Repository {
                     skill.source = .repository(id: loaded.descriptor.id, name: loaded.descriptor.name, writable: loaded.descriptor.provenance == .local)
                     repositorySkills.append(skill)
                 } catch {
-                    Log.service.error("Repository.skill invalid name=\(name) repository=\(loaded.descriptor.id) error=\(error.localizedDescription)")
+                    Log.service.error("Repository.skill invalid name=\(name) repository=\(loaded.descriptor.id)", error: error)
                 }
             }
             skills.append(contentsOf: repositorySkills)
@@ -589,7 +589,7 @@ actor Repository {
             package = .success(try Self.loadPackage(at: mountedRoot, provenance: .mounted))
             root = mountedRoot
         } catch {
-            Log.service.error("Repository.mounted unavailable id=\(record.id) grant=\(record.grantID) error=\(error.localizedDescription)")
+            Log.service.error("Repository.mounted unavailable id=\(record.id) grant=\(record.grantID)", error: error)
             package = .failure(error)
         }
         return loaded(package, id: record.id, fallbackName: "mounts/\(record.grantID)", provenance: .mounted, isEnabled: record.isEnabled, root: root)

@@ -292,11 +292,11 @@ final class ConversationManager {
         } catch {
             guard repositoryScope == scope else { return false }
             if case .pending = summaryListing { summaryListing = .complete }
-            Log.session.error("ConversationManager.loadSummaries failed error=\(error.localizedDescription)")
+            Log.session.error("ConversationManager.loadSummaries failed", error: error)
             loaded = false
         }
         do { try await recoverConversations(in: scope) }
-        catch { Log.session.error("ConversationManager.recovery blocked error=\(error.localizedDescription)") }
+        catch { Log.session.error("ConversationManager.recovery blocked", error: error) }
         if case .deferred(let id, _) = selection { open(id.rawValue) }
         preloadTopConversations()
         resumeDetachedRemoteRuns()
@@ -350,7 +350,7 @@ final class ConversationManager {
         } catch {
             guard repositoryScope == scope else { return false }
             summaryListing = .partial(next: cursor)
-            Log.session.error("ConversationManager.page failed error=\(error.localizedDescription)")
+            Log.session.error("ConversationManager.page failed", error: error)
             return false
         }
         summaryListing = cursor == .null ? .complete : .partial(next: cursor)
@@ -738,7 +738,7 @@ final class ConversationManager {
                 "presentation": .object(["visible": .bool(false)])
             ]))
         } catch {
-            Log.session.error("ConversationManager.rerun replacement failed source=\(source.id) target=\(replacement.id) error=\(error.localizedDescription)")
+            Log.session.error("ConversationManager.rerun replacement failed source=\(source.id) target=\(replacement.id)", error: error)
             throw error
         }
         guard repositoryScope == replacement.scope else { throw CancellationError() }
@@ -883,7 +883,7 @@ final class ConversationManager {
                         self.persist(conversation)
                     }
                 }
-                Log.session.error("ConversationManager.delete failed id=\(id) error=\(error.localizedDescription)")
+                Log.session.error("ConversationManager.delete failed id=\(id)", error: error)
                 throw error
             }
             guard let self, self.repositoryScope == storageScope else { return }
@@ -1234,7 +1234,7 @@ final class ConversationManager {
             _ = try? await preparation?.value
             guard let reference = conversation.conversationReference else { return }
             do { try await repository.deleteConversation(reference.compatibilityID, in: conversation.scope) }
-            catch { Log.session.error("ConversationManager.draft cleanup failed conversation=\(reference.compatibilityID) error=\(error.localizedDescription)") }
+            catch { Log.session.error("ConversationManager.draft cleanup failed conversation=\(reference.compatibilityID)", error: error) }
         }
     }
 

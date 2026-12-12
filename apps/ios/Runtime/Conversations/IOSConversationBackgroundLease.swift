@@ -236,7 +236,7 @@ final class IOSConversationBackgroundLease: ConversationBackgroundLease {
                 return
             }
             let failure = error as NSError
-            Log.session.error("ConversationBackground.submit failed conversation=\(conversationID) run=\(runID.rawValue) task=\(identifier) domain=\(failure.domain) code=\(failure.code) error=\(failure.localizedDescription)")
+            Log.session.error("ConversationBackground.submit failed conversation=\(conversationID) run=\(runID.rawValue) task=\(identifier) domain=\(failure.domain) code=\(failure.code)", error: failure)
         }
     }
 

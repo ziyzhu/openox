@@ -21,7 +21,7 @@ enum ProfileCommands {
                 Log.app.info("ProfileAdministration completed operation=\(name)")
                 reply.success(result)
             } catch {
-                Log.app.error("ProfileAdministration failed operation=\(name) error=\(error.localizedDescription)")
+                Log.app.error("ProfileAdministration failed operation=\(name)", error: error)
                 reply.failure(error.localizedDescription)
             }
         }

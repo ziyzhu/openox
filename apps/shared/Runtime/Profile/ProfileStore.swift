@@ -61,7 +61,7 @@ final class ProfileStore {
         unavailable = discovery.unavailable
         if !discovery.refreshed.isEmpty {
             do { try persist() }
-            catch { Log.app.warning("ProfileStore.bookmark refresh unsaved error=\(error.localizedDescription)") }
+            catch { Log.app.warning("ProfileStore.bookmark refresh unsaved", error: error) }
         }
         return discovery.profiles
     }
@@ -160,7 +160,7 @@ final class ProfileStore {
             }
             return url
         } catch {
-            Log.app.warning("ProfileStore.bookmark unavailable id=\(record.id) error=\(error.localizedDescription)")
+            Log.app.warning("ProfileStore.bookmark unavailable id=\(record.id)", error: error)
             return nil
         }
     }
@@ -177,7 +177,7 @@ final class ProfileStore {
                 return ProfileIO.profile(at: url, location: location)
             }
         } catch {
-            Log.app.info("ProfileStore.discover location=\(location.rawValue) failed: \(error.localizedDescription)")
+            Log.app.info("ProfileStore.discover location=\(location.rawValue) failed", error: error)
             return []
         }
     }

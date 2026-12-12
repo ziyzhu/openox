@@ -140,7 +140,7 @@ final class ProfileServer {
     private func listenerFailed(_ error: any Error) {
         closeListeners()
         listenerRetryAt = Date().addingTimeInterval(listenerRetryDelay)
-        Log.app.warning("ProfileServer failed port=\(port) retrySeconds=\(Int(listenerRetryDelay)) error=\(LogPrivacy.text(error.localizedDescription))")
+        Log.app.warning("ProfileServer failed port=\(port) retrySeconds=\(Int(listenerRetryDelay))", error: error)
         listenerRetryDelay = min(listenerRetryDelay * 2, 30)
     }
 
@@ -204,7 +204,7 @@ final class ProfileServer {
         connection.receiveMessage { [weak self, weak connection] data, context, _, error in
             guard let self, let connection else { return }
             let metadata = context?.protocolMetadata(definition: NWProtocolWebSocket.definition) as? NWProtocolWebSocket.Metadata
-            if let error { Log.app.warning("ProfileServer receive failed error=\(error.localizedDescription)") }
+            if let error { Log.app.warning("ProfileServer receive failed", error: error) }
             guard error == nil, metadata?.opcode != .close else { connection.cancel(); return }
             Task { @MainActor in
                 let key = ObjectIdentifier(connection)
@@ -242,7 +242,7 @@ final class ProfileServer {
         let context = NWConnection.ContentContext(identifier: "text", metadata: [metadata])
         connection.send(content: data, contentContext: context, isComplete: true,
             completion: .contentProcessed { error in
-                if let error { Log.app.warning("ProfileServer send failed error=\(error.localizedDescription)") }
+                if let error { Log.app.warning("ProfileServer send failed", error: error) }
             })
     }
 }

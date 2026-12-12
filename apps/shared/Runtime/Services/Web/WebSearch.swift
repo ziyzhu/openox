@@ -37,7 +37,7 @@ extension Conversation {
                         } catch {
                             let failure = OxFunctionError.from(error)
                             if ["cancelled", "permission_denied", "handoff_incomplete"].contains(failure.code) { throw error }
-                            Log.session.warning("bridge.web.search service=\(service) code=\(failure.code) error=\(LogPrivacy.text(error.localizedDescription))")
+                            Log.session.warning("bridge.web.search service=\(service) code=\(failure.code)", error: error)
                             return (index, .failure(failure))
                         }
                     }

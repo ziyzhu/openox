@@ -150,7 +150,7 @@ struct FileContextMenuPreview: View {
         } catch is CancellationError {
             return .unavailable
         } catch {
-            Log.ui.error("FileContextMenuPreview.read file=\(file.fileName) error=\(error.localizedDescription)")
+            Log.ui.error("FileContextMenuPreview.read file=\(file.fileName)", error: error)
             return .unavailable
         }
     }

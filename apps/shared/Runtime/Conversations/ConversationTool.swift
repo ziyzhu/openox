@@ -161,7 +161,7 @@ nonisolated final class ConversationTool: AgentTool, @unchecked Sendable {
         do {
             path = .string(try await store.save(output))
         } catch {
-            Log.session.error("tool.output save failed outputBytes=\(output.utf8.count) error=\(error.localizedDescription)")
+            Log.session.error("tool.output save failed outputBytes=\(output.utf8.count)", error: error)
             saveError = .string(error.localizedDescription)
         }
         let characters = output.utf16.count

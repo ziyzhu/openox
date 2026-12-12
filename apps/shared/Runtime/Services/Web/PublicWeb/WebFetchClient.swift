@@ -294,7 +294,7 @@ actor WebFetchClient {
             return response
         } catch {
             let elapsed = Int(Date().timeIntervalSince(started) * 1_000)
-            Log.webFetch.error("fetch failed id=\(correlation) ms=\(elapsed) error=\(LogPrivacy.text(error.localizedDescription))")
+            Log.webFetch.error("fetch failed id=\(correlation) ms=\(elapsed)", error: error)
             throw error
         }
     }

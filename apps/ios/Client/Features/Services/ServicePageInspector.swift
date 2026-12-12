@@ -86,7 +86,7 @@ struct ServicePageInspector: View {
                 try await Task.sleep(for: .seconds(31_536_000))
             } catch is CancellationError {
             } catch {
-                Log.webView.error("ServicePageInspector.attach failed domain=\(service.domain) error=\(error.localizedDescription)")
+                Log.webView.error("ServicePageInspector.attach failed domain=\(service.domain)", error: error)
             }
         }
     }

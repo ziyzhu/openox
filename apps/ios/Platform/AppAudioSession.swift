@@ -17,7 +17,7 @@ nonisolated enum AppAudioSession {
                     do {
                         try activate(owner: owner, category: .record, mode: .measurement, options: [.allowBluetoothHFP])
                     } catch let error as NSError where recoverableCodes.contains(error.code) {
-                        Log.ui.error("AudioSession.activate retry owner=\(owner) code=\(error.code) error=\(error.localizedDescription)")
+                        Log.ui.error("AudioSession.activate retry owner=\(owner) code=\(error.code)", error: error)
                         try activate(owner: owner, category: .record, mode: .measurement, options: [.allowBluetoothHFP])
                     }
                 })
@@ -34,7 +34,7 @@ nonisolated enum AppAudioSession {
                 activeOwner.withLock { $0 = nil }
                 Log.ui.info("AudioSession.deactivated owner=\(owner) reason=\(reason) duration=\(started.duration(to: .now))")
             } catch {
-                Log.ui.error("AudioSession.deactivate failed owner=\(owner) reason=\(reason) error=\(error.localizedDescription)")
+                Log.ui.error("AudioSession.deactivate failed owner=\(owner) reason=\(reason)", error: error)
             }
         }
     }

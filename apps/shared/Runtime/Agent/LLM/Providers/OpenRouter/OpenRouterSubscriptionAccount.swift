@@ -40,7 +40,7 @@ nonisolated final class OpenRouterSubscriptionAccount: SubscriptionAccount, @unc
             Log.network.info("OpenRouterAccount.login success")
             return true
         } catch {
-            Log.network.error("OpenRouterAccount.login failed: \(LogPrivacy.text(error.localizedDescription, limit: 2_048))")
+            Log.network.error("OpenRouterAccount.login failed", error: error)
             throw error
         }
     }

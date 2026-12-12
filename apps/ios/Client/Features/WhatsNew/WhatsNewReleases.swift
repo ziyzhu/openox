@@ -46,7 +46,7 @@ enum WhatsNew {
                 Log.app.info("WhatsNew.load source=remote count=\(releases.count) newest=\(releases.first?.version ?? "none")")
                 return releases
             } catch {
-                Log.app.warning("WhatsNew.load failed error=\(error.localizedDescription)")
+                Log.app.warning("WhatsNew.load failed", error: error)
                 catalogTask = nil
                 return nil
             }

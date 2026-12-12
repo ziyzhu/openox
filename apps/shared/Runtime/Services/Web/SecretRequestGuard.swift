@@ -37,7 +37,7 @@ enum SecretRequestGuard {
             lists[domain] = list
             return list
         } catch {
-            Log.service.error("SecretRequestGuard.compile domain=\(domain) error=\(error.localizedDescription)")
+            Log.service.error("SecretRequestGuard.compile domain=\(domain)", error: error)
             return nil
         }
     }

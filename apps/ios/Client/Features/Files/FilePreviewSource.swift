@@ -172,7 +172,7 @@ nonisolated private struct FileShareContent: Transferable, Sendable {
         DataRepresentation(exportedContentType: type) { (content: FileShareContent) in
             do { return try await content.source.read() }
             catch {
-                Log.ui.error("FileShare.read file=\(content.source.file.fileName) error=\(error.localizedDescription)")
+                Log.ui.error("FileShare.read file=\(content.source.file.fileName)", error: error)
                 throw error
             }
         }

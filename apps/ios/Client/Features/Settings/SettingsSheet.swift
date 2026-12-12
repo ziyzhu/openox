@@ -308,12 +308,12 @@ struct SettingsSheet: View {
                     do {
                         _ = try await storage.openProfile(at: url, expectedID: locatingProfileID)
                     } catch {
-                        Log.ui.error("Settings.openProfile name=\(url.lastPathComponent) error=\(error.localizedDescription)")
+                        Log.ui.error("Settings.openProfile name=\(url.lastPathComponent)", error: error)
                         profileOpenErrorMessage = error.localizedDescription
                     }
                 }
             } catch {
-                Log.ui.error("Settings.openProfile picker error=\(error.localizedDescription)")
+                Log.ui.error("Settings.openProfile picker", error: error)
                 profileOpenErrorMessage = error.localizedDescription
             }
         }

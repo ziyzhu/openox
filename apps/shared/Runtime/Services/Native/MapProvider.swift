@@ -76,7 +76,7 @@ final class MapProvider {
             Log.agent.info("location.search query=\(query) radius=\(Int(radius)) results=\(results.count)")
             return Array(results)
         } catch {
-            Log.agent.error("location.search failed query=\(query) \(error.localizedDescription)")
+            Log.agent.error("location.search failed query=\(query)", error: error)
             throw MapError.unavailable(error.localizedDescription)
         }
     }
@@ -92,7 +92,7 @@ final class MapProvider {
             Log.agent.info("location.resolve query=\(query) results=\(results.count)")
             return Array(results)
         } catch {
-            Log.agent.error("location.resolve failed query=\(query) \(error.localizedDescription)")
+            Log.agent.error("location.resolve failed query=\(query)", error: error)
             throw MapError.unavailable(error.localizedDescription)
         }
     }
@@ -119,7 +119,7 @@ final class MapProvider {
             Log.agent.info("location.route destination=\(destination) transport=\(result.transport) meters=\(Int(result.distanceMeters)) seconds=\(Int(result.expectedTravelTimeSeconds))")
             return result
         } catch {
-            Log.agent.error("location.route failed destination=\(destination) transport=\(transport) \(error.localizedDescription)")
+            Log.agent.error("location.route failed destination=\(destination) transport=\(transport)", error: error)
             throw MapError.unavailable(error.localizedDescription)
         }
     }
@@ -143,7 +143,7 @@ final class MapProvider {
         } catch let error as MapError {
             throw error
         } catch {
-            Log.agent.error("location.open failed placeID=\(placeID) \(error.localizedDescription)")
+            Log.agent.error("location.open failed placeID=\(placeID)", error: error)
             throw MapError.unavailable(error.localizedDescription)
         }
     }

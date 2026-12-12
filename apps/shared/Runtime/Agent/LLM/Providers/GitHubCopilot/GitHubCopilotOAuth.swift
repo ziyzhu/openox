@@ -119,7 +119,7 @@ nonisolated enum GitHubCopilotOAuth {
                     availableModelIDs = try await Self.availableModelIDs(accessToken: accessToken)
                 } catch {
                     availableModelIDs = nil
-                    Log.network.warning("GitHubCopilotOAuth models unavailable: \(LogPrivacy.text(error.localizedDescription, limit: 2_048))")
+                    Log.network.warning("GitHubCopilotOAuth models unavailable", error: error)
                 }
                 return GitHubCopilotTokens(
                     accessToken: accessToken,

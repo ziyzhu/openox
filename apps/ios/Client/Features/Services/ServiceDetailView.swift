@@ -131,7 +131,7 @@ struct ServiceDetailView: View {
                         try await serviceManager.removeRemoteMCP(service)
                         dismiss()
                     } catch {
-                        Log.ui.error("ServiceDetail.removeMCP domain=\(service.domain) failed=\(error.localizedDescription)")
+                        Log.ui.error("ServiceDetail.removeMCP domain=\(service.domain) failed", error: error)
                         mcpRemovalError = error.localizedDescription
                     }
                 }

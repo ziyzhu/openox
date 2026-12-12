@@ -30,7 +30,7 @@ enum OAuthWebLogin {
         return await withTaskCancellationHandler {
             do { return try await worker.value }
             catch {
-                Log.network.error("MacOAuth.device failed error=\(error.localizedDescription)")
+                Log.network.error("MacOAuth.device failed", error: error)
                 return false
             }
         } onCancel: { worker.cancel() }
@@ -114,7 +114,7 @@ private final class MacOAuthSession: NSObject, ASWebAuthenticationPresentationCo
             self.listener = listener
             listener.start(queue: .main)
         } catch {
-            Log.network.error("MacOAuth.listener failed error=\(error.localizedDescription)")
+            Log.network.error("MacOAuth.listener failed", error: error)
             finish(nil)
         }
     }

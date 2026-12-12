@@ -227,7 +227,7 @@ final class APIServiceAuthorization {
             Credentials.clearSecret(for: account)
         } else {
             do { try Secret.unbind(.apiService, id: secretIdentity) }
-            catch { Log.service.error("APIServiceAuthorization.clear secret unavailable error=\(error.localizedDescription)") }
+            catch { Log.service.error("APIServiceAuthorization.clear secret unavailable", error: error) }
         }
     }
 

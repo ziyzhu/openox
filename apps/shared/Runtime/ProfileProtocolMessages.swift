@@ -100,6 +100,12 @@ extension ProfileProtocol {
         let thread: String
         let location: String
         let message: String
+        let launch: String?
+        let conversation: String?
+        let submission: String?
+        let turn: String?
+        let request: String?
+        let error: LogError?
     }
 
     struct GetLogsResult: Encodable {

@@ -89,7 +89,7 @@ struct VideoWidgetView: View {
                     guard status == .failed else { return }
                     failed = true
                     isPlaying = false
-                    Log.ui.error("VideoWidgetView.playback failed=\(item.error?.localizedDescription ?? "unknown")")
+                    Log.ui.error("VideoWidgetView.playback failed", error: item.error)
                 }
             player = AVPlayer(playerItem: item)
         }
@@ -132,7 +132,7 @@ private struct VideoWidgetAsset {
             } catch is CancellationError {
                 return nil
             } catch {
-                Log.ui.error("VideoWidgetAsset.read file=\(file.fileName) error=\(error.localizedDescription)")
+                Log.ui.error("VideoWidgetAsset.read file=\(file.fileName)", error: error)
                 return nil
             }
         case let .remote(value):

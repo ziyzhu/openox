@@ -146,6 +146,9 @@ extension ProfileProtocol {
         let category: String?
         let query: String?
         let since: String?
+        let launch: String?
+        let conversation: String?
+        let request: String?
     }
 
     struct RepositoryGateRequest: Decodable {

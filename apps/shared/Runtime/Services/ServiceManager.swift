@@ -100,7 +100,7 @@ final class ServiceManager {
         var next = preferences
         next.names[service.domain] = name
         do { try replaceServicePreferences(next) }
-        catch { Log.service.error("ServiceManager.rename save failed error=\(error.localizedDescription)") }
+        catch { Log.service.error("ServiceManager.rename save failed", error: error) }
     }
 
     func replaceServicePreferences(_ next: ServicePreferences) throws {
@@ -197,7 +197,7 @@ final class ServiceManager {
         do {
             return try ActionPolicyConfiguration.load()
         } catch {
-            Log.service.error("ServiceManager.actionPolicies unavailable error=\(error.localizedDescription)")
+            Log.service.error("ServiceManager.actionPolicies unavailable", error: error)
             return ActionPolicyConfiguration(defaultPolicy: .ask)
         }
     }
@@ -214,7 +214,7 @@ final class ServiceManager {
             actionPolicies = next
             return true
         } catch {
-            Log.service.error("ServiceManager.actionPolicies save failed error=\(error.localizedDescription)")
+            Log.service.error("ServiceManager.actionPolicies save failed", error: error)
             return false
         }
     }
@@ -476,7 +476,7 @@ final class ServiceManager {
             return reloadedDomains
         } catch {
             repositoryState = .failed(error.localizedDescription)
-            Log.service.error("ServiceManager.refreshServices failed=\(error.localizedDescription)")
+            Log.service.error("ServiceManager.refreshServices failed", error: error)
             return []
         }
     }
@@ -529,7 +529,7 @@ final class ServiceManager {
             return updated
         } catch {
             repositoryState = .failed(error.localizedDescription)
-            Log.service.error("ServiceManager.repository enable failed id=\(repositoryID) enabled=\(enabled) error=\(error.localizedDescription)")
+            Log.service.error("ServiceManager.repository enable failed id=\(repositoryID) enabled=\(enabled)", error: error)
             throw error
         }
     }
@@ -560,7 +560,7 @@ final class ServiceManager {
             return updated
         } catch {
             repositoryState = .failed(error.localizedDescription)
-            Log.service.error("ServiceManager.service enable failed repository=\(repositoryID) service=\(serviceID) enabled=\(enabled) error=\(error.localizedDescription)")
+            Log.service.error("ServiceManager.service enable failed repository=\(repositoryID) service=\(serviceID) enabled=\(enabled)", error: error)
             throw error
         }
     }
@@ -571,7 +571,7 @@ final class ServiceManager {
         do {
             changed = try await repository.setResolution(serviceID: serviceID, repositoryID: repositoryID)
         } catch {
-            Log.service.error("ServiceManager.repository resolve rejected service=\(serviceID) repository=\(repositoryID) error=\(error.localizedDescription)")
+            Log.service.error("ServiceManager.repository resolve rejected service=\(serviceID) repository=\(repositoryID)", error: error)
             throw error
         }
         guard changed else {
@@ -583,7 +583,7 @@ final class ServiceManager {
               repositoryConflicts.first(where: { $0.serviceID == serviceID })?.selectedRepositoryID == repositoryID else {
             let failure = Repository.Failure(message: "The service source could not be activated. Inspect ox.repository.conflicts before retrying.")
             repositoryState = .failed(failure.localizedDescription)
-            Log.service.error("ServiceManager.repository resolve service=\(serviceID) repository=\(repositoryID) failed=\(failure.localizedDescription)")
+            Log.service.error("ServiceManager.repository resolve service=\(serviceID) repository=\(repositoryID) failed", error: failure)
             throw failure
         }
         return true
@@ -623,7 +623,7 @@ final class ServiceManager {
     }
 
     func connectRepository(from origin: URL, commit: String?, token: String?, locale: String?) async throws -> Repository.Descriptor {
-        try await performRepositoryMutation(locale: locale, failureContext: "connect failed=") {
+        try await performRepositoryMutation(locale: locale, failureContext: "connect failed") {
             try await self.repository.install(from: origin, commit: commit, token: token)
         } verify: { _ in
             guard case .ready = self.repositoryState,
@@ -642,7 +642,7 @@ final class ServiceManager {
     }
 
     func syncRepository(_ repositoryID: String, locale: String?) async throws -> Repository.Descriptor {
-        try await performRepositoryMutation(locale: locale, failureContext: "sync failed id=\(repositoryID) error=") {
+        try await performRepositoryMutation(locale: locale, failureContext: "sync failed id=\(repositoryID)") {
             try await self.repository.update(repositoryID: repositoryID)
         } verify: { _ in
             guard case .ready = self.repositoryState,
@@ -661,7 +661,7 @@ final class ServiceManager {
     }
 
     func disconnectRepository(_ repositoryID: String, locale: String?) async throws {
-        try await performRepositoryMutation(locale: locale, failureContext: "disconnect failed=") {
+        try await performRepositoryMutation(locale: locale, failureContext: "disconnect failed") {
             try await self.repository.remove(repositoryID: repositoryID)
         } verify: { _ in
             guard case .ready = self.repositoryState else {
@@ -846,7 +846,7 @@ final class ServiceManager {
         operation: @escaping @MainActor () async throws -> Void
     ) async -> [String] {
         do {
-            return try await performRepositoryMutation(locale: locale, failureContext: "mutation failed=", operation: operation) { $0 }
+            return try await performRepositoryMutation(locale: locale, failureContext: "mutation failed", operation: operation) { $0 }
         } catch {
             repositoryState = .failed(error.localizedDescription)
             return []
@@ -863,7 +863,7 @@ final class ServiceManager {
         do {
             try await operation()
         } catch {
-            Log.service.error("ServiceManager.repository \(failureContext)\(error.localizedDescription) reloading")
+            Log.service.error("ServiceManager.repository \(failureContext) reloading=true", error: error)
             await refreshServices(locale: locale)
             throw error
         }
@@ -872,7 +872,7 @@ final class ServiceManager {
             return try verify(reloadedDomains)
         } catch {
             repositoryState = .failed(error.localizedDescription)
-            Log.service.error("ServiceManager.repository \(failureContext)\(error.localizedDescription)")
+            Log.service.error("ServiceManager.repository \(failureContext) stage=verify", error: error)
             throw error
         }
     }
@@ -1081,7 +1081,7 @@ final class ServiceManager {
             do {
                 try await validateLocalService(kind: localScriptKind(domain), domain: domain)
             } catch {
-                Log.service.error("ServiceManager.fetch invalid Local draft domain=\(domain) error=\(error.localizedDescription)")
+                Log.service.error("ServiceManager.fetch invalid Local draft domain=\(domain)", error: error)
                 return nil
             }
         }

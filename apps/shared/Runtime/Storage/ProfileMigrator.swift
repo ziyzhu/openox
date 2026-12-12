@@ -402,7 +402,7 @@ extension ProfileMigrator {
         await progress(String(localized: "Publishing updated Profile…"))
         try publishDurableJournal(journal)
         do { try FileManager.default.removeItem(at: working) }
-        catch { Log.app.warning("StorageMigrator.pi workingCopy cleanup deferred error=\(error.localizedDescription)") }
+        catch { Log.app.warning("StorageMigrator.pi workingCopy cleanup deferred", error: error) }
         migrated.version = schedulesVersion
         Log.app.info("StorageMigrator.pi activated id=\(profile.id) sourcePreserved=true")
         return try await migrate(migrated, progress: progress)
@@ -451,7 +451,7 @@ extension ProfileMigrator {
                     try ProfileSchema.steps[step](url)
                     try stamp(version, at: url)
                 } catch {
-                    Log.app.error("StorageMigrator.failed id=\(id) step=\(version) error=\(error.localizedDescription)")
+                    Log.app.error("StorageMigrator.failed id=\(id) step=\(version)", error: error)
                     throw error
                 }
             }

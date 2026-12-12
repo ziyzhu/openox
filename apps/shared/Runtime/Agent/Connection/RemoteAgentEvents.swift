@@ -121,7 +121,7 @@ nonisolated struct RemoteAgentEvents {
     func decodeMessage(_ value: JSONValue) -> Message? {
         do { return try DurableMessageCodec.decode(Self.portable(value), scope: scope, files: files.isEmpty ? nil : FileDirectoryListing(files: files)) }
         catch {
-            Log.agent.debug("RemoteAgentEvents.message skipped error=\(error.localizedDescription)")
+            Log.agent.debug("RemoteAgentEvents.message skipped", error: error)
             return nil
         }
     }

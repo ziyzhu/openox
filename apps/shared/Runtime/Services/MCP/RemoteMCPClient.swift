@@ -286,7 +286,7 @@ actor RemoteMCPClient {
                 }
             } catch {
                 if Task.isCancelled { return }
-                Log.service.info("RemoteMCP.notifications reconnect delay=\(delay) error=\(LogPrivacy.text(error.localizedDescription))")
+                Log.service.info("RemoteMCP.notifications reconnect delay=\(delay)", error: error)
             }
             try? await Task.sleep(for: .seconds(delay))
             delay = min(delay * 2, 30)

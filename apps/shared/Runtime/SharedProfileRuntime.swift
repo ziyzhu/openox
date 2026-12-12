@@ -61,7 +61,7 @@ final class SharedProfileRuntime {
                 try Credentials.removeAccounts(of: profileID)
                 try? FileManager.default.removeItem(at: AppStoragePaths.profileConfiguration(profileID))
             } catch {
-                Log.app.error("SharedProfileRuntime.profileDeleted credentials failed profile=\(profileID) error=\(error.localizedDescription)")
+                Log.app.error("SharedProfileRuntime.profileDeleted credentials failed profile=\(profileID)", error: error)
             }
             await self?.services.websiteData.removeData(for: profileID)
         }
@@ -130,7 +130,7 @@ final class SharedProfileRuntime {
             if preparation?.profile == current.profile {
                 preparation = nil
                 state = .failed(error.localizedDescription)
-                Log.app.error("SharedProfileRuntime preparation failed error=\(error.localizedDescription)")
+                Log.app.error("SharedProfileRuntime preparation failed", error: error)
             }
             throw error
         }
