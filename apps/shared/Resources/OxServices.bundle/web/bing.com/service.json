@@ -1,0 +1,112 @@
+{
+  "domain": "bing.com",
+  "name": "Bing",
+  "description": "Search the web with Microsoft Bing and continue through result pages.",
+  "baseUrl": "https://www.bing.com/robots.txt",
+  "faviconUrl": "https://openox.ai/assets/services/bing.com/favicon.png",
+  "actions": [
+    {
+      "id": "search",
+      "label": "Search Bing",
+      "description": "Search Bing organic web results, excluding ads and answer modules. Returns a bounded selection from one source page and its next-page continuation.",
+      "requireAuth": false,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10,
+            "default": 10
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "snippet": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "data": {
+                  "type": "object",
+                  "properties": {
+                    "displayUrl": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "displayUrl"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "title",
+                "url",
+                "snippet"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scope": {
+            "type": "string"
+          },
+          "coverage": {
+            "type": "string",
+            "enum": [
+              "complete",
+              "partial",
+              "unknown"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor",
+          "scope",
+          "coverage"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

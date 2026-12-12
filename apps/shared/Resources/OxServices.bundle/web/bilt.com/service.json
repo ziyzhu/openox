@@ -1,0 +1,335 @@
+{
+  "domain": "bilt.com",
+  "name": "Bilt",
+  "description": "Read-only Bilt account connection: rewards points and status, linked cards, and Bilt-issued card balances and payment due dates. No payments or transfers.",
+  "baseUrl": "https://www.bilt.com/wallet",
+  "faviconUrl": "https://openox.ai/assets/services/bilt.com/favicon.png",
+  "auth": [
+    {
+      "type": "code"
+    },
+    {
+      "type": "passkey"
+    }
+  ],
+  "actions": [
+    {
+      "id": "listSessions",
+      "label": "List Bilt accounts",
+      "description": "Discover the authenticated Bilt account through a fresh server-verified profile response.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1
+            },
+            "url": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "id",
+            "label",
+            "url"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "requireAuth": false,
+      "requireApproval": false
+    },
+    {
+      "id": "login",
+      "label": "Sign in to Bilt",
+      "description": "Open Bilt’s official sign-in form with phone, email, and passkey options. Complete verification directly with Bilt.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "null"
+      },
+      "requireAuth": false,
+      "requireApproval": false,
+      "baseUrl": "https://www.bilt.com/login"
+    },
+    {
+      "id": "getRewardsSummary",
+      "label": "Read Bilt rewards",
+      "description": "Read current available points, membership tier, and membership start date.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "availablePoints": {
+            "type": "number"
+          },
+          "currentTier": {
+            "type": "string"
+          },
+          "memberSince": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "availablePoints",
+          "currentTier",
+          "memberSince"
+        ],
+        "additionalProperties": false
+      },
+      "requireAuth": true,
+      "requireApproval": false
+    },
+    {
+      "id": "listCards",
+      "label": "List Bilt wallet cards",
+      "description": "List linked cards with opaque identifiers and last four digits only. Linked third-party cards do not expose their bank balances.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 20
+          }
+        },
+        "required": [
+          "limit"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "last4": {
+                  "type": "string"
+                },
+                "product": {
+                  "type": "string"
+                },
+                "issuer": {
+                  "type": "string"
+                },
+                "brand": {
+                  "type": "string"
+                },
+                "isBiltCard": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "last4",
+                "product",
+                "issuer",
+                "brand",
+                "isBiltCard"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "nextCursor": {
+            "type": "null"
+          },
+          "coverage": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor",
+          "coverage"
+        ],
+        "additionalProperties": false
+      },
+      "requireAuth": true,
+      "requireApproval": false
+    },
+    {
+      "id": "getCardBalance",
+      "label": "Read Bilt card balance",
+      "description": "Read the displayed Bilt-issued card balance, remaining statement balance, minimum due, due date, and whether automatic or scheduled payments exist. No payment submission.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cardId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "cardId"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "cardId": {
+            "type": "string"
+          },
+          "last4": {
+            "type": "string"
+          },
+          "product": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "currentBalance": {
+            "type": "number"
+          },
+          "availableCredit": {
+            "type": "number"
+          },
+          "creditLimit": {
+            "type": "number"
+          },
+          "minimumPaymentDue": {
+            "type": "number"
+          },
+          "remainingStatementBalance": {
+            "type": "number"
+          },
+          "paymentDueDate": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lastStatementClosingDate": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "autopayConfigured": {
+            "type": "boolean"
+          },
+          "scheduledPaymentCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "pastDueAmount": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "balanceCheckedAt": {
+            "type": "string"
+          },
+          "paymentScheduleCheckedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "cardId",
+          "last4",
+          "product",
+          "currency",
+          "currentBalance",
+          "availableCredit",
+          "creditLimit",
+          "minimumPaymentDue",
+          "remainingStatementBalance",
+          "paymentDueDate",
+          "lastStatementClosingDate",
+          "autopayConfigured",
+          "scheduledPaymentCount",
+          "pastDueAmount",
+          "balanceCheckedAt",
+          "paymentScheduleCheckedAt"
+        ],
+        "additionalProperties": false
+      },
+      "requireAuth": true,
+      "requireApproval": false
+    },
+    {
+      "id": "listBiltIssuedCards",
+      "label": "Find the Bilt-issued card",
+      "description": "Identify the primary Bilt-issued card displayed in Wallet by opaque ID, product, and last four digits. Excludes linked and authorized-user cards.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "cardId": {
+                  "type": "string"
+                },
+                "last4": {
+                  "type": "string"
+                },
+                "product": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "cardId",
+                "last4",
+                "product"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "nextCursor": {
+            "type": "null"
+          },
+          "coverage": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor",
+          "coverage"
+        ],
+        "additionalProperties": false
+      },
+      "requireAuth": true,
+      "requireApproval": false
+    }
+  ]
+}

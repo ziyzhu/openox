@@ -1,0 +1,136 @@
+{
+  "domain": "reuters.com",
+  "name": "Reuters",
+  "description": "Read public Reuters homepage headlines and visible article text in the browser. Does not bypass subscriptions or verification.",
+  "baseUrl": "https://www.reuters.com/",
+  "faviconUrl": "https://openox.ai/assets/services/reuters.com/favicon.png",
+  "actions": [
+    {
+      "id": "listHeadlines",
+      "label": "List headlines",
+      "description": "Read dated article links currently available on the Reuters homepage; not an exhaustive feed.",
+      "requireAuth": false,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 20
+          }
+        },
+        "required": []
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "title",
+                "url"
+              ]
+            }
+          },
+          "nextCursor": {
+            "type": "null"
+          },
+          "coverage": {
+            "type": "string",
+            "enum": [
+              "partial"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor",
+          "coverage"
+        ]
+      }
+    },
+    {
+      "id": "getArticle",
+      "label": "Read visible article",
+      "description": "Read visible paragraphs and publication metadata from the explicitly opened Reuters article. Reports subscription metadata without accessing hidden text.",
+      "requireAuth": false,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "expectedUrl": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "expectedUrl"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "publishedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "authors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "paragraphs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "accessNote": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "title",
+          "publishedAt",
+          "updatedAt",
+          "authors",
+          "paragraphs",
+          "accessNote"
+        ]
+      }
+    }
+  ]
+}

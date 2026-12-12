@@ -1,0 +1,371 @@
+{
+  "domain": "tiktok.com",
+  "name": "TikTok",
+  "description": "Read public profiles/videos, verify the current TikTok account, prepare manual sign-in, and read loaded web inbox notifications. Direct-message reading is not yet implemented.",
+  "baseUrl": "https://www.tiktok.com/",
+  "faviconUrl": "https://openox.ai/assets/services/tiktok.com/favicon.png",
+  "actions": [
+    {
+      "id": "getProfile",
+      "label": "Read creator profile",
+      "description": "Read a public TikTok profile by username, including bio and available follower, following, like, and video counts.",
+      "requireAuth": false,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "username"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "bio": {
+            "type": "string"
+          },
+          "verified": {
+            "type": "boolean"
+          },
+          "privateAccount": {
+            "type": "boolean"
+          },
+          "followers": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "following": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "likes": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "videoCount": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "username",
+          "displayName",
+          "url",
+          "bio",
+          "verified",
+          "privateAccount",
+          "followers",
+          "following",
+          "likes",
+          "videoCount"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "getVideo",
+      "label": "Read video details",
+      "description": "Read metadata for a public canonical TikTok video URL (https://www.tiktok.com/@username/video/id), including caption, creator, duration, and engagement counts. Does not download media or transcribe audio.",
+      "requireAuth": false,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "caption": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "durationSeconds": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "width": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "height": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "author": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "username": {
+                "type": "string"
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "verified": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "username",
+              "displayName",
+              "verified"
+            ],
+            "additionalProperties": false
+          },
+          "views": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "likes": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "comments": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "shares": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "saves": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "music": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "authorName": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "authorName"
+            ],
+            "additionalProperties": false
+          },
+          "hashtags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "caption",
+          "createdAt",
+          "durationSeconds",
+          "width",
+          "height",
+          "author",
+          "views",
+          "likes",
+          "comments",
+          "shares",
+          "saves",
+          "music",
+          "hashtags"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "listSessions",
+      "label": "Discover signed-in account",
+      "description": "Discover the active TikTok account from authoritative current-user bootstrap state; explicitly signed-out screens return no sessions.",
+      "requireAuth": false,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1
+            },
+            "url": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "id",
+            "label",
+            "url"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "id": "login",
+      "label": "Prepare TikTok sign-in",
+      "description": "Prepare the observed TikTok sign-in method chooser for manual completion without choosing a provider, submitting credentials, or changing accounts.",
+      "baseUrl": "https://www.tiktok.com/login/",
+      "requireAuth": false,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "null"
+      }
+    },
+    {
+      "id": "listNotifications",
+      "label": "Read inbox notifications",
+      "description": "Read loaded TikTok mobile-web Notifications inbox items without liking, commenting, following, opening chats, or claiming direct-message coverage.",
+      "baseUrl": "https://www.tiktok.com/inbox",
+      "requireAuth": true,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 30
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "nextCursor",
+          "coverage"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "actor",
+                "content",
+                "text",
+                "profileUrl",
+                "videoUrl"
+              ],
+              "properties": {
+                "actor": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "profileUrl": {
+                  "type": "string"
+                },
+                "videoUrl": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "nextCursor": {
+            "type": "null"
+          },
+          "coverage": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  ]
+}

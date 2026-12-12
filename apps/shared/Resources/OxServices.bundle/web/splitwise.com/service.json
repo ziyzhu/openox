@@ -1,0 +1,995 @@
+{
+  "domain": "splitwise.com",
+  "name": "Splitwise",
+  "description": "Read Splitwise balances, groups, friends, and expenses, and add or delete expenses.",
+  "baseUrl": "https://secure.splitwise.com/",
+  "faviconUrl": "https://openox.ai/assets/services/splitwise.com/favicon.png",
+  "auth": [
+    {
+      "type": "password"
+    }
+  ],
+  "actions": [
+    {
+      "id": "listSessions",
+      "label": "List Splitwise accounts",
+      "description": "Discover the signed-in Splitwise account.",
+      "requireAuth": false,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1
+            },
+            "url": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "id",
+            "label",
+            "url"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "id": "login",
+      "label": "Log in to Splitwise",
+      "description": "Prepare the Splitwise sign-in page.",
+      "baseUrl": "https://secure.splitwise.com/login",
+      "requireAuth": false,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "null"
+      }
+    },
+    {
+      "id": "getCurrentUser",
+      "label": "Get Splitwise profile",
+      "description": "Read the signed-in user's name, email, and default currency.",
+      "requireAuth": true,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "defaultCurrency": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "email",
+          "defaultCurrency"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "listGroups",
+      "label": "List Splitwise groups",
+      "description": "List groups with member balances and simplified debts. Group 0 holds non-group expenses.",
+      "requireAuth": true,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "updatedAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "members": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "integer"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "balance": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "currencyCode": {
+                              "type": "string"
+                            },
+                            "amount": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "currencyCode",
+                            "amount"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name",
+                      "balance"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "simplifiedDebts": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "from": {
+                        "type": "integer"
+                      },
+                      "to": {
+                        "type": "integer"
+                      },
+                      "amount": {
+                        "type": "string"
+                      },
+                      "currencyCode": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "from",
+                      "to",
+                      "amount",
+                      "currencyCode"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "updatedAt",
+                "members",
+                "simplifiedDebts"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "nextCursor": {
+            "type": "null"
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "getGroup",
+      "label": "Get Splitwise group",
+      "description": "Read one group's members, balances, and simplified debts.",
+      "requireAuth": true,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "groupId": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "groupId"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "balance": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "currencyCode": {
+                        "type": "string"
+                      },
+                      "amount": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "currencyCode",
+                      "amount"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "balance"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "simplifiedDebts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "integer"
+                },
+                "to": {
+                  "type": "integer"
+                },
+                "amount": {
+                  "type": "string"
+                },
+                "currencyCode": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "from",
+                "to",
+                "amount",
+                "currencyCode"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "updatedAt",
+          "members",
+          "simplifiedDebts"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "listFriends",
+      "label": "List Splitwise friends",
+      "description": "List friends with overall and per-group balances. Positive amounts mean they owe you.",
+      "requireAuth": true,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "email": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "balance": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "currencyCode": {
+                        "type": "string"
+                      },
+                      "amount": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "currencyCode",
+                      "amount"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "groups": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "groupId": {
+                        "type": "integer"
+                      },
+                      "balance": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "currencyCode": {
+                              "type": "string"
+                            },
+                            "amount": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "currencyCode",
+                            "amount"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": [
+                      "groupId",
+                      "balance"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "email",
+                "balance",
+                "groups"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "nextCursor": {
+            "type": "null"
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "listExpenses",
+      "label": "List Splitwise expenses",
+      "description": "List expenses newest first, optionally filtered by group, friend, or date range (YYYY-MM-DD).",
+      "requireAuth": true,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "groupId": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "friendId": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "datedAfter": {
+            "type": "string"
+          },
+          "datedBefore": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "cursor": {
+            "type": "string"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "groupId": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "friendshipId": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "description": {
+                  "type": "string"
+                },
+                "details": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "payment": {
+                  "type": "boolean"
+                },
+                "cost": {
+                  "type": "string"
+                },
+                "currencyCode": {
+                  "type": "string"
+                },
+                "date": {
+                  "type": "string"
+                },
+                "createdAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "updatedAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "deletedAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "category": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "createdBy": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "users": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "userId": {
+                        "type": "integer"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "paidShare": {
+                        "type": "string"
+                      },
+                      "owedShare": {
+                        "type": "string"
+                      },
+                      "netBalance": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "userId",
+                      "name",
+                      "paidShare",
+                      "owedShare",
+                      "netBalance"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "groupId",
+                "friendshipId",
+                "description",
+                "details",
+                "payment",
+                "cost",
+                "currencyCode",
+                "date",
+                "createdAt",
+                "updatedAt",
+                "deletedAt",
+                "category",
+                "createdBy",
+                "users"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "getExpense",
+      "label": "Get Splitwise expense",
+      "description": "Read one expense with each person's paid and owed shares.",
+      "requireAuth": true,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "expenseId": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "expenseId"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "groupId": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "friendshipId": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "details": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "payment": {
+            "type": "boolean"
+          },
+          "cost": {
+            "type": "string"
+          },
+          "currencyCode": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "deletedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "category": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdBy": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "users": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "userId": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "paidShare": {
+                  "type": "string"
+                },
+                "owedShare": {
+                  "type": "string"
+                },
+                "netBalance": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "userId",
+                "name",
+                "paidShare",
+                "owedShare",
+                "netBalance"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "id",
+          "groupId",
+          "friendshipId",
+          "description",
+          "details",
+          "payment",
+          "cost",
+          "currencyCode",
+          "date",
+          "createdAt",
+          "updatedAt",
+          "deletedAt",
+          "category",
+          "createdBy",
+          "users"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "createExpense",
+      "label": "Add Splitwise expense",
+      "description": "Add an expense or payment. Split equally among a group's members (you pay), or give explicit per-person paid and owed shares that each sum to the cost.",
+      "requireAuth": true,
+      "requireApproval": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "cost": {
+            "type": "string",
+            "pattern": "^\\d+(\\.\\d{1,2})?$"
+          },
+          "currencyCode": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 3
+          },
+          "date": {
+            "type": "string"
+          },
+          "groupId": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "splitEqually": {
+            "type": "boolean"
+          },
+          "payment": {
+            "type": "boolean"
+          },
+          "details": {
+            "type": "string"
+          },
+          "users": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "userId": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "paidShare": {
+                  "type": "string",
+                  "pattern": "^\\d+(\\.\\d{1,2})?$"
+                },
+                "owedShare": {
+                  "type": "string",
+                  "pattern": "^\\d+(\\.\\d{1,2})?$"
+                }
+              },
+              "required": [
+                "userId",
+                "paidShare",
+                "owedShare"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "description",
+          "cost"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "groupId": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "friendshipId": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "details": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "payment": {
+            "type": "boolean"
+          },
+          "cost": {
+            "type": "string"
+          },
+          "currencyCode": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "deletedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "category": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdBy": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "users": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "userId": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "paidShare": {
+                  "type": "string"
+                },
+                "owedShare": {
+                  "type": "string"
+                },
+                "netBalance": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "userId",
+                "name",
+                "paidShare",
+                "owedShare",
+                "netBalance"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "id",
+          "groupId",
+          "friendshipId",
+          "description",
+          "details",
+          "payment",
+          "cost",
+          "currencyCode",
+          "date",
+          "createdAt",
+          "updatedAt",
+          "deletedAt",
+          "category",
+          "createdBy",
+          "users"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "deleteExpense",
+      "label": "Delete Splitwise expense",
+      "description": "Delete one expense. It can be restored from Splitwise's website.",
+      "requireAuth": true,
+      "requireApproval": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "expenseId": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "expenseId"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "deleted": {
+            "type": "boolean"
+          },
+          "expenseId": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "deleted",
+          "expenseId"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

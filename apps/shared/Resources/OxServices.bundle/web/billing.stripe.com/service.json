@@ -1,0 +1,110 @@
+{
+  "domain": "billing.stripe.com",
+  "name": "Stripe Billing",
+  "description": "Stripe customer billing portals used by many apps: read the current subscription and cancel it with approval. Opened from the app's own billing settings; no sign-in of its own.",
+  "baseUrl": "https://billing.stripe.com/",
+  "faviconUrl": "https://openox.ai/assets/services/billing.stripe.com/favicon.png",
+  "actions": [
+    {
+      "id": "getPortalSubscription",
+      "label": "Get subscription",
+      "description": "Read the subscription shown on a Stripe billing portal page: product, price, next billing date, and whether it is set to cancel. Read-only.",
+      "requireAuth": false,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "product",
+          "price",
+          "nextBillingDate",
+          "cancelsOn",
+          "status"
+        ],
+        "properties": {
+          "product": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "price": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nextBillingDate": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cancelsOn": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "canceling",
+              "unknown"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "confirmPortalCancellation",
+      "label": "Cancel subscription",
+      "description": "On a Stripe portal cancellation review page, confirm cancellation of the expected product. The subscription stays active until the end of the billing period. Stops if the product differs or a human verification challenge appears. Requires approval.",
+      "requireAuth": false,
+      "requireApproval": true,
+      "blocking": true,
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "expectedProduct"
+        ],
+        "properties": {
+          "expectedProduct": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "product",
+          "accessUntil",
+          "confirmed"
+        ],
+        "properties": {
+          "product": {
+            "type": "string"
+          },
+          "accessUntil": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "confirmed": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,252 @@
+{
+  "domain": "capitalone.com",
+  "name": "Capital One",
+  "description": "Read-only Capital One account discovery, balances, and card-closure readiness review. No payments, transfers, or account closure submissions.",
+  "baseUrl": "https://verified.capitalone.com/auth/signin",
+  "faviconUrl": "https://openox.ai/assets/services/capitalone.com/favicon.png",
+  "auth": [
+    {
+      "type": "password"
+    }
+  ],
+  "actions": [
+    {
+      "id": "listSessions",
+      "label": "List Capital One accounts",
+      "description": "Check authenticated account context. A confirmed sign-in form means signed out, not that no Capital One bank account exists.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1
+            },
+            "url": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "id",
+            "label",
+            "url"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "requireAuth": false,
+      "requireApproval": false
+    },
+    {
+      "id": "login",
+      "label": "Sign in to Capital One",
+      "description": "Prepare Capital One’s official username/password sign-in page for manual sign-in and verification. Does not set up online access or create a passkey.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "null"
+      },
+      "requireAuth": false,
+      "requireApproval": false
+    },
+    {
+      "id": "listAccounts",
+      "label": "Read Capital One accounts",
+      "description": "Read verified visible account tiles, current balances, and available credit. Does not imply exhaustive coverage of all Capital One relationships.",
+      "requireAuth": true,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "accounts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "lastDigits": {
+                  "type": "string",
+                  "pattern": "^\\d{4}$"
+                },
+                "currentBalance": {
+                  "type": "number"
+                },
+                "availableCredit": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "currency": {
+                  "type": "string",
+                  "enum": [
+                    "USD"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "lastDigits",
+                "currentBalance",
+                "availableCredit",
+                "currency"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "coverage": {
+            "type": "string",
+            "enum": [
+              "visible_account_summary"
+            ]
+          },
+          "allAccountsVerified": {
+            "type": "boolean",
+            "enum": [
+              false
+            ]
+          },
+          "sourceUrl": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "accounts",
+          "coverage",
+          "allAccountsVerified",
+          "sourceUrl"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "getCardClosureReview",
+      "label": "Review card before closure",
+      "description": "Read the verified card balance, pending-transaction empty state, reward progress, and available account services without submitting closure. Recurring merchants are not reviewed.",
+      "requireAuth": true,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "accountId"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "lastDigits": {
+            "type": "string",
+            "pattern": "^\\d{4}$"
+          },
+          "currentBalance": {
+            "type": "number"
+          },
+          "pendingTransactionsPresent": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "availableRewards": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "earnedTowardNextReward": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "nextRewardThreshold": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "onlineClosureAvailable": {
+            "type": "boolean"
+          },
+          "serviceOptions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "closureSubmitted": {
+            "type": "boolean",
+            "enum": [
+              false
+            ]
+          },
+          "recurringMerchantsChecked": {
+            "type": "boolean",
+            "enum": [
+              false
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "lastDigits",
+          "currentBalance",
+          "pendingTransactionsPresent",
+          "availableRewards",
+          "earnedTowardNextReward",
+          "nextRewardThreshold",
+          "onlineClosureAvailable",
+          "serviceOptions",
+          "closureSubmitted",
+          "recurringMerchantsChecked"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

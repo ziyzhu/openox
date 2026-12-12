@@ -1,0 +1,320 @@
+{
+  "domain": "square.site",
+  "name": "Square Online",
+  "description": "Read public Square Online storefront information, rendered menus, prices and item customization options. Invoke with pageUrl on the desired merchant storefront. Does not support merchant administration, cart changes or checkout.",
+  "baseUrl": "https://square.site/",
+  "faviconUrl": "https://openox.ai/assets/services/square.site/favicon.png",
+  "actions": [
+    {
+      "id": "getStore",
+      "label": "Read storefront",
+      "description": "Read public storefront currency, order acceptance and supported fulfillment methods. Set pageUrl to the merchant Square Online storefront.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "acceptingOrders": {
+            "type": "boolean"
+          },
+          "fulfillmentMethods": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "url",
+          "currency",
+          "acceptingOrders",
+          "fulfillmentMethods"
+        ],
+        "additionalProperties": false
+      },
+      "requireAuth": false,
+      "requireApproval": false,
+      "blocking": true
+    },
+    {
+      "id": "listMenu",
+      "label": "Browse menu",
+      "description": "Read currently loaded menu products and categories. Set pageUrl to the merchant ordering page. Snapshot only; not a complete catalog or a guarantee of current time-specific availability.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "default": 100
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                },
+                "priceLow": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "priceHigh": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "currency": {
+                  "type": "string"
+                },
+                "soldOut": {
+                  "type": "boolean"
+                },
+                "category": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "description",
+                "url",
+                "priceLow",
+                "priceHigh",
+                "currency",
+                "soldOut",
+                "category"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "nextCursor": {
+            "type": "null"
+          },
+          "coverage": {
+            "type": "string",
+            "enum": [
+              "partial"
+            ]
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor",
+          "coverage",
+          "categories"
+        ],
+        "additionalProperties": false
+      },
+      "requireAuth": false,
+      "requireApproval": false,
+      "blocking": true
+    },
+    {
+      "id": "getItem",
+      "label": "Read item options",
+      "description": "Read a product and customization choices. Set pageUrl to a product URL returned by listMenu and supply its id. No cart changes.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "item": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              },
+              "priceLow": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "priceHigh": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "currency": {
+                "type": "string"
+              },
+              "soldOut": {
+                "type": "boolean"
+              },
+              "category": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "description",
+              "url",
+              "priceLow",
+              "priceHigh",
+              "currency",
+              "soldOut",
+              "category"
+            ],
+            "additionalProperties": false
+          },
+          "modifiers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "minSelections": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "maxSelections": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "choices": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "price": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "soldOut": {
+                        "type": "boolean"
+                      },
+                      "selectedByDefault": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name",
+                      "price",
+                      "soldOut",
+                      "selectedByDefault"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "minSelections",
+                "maxSelections",
+                "choices"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "item",
+          "modifiers"
+        ],
+        "additionalProperties": false
+      },
+      "requireAuth": false,
+      "requireApproval": false,
+      "blocking": true
+    }
+  ]
+}

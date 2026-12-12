@@ -1,0 +1,123 @@
+{
+  "domain": "openrouter.ai",
+  "name": "OpenRouter",
+  "description": "Find models, context limits and OpenRouter token prices.",
+  "baseUrl": "https://openrouter.ai/models",
+  "faviconUrl": "https://openox.ai/assets/services/openrouter.ai/favicon.png",
+  "actions": [
+    {
+      "id": "listCatalogModels",
+      "label": "List catalog models",
+      "description": "Find models, context limits and OpenRouter token prices. Optionally filter available rows by model name.",
+      "requireAuth": false,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "query": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "model": {
+                  "type": "string"
+                },
+                "contextTokens": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "inputUsdPerMillionTokens": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "outputUsdPerMillionTokens": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "cachedInputUsdPerMillionTokens": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "url": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "model",
+                "contextTokens",
+                "inputUsdPerMillionTokens",
+                "outputUsdPerMillionTokens",
+                "cachedInputUsdPerMillionTokens",
+                "url"
+              ]
+            }
+          },
+          "nextCursor": {
+            "type": "null"
+          },
+          "availableRows": {
+            "type": "integer"
+          },
+          "matchedRows": {
+            "type": "integer"
+          },
+          "scope": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor",
+          "availableRows",
+          "matchedRows",
+          "scope"
+        ]
+      }
+    }
+  ]
+}

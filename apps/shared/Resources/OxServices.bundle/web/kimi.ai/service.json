@@ -1,0 +1,143 @@
+{
+  "domain": "kimi.ai",
+  "name": "Kimi (International)",
+  "description": "Kimi international account (kimi.ai): read your membership plan and renewal date, and cancel it with approval. Sign-in required.",
+  "baseUrl": "https://www.kimi.ai/settings/subscription",
+  "faviconUrl": "https://openox.ai/assets/services/kimi.ai/favicon.png",
+  "actions": [
+    {
+      "id": "listSessions",
+      "label": "List Kimi sessions",
+      "description": "Discover the signed-in Kimi international account.",
+      "requireAuth": false,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "label",
+            "url"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "id": "login",
+      "label": "Prepare Kimi sign-in",
+      "description": "Open Kimi's sign-in for the user to complete.",
+      "baseUrl": "https://www.kimi.ai/",
+      "requireAuth": false,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "null"
+      }
+    },
+    {
+      "id": "getMembership",
+      "label": "Get membership",
+      "description": "Read the current Kimi plan and next auto-renewal date from Settings → My subscription. Read-only.",
+      "requireAuth": true,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "plan",
+          "nextRenewal",
+          "status"
+        ],
+        "properties": {
+          "plan": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nextRenewal": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "canceled",
+              "free",
+              "unknown"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "cancelMembership",
+      "label": "Cancel membership",
+      "description": "Cancel the paid Kimi plan so it does not auto-renew; access continues to the end of the current cycle. Requires approval.",
+      "requireAuth": true,
+      "requireApproval": true,
+      "blocking": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "plan",
+          "status",
+          "nextRenewal"
+        ],
+        "properties": {
+          "plan": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "nextRenewal": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

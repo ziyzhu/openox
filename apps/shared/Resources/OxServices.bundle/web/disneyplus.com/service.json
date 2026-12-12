@@ -1,0 +1,92 @@
+{
+  "domain": "disneyplus.com",
+  "name": "Disney+",
+  "description": "Sign in to Disney+ to review and manage streaming subscriptions.",
+  "baseUrl": "https://www.disneyplus.com/commerce/account",
+  "faviconUrl": "https://openox.ai/assets/services/disneyplus.com/favicon.png",
+  "actions": [
+    {
+      "id": "listSessions",
+      "label": "Find Disney+ accounts",
+      "description": "Discover the currently authenticated Disney+ account; fail clearly when identity is unavailable.",
+      "requireAuth": false,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "label",
+            "url"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "id": "login",
+      "label": "Sign in to Disney+",
+      "description": "Open Disney+ sign-in for the user.",
+      "baseUrl": "https://www.disneyplus.com/identity/login/enter-email",
+      "requireAuth": false,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "null"
+      }
+    },
+    {
+      "id": "getSubscription",
+      "label": "Read Disney+ subscription",
+      "description": "Read the signed-in account subscription status, including an explicit no-active-subscriptions state.",
+      "requireAuth": true,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "status",
+          "url"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

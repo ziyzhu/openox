@@ -1,0 +1,586 @@
+{
+  "domain": "bilibili.com",
+  "name": "Bilibili",
+  "description": "Search Bilibili videos, read video details, and retrieve available subtitle transcripts.",
+  "baseUrl": "https://www.bilibili.com/",
+  "faviconUrl": "https://openox.ai/assets/services/bilibili.com/favicon.png",
+  "actions": [
+    {
+      "id": "search",
+      "label": "Search videos",
+      "description": "Search public Bilibili videos by keyword. Ranked results; use the returned cursor with the same query and limit.",
+      "requireAuth": false,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 10
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "snippet": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "data": {
+                  "type": "object",
+                  "properties": {
+                    "author": {
+                      "type": "string"
+                    },
+                    "duration": {
+                      "type": "string"
+                    },
+                    "views": {
+                      "type": "integer"
+                    },
+                    "publishedAt": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "author",
+                    "duration",
+                    "views",
+                    "publishedAt"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "id",
+                "title",
+                "url",
+                "snippet",
+                "data"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scope": {
+            "type": "string"
+          },
+          "coverage": {
+            "type": "string",
+            "enum": [
+              "partial",
+              "unknown",
+              "complete"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor",
+          "scope",
+          "coverage"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "getVideo",
+      "label": "Get video details",
+      "description": "Read public video metadata, creator, statistics, and chapter details by Bilibili BV identifier.",
+      "requireAuth": false,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "bvid": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "bvid"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "author": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "additionalProperties": false
+          },
+          "durationSeconds": {
+            "type": "integer"
+          },
+          "publishedAt": {
+            "type": "integer"
+          },
+          "statistics": {
+            "type": "object",
+            "properties": {
+              "views": {
+                "type": "integer"
+              },
+              "likes": {
+                "type": "integer"
+              },
+              "favorites": {
+                "type": "integer"
+              },
+              "comments": {
+                "type": "integer"
+              },
+              "coins": {
+                "type": "integer"
+              },
+              "shares": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "views",
+              "likes",
+              "favorites",
+              "comments",
+              "coins",
+              "shares"
+            ],
+            "additionalProperties": false
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "page": {
+                  "type": "integer"
+                },
+                "cid": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "durationSeconds": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "page",
+                "cid",
+                "title",
+                "durationSeconds"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "aid": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "url",
+          "description",
+          "author",
+          "durationSeconds",
+          "publishedAt",
+          "statistics",
+          "parts",
+          "aid"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "getTranscript",
+      "label": "Read video transcript",
+      "description": "Read Bilibili subtitle text with timestamps for a selected video part and language. Reports login_required, no_subtitles, or language_unavailable distinctly. Does not transcribe audio. Optional time range and segment limit; truncated is explicit.",
+      "requireAuth": false,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "bvid": {
+            "type": "string",
+            "minLength": 1
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1
+          },
+          "language": {
+            "type": "string",
+            "minLength": 1
+          },
+          "startSeconds": {
+            "type": "number",
+            "minimum": 0,
+            "default": 0
+          },
+          "endSeconds": {
+            "type": "number",
+            "minimum": 0
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000,
+            "default": 2000
+          }
+        },
+        "required": [
+          "bvid"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "bvid": {
+            "type": "string"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "cid": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "available",
+              "login_required",
+              "no_subtitles",
+              "language_unavailable"
+            ]
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "availableLanguages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code",
+                "name"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "text": {
+            "type": "string"
+          },
+          "segments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "number"
+                },
+                "to": {
+                  "type": "number"
+                },
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "from",
+                "to",
+                "text"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "totalSegments": {
+            "type": "integer"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "bvid",
+          "page",
+          "cid",
+          "title",
+          "status",
+          "language",
+          "availableLanguages",
+          "text",
+          "segments",
+          "totalSegments",
+          "truncated"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "listPopular",
+      "label": "List popular videos",
+      "description": "Read the public Bilibili popular-video feed. Ranked editorial/algorithmic sample, not all users or a personalized feed.",
+      "requireAuth": false,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 20
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "aid": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "author": {
+                  "type": "string"
+                },
+                "category": {
+                  "type": "string"
+                },
+                "publishedAt": {
+                  "type": "integer"
+                },
+                "views": {
+                  "type": "integer"
+                },
+                "likes": {
+                  "type": "integer"
+                },
+                "comments": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "id",
+                "aid",
+                "title",
+                "url",
+                "description",
+                "author",
+                "category",
+                "publishedAt",
+                "views",
+                "likes",
+                "comments"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "listComments",
+      "label": "Read video comments",
+      "description": "Read public top-level comments ordered by likes or newest. Deleted, hidden, nested, and moderated comments are not covered.",
+      "requireAuth": false,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "aid": {
+            "type": "string",
+            "minLength": 1
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 20
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1
+          },
+          "sort": {
+            "type": "string",
+            "enum": [
+              "likes",
+              "newest"
+            ],
+            "default": "likes"
+          }
+        },
+        "required": [
+          "aid"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "likes": {
+                  "type": "integer"
+                },
+                "publishedAt": {
+                  "type": "integer"
+                },
+                "replyCount": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "id",
+                "text",
+                "likes",
+                "publishedAt",
+                "replyCount"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor",
+          "total"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

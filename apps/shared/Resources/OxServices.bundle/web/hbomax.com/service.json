@@ -1,0 +1,128 @@
+{
+  "domain": "hbomax.com",
+  "name": "HBO Max",
+  "description": "Sign in to HBO Max to review and manage streaming subscriptions.",
+  "baseUrl": "https://www.hbomax.com/auth/subscription",
+  "faviconUrl": "https://openox.ai/assets/services/hbomax.com/favicon.png",
+  "actions": [
+    {
+      "id": "listSessions",
+      "label": "Find HBO Max accounts",
+      "description": "Discover current HBO Max account authentication; report identity verification failures.",
+      "requireAuth": false,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "label",
+            "url"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "id": "login",
+      "label": "Sign in to HBO Max",
+      "description": "Open HBO Max sign-in and any required legal consent for the user.",
+      "requireAuth": false,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "null"
+      },
+      "baseUrl": "https://www.hbomax.com/auth/login?redirectTo=%2Fsubscription"
+    },
+    {
+      "id": "getSubscription",
+      "label": "Read HBO Max subscription",
+      "description": "Read current plan, upcoming payment, and cancellation state from subscription settings.",
+      "requireAuth": true,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "plan": {
+            "type": "string"
+          },
+          "payment": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "plan",
+          "payment",
+          "status",
+          "url"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "cancelSubscription",
+      "label": "Cancel HBO Max auto-renewal",
+      "description": "Decline retention offers and submit the displayed cancellation step once. Returns cancellation confirmation or the next required review screen; never accepts an offer.",
+      "requireAuth": true,
+      "requireApproval": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string"
+          },
+          "details": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "outcome",
+          "details",
+          "url"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

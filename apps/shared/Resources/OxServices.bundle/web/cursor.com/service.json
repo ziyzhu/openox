@@ -1,0 +1,157 @@
+{
+  "domain": "cursor.com",
+  "name": "Cursor",
+  "description": "Cursor account billing: read your plan and renewal date, and start cancellation, which Cursor completes in its Stripe billing portal. Sign-in required.",
+  "baseUrl": "https://cursor.com/dashboard/billing",
+  "faviconUrl": "https://openox.ai/assets/services/cursor.com/favicon.png",
+  "actions": [
+    {
+      "id": "listSessions",
+      "label": "List Cursor sessions",
+      "description": "Discover the signed-in Cursor account.",
+      "requireAuth": false,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "label",
+            "url"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "id": "login",
+      "label": "Prepare Cursor sign-in",
+      "description": "Open Cursor's sign-in screen for the user to complete.",
+      "baseUrl": "https://cursor.com/dashboard",
+      "requireAuth": false,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "null"
+      }
+    },
+    {
+      "id": "getSubscription",
+      "label": "Get subscription",
+      "description": "Read the current Cursor plan, price, and renewal or end date from Billing & Invoices. Read-only.",
+      "requireAuth": true,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "plan",
+          "price",
+          "status",
+          "renewsOn",
+          "endsOn"
+        ],
+        "properties": {
+          "plan": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "price": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "canceling",
+              "free",
+              "unknown"
+            ]
+          },
+          "renewsOn": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "endsOn": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "openCancellation",
+      "label": "Open cancellation",
+      "description": "Start Cursor's cancellation from Billing & Invoices. Cursor hands off to its Stripe billing portal (billing.stripe.com), where the cancellation is confirmed. Does not cancel by itself.",
+      "requireAuth": true,
+      "requireApproval": false,
+      "blocking": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "plan",
+          "renewsOn",
+          "redirecting"
+        ],
+        "properties": {
+          "plan": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "renewsOn": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "redirecting": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  ]
+}
