@@ -1,6 +1,8 @@
 import { connectProfile, requireEndpoint } from "./profile-request.ts";
 import { fail, type CliContext } from "./lib.ts";
 
+type LogError = { type: string; domain: string; code: number; message: string; detail?: string; underlying?: LogError[] };
+
 type LogRow = {
   seq: number;
   time: string;
@@ -9,16 +11,21 @@ type LogRow = {
   thread?: string;
   location: string;
   message: string;
+  launch?: string;
+  conversation?: string;
+  submission?: string;
+  turn?: string;
+  request?: string;
+  error?: LogError;
 };
+
+type Options = ReturnType<typeof parseOptions>;
 
 const LEVELS = ["debug", "info", "warning", "error"];
 
 export async function logs(args: string[], context: CliContext): Promise<void> {
   const options = parseOptions(args);
-  if (context.conversation) {
-    if (options.grep) fail("--grep cannot be combined with conversation logs; filter the --json output instead");
-    options.grep = context.conversation;
-  }
+  if (context.conversation) options.conversation = context.conversation;
   if (!options.follow) {
     const pages: LogRow[][] = [];
     const cursors = new Set<string>(options.cursor ? [options.cursor] : []);
@@ -33,15 +40,16 @@ export async function logs(args: string[], context: CliContext): Promise<void> {
       nextCursor = typeof result.nextCursor === "string" ? result.nextCursor : undefined;
       hasMore = result.hasMore === true;
       if (hasMore && (!nextCursor || cursors.has(nextCursor))) fail("Ox returned an invalid log pagination cursor");
-      const rows = typeof result.hasMore === "boolean" ? result.logs as LogRow[]
-        : filteredRows(result.logs, options.level, options.grep, options.category, options.since);
+      const rows = correlated(typeof result.hasMore === "boolean" ? result.logs as LogRow[]
+        : filteredRows(result.logs, options.level, options.grep, options.category, options.since), options);
       pages.push(rows);
       count += rows.length;
       cursor = nextCursor;
       if (cursor) cursors.add(cursor);
     } while (!options.page && hasMore && (options.all || count < options.tail && Number.isFinite(options.tail)));
-    const rows = limitedRows(pages.reverse().flat(), options.tail);
-    if (options.summary) printSummary(rows, options.json);
+    const rows = limitedRows(windowed(pages.reverse().flat(), options), options.tail);
+    if (options.triage) printTriage(rows, options);
+    else if (options.summary) printSummary(rows, options.json);
     else if (options.page && options.json) console.log(JSON.stringify({ logs: rows, nextCursor: nextCursor ?? null, hasMore }, null, 2));
     else {
       printRows(rows, options.json, false);
@@ -52,20 +60,37 @@ export async function logs(args: string[], context: CliContext): Promise<void> {
   await followLogs(context, options);
 }
 
-function logParams(options: ReturnType<typeof parseOptions>, cursor?: string): Record<string, unknown> {
+function logParams(options: Options, cursor?: string): Record<string, unknown> {
+  const since = options.around ? new Date(Date.parse(options.around) - options.windowMs).toISOString() : options.since;
   return {
     ...(options.limit !== 2000 ? { limit: options.limit } : {}),
     ...(cursor ? { cursor } : {}),
     ...(options.level ? { level: options.level } : {}),
     ...(options.grep ? { query: options.grep } : {}),
     ...(options.category ? { category: options.category } : {}),
-    ...(options.since ? { since: options.since } : {}),
+    ...(since ? { since } : {}),
+    ...(options.launch ? { launch: options.launch } : {}),
+    ...(options.conversation ? { conversation: options.conversation } : {}),
+    ...(options.request ? { request: options.request } : {}),
   };
+}
+
+function correlated(rows: LogRow[], options: Options): LogRow[] {
+  const same = (expected: string, actual: string | undefined, row: LogRow) =>
+    !expected || actual?.toLowerCase() === expected.toLowerCase() || row.message.toLowerCase().includes(expected.toLowerCase());
+  return rows.filter(row => same(options.launch, row.launch, row) && same(options.conversation, row.conversation, row)
+    && same(options.request, row.request, row));
+}
+
+function windowed(rows: LogRow[], options: Options): LogRow[] {
+  if (!options.around) return rows;
+  const center = Date.parse(options.around);
+  return rows.filter(row => Math.abs(Date.parse(row.time) - center) <= options.windowMs);
 }
 
 async function followLogs(
   context: CliContext,
-  options: ReturnType<typeof parseOptions>,
+  options: Options,
 ): Promise<void> {
   let previous: Map<string, number> | undefined;
   let stopping = false;
@@ -89,8 +114,8 @@ async function followLogs(
           current.set(key, count);
           return count > (previous?.get(key) ?? 0);
         });
-        const filtered = typeof result.hasMore === "boolean" ? unseen
-          : filteredRows(unseen, options.level, options.grep, options.category, options.since);
+        const filtered = correlated(typeof result.hasMore === "boolean" ? unseen
+          : filteredRows(unseen, options.level, options.grep, options.category, options.since), options);
         const rows = previous ? filtered : limitedRows(filtered, options.tail);
         previous = current;
         printRows(rows, options.json, true);
@@ -121,6 +146,12 @@ function parseOptions(args: string[]): {
   summary: boolean;
   category: string;
   since: string;
+  launch: string;
+  conversation: string;
+  request: string;
+  around: string;
+  windowMs: number;
+  triage: boolean;
 } {
   let timeoutMs = 30000;
   let intervalMs = 1000;
@@ -136,6 +167,14 @@ function parseOptions(args: string[]): {
   let summary = false;
   let category = "";
   let since = "";
+  let launch = "";
+  let request = "";
+  let around = "";
+  let windowMs = 30_000;
+  let triage = false;
+  const value = (argument: string, flag: string, index: number): [string, number] => argument === flag
+    ? [requiredValue(args[index + 1], flag), index + 1]
+    : [requiredValue(argument.slice(flag.length + 1), flag), index];
   for (let index = 0; index < args.length; index++) {
     const argument = args[index]!;
     if (argument === "--json") json = true;
@@ -143,6 +182,15 @@ function parseOptions(args: string[]): {
     else if (argument === "--page") page = true;
     else if (argument === "--all") all = true;
     else if (argument === "--summary") summary = true;
+    else if (argument === "--triage") triage = true;
+    else if (argument === "--launch" || argument.startsWith("--launch=")) [launch, index] = value(argument, "--launch", index);
+    else if (argument === "--request" || argument.startsWith("--request=")) [request, index] = value(argument, "--request", index);
+    else if (argument === "--around" || argument.startsWith("--around=")) [around, index] = value(argument, "--around", index);
+    else if (argument === "--window" || argument.startsWith("--window=")) {
+      let seconds: string;
+      [seconds, index] = value(argument, "--window", index);
+      windowMs = positiveNumber(seconds, "--window") * 1000;
+    }
     else if (argument === "--limit") limit = pageLimit(args[++index]);
     else if (argument.startsWith("--limit=")) limit = pageLimit(argument.slice(8));
     else if (argument === "--cursor") cursor = requiredValue(args[++index], "--cursor");
@@ -162,7 +210,16 @@ function parseOptions(args: string[]): {
     else if (argument === "--interval") intervalMs = positiveNumber(args[++index], "--interval");
     else if (argument.startsWith("--interval=")) intervalMs = positiveNumber(argument.slice(11), "--interval");
     else if (argument === "-h" || argument === "--help") {
-      console.log(`Usage: ox [--profile <ws-url>] profile logs [--level ${LEVELS.join("|")}] [--grep <substring>] [--category <name>] [--since <ISO-8601>] [--tail <count>] [--limit 1..2000] [--page | --cursor <token> | --all | --follow] [--summary] [--json] [--timeout 30000] [--interval 1000]`);
+      console.log([
+        `Usage: ox [--profile <ws-url>] profile logs [--level ${LEVELS.join("|")}] [--grep <substring>] [--category <name>] [--since <ISO-8601>]`,
+        "         [--launch <id>] [--request <id>] [--around <ISO-8601> [--window <seconds>]] [--tail <count>] [--limit 1..2000]",
+        "         [--page | --cursor <token> | --all | --follow] [--summary | --triage] [--json] [--timeout 30000] [--interval 1000]",
+        "",
+        "  --triage   Rank warning/error groups in the latest launch (or --launch/--since scope) with their error chains and preceding context.",
+        "  --launch   Rows from one app launch; ids appear in launch headers and App.launch rows.",
+        "  --request  Rows caused by one Profile RPC request (the JSON-RPC id).",
+        "  --around   Rows within --window seconds (default 30) of a timestamp.",
+      ].join("\n"));
       process.exit(0);
     } else fail(`unknown option: ${argument}`);
   }
@@ -170,10 +227,16 @@ function parseOptions(args: string[]): {
   if (cursor) page = true;
   if (page && (all || follow || Number.isFinite(tail))) fail("--page/--cursor cannot be combined with --all, --follow, or --tail");
   if (all && (follow || Number.isFinite(tail))) fail("--all cannot be combined with --follow or --tail");
-  if (summary && (page || follow)) fail("--summary cannot be combined with --page, --cursor, or --follow");
-  if (summary && !Number.isFinite(tail)) all = true;
+  if (summary && triage) fail("--summary cannot be combined with --triage");
+  if ((summary || triage) && (page || follow)) fail("--summary/--triage cannot be combined with --page, --cursor, or --follow");
+  if (around && Number.isNaN(Date.parse(around))) fail("--around requires an ISO-8601 timestamp");
+  if (around && (since || follow || page)) fail("--around cannot be combined with --since, --follow, or --page");
+  if ((summary || triage || around) && !Number.isFinite(tail)) all = true;
   if (follow && !Number.isFinite(tail)) tail = 20;
-  return { timeoutMs, intervalMs, json, follow, level, grep, tail, limit, cursor, page, all, summary, category, since };
+  return {
+    timeoutMs, intervalMs, json, follow, level, grep, tail, limit, cursor, page, all, summary, category, since,
+    launch, conversation: "", request, around, windowMs, triage,
+  };
 }
 
 function filteredRows(value: unknown, level: string, grep: string, category: string, since: string): LogRow[] {
@@ -184,7 +247,8 @@ function filteredRows(value: unknown, level: string, grep: string, category: str
   if (since) rows = rows.filter(row => Date.parse(row.time) >= Date.parse(since));
   if (grep) {
     const needle = grep.toLowerCase();
-    rows = rows.filter(row => row.message.toLowerCase().includes(needle) || row.category.toLowerCase().includes(needle));
+    rows = rows.filter(row => [row.message, row.category, row.launch, row.conversation, row.submission, row.turn, row.request, row.error && errorSummary(row.error)]
+      .some(value => value?.toLowerCase().includes(needle)));
   }
   return rows;
 }
@@ -204,18 +268,101 @@ function printRows(rows: LogRow[], json: boolean, streaming: boolean): void {
     console.log("(no logs)");
     return;
   }
+  let launch = printRows.lastLaunch;
   for (const row of rows) {
-    const time = row.time.padEnd(24);
-    const level = row.level.toUpperCase().padEnd(7);
-    const thread = row.thread ? `(${row.thread}) ` : "";
-    console.log(`${time} ${level} ${row.category} ${thread}${row.location} ${row.message}`);
+    if (row.launch && row.launch !== launch) {
+      console.log(`── launch ${row.launch} ──`);
+      launch = row.launch;
+    }
+    console.log(formatRow(row));
+    if (row.error) console.log(`    ↳ ${errorSummary(row.error)}`);
   }
+  if (streaming) printRows.lastLaunch = launch;
+}
+printRows.lastLaunch = undefined as string | undefined;
+
+function shortID(value: string): string {
+  return value.length > 12 ? value.slice(0, 8) : value;
+}
+
+function formatRow(row: LogRow): string {
+  const time = row.time.padEnd(24);
+  const level = row.level.toUpperCase().padEnd(7);
+  const thread = row.thread ? `(${row.thread}) ` : "";
+  const tags = [["conv", row.conversation], ["turn", row.turn], ["req", row.request]]
+    .flatMap(([key, value]) => value ? [`${key}=${shortID(value)}`] : []);
+  return `${time} ${level} ${row.category} ${thread}${row.location} ${row.message}${tags.length ? `  [${tags.join(" ")}]` : ""}`;
+}
+
+function errorSummary(error: LogError): string {
+  const head = `${error.type} ${error.domain}#${error.code} "${error.message}"`;
+  return [head, ...(error.underlying ?? []).map(errorSummary)].join(" <- ");
+}
+
+function eventName(row: LogRow): string {
+  return row.message.replace(/^((conversation|submission|turn|request)=\S+ )+/, "").split(" ", 1)[0]!;
+}
+
+function printTriage(all: LogRow[], options: Options): void {
+  const launches = [...new Set(all.flatMap(row => row.launch ? [row.launch] : []))];
+  const scoped = options.launch || options.since || options.around || !launches.length ? undefined : launches.at(-1);
+  const rows = scoped ? all.filter(row => row.launch === scoped) : all;
+  const launchRow = rows.find(row => eventName(row) === "App.launch");
+  const failures = rows.flatMap((row, index) => row.level === "warning" || row.level === "error" ? [{ row, index }] : []);
+  const groups = new Map<string, { level: string; category: string; event: string; error?: string; count: number; first: string; last: string; index: number }>();
+  for (const { row, index } of failures) {
+    const error = row.error ? `${row.error.domain}#${row.error.code}` : undefined;
+    const key = [row.level, row.category, eventName(row), error].join("\u0000");
+    const group = groups.get(key);
+    if (group) Object.assign(group, { count: group.count + 1, last: row.time, index });
+    else groups.set(key, { level: row.level, category: row.category, event: eventName(row), error, count: 1, first: row.time, last: row.time, index });
+  }
+  const ranked = [...groups.values()]
+    .sort((a, b) => LEVELS.indexOf(b.level) - LEVELS.indexOf(a.level) || a.first.localeCompare(b.first))
+    .slice(0, 15)
+    .map(group => {
+      const row = rows[group.index]!;
+      const related = (other: LogRow) => (row.request && other.request === row.request) || (row.turn && other.turn === row.turn)
+        || (row.conversation && other.conversation === row.conversation);
+      const before = rows.slice(0, group.index);
+      const linked = row.request || row.turn || row.conversation ? before.filter(related) : [];
+      const context = (linked.length ? linked : before).slice(-4);
+      return { ...group, latest: row, context };
+    });
+  const result = {
+    scope: scoped ? { launch: scoped } : { launch: null, rows: "all fetched" },
+    launch: launchRow?.message ?? null,
+    launches: launches.length,
+    rows: rows.length,
+    first: rows[0]?.time ?? null,
+    last: rows.at(-1)?.time ?? null,
+    levels: Object.fromEntries(LEVELS.map(level => [level, rows.filter(row => row.level === level).length])),
+    groups: ranked,
+  };
+  if (options.json) {
+    console.log(JSON.stringify(result, null, 2));
+    return;
+  }
+  console.log(`scope ${scoped ? `launch ${scoped}` : "all fetched rows"} · ${result.rows} rows ${result.first ?? "-"} .. ${result.last ?? "-"} · launches seen ${result.launches}`);
+  if (launchRow) console.log(launchRow.message);
+  console.log(LEVELS.toReversed().map(level => `${level}=${result.levels[level]}`).join(" "));
+  if (!ranked.length) {
+    console.log("(no warnings or errors)");
+    return;
+  }
+  ranked.forEach((group, rank) => {
+    console.log("");
+    console.log(`#${rank + 1} ${group.level.toUpperCase()} ${group.category} ${group.event}${group.error ? ` ${group.error}` : ""} ×${group.count}  first=${group.first} last=${group.last}`);
+    for (const row of group.context) console.log(`    ${formatRow(row)}`);
+    console.log(`  → ${formatRow(group.latest)}`);
+    if (group.latest.error) console.log(`    ↳ ${errorSummary(group.latest.error)}`);
+  });
 }
 
 function printSummary(rows: LogRow[], json: boolean): void {
   const groups = new Map<string, { event: string; level: string; category: string; count: number; first: string; last: string }>();
   for (const row of rows) {
-    const event = row.message.replace(/^((conversation|submission|turn)=\S+ )+/, "").split(" ", 1)[0]!;
+    const event = eventName(row);
     const key = `${row.level}\u0000${row.category}\u0000${event}`;
     const group = groups.get(key);
     if (group) {

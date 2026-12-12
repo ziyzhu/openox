@@ -29,7 +29,7 @@ export const SUBS: Record<string, SubCommand> = {
   stop: { desc: "Stop the selected conversation's running turn", fn: stopConversation },
   inspect: { desc: "Inspect the selected conversation's prompt, tools, messages, and blocks", fn: inspectConversation },
   watch: { desc: "Watch the selected conversation for changes, reconnecting between snapshots", fn: watchConversation },
-  logs: { desc: "Read Profile logs that mention the conversation (--conversation <id>; same flags as profile logs)", fn: conversationLogs },
+  logs: { desc: "Read Profile logs for the conversation (--conversation <id>; same flags as profile logs)", fn: conversationLogs },
 };
 
 
