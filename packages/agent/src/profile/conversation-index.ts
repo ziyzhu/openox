@@ -44,6 +44,7 @@ export class ConversationIndexer {
   private dirty = new Set<ConversationId>();
   private checked = new Set<ConversationId>();
   private flushing?: Promise<void>;
+  private verifying = Promise.resolve();
   private building?: Promise<Record<string, ConversationIndexRow>>;
   private unsubscribe: () => void;
   private onReport: (error: unknown) => void;
@@ -65,6 +66,7 @@ export class ConversationIndexer {
   async close() {
     this.unsubscribe();
     this.dirty.clear();
+    await this.verifying;
     await this.flushing;
   }
 
@@ -105,12 +107,14 @@ export class ConversationIndexer {
     this.schedule();
   }
 
-  async checkedAt(id: ConversationId, indexed: ConversationIndexRow, fields: JsonObject | undefined) {
-    if (this.checked.has(id)) return indexed.at;
-    const at = await this.lastUserMessageAt(id, fields, "verify");
-    this.checked.add(id);
-    if (at !== indexed.at) this.refresh(id);
-    return at;
+  checkedAt(id: ConversationId, indexed: ConversationIndexRow, fields: JsonObject | undefined) {
+    if (!this.checked.has(id)) {
+      this.checked.add(id);
+      this.verifying = this.verifying.then(async () => {
+        if (await this.lastUserMessageAt(id, fields, "verify") !== indexed.at) this.refresh(id);
+      }).catch(error => this.onReport(error));
+    }
+    return indexed.at;
   }
 
   async indexedAt(id: ConversationId, fields: JsonObject | undefined) {

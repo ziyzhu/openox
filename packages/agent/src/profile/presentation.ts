@@ -221,7 +221,7 @@ export class ApplicationPresentation {
     const items = await Promise.all(page.rows.map(async row => {
       const id = row.id as ConversationId;
       try {
-        const { item, favorite } = await this.summary(id, fields => index.checkedAt(id, row, fields));
+        const { item, favorite } = await this.summary(id, async fields => index.checkedAt(id, row, fields));
         if (favorite !== row.pinned) index.refresh(id);
         return item.lastMessageAt === undefined ? [] : [item];
       } catch {

@@ -55,8 +55,29 @@ export const ProfileFileState = defineDoc<ProfileFileStateValue>({
     return value as ProfileFileStateValue;
   },
   initial: () => ({ initialized: false, files: {}, directories: [], deletedConversations: [], pending: [], pendingIndex: null }),
-  checkpointWhen: (_, __, info) => info.deltasSinceBase >= 31,
+  checkpointWhen: (_, ops, info) => info.deltasSinceBase >= 31 || JSON.stringify(ops).length > 64 * 1024,
 });
+type FileChanges = Record<string, ProfileFileRecord | null>;
+function fileChanges(previous: Record<string, ProfileFileRecord>, next: Record<string, ProfileFileRecord>): FileChanges {
+  const changes: FileChanges = {};
+  for (const id of Object.keys(previous)) if (!(id in next)) changes[id] = null;
+  for (const [id, file] of Object.entries(next)) if (previous[id] !== file && JSON.stringify(previous[id]) !== JSON.stringify(file)) changes[id] = file;
+  return changes;
+}
+function applyFileChanges(files: Record<string, ProfileFileRecord>, changes: FileChanges) {
+  for (const [id, file] of Object.entries(changes)) if (file) files[id] = file; else delete files[id];
+}
+function replaceDirectories(target: string[], next: readonly string[]) {
+  const wanted = new Set(next);
+  for (let index = target.length - 1; index >= 0; index--) if (!wanted.has(target[index]!)) target.splice(index, 1);
+  const present = new Set(target);
+  for (let index = 0; index < next.length; index++) {
+    if (target[index] === next[index]) continue;
+    if (present.has(next[index]!)) { target.splice(0, target.length, ...next); return; }
+    target.splice(index, 0, next[index]!);
+  }
+  target.splice(next.length);
+}
 const context = BACKGROUND_CONTEXT;
 const wholeFileBytes = 32 * 1024 * 1024;
 const storedFileBytes = 2 * 1024 * 1024 * 1024;
@@ -129,10 +150,8 @@ export class ProfileFileStore {
     await this.harness.commit(async tx => {
       const current = await tx.doc(ProfileFileState);
       if (current.pendingIndex) {
-        for (const [id, file] of Object.entries(current.pendingIndex.files)) {
-          if (file) current.files[id] = file; else delete current.files[id];
-        }
-        current.directories = current.pendingIndex.directories;
+        applyFileChanges(current.files, current.pendingIndex.files);
+        replaceDirectories(current.directories, current.pendingIndex.directories);
       }
       current.pending = []; current.pendingIndex = null;
     }, context);
@@ -164,12 +183,11 @@ export class ProfileFileStore {
     }
     const retained = prefix ? state.directories.filter(path => !beneath(path.toLowerCase(), prefix.toLowerCase()) && !beneath(prefix.toLowerCase(), path.toLowerCase())) : [];
     const directories = [...new Set([...retained, ...snapshot.directories.filter(path => active(path) && (path === "conversations" || path === "skills" || accepted(path)))])].sort();
-    const comparable = (value: unknown) => JSON.stringify(value, (_, item) => item && typeof item === "object" && !Array.isArray(item)
-      ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b))) : item);
-    const changed = clearPending || comparable(files) !== comparable(state.files) || JSON.stringify(directories) !== JSON.stringify(state.directories);
+    const changes = fileChanges(state.files, files);
+    const changed = clearPending || Object.keys(changes).length > 0 || JSON.stringify(directories) !== JSON.stringify(state.directories);
     if (changed) await this.harness.commit(async tx => {
       const current = await tx.doc(ProfileFileState);
-      current.files = files; current.directories = directories;
+      applyFileChanges(current.files, changes); replaceDirectories(current.directories, directories);
       if (clearPending) { current.pending = []; current.pendingIndex = null; }
     }, context);
   }
@@ -211,13 +229,12 @@ export class ProfileFileStore {
   private async commit(files: Record<string, ProfileFileRecord>, directories: string[], operations: FileMutation[]) {
     if (Object.keys(files).length + directories.length > 10_000) throw new FileError("invalid", "Profile file entry limit reached");
     const previous = await this.state();
-    const changes = Object.fromEntries([...new Set([...Object.keys(previous.files), ...Object.keys(files)])]
-      .filter(id => JSON.stringify(previous.files[id]) !== JSON.stringify(files[id])).map(id => [id, files[id] ?? null]));
+    const changes = fileChanges(previous.files, files);
     await this.backend.validate(operations);
     await this.harness.commit(async tx => {
       const state = await tx.doc(ProfileFileState);
       if (operations.length) state.pendingIndex = { files: changes, directories };
-      else { state.files = files; state.directories = directories; state.pendingIndex = null; }
+      else { applyFileChanges(state.files, changes); replaceDirectories(state.directories, directories); state.pendingIndex = null; }
       state.pending = operations;
     }, context);
     if (!(await this.recover())) throw new FileError("invalid", operations.every(operation => operation.op === "trash")
