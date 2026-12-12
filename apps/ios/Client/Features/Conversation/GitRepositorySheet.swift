@@ -339,6 +339,7 @@ private struct GitCommitRow: View {
     let isHead: Bool
 
     @State private var files = Files.collapsed
+    @State private var load: Task<Void, Never>?
     @ScaledMetric(relativeTo: .body) private var titleCapHeight = UIFont.preferredFont(
         forTextStyle: .body,
         compatibleWith: UITraitCollection(preferredContentSizeCategory: .large)
@@ -433,15 +434,16 @@ private struct GitCommitRow: View {
             files = files == .collapsed ? .loading : .collapsed
         }
         Log.ui.info("GitRepositorySheet.commitDisclosure expanded=\(files != .collapsed)")
+        load?.cancel()
         guard files == .loading else { return }
-        Task {
+        load = Task {
             do {
                 let loaded = try await conversation.remoteRepositoryCommit(root, sha: commit.sha)
-                guard files == .loading else { return }
+                guard !Task.isCancelled else { return }
                 files = .loaded(loaded)
             } catch {
+                guard !Task.isCancelled else { return }
                 Log.ui.info("GitRepositorySheet.commit failed", error: error)
-                guard files == .loading else { return }
                 files = .failed(error.localizedDescription)
             }
         }
@@ -497,6 +499,7 @@ private struct GitChangeRow: View {
     let depth: Int
 
     @State private var diff = Diff.collapsed
+    @State private var load: Task<Void, Never>?
 
     private var name: String { String(change.path.split(separator: "/").last ?? Substring(change.path)) }
 
@@ -578,14 +581,15 @@ private struct GitChangeRow: View {
             diff = diff == .collapsed ? .loading : .collapsed
         }
         Log.ui.info("GitRepositorySheet.fileDisclosure expanded=\(diff != .collapsed)")
+        load?.cancel()
         guard diff == .loading else { return }
-        Task {
+        load = Task {
             do {
                 let loaded = try await conversation.remoteRepositoryDiff(root, path: change.path, commit: commit)
-                guard diff == .loading else { return }
+                guard !Task.isCancelled else { return }
                 diff = .loaded(loaded.diff, binary: loaded.binary, truncated: loaded.truncated)
             } catch {
-                guard diff == .loading else { return }
+                guard !Task.isCancelled else { return }
                 diff = .failed(error.localizedDescription)
             }
         }

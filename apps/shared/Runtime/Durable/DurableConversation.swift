@@ -85,7 +85,7 @@ extension Conversation {
             }
         }
         try await session.host.bind(conversationID: conversationID, scope: scope, configuration: configuration, runtime: session.runtime,
-                                    runtimeProfileID: route.profileID.uuidString, fileScope: route.fileScope,
+                                    runtimeProfileID: route.profileID.uuidString, logConversation: id.uuidString, fileScope: route.fileScope,
                                     isolatedFiles: route.reference == nil) { [weak self] event in
             await self?.receiveAgentEvent(event)
         }

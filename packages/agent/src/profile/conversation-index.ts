@@ -112,7 +112,7 @@ export class ConversationIndexer {
       this.checked.add(id);
       this.verifying = this.verifying.then(async () => {
         if (await this.lastUserMessageAt(id, fields, "verify") !== indexed.at) this.refresh(id);
-      }).catch(error => this.onReport(error));
+      }).catch(error => { this.checked.delete(id); this.onReport(error); });
     }
     return indexed.at;
   }

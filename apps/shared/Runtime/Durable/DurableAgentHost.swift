@@ -23,6 +23,7 @@ actor DurableAgentHost {
         let emit: EventSink
         weak var runtime: DurableRuntime?
         let runtimeProfileID: String
+        let logConversation: String
         let fileScope: ProfileScope?
         let isolatedFiles: Bool
         let latency: TurnLatencyTrace?
@@ -124,7 +125,7 @@ actor DurableAgentHost {
     }
 
     func bind(conversationID: Int, scope: ProfileScope, configuration: AgentConfiguration, runtime: DurableRuntime,
-              runtimeProfileID: String, fileScope: ProfileScope? = nil, isolatedFiles: Bool, emit: @escaping EventSink) throws {
+              runtimeProfileID: String, logConversation: String, fileScope: ProfileScope? = nil, isolatedFiles: Bool, emit: @escaping EventSink) throws {
         guard (0...9_007_199_254_740_991).contains(conversationID), configuration.shouldStopAfterTurn == nil else {
             throw RuntimeError.bridge("Invalid Pi conversation identity or unsupported shouldStopAfterTurn hook")
         }
@@ -134,7 +135,7 @@ actor DurableAgentHost {
         }
         previous?.toolHydration?.task.cancel()
         bindings[conversationID] = Binding(scope: scope, configuration: configuration, emit: emit, runtime: runtime,
-                                          runtimeProfileID: runtimeProfileID, fileScope: fileScope, isolatedFiles: isolatedFiles,
+                                          runtimeProfileID: runtimeProfileID, logConversation: logConversation, fileScope: fileScope, isolatedFiles: isolatedFiles,
                                           latency: LogContext.latency, turnID: LogContext.turnID)
     }
 
@@ -158,7 +159,7 @@ actor DurableAgentHost {
               reference?["conversationID"]?.intValue == conversationID else {
             throw RuntimeError.bridge("Native capability belongs to another Profile/conversation route")
         }
-        return try await LogContext.$conversationID.withValue("\(binding.runtimeProfileID)/\(conversationID)") {
+        return try await LogContext.$conversationID.withValue(binding.logConversation) {
             try await LogContext.$turnID.withValue(binding.turnID) {
                 try await LogContext.$latency.withValue(binding.latency) {
                     try await perform(method, fields: fields, conversationID: conversationID, binding: binding, runtime: runtime, stream: stream)

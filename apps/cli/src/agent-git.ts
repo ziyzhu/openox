@@ -135,7 +135,7 @@ async function untrackedCounts(root: string, path: string): Promise<{ added: num
 }
 
 export async function commitFiles(root: string, sha: string): Promise<GitCommitFiles | undefined> {
-  const tree = ["diff-tree", "-r", "-z", "--root", "-m", "--first-parent", "--no-commit-id", "--no-renames"];
+  const tree = ["diff-tree", "-r", "-z", "--root", "--diff-merges=first-parent", "--no-commit-id", "--no-renames"];
   const [names, numstat, body] = await Promise.all([
     git(root, [...tree, "--name-status", sha]), git(root, [...tree, "--numstat", sha]), git(root, ["log", "-1", "--format=%b", sha]),
   ]);
@@ -160,7 +160,7 @@ export async function repositoryDiff(root: string, path: string, untracked: bool
 }
 
 export async function commitDiff(root: string, sha: string, path: string): Promise<GitDiff | undefined> {
-  return limitDiff(await git(root, ["show", "--format=", "-m", "--first-parent", "--no-color", "--no-renames", sha, "--", path]));
+  return limitDiff(await git(root, ["show", "--format=", "--diff-merges=first-parent", "--no-color", "--no-renames", sha, "--", path]));
 }
 
 function limitDiff(output: string | undefined): GitDiff | undefined {

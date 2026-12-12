@@ -40,14 +40,14 @@ export async function logs(args: string[], context: CliContext): Promise<void> {
       nextCursor = typeof result.nextCursor === "string" ? result.nextCursor : undefined;
       hasMore = result.hasMore === true;
       if (hasMore && (!nextCursor || cursors.has(nextCursor))) fail("Ox returned an invalid log pagination cursor");
-      const rows = correlated(typeof result.hasMore === "boolean" ? result.logs as LogRow[]
-        : filteredRows(result.logs, options.level, options.grep, options.category, options.since), options);
+      const rows = windowed(correlated(typeof result.hasMore === "boolean" ? result.logs as LogRow[]
+        : filteredRows(result.logs, options.level, options.grep, options.category, options.since), options), options);
       pages.push(rows);
       count += rows.length;
       cursor = nextCursor;
       if (cursor) cursors.add(cursor);
     } while (!options.page && hasMore && (options.all || count < options.tail && Number.isFinite(options.tail)));
-    const rows = limitedRows(windowed(pages.reverse().flat(), options), options.tail);
+    const rows = limitedRows(pages.reverse().flat(), options.tail);
     if (options.triage) printTriage(rows, options);
     else if (options.summary) printSummary(rows, options.json);
     else if (options.page && options.json) console.log(JSON.stringify({ logs: rows, nextCursor: nextCursor ?? null, hasMore }, null, 2));
@@ -170,7 +170,7 @@ function parseOptions(args: string[]): {
   let launch = "";
   let request = "";
   let around = "";
-  let windowMs = 30_000;
+  let windowMs: number | undefined;
   let triage = false;
   const value = (argument: string, flag: string, index: number): [string, number] => argument === flag
     ? [requiredValue(args[index + 1], flag), index + 1]
@@ -231,11 +231,12 @@ function parseOptions(args: string[]): {
   if ((summary || triage) && (page || follow)) fail("--summary/--triage cannot be combined with --page, --cursor, or --follow");
   if (around && Number.isNaN(Date.parse(around))) fail("--around requires an ISO-8601 timestamp");
   if (around && (since || follow || page)) fail("--around cannot be combined with --since, --follow, or --page");
+  if (windowMs !== undefined && !around) fail("--window requires --around");
   if ((summary || triage || around) && !Number.isFinite(tail)) all = true;
   if (follow && !Number.isFinite(tail)) tail = 20;
   return {
     timeoutMs, intervalMs, json, follow, level, grep, tail, limit, cursor, page, all, summary, category, since,
-    launch, conversation: "", request, around, windowMs, triage,
+    launch, conversation: "", request, around, windowMs: windowMs ?? 30_000, triage,
   };
 }
 

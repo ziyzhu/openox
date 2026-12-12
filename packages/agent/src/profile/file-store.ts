@@ -58,10 +58,13 @@ export const ProfileFileState = defineDoc<ProfileFileStateValue>({
   checkpointWhen: (_, ops, info) => info.deltasSinceBase >= 31 || JSON.stringify(ops).length > 64 * 1024,
 });
 type FileChanges = Record<string, ProfileFileRecord | null>;
+const sameRecord = (a: ProfileFileRecord | undefined, b: ProfileFileRecord) => a !== undefined
+  && ([...new Set([...Object.keys(a), ...Object.keys(b)])] as (keyof ProfileFileRecord)[])
+    .every(key => JSON.stringify(a[key]) === JSON.stringify(b[key]));
 function fileChanges(previous: Record<string, ProfileFileRecord>, next: Record<string, ProfileFileRecord>): FileChanges {
   const changes: FileChanges = {};
   for (const id of Object.keys(previous)) if (!(id in next)) changes[id] = null;
-  for (const [id, file] of Object.entries(next)) if (previous[id] !== file && JSON.stringify(previous[id]) !== JSON.stringify(file)) changes[id] = file;
+  for (const [id, file] of Object.entries(next)) if (previous[id] !== file && !sameRecord(previous[id], file)) changes[id] = file;
   return changes;
 }
 function applyFileChanges(files: Record<string, ProfileFileRecord>, changes: FileChanges) {
