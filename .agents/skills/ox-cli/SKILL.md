@@ -49,4 +49,4 @@ For conversation hydration, pending prompts, and app configuration, follow [conv
 
 ## Diagnose a Profile
 
-Start with `ox --profile "$ENDPOINT" profile describe` or `vm inspect`, then follow [diagnostics](references/diagnostics.md) for logs, latency metrics, and connection or service failures.
+Start with `ox --profile "$ENDPOINT" profile describe` or `vm inspect`. To debug a failure, run `ox profile logs --triage` first, then follow [diagnostics](references/diagnostics.md) for correlation filters, latency metrics, and connection or service failures.
