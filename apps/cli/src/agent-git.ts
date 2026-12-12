@@ -6,9 +6,10 @@ import { expandHome } from "./agent-sessions.ts";
 export type GitRepository = { root: string; name: string; remote?: string; summary?: GitSummary };
 export type GitSummary = { branch: string | null; ahead: number; behind: number; changes: number; checkedAt: string };
 export type GitChange = { path: string; status: string; added: number | null; deleted: number | null };
-export type GitCommit = { sha: string; subject: string };
+export type GitCommit = { sha: string; subject: string; date: string };
 export type GitStatus = GitSummary & { upstream: string | null; commits: GitCommit[]; changes: number; files: GitChange[]; truncated: boolean; branches: string[] };
 export type GitDiff = { diff: string; binary: boolean; truncated: boolean };
+export type GitCommitFiles = { body: string; files: GitChange[]; truncated: boolean };
 
 const execute = promisify(execFile);
 const GIT_TIMEOUT_MS = 2000;
@@ -17,6 +18,7 @@ const COMMIT_LIMIT = 20;
 const FILE_LIMIT = 200;
 const BRANCH_LIMIT = 100;
 const DIFF_BYTES = 64 * 1024;
+const COMMIT_BODY_CHARACTERS = 8 * 1024;
 const COUNTED_UNTRACKED = 50;
 
 function git(directory: string, args: string[]): Promise<string | undefined> {
@@ -105,14 +107,14 @@ export async function repositoryStatus(root: string): Promise<GitStatus | undefi
   if (status === undefined) return undefined;
   const parsed = parseStatus(status);
   const [log, numstat, branchList] = await Promise.all([
-    parsed.upstream ? git(root, ["log", `--max-count=${COMMIT_LIMIT}`, "--format=%h%x09%s", "@{upstream}..HEAD"]) : Promise.resolve(""),
+    parsed.upstream ? git(root, ["log", `--max-count=${COMMIT_LIMIT}`, "--format=%h%x09%aI%x09%s", "@{upstream}..HEAD"]) : Promise.resolve(""),
     parsed.entries.length ? git(root, ["diff", "HEAD", "--numstat", "--no-renames"]) : Promise.resolve(""),
     git(root, ["for-each-ref", `--count=${BRANCH_LIMIT}`, "--sort=-committerdate", "--format=%(refname:short)", "refs/heads"]),
   ]);
   const counts = parseNumstat(numstat);
   const commits = (log ?? "").split("\n").filter(Boolean).map((line) => {
-    const [sha, ...subject] = line.split("\t");
-    return { sha: sha!, subject: subject.join("\t") };
+    const [sha, date, ...subject] = line.split("\t");
+    return { sha: sha!, date: new Date(date!).toISOString(), subject: subject.join("\t") };
   });
   const listed = parsed.entries.slice(0, FILE_LIMIT);
   const counted = new Set(listed.filter((entry) => entry.status === "?").slice(0, COUNTED_UNTRACKED).map((entry) => entry.path));
@@ -132,9 +134,36 @@ async function untrackedCounts(root: string, path: string): Promise<{ added: num
   return { added: added && added !== "-" ? Number(added) : null, deleted: 0 };
 }
 
+export async function commitFiles(root: string, sha: string): Promise<GitCommitFiles | undefined> {
+  const tree = ["diff-tree", "-r", "-z", "--root", "-m", "--first-parent", "--no-commit-id", "--no-renames"];
+  const [names, numstat, body] = await Promise.all([
+    git(root, [...tree, "--name-status", sha]), git(root, [...tree, "--numstat", sha]), git(root, ["log", "-1", "--format=%b", sha]),
+  ]);
+  if (names === undefined) return undefined;
+  const counts = new Map<string, { added: number | null; deleted: number | null }>();
+  for (const record of (numstat ?? "").split("\0")) {
+    const [added, deleted, ...path] = record.split("\t");
+    if (path.length) counts.set(path.join("\t"), { added: added === "-" ? null : Number(added), deleted: deleted === "-" ? null : Number(deleted) });
+  }
+  const records = names.split("\0").filter(Boolean);
+  const changes: GitChange[] = [];
+  for (let index = 0; index + 1 < records.length; index += 2) {
+    const path = records[index + 1]!;
+    changes.push({ path, status: changeLetter(records[index]!), ...(counts.get(path) ?? { added: null, deleted: null }) });
+  }
+  return { body: (body ?? "").trim().slice(0, COMMIT_BODY_CHARACTERS), files: changes.slice(0, FILE_LIMIT), truncated: changes.length > FILE_LIMIT };
+}
+
 export async function repositoryDiff(root: string, path: string, untracked: boolean): Promise<GitDiff | undefined> {
   const args = untracked ? ["diff", "--no-index", "--no-color", "--", "/dev/null", path] : ["diff", "HEAD", "--no-color", "--no-renames", "--", path];
-  const output = await git(root, args);
+  return limitDiff(await git(root, args));
+}
+
+export async function commitDiff(root: string, sha: string, path: string): Promise<GitDiff | undefined> {
+  return limitDiff(await git(root, ["show", "--format=", "-m", "--first-parent", "--no-color", "--no-renames", sha, "--", path]));
+}
+
+function limitDiff(output: string | undefined): GitDiff | undefined {
   if (output === undefined) return undefined;
   const binary = /^Binary files /m.test(output);
   const bytes = Buffer.from(output);

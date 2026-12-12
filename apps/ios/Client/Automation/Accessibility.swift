@@ -253,7 +253,11 @@ nonisolated enum A11yID {
             static func turnChip(_ root: String, blockID: UUID) -> String { "conversation.message.\(blockID.uuidString).gitRepository.\(root)" }
             static let sheet = "conversation.gitRepository.sheet"
             static let path = "conversation.gitRepository.path"
-            static func change(_ path: String) -> String { "conversation.gitRepository.change.\(path)" }
+            static func change(_ path: String, commit: String?) -> String {
+                commit.map { "conversation.gitRepository.commit.\($0).change.\(path)" } ?? "conversation.gitRepository.change.\(path)"
+            }
+            static func commit(_ sha: String) -> String { "conversation.gitRepository.commit.\(sha)" }
+            static func commitBody(_ sha: String) -> String { "conversation.gitRepository.commit.\(sha).body" }
             static let close = "conversation.gitRepository.close"
             static let remote = "conversation.gitRepository.remote"
             static let branch = "conversation.gitRepository.branch"

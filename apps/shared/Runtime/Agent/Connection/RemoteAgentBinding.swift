@@ -36,6 +36,7 @@ nonisolated struct RemoteGitStatus: Codable, Equatable, Sendable {
     struct Commit: Codable, Equatable, Hashable, Sendable {
         var sha: String
         var subject: String
+        var date: Date?
     }
 
     struct Change: Codable, Equatable, Hashable, Sendable {
@@ -62,6 +63,12 @@ nonisolated struct RemoteGitStatus: Codable, Equatable, Sendable {
 
     static func decode(_ value: JSONValue) throws -> Self {
         try decoder.decode(Self.self, from: JSONEncoder().encode(value))
+    }
+
+    struct CommitFiles: Codable, Equatable, Sendable {
+        var body: String
+        var files: [Change]
+        var truncated: Bool
     }
 
     struct Diff: Codable, Equatable, Sendable {

@@ -581,9 +581,16 @@ extension Conversation {
         Log.session.info("Conversation.remote repository removed id=\(id) count=\(repositories.count)")
     }
 
-    func remoteRepositoryDiff(_ root: String, path: String) async throws -> RemoteGitStatus.Diff {
-        let value = try await callRepository("repositories.diff", root, ["path": .string(path)], timeout: .seconds(10))
+    func remoteRepositoryDiff(_ root: String, path: String, commit: String? = nil) async throws -> RemoteGitStatus.Diff {
+        var params: [String: JSONValue] = ["path": .string(path)]
+        if let commit { params["commit"] = .string(commit) }
+        let value = try await callRepository("repositories.diff", root, params, timeout: .seconds(10))
         return try JSONDecoder().decode(RemoteGitStatus.Diff.self, from: JSONEncoder().encode(value))
+    }
+
+    func remoteRepositoryCommit(_ root: String, sha: String) async throws -> RemoteGitStatus.CommitFiles {
+        let value = try await callRepository("repositories.commit", root, ["sha": .string(sha)], timeout: .seconds(10))
+        return try JSONDecoder().decode(RemoteGitStatus.CommitFiles.self, from: JSONEncoder().encode(value))
     }
 
     func switchRemoteBranch(_ root: String, to branch: String) async throws -> RemoteGitStatus {

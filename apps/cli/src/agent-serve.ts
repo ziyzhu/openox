@@ -20,6 +20,7 @@ import {
   type AgentModelRef,
   type AgentPromptNotification,
   type AgentPushRegistration,
+  type AgentRepositoryCommitRequest,
   type AgentRepositoryDiffRequest,
   type AgentRepositoryStatusRequest,
   type AgentRepositorySwitchRequest,
@@ -27,7 +28,7 @@ import {
   type AgentTool,
 } from "@openox/protocol/agent";
 import { DEFAULT_EVENT_LIMITS, EventLog, type EventLimits } from "./agent-events.ts";
-import { describeRepository, gitDirectories, repositoryDiff, repositoryStatus, summarize, switchBranch, type GitRepository } from "./agent-git.ts";
+import { commitDiff, commitFiles, describeRepository, gitDirectories, repositoryDiff, repositoryStatus, summarize, switchBranch, type GitRepository } from "./agent-git.ts";
 import { agentLog } from "./agent-log.ts";
 import { BRIDGE_ENVIRONMENT, ORIGIN_ENTRY, ORIGIN_ENVIRONMENT, writePiExtension } from "./agent-pi-extension.ts";
 import { approvalArguments, exitMessage, PiProcess, piVersion, type Approval, type PiCommand, type PiExit, type PiRecord } from "./agent-pi.ts";
@@ -167,6 +168,7 @@ export class AgentServer {
     "files.read": (params: AgentFileReadRequest) => this.readFile(params),
     "repositories.status": (params: AgentRepositoryStatusRequest) => this.repositoryStatus(params),
     "repositories.diff": (params: AgentRepositoryDiffRequest) => this.repositoryDiff(params),
+    "repositories.commit": (params: AgentRepositoryCommitRequest) => this.repositoryCommit(params),
     "repositories.switch": (params: AgentRepositorySwitchRequest) => this.switchRepositoryBranch(params),
     "notifications.register": (params: AgentPushRegistration) => this.push.register(params).then(() => ({})),
     "notifications.unregister": (params: { token: string }) => this.push.unregister(params.token).then(() => ({})),
@@ -800,11 +802,33 @@ export class AgentServer {
     if (!(await this.usedRepository(params.id, root))) throw new RPCError(-32602, "repositories.diff only reads repositories this conversation ran git in");
     const absolute = resolve(root, params.path);
     if (!absolute.startsWith(`${root}/`)) throw new RPCError(-32602, "repositories.diff path is outside the repository");
+    if (typeof params.commit === "string") {
+      const sha = await this.localCommit(root, params.commit);
+      if (!(await commitFiles(root, sha))?.files.some((file) => file.path === params.path)) throw new RPCError(-32602, "repositories.diff path is not changed in this commit");
+      const diff = await commitDiff(root, sha, params.path);
+      if (!diff) throw new RPCError(PI_FAILURE, "git show failed");
+      return diff;
+    }
     const change = (await repositoryStatus(root))?.files.find((file) => file.path === params.path);
     if (!change) throw new RPCError(-32602, "repositories.diff path has no pending change");
     const diff = await repositoryDiff(root, params.path, change.status === "?");
     if (!diff) throw new RPCError(PI_FAILURE, "git diff failed");
     return diff;
+  }
+
+  private async repositoryCommit(params: AgentRepositoryCommitRequest) {
+    const root = resolve(expandHome(params.root));
+    if (!(await this.usedRepository(params.id, root))) throw new RPCError(-32602, "repositories.commit only reads repositories this conversation ran git in");
+    const files = await commitFiles(root, await this.localCommit(root, params.sha));
+    agentLog("repositories.commit", { conversation: params.id, ok: files !== undefined, files: files?.files.length ?? 0 });
+    if (!files) throw new RPCError(PI_FAILURE, "git diff-tree failed");
+    return files;
+  }
+
+  private async localCommit(root: string, sha: string): Promise<string> {
+    const commit = (await repositoryStatus(root))?.commits.find((candidate) => candidate.sha === sha);
+    if (!commit) throw new RPCError(-32602, "commit is not a local commit listed in repositories.status");
+    return commit.sha;
   }
 
   private async switchRepositoryBranch(params: AgentRepositorySwitchRequest) {

@@ -121,18 +121,28 @@ export const AgentSchemas = {
     branch: Type.Union([S(), Type.Null()], { description: "Current branch; null when HEAD is detached." }),
     upstream: Type.Union([S(), Type.Null()]), ahead: I({ minimum: 0 }), behind: I({ minimum: 0 }),
     changes: I({ minimum: 0, description: "Changed and untracked paths, including any beyond files." }),
-    commits: A(Type.Object({ sha: S(), subject: S() }), { description: "Commits not on the upstream, newest first, at most 20." }),
+    commits: A(Type.Object({ sha: S(), subject: S(), date: optional(S({ description: "Author date, ISO 8601." })) }), { description: "Commits not on the upstream, newest first, at most 20." }),
     files: A(Type.Object({ path: S(), status: S(), added: Type.Union([I(), Type.Null()]), deleted: Type.Union([I(), Type.Null()]) }), { description: "At most 200 changed paths." }),
     truncated: B(), checkedAt: S(),
     branches: A(S(), { description: "Local branch names, at most 100." }),
   }),
   AgentRepositoryDiffRequest: object("AgentRepositoryDiffRequest", {
     id: conversationId(), root: S({ minLength: 1, maxLength: 4096 }),
-    path: S({ minLength: 1, maxLength: 4096, description: "A changed path relative to root, as listed in repositories.status files." }),
+    path: S({ minLength: 1, maxLength: 4096, description: "A changed path relative to root, as listed in repositories.status files or repositories.commit files." }),
+    commit: optional(S({ minLength: 1, maxLength: 64, description: "A sha from repositories.status commits; diffs the path within that commit instead of pending changes." })),
   }),
   AgentRepositoryDiffResult: object("AgentRepositoryDiffResult", {
     diff: S({ description: "Unified diff against HEAD; untracked files diff against an empty file. At most 64 KiB." }),
     binary: B(), truncated: B(),
+  }),
+  AgentRepositoryCommitRequest: object("AgentRepositoryCommitRequest", {
+    id: conversationId(), root: S({ minLength: 1, maxLength: 4096 }),
+    sha: S({ minLength: 1, maxLength: 64, description: "A sha from repositories.status commits." }),
+  }),
+  AgentRepositoryCommitResult: object("AgentRepositoryCommitResult", {
+    body: S({ maxLength: 8192, description: "Commit message after the subject, trimmed; empty when the commit has none." }),
+    files: A(Type.Object({ path: S(), status: S(), added: Type.Union([I(), Type.Null()]), deleted: Type.Union([I(), Type.Null()]) }), { description: "Paths the commit changed against its first parent, at most 200." }),
+    truncated: B(),
   }),
   AgentRepositorySwitchRequest: object("AgentRepositorySwitchRequest", {
     id: conversationId(), root: S({ minLength: 1, maxLength: 4096 }), branch: S({ minLength: 1, maxLength: 255, description: "An existing local branch." }),
@@ -196,6 +206,7 @@ export const AgentMethods = {
   "files.read": method("AgentFileReadRequest", "AgentFileReadResult"),
   "repositories.status": method("AgentRepositoryStatusRequest", "AgentRepositoryStatusResult"),
   "repositories.diff": method("AgentRepositoryDiffRequest", "AgentRepositoryDiffResult"),
+  "repositories.commit": method("AgentRepositoryCommitRequest", "AgentRepositoryCommitResult"),
   "repositories.switch": method("AgentRepositorySwitchRequest", "AgentRepositoryStatusResult"),
   "notifications.register": method("AgentPushRegistration", "AgentEmptyResult"),
   "notifications.unregister": method("AgentPushUnregistration", "AgentEmptyResult"),
@@ -234,6 +245,7 @@ export type AgentFileWriteRequest = Static<typeof AgentSchemas.AgentFileWriteReq
 export type AgentFileReadRequest = Static<typeof AgentSchemas.AgentFileReadRequest>;
 export type AgentRepositoryStatusRequest = Static<typeof AgentSchemas.AgentRepositoryStatusRequest>;
 export type AgentRepositoryDiffRequest = Static<typeof AgentSchemas.AgentRepositoryDiffRequest>;
+export type AgentRepositoryCommitRequest = Static<typeof AgentSchemas.AgentRepositoryCommitRequest>;
 export type AgentRepositorySwitchRequest = Static<typeof AgentSchemas.AgentRepositorySwitchRequest>;
 export type AgentRespondRequest = Static<typeof AgentSchemas.AgentRespondRequest>;
 export type AgentPromptNotification = Static<typeof AgentSchemas.AgentPromptNotification>;

@@ -201,9 +201,9 @@ struct GitRepositorySheet: View {
                 } else {
                     VStack(spacing: 0) {
                         ForEach(status.commits, id: \.sha) { commit in
-                            commitRow(commit)
-                                .overlay(alignment: .bottom) {
-                                    if commit.sha != status.commits.last?.sha { Divider().settingsContentInset() }
+                            GitCommitRow(conversation: conversation, root: root, commit: commit, isHead: commit.sha == status.commits.first?.sha)
+                                .overlay(alignment: .top) {
+                                    if commit.sha != status.commits.first?.sha { Divider().settingsContentInset() }
                                 }
                         }
                     }
@@ -225,20 +225,7 @@ struct GitRepositorySheet: View {
                     emptyText("No uncommitted changes")
                 } else {
                     VStack(spacing: 0) {
-                        let tree = GitChangeTree(status.files)
-                        ForEach(tree.rows) { row in
-                            Group {
-                                switch row {
-                                case .folder(let path):
-                                    GitFolderRow(path: path)
-                                case .file(let change, let depth):
-                                    GitChangeRow(conversation: conversation, root: root, change: change, depth: depth)
-                                }
-                            }
-                            .overlay(alignment: .top) {
-                                if row.id != tree.rows.first?.id { Divider().settingsContentInset() }
-                            }
-                        }
+                        GitChangeList(conversation: conversation, root: root, commit: nil, files: status.files, indent: 0)
                         if status.truncated {
                             Divider().settingsContentInset()
                             emptyText("\(status.changes - status.files.count) more not shown")
@@ -248,20 +235,6 @@ struct GitRepositorySheet: View {
                 }
             }
         }
-    }
-
-    private func commitRow(_ commit: RemoteGitStatus.Commit) -> some View {
-        HStack(spacing: Theme.Spacing.md) {
-            Text(verbatim: commit.subject)
-                .font(Theme.Fonts.bodyMd)
-                .foregroundStyle(Theme.Colors.onSurface)
-                .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Text(verbatim: commit.sha)
-                .font(Theme.Fonts.caption.monospaced())
-                .foregroundStyle(Theme.Colors.onSurfaceMuted)
-        }
-        .settingsRowPadding()
     }
 
     private func sectionHeader<Content: View>(_ title: LocalizedStringKey, count: Int, @ViewBuilder content: () -> Content) -> some View {
@@ -327,8 +300,169 @@ struct GitChangeTree {
     }
 }
 
+private struct GitChangeList: View {
+    let conversation: Conversation
+    let root: String
+    let commit: String?
+    let files: [RemoteGitStatus.Change]
+    let indent: Int
+
+    var body: some View {
+        let tree = GitChangeTree(files)
+        ForEach(tree.rows) { row in
+            Group {
+                switch row {
+                case .folder(let path):
+                    GitFolderRow(path: path, depth: indent)
+                case .file(let change, let depth):
+                    GitChangeRow(conversation: conversation, root: root, commit: commit, change: change, depth: indent + depth)
+                }
+            }
+            .overlay(alignment: .top) {
+                if indent > 0 || row.id != tree.rows.first?.id { Divider().settingsContentInset() }
+            }
+        }
+    }
+}
+
+private struct GitCommitRow: View {
+    private enum Files: Equatable {
+        case collapsed
+        case loading
+        case loaded(RemoteGitStatus.CommitFiles)
+        case failed(String)
+    }
+
+    let conversation: Conversation
+    let root: String
+    let commit: RemoteGitStatus.Commit
+    let isHead: Bool
+
+    @State private var files = Files.collapsed
+    @ScaledMetric(relativeTo: .body) private var titleCapHeight = UIFont.preferredFont(
+        forTextStyle: .body,
+        compatibleWith: UITraitCollection(preferredContentSizeCategory: .large)
+    ).capHeight
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button(action: toggle) {
+                HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.sm) {
+                    Image(systemName: "chevron.right")
+                        .font(Theme.Icons.xs)
+                        .foregroundStyle(Theme.Colors.onSurfaceMuted)
+                        .rotationEffect(.degrees(files == .collapsed ? 0 : 90))
+                        .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + titleCapHeight / 2 }
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                        Text(verbatim: commit.subject)
+                            .font(Theme.Fonts.bodyMd)
+                            .foregroundStyle(Theme.Colors.onSurface)
+                            .lineLimit(files == .collapsed ? 1 : nil)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if isHead || commit.date != nil {
+                            HStack(spacing: Theme.Spacing.sm) {
+                                if isHead { GitHeadBadge() }
+                                if let date = commit.date {
+                                    Text(date, format: .dateTime.month(.abbreviated).day().hour().minute())
+                                        .font(Theme.Fonts.caption)
+                                        .foregroundStyle(Theme.Colors.onSurfaceMuted)
+                                        .monospacedDigit()
+                                }
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .settingsRowPadding()
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier(A11yID.ConversationControls.GitRepository.commit(commit.sha))
+            .accessibilityValue(files == .collapsed ? Text("Collapsed") : Text("Expanded"))
+            .accessibilityHint(files == .collapsed ? Text("Show files") : Text("Hide files"))
+            if files != .collapsed {
+                expanded
+                    .transition(.opacity)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var expanded: some View {
+        switch files {
+        case .collapsed:
+            EmptyView()
+        case .loading:
+            CellularAutomatonLoader.mini
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, Theme.Spacing.sm)
+        case .failed(let message):
+            note(Text(verbatim: message))
+        case .loaded(let loaded):
+            if !loaded.body.isEmpty {
+                Text(verbatim: loaded.body)
+                    .font(Theme.Fonts.bodySm)
+                    .foregroundStyle(Theme.Colors.onSurfaceMuted)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.leading, Theme.Spacing.lg)
+                    .settingsRowPadding()
+                    .accessibilityIdentifier(A11yID.ConversationControls.GitRepository.commitBody(commit.sha))
+            }
+            if loaded.files.isEmpty {
+                note(Text("No file changes"))
+            } else {
+                GitChangeList(conversation: conversation, root: root, commit: commit.sha, files: loaded.files, indent: 1)
+                if loaded.truncated { note(Text("More files not shown")) }
+            }
+        }
+    }
+
+    private func note(_ text: Text) -> some View {
+        text
+            .font(Theme.Fonts.caption)
+            .foregroundStyle(Theme.Colors.onSurfaceMuted)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.leading, Theme.Spacing.lg)
+            .settingsRowPadding()
+    }
+
+    private func toggle() {
+        withAnimation(.spring(duration: 0.22, bounce: 0)) {
+            files = files == .collapsed ? .loading : .collapsed
+        }
+        Log.ui.info("GitRepositorySheet.commitDisclosure expanded=\(files != .collapsed)")
+        guard files == .loading else { return }
+        Task {
+            do {
+                let loaded = try await conversation.remoteRepositoryCommit(root, sha: commit.sha)
+                guard files == .loading else { return }
+                files = .loaded(loaded)
+            } catch {
+                Log.ui.info("GitRepositorySheet.commit failed error=\(LogPrivacy.text(error.localizedDescription, limit: 200))")
+                guard files == .loading else { return }
+                files = .failed(error.localizedDescription)
+            }
+        }
+    }
+}
+
+private struct GitHeadBadge: View {
+    var body: some View {
+        Text(verbatim: "HEAD")
+            .font(Theme.Fonts.caption.monospaced().weight(.semibold))
+            .foregroundStyle(Theme.Colors.primary)
+            .padding(.horizontal, Theme.Spacing.xs)
+            .padding(.vertical, 1)
+            .background(Theme.Colors.primary.opacity(0.12), in: Capsule())
+            .accessibilityLabel(Text("Head commit"))
+    }
+}
+
 private struct GitFolderRow: View {
     let path: String
+    let depth: Int
 
     var body: some View {
         HStack(spacing: Theme.Spacing.sm) {
@@ -343,6 +477,7 @@ private struct GitFolderRow: View {
                 .truncationMode(.head)
             Spacer(minLength: 0)
         }
+        .padding(.leading, CGFloat(depth) * Theme.Spacing.lg)
         .settingsRowPadding()
     }
 }
@@ -357,6 +492,7 @@ private struct GitChangeRow: View {
 
     let conversation: Conversation
     let root: String
+    let commit: String?
     let change: RemoteGitStatus.Change
     let depth: Int
 
@@ -390,7 +526,7 @@ private struct GitChangeRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityIdentifier(A11yID.ConversationControls.GitRepository.change(change.path))
+            .accessibilityIdentifier(A11yID.ConversationControls.GitRepository.change(change.path, commit: commit))
             .accessibilityValue(diff == .collapsed ? Text("Collapsed") : Text("Expanded"))
             .accessibilityHint(diff == .collapsed ? Text("Show changes") : Text("Hide changes"))
             if diff != .collapsed {
@@ -445,7 +581,7 @@ private struct GitChangeRow: View {
         guard diff == .loading else { return }
         Task {
             do {
-                let loaded = try await conversation.remoteRepositoryDiff(root, path: change.path)
+                let loaded = try await conversation.remoteRepositoryDiff(root, path: change.path, commit: commit)
                 guard diff == .loading else { return }
                 diff = .loaded(loaded.diff, binary: loaded.binary, truncated: loaded.truncated)
             } catch {
