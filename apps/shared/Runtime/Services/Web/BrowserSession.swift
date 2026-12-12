@@ -128,6 +128,7 @@ final class BrowserSession: NSObject {
     var navigationWaiters: [UUID: CheckedContinuation<Void, any Error>] = [:]
     var pendingEvaluations: [UUID: PendingEvaluation] = [:]
     var scriptMode: ScriptMode?
+    var popupInstallation: WebPagePopups.Installation?
     var secretAttempt: SecretAttempt?
     var frameSecretContext: (service: Service, documentID: String)?
     var frameCandidates: [WebPage.FrameInfo] = []
@@ -212,10 +213,12 @@ final class BrowserSession: NSObject {
         let mode: ScriptMode = url?.host.map { host in
             frameServiceSources.keys.contains { host == $0 || host.hasSuffix("." + $0) }
         } == true ? .service : .browser
-        guard scriptMode != mode else { return }
+        let popups = WebPagePopups.shared.install(on: page)
+        guard scriptMode != mode || popupInstallation != popups else { return }
+        popupInstallation = popups
         userContentController.removeAllUserScripts()
         userContentController.addUserScript(WKUserScript(source: Self.frameIdentityScript, injectionTime: .atDocumentStart, forMainFrameOnly: false))
-        if WebPagePopups.shared.install(on: page) != .installed {
+        if popups == .unsupported {
             userContentController.addUserScript(WKUserScript(source: Self.windowOpenScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
         if events.enabled { userContentController.addUserScript(events.userScript) }
@@ -223,14 +226,19 @@ final class BrowserSession: NSObject {
         userContentController.addUserScript(WKUserScript(source: frameServicesScript(self), injectionTime: .atDocumentStart, forMainFrameOnly: false))
         for script in additionalUserScripts { userContentController.addUserScript(script) }
         scriptMode = mode
-        Log.webView.info("BrowserSession.scripts session=\(logLabel) services=\(frameServiceSources.count) mode=\(mode.rawValue)")
+        Log.webView.info("BrowserSession.scripts session=\(logLabel) services=\(frameServiceSources.count) mode=\(mode.rawValue) popups=\(popups.rawValue)")
+    }
+
+    func reconfigureScripts() {
+        scriptMode = nil
+        popupInstallation = nil
+        configureScripts(for: page.url, in: self)
     }
 
     func setEventRecording(paused: Bool) async {
         guard events.enabled, events.paused != paused else { return }
         events.setPaused(paused)
-        scriptMode = nil
-        configureScripts(for: page.url, in: self)
+        reconfigureScripts()
         for frame in [nil] + frameTargets.values.compactMap(\.info) {
             _ = try? await evalOnce(self, BrowserEventLog.pauseScript(paused), timeout: 1, frame: frame)
         }

@@ -388,8 +388,7 @@ final class ServiceBrowserActionSession {
             ))
         }
         page.additionalUserScripts = scripts
-        page.scriptMode = nil
-        service.configureScripts(for: page.page.url, in: page)
+        page.reconfigureScripts()
         Log.webView.info("Service.browserSession event=scripts owner=\(id) init=\(initScript != nil)")
     }
 

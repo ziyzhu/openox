@@ -115,8 +115,7 @@ extension BrowserSession {
         let changed = page.frameServiceSources != sources
         if changed {
             page.frameServiceSources = sources
-            page.scriptMode = nil
-            configureScripts(for: page.page.url, in: page)
+            page.reconfigureScripts()
         }
         let targets = try await page.discoverFrames()
         guard changed else { return }
