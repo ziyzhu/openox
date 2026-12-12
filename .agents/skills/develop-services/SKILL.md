@@ -1,6 +1,6 @@
 ---
 name: develop-services
-description: Build or update Ox services through an Ox conversation on a simulator, improve the shared authoring loop, notify developers of improvement opportunities, promote verified Local web services into the built-in repository when requested, and sync a device's Local overrides into the built-in bundle. Use for development-driven service evolution and dogfooding the workflow users run directly in Ox.
+description: Build or update Ox services through an Ox conversation on a simulator, improve the shared authoring loop, notify developers of improvement opportunities, promote verified Local web services into the built-in repository when requested, sync a device's Local overrides into the built-in bundle, and delete Local duplicates once merged. Use for development-driven service evolution and dogfooding the workflow users run directly in Ox.
 ---
 
 # Develop services
@@ -36,7 +36,7 @@ Use the current session as the notification destination unless the user specifie
 
 ## Export or sync existing Local services
 
-Follow the [Local source workflows](references/local-sources.md) to export a device’s repository or sync requested overrides into the built-in bundle. Export does not authorize promotion; adding a Local-only service to the bundle requires explicit approval by name.
+Follow the [Local source workflows](references/local-sources.md) to export a device’s repository or sync requested overrides into the built-in bundle. Export does not authorize promotion; adding a Local-only service to the bundle requires explicit approval by name. Deleting Local duplicates is the last step. It happens only after the merged bundle ships to the device and the user approves the deletion list.
 
 ## Deliver the service
 
