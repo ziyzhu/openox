@@ -8,6 +8,7 @@ import { SERVICE_COMMANDS } from "./services.ts";
 import { SUBS as conversationCommands } from "./conversation.ts";
 import { SUBS as vmCommands } from "./vm.ts";
 import { AGENT_COMMANDS } from "./agent.ts";
+import { staleServeNotice } from "./agent-build.ts";
 import { update, updateNotice } from "./update.ts";
 import packageMetadata from "../package.json";
 
@@ -27,6 +28,7 @@ const groups: Record<string, CommandGroup> = {
 };
 
 const args = process.argv.slice(2);
+await staleServeNotice(args);
 const notice = await updateNotice(packageMetadata.version, args);
 await runCli("ox", packageMetadata.version, "Use Ox Profiles, repositories, files, services, conversations, and VMs", groups, args);
 await notice();

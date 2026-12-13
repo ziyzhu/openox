@@ -4,6 +4,7 @@ import { parseArgs, type ParseArgsConfig } from "node:util";
 import { AGENT_DEFAULT_PORT, type AgentDescription } from "@openox/protocol/agent";
 import { AgentClient, agentEndpoint } from "./agent-client.ts";
 import { keepAwake } from "./agent-awake.ts";
+import { recordServeBuild } from "./agent-build.ts";
 import { agentLog } from "./agent-log.ts";
 import { piCommand, type Approval, type PiCommand } from "./agent-pi.ts";
 import { AgentServer } from "./agent-serve.ts";
@@ -72,6 +73,7 @@ async function serve(args: string[]): Promise<void> {
     console.error("pi has no signed-in model provider yet. Run `ox agent login <provider>` on this machine before sending messages from Ox.");
   }
   const endpoint = published?.endpoint ?? server.url;
+  const forgetBuild = await recordServeBuild();
   agentLog("serve.published", { endpoint, publication: publication.kind, keepAwake: awake !== undefined });
   console.log(endpoint);
   let stopping = false;
@@ -80,7 +82,7 @@ async function serve(args: string[]): Promise<void> {
     stopping = true;
     agentLog("serve.shutdown", { reason });
     await published?.stop();
-    await Promise.all([awake?.stop(), server.stop()]);
+    await Promise.all([awake?.stop(), server.stop(), forgetBuild()]);
     process.exit(code);
   };
   process.once("SIGINT", () => void shutdown("SIGINT", 0));
