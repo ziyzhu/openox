@@ -60,6 +60,7 @@ private fun state(status: String): String = when {
 }
 
 internal fun LocalHost.status(session: Session?, unread: Boolean): String = when {
+    session?.prompt != null -> if (session.prompt?.approval == true) "awaiting.approval" else "awaiting.reply"
     session?.running == true -> if (session.live.text().isEmpty()) "thinking" else "streaming"
     session?.ending is Ending.Stopped -> "stopped"
     session?.ending is Ending.Failed -> "failed"
