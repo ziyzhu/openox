@@ -122,7 +122,7 @@ class ServiceTools(
             ?: apis?.find(arguments.required("domain"))?.let { apis.inspect(it, it.domain in attached(conversation), arguments.string("cursor")) }
             ?: arguments.required("domain").takeIf { it.startsWith("ios:") }?.let { natives?.find(it) }?.let { natives!!.inspect(it, it.domain in attached(conversation)) }
             ?: inspect(conversation, arguments)
-        "ox.service.validate" -> services.validate(arguments.required("domain"))
+        "ox.service.validate" -> services.validateService(arguments.required("domain"))
         "ox.service.update" -> update(conversation, arguments)
         "ox.service.delete" -> delete(conversation, arguments)
         "ox.service.create" -> {

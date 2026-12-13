@@ -5,6 +5,7 @@ import ai.openox.ox.runtime.agent.AssistantMessage
 import ai.openox.ox.runtime.agent.ToolCall
 import ai.openox.ox.runtime.agent.ToolResultMessage
 import ai.openox.ox.runtime.files.FileItem
+import ai.openox.ox.runtime.services.ServiceControl
 import ai.openox.ox.runtime.vm.Actions
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -496,10 +497,9 @@ class ConversationDocument(turns: List<Turn> = emptyList()) {
                         }
                         is ExecutionEffect.ServiceControl -> {
                             domain ?: continue
-                            if (effect.value["domain"].string() != domain) continue
-                            val type = effect.value["type"].string()
-                            if ((invocation.name == Actions.serviceLogin && type == "signIn") || (invocation.name == Actions.serviceSolve && type == "botControl") ||
-                                (invocation.name == Actions.servicePayment && type == "payment")) return true
+                            val control = ServiceControl.decode(effect.value)?.takeIf { it.domain == domain } ?: continue
+                            if ((invocation.name == Actions.serviceLogin && control is ServiceControl.Login) || (invocation.name == Actions.serviceSolve && control is ServiceControl.BotControl) ||
+                                (invocation.name == Actions.servicePayment && control is ServiceControl.Payment)) return true
                         }
                         is ExecutionEffect.Shoveler -> if (invocation.name == Actions.widgetShoveler) return true
                         is ExecutionEffect.Video -> if (invocation.name == Actions.widgetVideo) return true

@@ -1,11 +1,8 @@
 package ai.openox.ox.runtime.services.native
 
-import ai.openox.ox.runtime.services.ServiceManifest
 import ai.openox.ox.runtime.services.repository.Repository
 import ai.openox.ox.runtime.vm.OxFunctionError
 import android.content.Context
-import java.io.File
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -41,10 +38,8 @@ class NativeServiceOperations(
     internal val maps = MapProvider(context)
     internal val notifications = NotificationProvider(context)
 
-    suspend fun services(): List<Service> = repository.monoRepository().active.filterValues { it.kind == Repository.ServiceKind.IOS }.mapNotNull { (domain, source) ->
-        runCatching { Json.parseToJsonElement(File(source.root, "service.json").readText()) as JsonObject }.getOrNull()
-            ?.let { Service(domain, ServiceManifest.localized(it, locale())) }
-    }.sortedBy { it.domain }
+    suspend fun services(): List<Service> =
+        NativeServiceCatalog.definitions(repository.monoRepository().active.filterValues { it.kind == Repository.ServiceKind.IOS }, locale()).sortedBy { it.domain }
 
     suspend fun find(domain: String): Service? = services().firstOrNull { it.domain == domain.trim().lowercase() || it.domain == "ios:${domain.trim().lowercase()}" }
 

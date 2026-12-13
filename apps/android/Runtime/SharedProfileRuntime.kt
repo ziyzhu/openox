@@ -48,6 +48,7 @@ import ai.openox.ox.runtime.rpc.serve
 import ai.openox.ox.runtime.services.ServiceBundle
 import ai.openox.ox.runtime.services.ServiceIcons
 import ai.openox.ox.runtime.services.ServiceTools
+import ai.openox.ox.runtime.services.check
 import ai.openox.ox.runtime.services.Services
 import ai.openox.ox.runtime.services.native.DeviceFolderStore
 import ai.openox.ox.runtime.services.string
@@ -266,6 +267,7 @@ class LocalHost private constructor(context: Context) : HostLink {
                 },
                 http = providers.http,
                 names = { runCatching { ServicePreferences.load(File(activeProfile.stateRoot, "services.json")).names }.getOrDefault(emptyMap()) },
+                locale = { AppLocale.get(application).serviceLocale(AppRegion.get(application).region.value) },
             ),
             apis = ApiServices(
                 repository = repository,
