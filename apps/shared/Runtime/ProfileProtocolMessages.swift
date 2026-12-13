@@ -33,7 +33,6 @@ extension ProfileProtocol {
                                       conversationId: binding.conversationID, model: binding.model.map { "\($0.provider)/\($0.id)" })
                 },
                 pinned: summary.pinned,
-                scheduled: summary.scheduled,
                 status: summary.status,
                 parentId: summary.parentID?.uuidString
             )
@@ -50,7 +49,6 @@ extension ProfileProtocol {
         let state: String
         let agent: ConversationAgent?
         let pinned: Bool
-        let scheduled: Bool
         let status: String
         let parentId: String?
     }

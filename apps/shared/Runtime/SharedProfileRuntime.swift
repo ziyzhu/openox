@@ -111,7 +111,6 @@ final class SharedProfileRuntime {
                 state: (activities[summary.id] ?? .idle(.read)).label,
                 agent: summary.remoteAgent,
                 pinned: summary.isFavorite,
-                scheduled: summary.scheduleID != nil,
                 status: activities[summary.id].map(ProfileProtocol.statusName) ?? (summary.hasUnreadResponse ? "unread" : "read"),
                 parentID: summary.parentID
             )

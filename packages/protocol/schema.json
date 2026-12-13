@@ -1288,9 +1288,6 @@
         "pinned": {
           "type": "boolean"
         },
-        "scheduled": {
-          "type": "boolean"
-        },
         "status": {
           "type": "string"
         },

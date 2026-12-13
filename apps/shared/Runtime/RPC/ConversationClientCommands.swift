@@ -173,7 +173,7 @@ extension ProfileProtocol {
                 Log.agent.info("ProfileRPC.\(command) id=\(reply.id) conversation=\(conversation.id)")
                 try await body(conversation)
             } catch {
-                Log.agent.warning("ProfileRPC.\(command) failed id=\(reply.id) error=\(error.localizedDescription)")
+                Log.agent.warning("ProfileRPC.\(command) failed id=\(reply.id)", error: error)
                 reply.failure(error.localizedDescription)
             }
         }
@@ -206,7 +206,7 @@ extension ProfileProtocol {
             let layout: ContextLayout?
             do { layout = try await conversation.contextLayout() } catch {
                 layout = nil
-                Log.agent.info("ProfileRPC.conversations.usage layoutUnavailable conversation=\(conversation.id) error=\(LogPrivacy.text(error.localizedDescription, limit: 200))")
+                Log.agent.info("ProfileRPC.conversations.usage layoutUnavailable conversation=\(conversation.id)", error: error)
             }
             let fill = conversation.latestContextFill
             let models: [ConversationUsageResult.ModelRow] = usage.models.map {
@@ -346,7 +346,7 @@ extension ProfileProtocol {
                 conversation.enqueue(command.text, attachments: files, skillInvocation: invocation)
                 reply.success(SendConversationResult(conversationId: conversation.id.uuidString, outcome: .queued))
             } catch {
-                Log.agent.warning("ProfileRPC.conversations.send failed id=\(reply.id) error=\(error.localizedDescription)")
+                Log.agent.warning("ProfileRPC.conversations.send failed id=\(reply.id)", error: error)
                 reply.failure(error.localizedDescription)
             }
         }

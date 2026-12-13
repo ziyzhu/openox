@@ -109,7 +109,7 @@ export const Schemas = {
     lastActivity: Type.Union([S(), Type.Null()]), active: B(),
     state: optional(S({ enum: ["read", "unread", "stopped", "failed", "running", "awaiting"] })),
     agent: optional(R("ConversationAgent")),
-    pinned: optional(B()), scheduled: optional(B()), status: optional(S()), parentId: optional(S()),
+    pinned: optional(B()), status: optional(S()), parentId: optional(S()),
   }),
   ConversationAgent: object("ConversationAgent", { name: S(), endpoint: S(), conversationId: optional(S()), model: optional(S()) }),
   AgentModelRow: object("AgentModelRow", { provider: S(), id: S(), name: S(), reasoning: B() }),
