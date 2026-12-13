@@ -134,7 +134,6 @@ actor Repository {
         var services: [Service]
         var skills: [String] = []
         var validators: [String]? = nil
-        var tests: [String]? = nil
 
         static func empty(named name: String) -> Package {
             Package(version: RuntimeProtocols.repository.last!, name: name, contentHash: nil, services: [])

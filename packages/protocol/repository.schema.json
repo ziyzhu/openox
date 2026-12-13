@@ -53,15 +53,6 @@
             "maxLength": 200
           },
           "maxItems": 16
-        },
-        "tests": {
-          "type": "array",
-          "items": {
-            "type": "string",
-            "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[A-Za-z0-9._/-]+\\.json$",
-            "maxLength": 200
-          },
-          "maxItems": 16
         }
       },
       "additionalProperties": false,

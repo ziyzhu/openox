@@ -31,7 +31,7 @@ permission for the terminal or agent host.
 ```sh
 ox --repository <path-or-url> repository inspect
 ox --repository <path-or-url> repository validate [--json]
-ox --profile <ws-url> --repository <path> repository test [--install] [--accounts <file>] [--service <id>,...] [--action <id>,...] [--case <name>,...] [--json]
+ox --profile <ws-url> --repository <path> repository test [--install] [--service <id>,...] [--action <id>,...] [--spec <name>,...] [--json]
 ox --repository <git-url> repository verify
 ox --repository <path-or-url> repository serve [--port 8100]
 ox --repository <path-or-url> repository services [domain] [--json]
@@ -39,7 +39,7 @@ ox --repository <path-or-url> repository actions <domain> [--json]
 ox --repository <path-or-url> repository skills [name] [--json]
 ```
 
-`repository validate` runs base checks (warnings) and the repository's `validators` modules (each exports `checks`); errors fail it. `repository test` runs the read-only cases from the repository's `tests` files on real pages in that Profile, using whatever account the page is signed into, and reports pass, fail, signed-out or skipped. `--install` copies the selected services into the Profile's Local repository and validates them first; without it the Profile must already have them. Cases may only use list/get/search/check/read actions that need no approval, on a page within the service domain. A case can declare `account.requires` capabilities (for example `membership`); the runner matches them against the signed-in session in a device-local accounts file (`--accounts`, `OX_TEST_ACCOUNTS`, default `~/.ox/test-accounts.json`: `{version: 1, accounts: [{service, session, capabilities}]}`) and reports `no-account` when they are missing. The file holds no credentials; sign accounts in on the Profile.
+`repository validate` runs base checks (warnings) and the repository's `validators` modules (each exports `checks`); errors fail it. `repository test` runs each web service's `specs.json`: `{version: 1, specs: [{name, page, action, input?, returns | fails}]}`. A spec opens `page` (on the service domain), calls a read-only `action` (list/get/search/check/read, no approval) with `input`, using the page's signed-in account when the action requires auth, and expects either `returns`, a JSON Schema the output must match, or `fails`, an error code the action must raise. Paged list actions also get unique-id, bad-cursor and limit-1 paging checks derived from their contract. Errors ending in `_REQUIRED` (for example `MEMBERSHIP_REQUIRED`) and a missing session report `blocked`, not `fail`. `--install` copies the selected services into the Profile's Local repository and validates them first. `repository validate` warns about read-only actions without a spec.
 
 For live candidate comparison, use `ox vm call ox.repository.conflicts --args '{"purpose":"Compare service sources","service":"<domain>","compare":true}'`. It returns complete per-candidate file hashes and sizes without changing active sources or reloading services. Never use `ox.repository.resolve` merely to compare copies; comparison errors do not establish equality.
 
