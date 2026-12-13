@@ -4,6 +4,7 @@ import ai.openox.ox.platform.models.JSONSchemaValidator
 import ai.openox.ox.runtime.durable.AgentRuntimeException
 import ai.openox.ox.runtime.vm.ToolCatalog
 import java.util.UUID
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -51,8 +52,10 @@ class CanvasServiceCatalog private constructor(val schemas: JsonObject) {
                 put("type", "string")
                 put("description", "Optional execution URL override within the service domain.")
             })
+            val required = JsonArray((input["required"] as? JsonArray).orEmpty().filter { it != JsonPrimitive("frameId") })
+            val canvasInput = JsonObject(input + ("properties" to JsonObject(properties)) + ("required" to required))
             schemas["ox.service.invoke"] = JsonObject(
-                invoke + ("inputSchema" to JsonObject(input + ("properties" to JsonObject(properties)))) +
+                invoke + ("inputSchema" to canvasInput) +
                     ("description" to JsonPrimitive("Invoke an attached service action. HTML uses Ox-managed website routing; session selects account/context and pageUrl optionally selects the destination.")),
             )
             return JsonObject(schemas)

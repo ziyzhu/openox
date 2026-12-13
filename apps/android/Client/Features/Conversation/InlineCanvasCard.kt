@@ -4,7 +4,7 @@ import ai.openox.ox.R
 import ai.openox.ox.client.ui.GlassCircleButton
 import ai.openox.ox.client.ui.LocalOxColors
 import ai.openox.ox.client.ui.OxSpacing
-import ai.openox.ox.android.remote.PendingPrompt
+import ai.openox.ox.client.features.files.CanvasInteractionView
 import ai.openox.ox.diagnostics.OxLog
 import ai.openox.ox.runtime.LocalHost
 import ai.openox.ox.runtime.canvas.CanvasWebBridge
@@ -40,7 +40,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -100,7 +99,7 @@ fun InlineCanvasCard(file: FileRef, onOpenFile: ((FileRef) -> Unit)? = null) {
                 is InlineCanvasSession.Phase.Failed -> InlineCanvasPlaceholder(current.message, isFailure = true)
             }
         }
-        loaded?.canvas?.let { CanvasInteraction(it) }
+        loaded?.canvas?.let { CanvasInteractionView(it) }
         val open: (() -> Unit)? = when {
             loaded != null && phase == InlineCanvasSession.Phase.Ready -> ({
                 presented = true
@@ -134,17 +133,6 @@ fun InlineCanvasCard(file: FileRef, onOpenFile: ((FileRef) -> Unit)? = null) {
             }
         }
     }
-}
-
-@Composable
-private fun CanvasInteraction(canvas: HTMLView) {
-    val interaction by canvas.interaction.collectAsState()
-    val current = interaction ?: return
-    val prompt = when (current) {
-        is HTMLView.Interaction.Approval -> PendingPrompt(current.id.toString(), current.request.prompt, current.request.options, allowsCustomAnswer = false, requiresApp = true)
-        is HTMLView.Interaction.Choice -> PendingPrompt(current.id.toString(), current.prompt, current.options, allowsCustomAnswer = false, requiresApp = true)
-    }
-    UserInputRequestCard(prompt, onAnswer = { canvas.resolveInteraction(current.id, it) })
 }
 
 @Composable

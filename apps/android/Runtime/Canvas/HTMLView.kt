@@ -6,6 +6,19 @@ import ai.openox.ox.runtime.durable.AgentRuntimeException
 import ai.openox.ox.runtime.files.FileStore
 import ai.openox.ox.runtime.services.ActionApproval
 import ai.openox.ox.runtime.services.ActionPolicy
+import ai.openox.ox.runtime.services.Service
+import ai.openox.ox.runtime.services.ServiceControl
+import ai.openox.ox.runtime.services.ServiceDefinition
+import ai.openox.ox.runtime.services.invokeAction
+import ai.openox.ox.runtime.services.string
+import ai.openox.ox.runtime.services.web.BrowserPages
+import ai.openox.ox.runtime.services.web.present
+import ai.openox.ox.runtime.services.web.WebSessionContract
+import ai.openox.ox.runtime.vm.OxFunctionError
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import ai.openox.ox.runtime.services.mcp.RemoteMCPFile
 import ai.openox.ox.runtime.vm.ExecutionBudget
 import java.io.File
@@ -41,6 +54,7 @@ class HTMLView(val title: String, private val host: LocalHost) {
         val id: UUID
 
         class Approval(val request: ActionApproval.Request, override val id: UUID = UUID.randomUUID()) : Interaction
+        class Control(override val id: UUID, val control: ServiceControl, val service: Service) : Interaction
         class Choice(override val id: UUID, val prompt: String, val options: List<String>) : Interaction
     }
 
@@ -54,6 +68,7 @@ class HTMLView(val title: String, private val host: LocalHost) {
     private val pending = AtomicInteger(0)
     private val requestTimes = ArrayDeque<Long>()
     private val serial = Mutex()
+    private val servicePages = HashMap<String, String>()
     private var outputs = 0
     private var outputBytes = 0
 
@@ -120,7 +135,7 @@ class HTMLView(val title: String, private val host: LocalHost) {
         val purpose = (arguments["purpose"] as? kotlinx.serialization.json.JsonPrimitive)?.content
         OxLog.info("Canvas.invoke", "caller" to id, "request" to invocation, "function" to function, "purpose" to purpose)
         return try {
-            val result = withContext(Dispatchers.Default) { host.services.call(number, function, JsonObject(arguments - "pageUrl"), ExecutionBudget(60.seconds)) }
+            val result = withContext(Dispatchers.Default) { invoke(function, arguments) }
             OxLog.info("Canvas.result", "caller" to id, "request" to invocation, "outcome" to "succeeded")
             result
         } catch (error: CancellationException) {
@@ -129,6 +144,70 @@ class HTMLView(val title: String, private val host: LocalHost) {
             OxLog.info("Canvas.result", "caller" to id, "request" to invocation, "outcome" to "failed", "error" to error.message)
             throw error
         }
+    }
+
+    private suspend fun serviceFrame(service: ServiceDefinition, url: String? = null): String = withContext(Dispatchers.Main.immediate) {
+        val pages = BrowserPages.get(host.application)
+        val existing = servicePages[service.domain]?.let { pageID ->
+            pages.store.sessions.firstOrNull { it.id == pageID && it.isOpen && it.scopeID == number }
+        }
+        if (existing != null && url == null) {
+            pages.frames(number, existing.id).firstOrNull { service.owns(it.host) }?.let { return@withContext it.id }
+        }
+        val opened = pages.open(number, url ?: service.manifest.string("baseUrl") ?: "https://${service.domain}/")
+        val pageID = opened.string("pageId") ?: throw AgentRuntimeException("Page unavailable")
+        servicePages.put(service.domain, pageID)?.takeIf { it != pageID }?.let { pages.close(number, it) }
+        opened.string("mainFrameId") ?: throw AgentRuntimeException("Page unavailable")
+    }
+
+    private suspend fun invoke(function: String, arguments: JsonObject): JsonElement? {
+        val name = arguments.string("name")
+        if (function != "ox.service.invoke" || name?.startsWith("web:") != true) {
+            return host.services.call(number, function, JsonObject(arguments - "pageUrl"), ExecutionBudget(60.seconds))
+        }
+        val domain = name.split(':').getOrNull(1) ?: throw AgentRuntimeException("Invalid service action")
+        val definition = host.services.resolveExisting(domain)
+        if (name.substringAfterLast(':') == ServiceDefinition.LOGIN) {
+            val service = Service.web(definition)
+            val control = ServiceControl.Login(service.domain, service.title)
+            if (waitForInteraction(Interaction.Control(UUID.randomUUID(), control, service)) == null) {
+                throw OxFunctionError("handoff_incomplete", "Login did not finish")
+            }
+            return buildJsonObject { put("state", loginState(definition)) }
+        }
+        val frame = serviceFrame(definition, arguments.string("pageUrl"))
+        val input = JsonObject(arguments - "pageUrl" + ("frameId" to JsonPrimitive(frame)))
+        return try {
+            host.services.invokeAction(number, input)
+        } catch (error: OxFunctionError) {
+            if (error.code != "authentication_required") throw error
+            val service = Service.web(definition)
+            val control = ServiceControl.Login(service.domain, service.title)
+            if (waitForInteraction(Interaction.Control(UUID.randomUUID(), control, service)) == null) throw error
+            val freshFrame = serviceFrame(definition)
+            host.services.invokeAction(number, JsonObject(input + ("frameId" to JsonPrimitive(freshFrame))))
+        }
+    }
+
+    private suspend fun loginState(definition: ServiceDefinition): String {
+        val pages = BrowserPages.get(host.application)
+        val result = host.services.invokeAction(number, definition, pages.frame(number, serviceFrame(definition)), ServiceDefinition.LIST_SESSIONS, JsonObject(emptyMap()))
+        WebSessionContract.validateSessions(result, definition.domain)
+        val sessions = result as? JsonArray
+        return if (sessions.isNullOrEmpty()) Service.LoginState.SignedOut.raw else Service.LoginState.SignedIn.raw
+    }
+
+    suspend fun performControl(control: ServiceControl, service: Service): JsonElement? {
+        requireRunning()
+        if (control !is ServiceControl.Login) return null
+        val definition = (service.implementation as? Service.Implementation.Web)?.definition ?: return null
+        val frame = serviceFrame(definition)
+        val pages = BrowserPages.get(host.application)
+        host.services.invokeAction(number, definition, pages.frame(number, frame), ServiceDefinition.LOGIN, JsonObject(emptyMap()))
+        val pageID = servicePages[service.domain] ?: return null
+        if (BrowserPages.get(host.application).present(number, pageID) != "completed") return null
+        val state = loginState(definition)
+        return if (Service.LoginState.of(state).isAuthenticated) buildJsonObject { put("state", state) } else null
     }
 
     fun close() {

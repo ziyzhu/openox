@@ -23,6 +23,17 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
+import ai.openox.ox.client.ui.ChipButton
+import ai.openox.ox.diagnostics.OxLog
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,8 +70,12 @@ sealed interface ServiceControl {
 
 val LocalServiceRows = compositionLocalOf { emptyList<ServiceRow>() }
 
+private enum class ServiceControlPhase { Ready, Working, Completed }
+
 @Composable
-fun ServiceControlView(control: ServiceControl) {
+fun ServiceControlView(control: ServiceControl, login: (suspend (String) -> Boolean)? = null, onResolved: ((JsonElement?) -> Unit)? = null) {
+    var phase by remember(control) { mutableStateOf(ServiceControlPhase.Ready) }
+    val scope = rememberCoroutineScope()
     val service = LocalServiceRows.current.firstOrNull { it.domain == control.domain }
     val name = control.serviceName ?: service?.title ?: control.domain
     val message = stringResource(
@@ -98,9 +113,33 @@ fun ServiceControlView(control: ServiceControl) {
                 )
             }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(message, style = MaterialTheme.typography.bodySmall, color = LocalOxColors.current.secondary, maxLines = 2)
+        }
+        if (control is ServiceControl.Login && login != null && onResolved != null && phase != ServiceControlPhase.Completed) {
+            if (phase == ServiceControlPhase.Ready) {
+                ChipButton(stringResource(R.string.dismiss), "conversation.attach.loginDismiss.${control.domain}") { onResolved(null) }
+            }
+            ChipButton(
+                stringResource(if (phase == ServiceControlPhase.Working) R.string.canvas_logging_in else R.string.awaiting_login),
+                "conversation.attach.${if (phase == ServiceControlPhase.Working) "loginProgress" else "login"}.${control.domain}",
+                enabled = phase == ServiceControlPhase.Ready,
+            ) {
+                phase = ServiceControlPhase.Working
+                scope.launch {
+                    val completed = try {
+                        login(control.domain)
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        OxLog.error("ServiceControl.login failed", error, "domain" to control.domain)
+                        false
+                    }
+                    phase = if (completed) ServiceControlPhase.Completed else ServiceControlPhase.Ready
+                    onResolved(if (completed) JsonNull else null)
+                }
+            }
         }
     }
 }
