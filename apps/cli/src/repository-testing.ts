@@ -58,9 +58,15 @@ if (checks.includes("paging")) {
   if (!items || items.length < 2) add("skipped", "paging needs at least two items");
   else {
     const small = await call(test.action, { ...input, limit: 1 }, session);
-    const next = small.value?.nextCursor ? await call(test.action, { ...input, cursor: small.value.nextCursor }, session) : null;
+    let next = null, cursor = small.value?.nextCursor, empty = 0;
+    while (cursor && empty < 10) {
+      next = await call(test.action, { ...input, cursor }, session);
+      if (next.error || next.value?.items?.length) break;
+      empty++;
+      cursor = next.value?.nextCursor;
+    }
     const ok = small.value?.items?.length === 1 && small.value.nextCursor && next?.value?.items?.length > 0 && next.value.items[0]?.id !== small.value.items[0]?.id;
-    add(ok ? "pass" : "fail", small.error ?? next?.error ?? ("limit=1 returned " + small.value?.items?.length + " items, next page " + (next?.value?.items?.length ?? "missing")));
+    add(ok ? "pass" : "fail", small.error ?? next?.error ?? ("limit=1 returned " + small.value?.items?.length + " items, next item " + (next?.value?.items?.[0]?.id === small.value?.items?.[0]?.id ? "repeated" : next?.value?.items?.length ? "distinct" : "missing") + (empty ? " after " + empty + " empty page(s)" : "")));
   }
 }
 if (checks.includes("badCursor")) {
