@@ -1,5 +1,6 @@
 package ai.openox.ox.runtime.rpc
 
+import ai.openox.ox.client.automation.ClientAutomation
 import ai.openox.ox.BuildConfig
 import ai.openox.ox.android.remote.HostError
 import ai.openox.ox.diagnostics.OxLog
@@ -94,6 +95,7 @@ internal suspend fun LocalHost.serve(method: String, params: JsonObject, fromApp
             "debug.artifacts.bootstrap" -> handleBootstrapFiles(params)
             "debug.artifacts.write" -> handleWriteFile(params)
             "debug.durable.storage" -> handleDurableStorage(params)
+            in ClientAutomation.methods -> ClientAutomation.perform(application, method, params)
             else -> throw HostError.Rpc(METHOD_NOT_FOUND, "$method is not available on this device yet")
         }
     } catch (error: CancellationException) {

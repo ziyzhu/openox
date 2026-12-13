@@ -252,6 +252,8 @@ data class ServiceRow(
     val queuedInvocations: Int = 0,
     val pageCount: Int = 0,
     val favicon: String? = null,
+    val manifest: JsonObject? = null,
+    val actions: List<JsonObject> = emptyList(),
 )
 
 @Serializable

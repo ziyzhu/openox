@@ -7,7 +7,7 @@ import ai.openox.ox.client.HostViewModel
 import ai.openox.ox.client.features.conversation.CompletionBanner
 import ai.openox.ox.client.features.onboarding.HostScreen
 import ai.openox.ox.client.features.settings.Appearance
-import ai.openox.ox.client.ui.BrowserOverlay
+import ai.openox.ox.client.features.services.AppPresentations
 import ai.openox.ox.client.ui.OxTheme
 import ai.openox.ox.client.ui.Toast
 import ai.openox.ox.client.ui.ToastHost
@@ -69,6 +69,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object RepositoriesRoute
 
 @Serializable data object LogsRoute
+@Serializable data object NotificationsRoute
 
 @Serializable data object PermissionsRoute
 
@@ -118,7 +119,7 @@ fun OxApp(shared: StateFlow<SharedContent?>, onShareConsumed: () -> Unit, hostMo
         }
 
         Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
-            BrowserOverlay()
+            AppPresentations()
             ai.openox.ox.platform.UserInputModal.Host()
             NavHost(
                 navController = navigation,

@@ -1,5 +1,6 @@
 package ai.openox.ox.android
 
+import ai.openox.ox.client.automation.ClientAutomation
 import ai.openox.ox.BuildConfig
 import ai.openox.ox.client.app.OxApp
 import ai.openox.ox.diagnostics.LogFile
@@ -43,6 +44,7 @@ class MainActivity : ComponentActivity() {
         lifecycle.addObserver(LogFile.flushObserver)
         lifecycle.addObserver(ai.openox.ox.runtime.conversations.ConversationFeedback.observer)
         FolderPicker.attach(chooseFolder)
+        ClientAutomation.stageShare = { shared.value = it }
         ai.openox.ox.runtime.services.native.NativePermission.attach(requestPermissions)
         if (savedInstanceState == null) receive(intent)
         probe(intent)
@@ -54,6 +56,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         FolderPicker.detach(chooseFolder)
+        ClientAutomation.stageShare = null
         ai.openox.ox.runtime.services.native.NativePermission.detach(requestPermissions)
         super.onDestroy()
     }

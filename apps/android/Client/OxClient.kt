@@ -1,6 +1,7 @@
 package ai.openox.ox.client
 
 import ai.openox.ox.client.features.conversation.ChatModel
+import ai.openox.ox.client.features.services.ServiceListOrder
 import ai.openox.ox.client.ui.Toast
 import ai.openox.ox.diagnostics.OxLog
 import ai.openox.ox.runtime.LocalHost
@@ -173,7 +174,7 @@ class HostViewModel(application: Application) : AndroidViewModel(application) {
         OxLog.info("skills.loaded", "count" to _skills.value.size)
     }
 
-    fun loadServices() = load("services.list") { client -> _services.value = client.listServices().sortedBy { it.title.lowercase() } }
+    fun loadServices() = load("services.list") { client -> _services.value = client.listServices().sortedWith(serviceOrder) }
 
     fun reloadService(service: ServiceRow) = serviceAction("services.reload", service) { it.reloadService(service.domain) }
 
@@ -186,7 +187,7 @@ class HostViewModel(application: Application) : AndroidViewModel(application) {
                 action(client)
                 OxLog.info(event, "domain" to service.domain)
                 _events.send(HostEvent.Toast(service.title, error = false))
-                _services.value = client.listServices().sortedBy { it.title.lowercase() }
+                _services.value = client.listServices().sortedWith(serviceOrder)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -308,6 +309,7 @@ class HostViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private companion object {
+        val serviceOrder = compareBy<ServiceRow>({ ServiceListOrder.rank(it.domain) }, { it.title.lowercase() })
         const val ENDPOINT_KEY = "endpoint"
         const val KEEPALIVE_SECONDS = 15L
         val LIST_POLL = 4.seconds

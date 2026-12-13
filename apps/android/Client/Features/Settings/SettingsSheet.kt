@@ -67,6 +67,7 @@ import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.Lan
 import androidx.compose.material.icons.outlined.SettingsRemote
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PhoneIphone
 import androidx.compose.material.icons.outlined.Tune
@@ -167,6 +168,7 @@ sealed interface SettingsPage {
     data object Logs : SettingsPage
     data object Permissions : SettingsPage
     data object Secrets : SettingsPage
+    data object Notifications : SettingsPage
 }
 
 @Composable
@@ -232,6 +234,7 @@ fun SettingsScreen(model: SettingsViewModel, environment: SettingsEnvironment, p
         SettingsGroup(stringResource(R.string.app)) {
             if (local) SettingsRow(Icons.Outlined.Language, stringResource(R.string.language), value = language.displayName, tag = "settings.language") { choosingLanguage = true }
             SettingsRow(Icons.Outlined.Palette, stringResource(R.string.appearance), value = stringResource(environment.appearance.label), tag = "settings.appearance") { choosingAppearance = true }
+            SettingsRow(Icons.Outlined.Notifications, stringResource(R.string.notifications), tag = "settings.notifications") { environment.onOpen(SettingsPage.Notifications) }
             if (model.supports("logs.list")) {
                 SettingsRow(Icons.AutoMirrored.Outlined.Article, stringResource(R.string.logs), tag = "settings.logs") { environment.onOpen(SettingsPage.Logs) }
             }

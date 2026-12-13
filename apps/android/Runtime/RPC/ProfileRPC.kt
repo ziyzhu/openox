@@ -54,7 +54,11 @@ object ProfileRPC {
         Method.InvokeAction, Method.Evaluate, Method.RefreshServiceAuth, Method.SyncServices, Method.VmInspect, Method.VmFunctions, Method.VmCall,
         Method.VmEval, Method.ListAgents, Method.AddAgent, Method.RemoveAgent, Method.ListAgentConversations, Method.ConversationRepositoryStatus,
         Method.ConversationRepositoryDiff, Method.ConversationRepositorySwitch,
-    ) + if (BuildConfig.DEBUG) listOf(Method.SetRegion, Method.SetKey, Method.BootstrapFiles, Method.WriteFile, Method.DurableStorage) else emptyList()
+    ) + if (BuildConfig.DEBUG) listOf(
+        Method.SetRegion, Method.SetKey, Method.BootstrapFiles, Method.WriteFile, Method.DurableStorage,
+        Method.GetComposerFormatting, Method.SetComposerDraft, Method.SetComposerMarkedText, Method.SetPasteboardImage,
+        Method.SetPasteboardRichText, Method.StageSharedNote, Method.SetEditDraft,
+    ) else emptyList()
 
     suspend fun handle(data: String, host: LocalHost): String? {
         val value = runCatching { json.parseToJsonElement(data) }.getOrNull() ?: return failure(null, PARSE_ERROR, "Parse error").toString()
