@@ -341,7 +341,23 @@ final class Conversation: Identifiable {
     @ObservationIgnored let virtualMachine: VirtualMachine
 
     func runDebugSnippet(_ source: String) async throws -> VirtualMachineOutput {
-        try await virtualMachine.run(source: source, bridge: self)
+        guard !isBusy else { return try await virtualMachine.run(source: source, bridge: self) }
+        let runID = RunID()
+        let task = Task { @MainActor [weak self] in
+            guard let self else { throw CancellationError() }
+            defer { finishDebugRun(runID) }
+            return try await virtualMachine.run(source: source, bridge: self)
+        }
+        activeRun = Run(id: runID, task: Task { _ = try? await task.value }, phase: .thinking, activeSubmission: nil)
+        Log.session.info("Conversation.debugRun start id=\(id) run=\(runID.rawValue.uuidString.prefix(8))")
+        return try await task.value
+    }
+
+    private func finishDebugRun(_ runID: RunID) {
+        guard activeRun?.id == runID else { return }
+        activeRun = nil
+        Log.session.info("Conversation.debugRun finish id=\(id) run=\(runID.rawValue.uuidString.prefix(8))")
+        if !submissions.isEmpty { startWorker() }
     }
 
     private(set) var notice = Notice.none

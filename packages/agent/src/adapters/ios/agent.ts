@@ -3,6 +3,7 @@ import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { Context } from "@earendil-works/chord/context";
 import { createModels, createProvider } from "@earendil-works/pi-ai/models";
 import { getCurrentSystemPrompt, getCurrentTools } from "@earendil-works/pi-ai/utils/transcript";
+import { validateToolArguments } from "@earendil-works/pi-ai/utils/validation";
 import type { Model, Tool, Api, ModelThinkingLevel } from "@earendil-works/pi-ai";
 import { AgentDoc, defineExtension, defineTool, type EntryDraft, type UserInput, type ToolExecutionResult, type ToolExecutionMode } from "@earendil-works/pi-durable";
 import { openProfileRuntime, type ProfileRuntime, type ConversationReference, type ConversationHistoryCursor,
@@ -529,7 +530,8 @@ export class IOSAgentAdapter {
     await this.guardProgress(reference);
     return session.resumeExisting(reference, existingID);
   }
-  private async executeNativeTool(name: string, arguments_: unknown, api: ToolExecutionApi, ctx: Context) {
+  private async executeNativeTool(tool: Tool, arguments_: unknown, api: ToolExecutionApi, ctx: Context) {
+    const name = tool.name;
     const session = this.current.session;
     const task = await api.getTask(api.taskId, ctx);
     if (!task || task.kind !== "pi.tool" || task.conversationId !== api.conversationId) throw new Error("Native tool requires its authoritative Pi task");
@@ -544,7 +546,8 @@ export class IOSAgentAdapter {
     const call = assistant.content.find(block => block.type === "toolCall" && block.id === api.callId);
     const ordered = (value: unknown) => JSON.stringify(value, (_, item) => item && typeof item === "object" && !Array.isArray(item)
       ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b))) : item);
-    if (call?.type !== "toolCall" || call.name !== name || ordered(call.arguments) !== ordered(arguments_)) throw new Error("Native tool name/arguments do not match its committed Pi generation");
+    const committed = (): unknown => { try { return validateToolArguments(tool, call as Parameters<typeof validateToolArguments>[1]); } catch { return call?.type === "toolCall" ? call.arguments : undefined; } };
+    if (call?.type !== "toolCall" || call.name !== name || ordered(committed()) !== ordered(arguments_)) throw new Error("Native tool name/arguments do not match its committed Pi generation");
     const boundary = active.messages.indexOf(assistant);
     if (boundary < 0) throw new Error("Native tool assistant is not present in canonical Pi model context");
     const prefix = active.messages.slice(0, boundary);
@@ -714,7 +717,7 @@ export class IOSAgentAdapter {
     const sections = conversationSections(session, prompt, config.promptState, conversation.id, context);
     const extension = defineExtension({ name: extensionName ?? `ox-conversation:${alias.slice(10)}`, sections,
       tools: config.tools.map(tool => defineTool({ ...tool, replay: "unsafe", executionMode: config.toolExecutionMode === "sequential" ? "sequential" : tool.executionMode ?? config.toolExecutionMode ?? "sequential",
-        execute: async (arguments_, api, ctx) => this.executeNativeTool(tool.name, arguments_, api, ctx) })) });
+        execute: async (arguments_, api, ctx) => this.executeNativeTool(tool, arguments_, api, ctx) })) });
     session.registry.install(extension);
     this.attachments.set(conversation.id, { status: "attaching" });
     try {
