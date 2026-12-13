@@ -128,6 +128,9 @@ abstract class AgentBundleTask : DefaultTask() {
     @get:InputFile
     abstract val runtime: RegularFileProperty
 
+    @get:InputFile
+    abstract val canvas: RegularFileProperty
+
     @get:InputFiles
     abstract val contracts: ConfigurableFileCollection
 
@@ -165,6 +168,7 @@ abstract class AgentBundleTask : DefaultTask() {
         providers.get().asFile.copyTo(target.resolve("providers.json"), overwrite = true)
         validation.get().asFile.copyTo(target.resolve("service-validation.js"), overwrite = true)
         runtime.get().asFile.copyTo(target.resolve("service-runtime.js"), overwrite = true)
+        canvas.get().asFile.copyTo(target.resolve("canvas-sdk.js"), overwrite = true)
         contracts.forEach { file -> file.copyTo(target.resolve("contracts/${file.parentFile.name}.json"), overwrite = true) }
         val bundle = output.get().asFile.resolve("services").apply { deleteRecursively() }
         val source = serviceBundle.get().asFile
@@ -181,6 +185,7 @@ val agentBundle = tasks.register<AgentBundleTask>("agentBundle") {
     providers.set(rootProject.layout.projectDirectory.file("../shared/Runtime/ModelProviders/providers.json"))
     validation.set(rootProject.layout.projectDirectory.file("../shared/Resources/PiDurable.bundle/service-validation.js"))
     runtime.set(rootProject.layout.projectDirectory.file("../shared/Runtime/Services/Web/ServiceActionRuntime.js"))
+    canvas.set(rootProject.layout.projectDirectory.file("../shared/Runtime/Canvas/CanvasSDK.js"))
     serviceBundle.set(rootProject.layout.projectDirectory.dir("../shared/Resources/OxServices.bundle"))
     localizations.set(rootProject.layout.projectDirectory.file("../shared/Resources/Localizations/Localizable.xcstrings"))
     providerSchema.set(rootProject.layout.projectDirectory.file("../shared/Runtime/ModelProviders/provider-definition.schema.json"))

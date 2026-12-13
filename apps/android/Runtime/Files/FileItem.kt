@@ -43,3 +43,10 @@ object FileLimits {
     const val PDF_BYTES = 32 * 1024 * 1024
     const val FILE_BYTES = 32 * 1024 * 1024
 }
+
+sealed class FileError(message: String) : Exception(message) {
+    class InvalidFilename(name: String) : FileError(ai.openox.ox.platform.models.L10n.string("Invalid filename: %@").replace("%@", name))
+    class TextNotUTF8 : FileError(ai.openox.ox.platform.models.L10n.string("Text file isn't UTF-8."))
+    class TextTooLarge(bytes: Int, limit: Int) : FileError(ai.openox.ox.platform.models.L10n.string("Text file too large (%lld bytes; limit %lld).").replaceFirst("%lld", "$bytes").replaceFirst("%lld", "$limit"))
+    class FileTooLarge(bytes: Long, limit: Long) : FileError(ai.openox.ox.platform.models.L10n.string("File too large (%lld bytes; limit %lld).").replaceFirst("%lld", "$bytes").replaceFirst("%lld", "$limit"))
+}

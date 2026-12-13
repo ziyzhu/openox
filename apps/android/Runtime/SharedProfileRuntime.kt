@@ -83,6 +83,7 @@ import ai.openox.ox.runtime.storage.AppStoragePaths
 import ai.openox.ox.runtime.storage.ProfileMigrator
 import ai.openox.ox.runtime.storage.StorageMigrator
 import ai.openox.ox.runtime.vm.ToolCatalog
+import ai.openox.ox.runtime.canvas.HTMLView
 import android.content.Context
 import java.io.File
 import java.time.Instant
@@ -256,7 +257,9 @@ class LocalHost private constructor(context: Context) : HostLink {
             services = serviceCatalog,
             preferences = preferences,
             runtime = { ai.openox.ox.runtime.services.web.ServiceActionRuntime.also { it.install(asset("service-runtime.js")) }.library },
-            approver = { conversation, action, prompt, defaultPolicy, args -> approves(conversation, action, prompt, args, defaultPolicy) },
+            approver = { conversation, action, prompt, defaultPolicy, args ->
+                HTMLView.live[conversation]?.approves(action, prompt, args, defaultPolicy) ?: approves(conversation, action, prompt, args, defaultPolicy)
+            },
             exportFile = { conversation, filename, mimeType, bytes -> exportFile(conversation, filename, mimeType, bytes) },
             scratch = { conversation -> files.scratchFolder(conversation) },
             mcp = McpServices(
@@ -281,7 +284,10 @@ class LocalHost private constructor(context: Context) : HostLink {
                 context = application,
                 repository = repository,
                 locale = { AppLocale.get(application).serviceLocale(AppRegion.get(application).region.value) },
-                choose = { conversation, body, options -> ask(conversation, body, options, allowsCustomAnswer = false) },
+                choose = { conversation, body, options ->
+                    val canvas = HTMLView.live[conversation]
+                    if (canvas != null) canvas.choose(body, options) else ask(conversation, body, options, allowsCustomAnswer = false)
+                },
             ),
             readFile = { conversation, path ->
                 val resolved = (runtime.command(buildJsonObject {
@@ -297,7 +303,8 @@ class LocalHost private constructor(context: Context) : HostLink {
                 fileMedia(conversation, resolved).third
             },
             saveFiles = { conversation, outputs ->
-                outputs.map { file -> exportFile(conversation, file.suggestedFilename, file.mimeType, file.data) ?: file.suggestedFilename }
+                HTMLView.live[conversation]?.receiveFiles(outputs)
+                    ?: outputs.map { file -> exportFile(conversation, file.suggestedFilename, file.mimeType, file.data) ?: file.suggestedFilename }
             },
         )
     }

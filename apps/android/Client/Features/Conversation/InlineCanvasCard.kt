@@ -4,7 +4,11 @@ import ai.openox.ox.R
 import ai.openox.ox.client.ui.GlassCircleButton
 import ai.openox.ox.client.ui.LocalOxColors
 import ai.openox.ox.client.ui.OxSpacing
+import ai.openox.ox.android.remote.PendingPrompt
 import ai.openox.ox.diagnostics.OxLog
+import ai.openox.ox.runtime.LocalHost
+import ai.openox.ox.runtime.canvas.CanvasWebBridge
+import ai.openox.ox.runtime.canvas.HTMLView
 import android.annotation.SuppressLint
 import android.content.Context
 import android.view.ViewGroup
@@ -36,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -69,7 +74,8 @@ fun InlineCanvasCard(file: FileRef, onOpenFile: ((FileRef) -> Unit)? = null) {
         phase = try {
             val html = (resolver ?: throw IllegalStateException("No conversation")).read(file).decodeToString()
             OxLog.info("InlineCanvas.loading", "filename" to file.name, "bytes" to html.length)
-            session = InlineCanvasSession(context, html)
+            val canvas = LocalHost.shared(context)?.let { HTMLView(file.name, it) }
+            session = InlineCanvasSession(context, html, canvas, canvas?.script())
             OxLog.info("InlineCanvas.ready", "filename" to file.name)
             InlineCanvasSession.Phase.Ready
         } catch (error: CancellationException) {
@@ -94,6 +100,7 @@ fun InlineCanvasCard(file: FileRef, onOpenFile: ((FileRef) -> Unit)? = null) {
                 is InlineCanvasSession.Phase.Failed -> InlineCanvasPlaceholder(current.message, isFailure = true)
             }
         }
+        loaded?.canvas?.let { CanvasInteraction(it) }
         val open: (() -> Unit)? = when {
             loaded != null && phase == InlineCanvasSession.Phase.Ready -> ({
                 presented = true
@@ -127,6 +134,17 @@ fun InlineCanvasCard(file: FileRef, onOpenFile: ((FileRef) -> Unit)? = null) {
             }
         }
     }
+}
+
+@Composable
+private fun CanvasInteraction(canvas: HTMLView) {
+    val interaction by canvas.interaction.collectAsState()
+    val current = interaction ?: return
+    val prompt = when (current) {
+        is HTMLView.Interaction.Approval -> PendingPrompt(current.id.toString(), current.request.prompt, current.request.options, allowsCustomAnswer = false, requiresApp = true)
+        is HTMLView.Interaction.Choice -> PendingPrompt(current.id.toString(), current.prompt, current.options, allowsCustomAnswer = false, requiresApp = true)
+    }
+    UserInputRequestCard(prompt, onAnswer = { canvas.resolveInteraction(current.id, it) })
 }
 
 @Composable
@@ -165,7 +183,7 @@ private fun InlineCanvasPlaceholder(message: String, isFailure: Boolean) {
 }
 
 /** One sandboxed WebView showing an HTML file, moved between the inline card and the expanded view, as iOS InlineCanvasSession. */
-private class InlineCanvasSession(context: Context, html: String) {
+private class InlineCanvasSession(context: Context, html: String, val canvas: HTMLView?, script: String?) {
     sealed interface Phase {
         data object Loading : Phase
         data object Ready : Phase
@@ -179,7 +197,8 @@ private class InlineCanvasSession(context: Context, html: String) {
         settings.allowContentAccess = false
         webViewClient = WebViewClient()
         setBackgroundColor(android.graphics.Color.TRANSPARENT)
-        loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
+        val bridged = canvas != null && script != null && CanvasWebBridge.install(this, canvas, script)
+        loadDataWithBaseURL(if (bridged) CanvasWebBridge.DOCUMENT_URL else null, html, "text/html", "utf-8", null)
     }
 
     fun attach(): WebView {
@@ -194,6 +213,7 @@ private class InlineCanvasSession(context: Context, html: String) {
     }
 
     fun close() {
+        canvas?.close()
         (view.parent as? ViewGroup)?.removeView(view)
         view.destroy()
     }
