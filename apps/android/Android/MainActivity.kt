@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    private val packages = MutableStateFlow<Uri?>(null)
     private val shared = MutableStateFlow<SharedContent?>(null)
     private val folders = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { FolderPicker.deliver(it) }
     private val chooseFolder: () -> Unit = { folders.launch(null) }
@@ -46,11 +47,11 @@ class MainActivity : ComponentActivity() {
         FolderPicker.attach(chooseFolder)
         ClientAutomation.stageShare = { shared.value = it }
         ai.openox.ox.runtime.services.native.NativePermission.attach(requestPermissions)
-        if (savedInstanceState == null) receive(intent)
+        receive(intent)
         probe(intent)
         overrideEndpoints(intent)
         setContent {
-            OxApp(shared, onShareConsumed = { shared.value = null })
+            OxApp(shared, onShareConsumed = { shared.value = null }, packages = packages, onPackageConsumed = { uri -> if (packages.value == uri) packages.value = null })
         }
     }
 
@@ -83,6 +84,19 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun receive(intent: Intent) {
+        val candidate = when (intent.action) {
+            Intent.ACTION_VIEW -> intent.data
+            Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+            else -> null
+        }
+        if (candidate != null && candidate.scheme in setOf("content", "file")) {
+            val name = runCatching { contentResolver.query(candidate, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null } }.getOrNull() ?: candidate.lastPathSegment.orEmpty()
+            if (name.substringAfterLast('.').lowercase() in setOf("conversation", "chat", "service", "skill")) {
+                packages.value = candidate
+                OxLog.info("PackageImport.received", "source" to name)
+                return
+            }
+        }
         val uris = when (intent.action) {
             Intent.ACTION_SEND -> listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
             Intent.ACTION_SEND_MULTIPLE -> IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()

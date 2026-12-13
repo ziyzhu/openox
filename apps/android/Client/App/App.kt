@@ -81,7 +81,7 @@ internal val slide = spring<IntOffset>(dampingRatio = Spring.DampingRatioNoBounc
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun OxApp(shared: StateFlow<SharedContent?>, onShareConsumed: () -> Unit, hostModel: HostViewModel = viewModel()) {
+fun OxApp(shared: StateFlow<SharedContent?>, onShareConsumed: () -> Unit, packages: StateFlow<android.net.Uri?>? = null, onPackageConsumed: (android.net.Uri) -> Unit = {}, hostModel: HostViewModel = viewModel()) {
     val context = LocalContext.current
     val preferences = remember { context.getSharedPreferences("app", Application.MODE_PRIVATE) }
     var appearance by remember { mutableStateOf(Appearance.entries.firstOrNull { it.key == preferences.getString("appearance", null) } ?: Appearance.System) }
@@ -96,6 +96,7 @@ fun OxApp(shared: StateFlow<SharedContent?>, onShareConsumed: () -> Unit, hostMo
         var sidebarOpen by rememberSaveable { mutableStateOf(false) }
         var bannerNonce by remember { mutableLongStateOf(0) }
         val pendingShare by shared.collectAsStateWithLifecycle()
+        val pendingPackage = packages?.collectAsStateWithLifecycle()?.value
 
         val open = { id: String? ->
             session = ChatSession(id, session.nonce + 1)
@@ -105,6 +106,7 @@ fun OxApp(shared: StateFlow<SharedContent?>, onShareConsumed: () -> Unit, hostMo
         LaunchedEffect(hostModel) {
             hostModel.events.collect { event ->
                 when (event) {
+                    HostEvent.ProfileChanged -> open(null)
                     is HostEvent.Completed -> { banner = event.row; bannerNonce++ }
                     is HostEvent.Toast -> if (event.error) platform.error(event.message) else platform.toast(event.message)
                 }
@@ -159,6 +161,13 @@ fun OxApp(shared: StateFlow<SharedContent?>, onShareConsumed: () -> Unit, hostMo
                     appearance = option
                     preferences.edit { putString("appearance", option.key) }
                 }, onChangeHost = changeHost)
+            }
+            ai.openox.ox.client.features.conversation.PackageImports(pendingPackage, ai.openox.ox.runtime.LocalHost.get(context), onPackageConsumed) { id ->
+                hostModel.useThisDevice()
+                hostModel.refreshConversations()
+                hostModel.loadSkills()
+                hostModel.loadServices()
+                if (id != null) { open(id); navigation.navigate(MainRoute) { popUpTo(0) } }
             }
             ToastHost(toasts, Modifier.align(Alignment.TopCenter))
             CompletionBanner(banner, { row -> banner = null; open(row.id) }, Modifier.align(Alignment.TopCenter))

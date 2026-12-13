@@ -220,7 +220,9 @@ internal fun androidx.navigation.NavGraphBuilder.settingsGraph(
         }
         composable<ProfileRoute> { entry ->
             SettingsHost(navigation, entry, hostModel) { model ->
-                ProfilePage(model, local = hostModel.localHost != null, onOpen = { page ->
+                ProfilePage(model, local = hostModel.localHost != null, packageActions = {
+                    hostModel.localHost?.let { host -> ai.openox.ox.client.features.profile.ProfilePackageActions(host, hostModel) { navigation.navigate(MainRoute) { popUpTo(0) } } }
+                }, onOpen = { page ->
                     navigation.navigate(
                         when (page) {
                             SettingsPage.Memory -> MemoryRoute
