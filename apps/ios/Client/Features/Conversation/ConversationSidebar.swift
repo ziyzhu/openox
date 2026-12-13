@@ -56,7 +56,7 @@ struct ConversationSidebar: View {
             text: $searchQuery,
             isPresented: $searchPresented,
             placement: .toolbar,
-            prompt: Text(A11yLabel.searchConversations),
+            prompt: Text(A11yLabel.search),
             accessibilityIdentifier: A11yID.Sidebar.search
         )
         .searchFocused($searchFocused)
