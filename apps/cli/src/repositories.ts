@@ -31,7 +31,7 @@ const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 export const REPOSITORY_COMMANDS: Record<string, SubCommand> = {
   inspect: { desc: "Inspect a local, localhost, or HTTPS repository", fn: inspectRepository },
   validate: { desc: "Validate a local, localhost, or HTTPS repository", fn: validateRepository },
-  test: { desc: "Run the repository's read-only live tests on a Profile (--profile, --install, --service, --action, --case, --json)", fn: testRepository },
+  test: { desc: "Run the repository's read-only live tests on a Profile (--profile, --install, --accounts, --service, --action, --case, --json)", fn: testRepository },
   verify: { desc: "Verify that a Git URL conforms to the Ox Server IR", fn: verifyRepository },
   serve: { desc: "Serve a local or remote repository on localhost", fn: serveRepository },
 };
@@ -315,7 +315,7 @@ async function validateRepository(args: string[], context: CliContext): Promise<
 }
 
 async function testRepository(args: string[], context: CliContext): Promise<void> {
-  const origin = originArgument(args.filter(argument => argument === "-h" || argument === "--help"), context, "Usage: ox --repository <path-or-url> repository test --profile <ws-url> [--install] [--service <id>,...] [--action <id>,...] [--case <name>,...] [--json]");
+  const origin = originArgument(args.filter(argument => argument === "-h" || argument === "--help"), context, "Usage: ox --repository <path-or-url> repository test --profile <ws-url> [--install] [--accounts <file>] [--service <id>,...] [--action <id>,...] [--case <name>,...] [--json]");
   const selected = await checkout(origin);
   try {
     await runRepositoryTests(selected.root, await readRepository(selected.root), args, context);

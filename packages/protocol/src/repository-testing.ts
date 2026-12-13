@@ -16,6 +16,9 @@ export const RepositoryTestCaseSchema = Type.Object({
   page: Type.String({ pattern: "^https://", maxLength: 2048 }),
   input: Type.Optional(Type.Record(Type.String(), Type.Unknown())),
   checks: Type.Optional(Type.Array(RepositoryTestCheckSchema, { maxItems: 8 })),
+  account: Type.Optional(Type.Object({
+    requires: Type.Array(Type.String({ pattern: "^[a-z][a-z0-9-]{0,39}$" }), { minItems: 1, maxItems: 8 }),
+  }, { additionalProperties: false })),
   rejects: Type.Optional(Type.Array(Type.Object({
     input: Type.Record(Type.String(), Type.Unknown()),
     error: Type.String({ minLength: 1, maxLength: 200 }),
@@ -30,7 +33,21 @@ export const RepositoryTestFileSchema = Type.Object({
 export type RepositoryTestCheck = Static<typeof RepositoryTestCheckSchema>;
 export type RepositoryTestCase = Static<typeof RepositoryTestCaseSchema>;
 export type RepositoryTestFile = Static<typeof RepositoryTestFileSchema>;
-export type RepositoryTestOutcome = "pass" | "fail" | "signed-out" | "skipped";
+export type RepositoryTestOutcome = "pass" | "fail" | "signed-out" | "skipped" | "no-account";
+
+export const RepositoryTestAccountsSchema = Type.Object({
+  version: Type.Literal(1),
+  accounts: Type.Array(Type.Object({
+    service: Type.String({ pattern: "^web:[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$" }),
+    session: Type.String({ minLength: 1, maxLength: 200 }),
+    capabilities: Type.Array(Type.String({ pattern: "^[a-z][a-z0-9-]{0,39}$" }), { maxItems: 16 }),
+  }, { additionalProperties: false }), { maxItems: 200 }),
+}, { additionalProperties: false });
+export type RepositoryTestAccounts = Static<typeof RepositoryTestAccountsSchema>;
+
+export function accountCapabilities(accounts: RepositoryTestAccounts | undefined, service: string, sessionID: string): string[] {
+  return accounts?.accounts.find(account => account.service === service && account.session === sessionID)?.capabilities ?? [];
+}
 export type RepositoryTestResult = { case: string; service: string; action: string; outcome: RepositoryTestOutcome; detail: string };
 
 const READ_ONLY_PREFIXES = ["list", "get", "search", "check", "read"];

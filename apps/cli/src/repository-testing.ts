@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { Value } from "typebox/value";
 import type { ServiceManifest } from "@openox/protocol/manifest";
 import type { RepositoryPackage } from "@openox/protocol/repository";
-import { selectRepositoryTests, validateRepositoryTests, type RepositoryTestCase, type RepositoryTestResult, type RepositoryTestSelection } from "@openox/protocol/repository-testing";
+import { RepositoryTestAccountsSchema, selectRepositoryTests, validateRepositoryTests, type RepositoryTestAccounts, type RepositoryTestCase, type RepositoryTestResult, type RepositoryTestSelection } from "@openox/protocol/repository-testing";
+import { homedir } from "node:os";
 import { callProfile } from "./profile-rpc.ts";
 import { requireEndpoint } from "./profile-request.ts";
 import { VMResultSchema } from "./vm-protocol.ts";
@@ -26,6 +27,9 @@ if (requiresAuth) {
   session = sessions.value?.[0];
   if (sessions.error && /No unique service match|unknown service|not available/i.test(sessions.error)) return [{ outcome: "fail", detail: "service unavailable on this Profile: " + test.service + " (connect or copy the repository first)" }];
   if (!session) return [{ outcome: "signed-out", detail: sessions.error ?? "no signed-in account on " + test.page }];
+  const capabilities = (accounts ?? []).find(account => account.service === test.service && account.session === session.id)?.capabilities ?? [];
+  const missing = (test.account?.requires ?? []).filter(need => !capabilities.includes(need));
+  if (missing.length) return [{ outcome: "no-account", detail: "signed-in account " + session.id + " lacks " + missing.join(", ") + " (record capabilities in the device accounts file)" }];
 }
 const input = test.input ?? {};
 const first = await call(test.action, input, session);
@@ -81,10 +85,11 @@ if (!steps.length) add("pass", items ? items.length + " items" : "completed");
 return steps;
 `;
 
-function selectionArguments(args: string[]): { selection: RepositoryTestSelection; json: boolean; install: boolean; rest: string[] } {
+function selectionArguments(args: string[]): { selection: RepositoryTestSelection; json: boolean; install: boolean; accounts?: string; rest: string[] } {
   const selection: Required<RepositoryTestSelection> = { services: [], actions: [], cases: [] };
   let json = false;
   let install = false;
+  let accounts: string | undefined;
   const rest: string[] = [];
   for (let index = 0; index < args.length; index++) {
     const argument = args[index]!;
@@ -94,14 +99,22 @@ function selectionArguments(args: string[]): { selection: RepositoryTestSelectio
     else if (argument === "--case") selection.cases.push(...value().split(","));
     else if (argument === "--json") json = true;
     else if (argument === "--install") install = true;
+    else if (argument === "--accounts") accounts = value();
     else rest.push(argument);
   }
-  return { selection, json, install, rest };
+  return { selection, json, install, accounts, rest };
 }
 
 export async function runRepositoryTests(root: string, repository: RepositoryPackage, args: string[], context: CliContext): Promise<void> {
-  const { selection, json, install } = selectionArguments(args);
-  if (!context.endpoint) fail("Usage: ox --repository <path> repository test --profile <ws-url> [--install] [--service <id>,...] [--action <id>,...] [--case <name>,...] [--json]");
+  const { selection, json, install, accounts: accountsPath } = selectionArguments(args);
+  const deviceAccounts = accountsPath ?? process.env.OX_TEST_ACCOUNTS ?? join(homedir(), ".ox", "test-accounts.json");
+  let accounts: RepositoryTestAccounts | undefined;
+  if (existsSync(deviceAccounts)) {
+    const raw = JSON.parse(await readFile(deviceAccounts, "utf8"));
+    if (!Value.Check(RepositoryTestAccountsSchema, raw)) fail(`${deviceAccounts} is not a valid test accounts file`);
+    accounts = raw as RepositoryTestAccounts;
+  } else if (accountsPath) fail(`missing accounts file: ${accountsPath}`);
+  if (!context.endpoint) fail("Usage: ox --repository <path> repository test --profile <ws-url> [--install] [--accounts <file>] [--service <id>,...] [--action <id>,...] [--case <name>,...] [--json]");
   const manifests = new Map<string, ServiceManifest>();
   for (const id of repository.services) {
     if (!id.startsWith("web:")) continue;
@@ -143,7 +156,8 @@ return await ox.service.validate({ purpose: "Validate " + domain, domain });`;
   const results: RepositoryTestResult[] = [];
   for (const test of selected) {
     const action = manifests.get(test.service)!.actions.find(candidate => candidate.id === test.action)!;
-    const script = `const test = ${JSON.stringify(test)}; const requiresAuth = ${JSON.stringify(action.requireAuth)};\n${runner}`;
+    const relevant = accounts?.accounts.filter(account => account.service === test.service) ?? [];
+    const script = `const test = ${JSON.stringify(test)}; const requiresAuth = ${JSON.stringify(action.requireAuth || Boolean(test.account))}; const accounts = ${JSON.stringify(relevant)};\n${runner}`;
     let steps: { outcome: RepositoryTestResult["outcome"]; detail: string }[];
     try {
       const result = await callProfile("vm.eval", { sessionId: conversation, script }, 240000, context.endpoint);
