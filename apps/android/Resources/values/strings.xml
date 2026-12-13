@@ -72,12 +72,12 @@
     <string name="steps">Steps</string>
     <string name="thinking_running">Plowing…</string>
     <plurals name="thought_for_minutes">
-        <item quantity="one">Thought for %1$d min %2$d second</item>
-        <item quantity="other">Thought for %1$d min %2$d seconds</item>
+        <item quantity="one">Plowed for %1$d min %2$d second</item>
+        <item quantity="other">Plowed for %1$d min %2$d seconds</item>
     </plurals>
     <plurals name="thought_for">
-        <item quantity="one">Thought for %1$d second</item>
-        <item quantity="other">Thought for %1$d seconds</item>
+        <item quantity="one">Plowed for %1$d second</item>
+        <item quantity="other">Plowed for %1$d seconds</item>
     </plurals>
     <string name="invocation_running">Running…</string>
     <string name="invocation_failed">Failed: %1$s</string>

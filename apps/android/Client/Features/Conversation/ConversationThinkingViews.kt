@@ -1,5 +1,7 @@
 package ai.openox.ox.client.features.conversation
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import ai.openox.ox.R
 import ai.openox.ox.client.ui.LocalOxColors
 import ai.openox.ox.client.ui.OxSheet
@@ -71,7 +73,12 @@ internal fun ThinkingLine(item: TranscriptItem.Thinking, onSteps: (TranscriptIte
                 modifier = Modifier.weight(1f, fill = false),
             )
         } else {
-            ShimmerText(thinkingLabel(item), Modifier.weight(1f, fill = false), lineLimit = 1)
+            val label = thinkingLabel(item)
+            if (label == stringResource(R.string.thinking_running)) {
+                OxWorkingText(Modifier.weight(1f, fill = false).semantics(mergeDescendants = true) { contentDescription = OxWorkingText.accessibilityLabel })
+            } else {
+                ShimmerText(label, Modifier.weight(1f, fill = false), lineLimit = 1)
+            }
         }
         if (item.steps.isNotEmpty()) {
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = LocalOxColors.current.muted, modifier = Modifier.size(22.dp))
