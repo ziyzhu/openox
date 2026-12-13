@@ -2,11 +2,17 @@ import { Type, type Static } from "typebox";
 import { Value } from "typebox/value";
 import type { Action, JSONSchema, ServiceManifest } from "./manifest.ts";
 
+const StateProbeSchema = Type.Object({
+  action: Type.String({ minLength: 1, maxLength: 100 }),
+  input: Type.Optional(Type.Record(Type.String(), Type.Unknown())),
+}, { additionalProperties: false });
+
 const SpecBase = {
   name: Type.String({ minLength: 1, maxLength: 120 }),
   page: Type.String({ pattern: "^https://", maxLength: 2048 }),
   action: Type.String({ minLength: 1, maxLength: 100 }),
   input: Type.Optional(Type.Record(Type.String(), Type.Unknown())),
+  unchanged: Type.Optional(Type.Array(StateProbeSchema, { minItems: 1, maxItems: 4 })),
 };
 
 export const ServiceSpecSchema = Type.Union([
@@ -59,6 +65,11 @@ export function validateServiceSpecs(raw: unknown, service: string, manifest: Se
       if (host !== manifest.domain && !host.endsWith(`.${manifest.domain}`)) errors.push(`${at}: page must be on ${manifest.domain}`);
     } catch { errors.push(`${at}: page must be an absolute URL`); }
     if ("returns" in spec && typeof (spec.returns as JSONSchema).type !== "string" && !("properties" in spec.returns)) errors.push(`${at}: returns must be a JSON Schema for the action's output`);
+    for (const probe of spec.unchanged ?? []) {
+      const reader = manifest.actions.find(candidate => candidate.id === probe.action);
+      if (!reader) errors.push(`${at}: unchanged probe ${probe.action} is not an action`);
+      else if (!isReadOnlyAction(reader)) errors.push(`${at}: unchanged probe ${probe.action} must be read-only`);
+    }
   }
   return errors.length ? { errors } : file;
 }

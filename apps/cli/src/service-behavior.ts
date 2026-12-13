@@ -26,8 +26,12 @@ if (requiresAuth) {
   if (!session) return { signedOut: sessions.error ?? "no signed-in account on " + spec.page };
 }
 const input = spec.input ?? {};
+const canonical = value => JSON.stringify(value, (_, item) => item && typeof item === "object" && !Array.isArray(item) ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) : item);
+const probe = async () => Promise.all((spec.unchanged ?? []).map(async item => { const read = await call(item.action, item.input ?? {}, session); return read.error ? { error: read.error } : { value: canonical(read.value) }; }));
+const before = await probe();
 const result = await call(spec.action, input, session);
-const out = { result };
+const after = await probe();
+const out = { result, state: (spec.unchanged ?? []).map((item, index) => ({ action: item.action, before: before[index], after: after[index] })) };
 if (paged && !result.error && Array.isArray(result.value?.items)) {
   const items = result.value.items;
   out.duplicates = items.length - new Set(items.map(item => item?.id)).size;
@@ -85,6 +89,7 @@ type Observation = {
   result?: { value?: unknown; error?: string };
   duplicates?: number; badCursor?: string | null;
   paging?: { first: string[] | null; next: string[] | null; error: string | null; empty: number };
+  state?: { action: string; before: { value?: string; error?: string }; after: { value?: string; error?: string } }[];
 };
 
 function judge(service: string, spec: ServiceSpec, manifest: ServiceManifest, observed: Observation): ServiceSpecResult[] {
@@ -94,12 +99,17 @@ function judge(service: string, spec: ServiceSpec, manifest: ServiceManifest, ob
   if (observed.signedOut) return [row("run", "blocked", isBlockedError(observed.signedOut) ? observed.signedOut : `signed out: ${observed.signedOut}`)];
   const result = observed.result ?? {};
   const rows: ServiceSpecResult[] = [];
+  for (const state of observed.state ?? []) {
+    const failed = state.before.error ?? state.after.error;
+    if (failed) rows.push(row(`unchanged ${state.action}`, isBlockedError(failed) ? "blocked" : "fail", `could not read state: ${failed}`));
+    else rows.push(row(`unchanged ${state.action}`, state.before.value === state.after.value ? "pass" : "fail", state.before.value === state.after.value ? "state unchanged" : `state changed: ${state.before.value?.slice(0, 120)} -> ${state.after.value?.slice(0, 120)}`));
+  }
   if ("fails" in spec) {
     if (!result.error) rows.push(row("fails", "fail", `expected ${spec.fails}, but the action succeeded`));
     else rows.push(row("fails", result.error.includes(spec.fails) ? "pass" : "fail", result.error));
     return rows;
   }
-  if (result.error) return [row("returns", isBlockedError(result.error) ? "blocked" : "fail", result.error)];
+  if (result.error) return [...rows, row("returns", isBlockedError(result.error) ? "blocked" : "fail", result.error)];
   const verdict = validateAgainstSchema(spec.returns as JSONSchema, result.value, manifest.$defs as Record<string, JSONSchema> | undefined);
   rows.push(row("returns", verdict.ok ? "pass" : "fail", verdict.ok ? "output matches" : verdict.errors.join("; ")));
   const action = manifest.actions.find(candidate => candidate.id === spec.action)!;
