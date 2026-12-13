@@ -21,7 +21,7 @@ import ai.openox.ox.runtime.conversations.conversationFunction
 import ai.openox.ox.runtime.conversations.approves
 import ai.openox.ox.runtime.files.importAttachment
 import ai.openox.ox.runtime.conversations.exportFile
-import ai.openox.ox.runtime.conversations.fileMedia
+import ai.openox.ox.runtime.files.fileMedia
 import ai.openox.ox.runtime.skills.shareSkillToLocal
 import ai.openox.ox.runtime.conversations.providerCredential
 import ai.openox.ox.runtime.conversations.requireApproval
@@ -461,7 +461,7 @@ class LocalHost private constructor(context: Context) : HostLink {
         const val MOCK_TOKENS = 32_768
         const val TITLE_LENGTH = 60
         const val FAILURE_LENGTH = 200
-        val FILE_ROOTS = listOf("MEMORY.md", "artifacts", "skills", "repositories", "conversations", "tmp", "mounts", "app")
+        val FILE_ROOTS = ai.openox.ox.runtime.files.VirtualFileSystem.hostRoots + listOf("mounts", "app")
         const val MAX_ANSWER = 2_000
         const val CANCELLED = "Cancelled"
         const val METHOD_NOT_FOUND = -32601

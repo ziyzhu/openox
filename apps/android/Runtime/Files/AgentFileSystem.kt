@@ -6,9 +6,6 @@ import ai.openox.ox.runtime.durable.AgentRuntimeException
 import ai.openox.ox.runtime.services.native.DeviceFolderStore
 import ai.openox.ox.runtime.services.string
 import java.io.File
-import java.nio.ByteBuffer
-import java.nio.charset.CharacterCodingException
-import java.nio.charset.CodingErrorAction
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.Base64
@@ -123,7 +120,8 @@ class ProfileFiles(
             return@withContext app(capability.conversation, operation, path, params, capability.operation, capability.path)
         }
         try {
-            val value = perform(capability, operation, path, params)
+            val value = if (operation in MUTATIONS) FileMutationCoordinator.shared.perform(mutationKey(path)) { perform(capability, operation, path, params) }
+            else perform(capability, operation, path, params)
             val unsupported = (value as? JsonObject)?.string("unsupported")
             if (operation == "read" && unsupported == NOT_TEXT && IMAGE_EXTENSIONS.any { path.lowercase().endsWith(it) }) {
                 // Images read as text get iOS's guidance toward ox.vision.analyze and ox.fs.attach.
@@ -336,18 +334,10 @@ class ProfileFiles(
         return decoded(target.readBytes())
     }
 
-    private fun decoded(bytes: ByteArray): JsonElement {
-        val text = try {
-            Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT)
-                .decode(ByteBuffer.wrap(bytes)).toString()
-        } catch (_: CharacterCodingException) {
-            null
-        }
-        return buildJsonObject {
-            put("text", text)
-            put("unsupported", if (text == null) NOT_TEXT else null)
-            put("truncated", false)
-        }
+    private fun decoded(bytes: ByteArray): JsonElement = try {
+        FileLibrary.readText(bytes, FileLibrary.ReadOptions()).json()
+    } catch (_: FileError.TextNotUTF8) {
+        FileLibrary.Read(null, false, NOT_TEXT).json()
     }
 
     private fun item(path: String, file: File) = buildJsonObject {
@@ -378,6 +368,9 @@ class ProfileFiles(
     }
 
     private fun scratch(conversation: Int) = File(temporary, conversation.toString())
+
+    private fun mutationKey(path: String): String =
+        runCatching { fileMutationKey(VirtualFileSystem.location(path), files) }.getOrDefault("profile:${files.canonicalPath.lowercase()}:${path.lowercase()}")
 
     private fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
 

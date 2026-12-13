@@ -169,31 +169,3 @@ internal suspend fun LocalHost.exportFile(conversation: Int, filename: String?, 
     return null
 }
 
-/** Reads a Profile, conversation or granted-folder file for media functions, with its MIME type from the extension. */
-internal suspend fun LocalHost.fileMedia(conversation: Int, path: String): Triple<String, String, ByteArray> {
-    val name = path.substringAfterLast('/')
-    val bytes = if (path.startsWith("mounts/")) {
-        try {
-            files.mountedBytes(path).second
-        } catch (error: Exception) {
-            throw ai.openox.ox.runtime.vm.OxFunctionError("not_found", error.message ?: "File not found: $path")
-        }
-    } else {
-        val resolved = path.trimStart('/')
-        val read = try {
-            runtime.command(buildJsonObject {
-                put("action", "fileRead")
-                put("path", resolved)
-            }) as? JsonObject
-        } catch (error: Exception) {
-            ai.openox.ox.diagnostics.OxLog.warning("fileMedia.read.failed", error, "path" to resolved)
-            throw ai.openox.ox.runtime.vm.OxFunctionError("not_found", "File not found: $path")
-        }
-        (read?.get("base64") as? JsonPrimitive)?.contentOrNull?.let { java.util.Base64.getDecoder().decode(it) }
-            ?: (read?.get("content") as? JsonPrimitive)?.contentOrNull?.toByteArray()
-            ?: throw ai.openox.ox.runtime.vm.OxFunctionError("not_found", "File not found: $path")
-    }
-    if (bytes.size > 32 * 1024 * 1024) throw ai.openox.ox.runtime.vm.OxFunctionError("too_large", "File exceeds the 32 MiB limit")
-    val mimeType = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase()) ?: "application/octet-stream"
-    return Triple(name, mimeType, bytes)
-}
