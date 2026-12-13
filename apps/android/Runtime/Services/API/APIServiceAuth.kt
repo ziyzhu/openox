@@ -1,6 +1,13 @@
 package ai.openox.ox.runtime.services.api
 
+import ai.openox.ox.diagnostics.OxLog
+import ai.openox.ox.runtime.agent.llm.auth.OAuthSupport
 import ai.openox.ox.runtime.credentials.ProviderKeys
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.RequestBody.Companion.toRequestBody
 import java.security.MessageDigest
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -121,7 +128,45 @@ class APIServiceAuthorization(manifest: JsonObject, repositoryId: String, domain
         }
     }
 
+    suspend fun refreshIfExpired(http: OkHttpClient) {
+        val configuration = auth as? APIServiceAuth.OAuth ?: return
+        val current = credential?.takeIf { stored -> stored.expiresAt?.let { it <= System.currentTimeMillis() + REFRESH_MARGIN_MS } == true } ?: return
+        val token = current.refreshToken ?: throw APIServiceError("Set up authentication for this service before invoking it.", authorizationRequired = true)
+        val refreshed = try {
+            exchange(http, configuration, mapOf("grant_type" to "refresh_token", "refresh_token" to token), current)
+        } catch (error: APIServiceError) {
+            if (error.authorizationRequired) clear()
+            throw error
+        }
+        save(refreshed)
+        OxLog.info("APIServiceAuthorization.refreshed", "binding" to binding.take(8))
+    }
+
+    suspend fun exchange(http: OkHttpClient, configuration: APIServiceAuth.OAuth, form: Map<String, String>, previous: APIServiceCredential? = null): APIServiceCredential {
+        val request = Request.Builder().url(configuration.tokenUrl)
+            .post(OAuthSupport.formEncoded(form + ("client_id" to configuration.clientId)).toRequestBody("application/x-www-form-urlencoded".toMediaType()))
+            .build()
+        val (status, text) = withContext(Dispatchers.IO) {
+            http.newCall(request).execute().use { response -> response.code to response.peekBody(MAX_TOKEN_BYTES).string() }
+        }
+        val raw = runCatching { Json.parseToJsonElement(text) as? JsonObject }.getOrNull()
+        if (status == 400 && (raw?.get("error") as? JsonPrimitive)?.contentOrNull == "invalid_grant") throw APIServiceError("Set up authentication for this service before invoking it.", authorizationRequired = true)
+        fun text(key: String) = (raw?.get(key) as? JsonPrimitive)?.contentOrNull
+        val token = text("access_token")?.takeIf { it.isNotEmpty() }
+        if (status !in 200..299 || token == null || text("token_type")?.lowercase() != "bearer") throw APIServiceError("Authorization failed.")
+        val scopes = text("scope")?.split(' ')?.filter { it.isNotEmpty() } ?: previous?.scopes ?: configuration.scopes
+        if (!scopes.containsAll(configuration.scopes)) throw APIServiceError("Authorization failed.")
+        val lifetime = text("expires_in")?.toDoubleOrNull() ?: DEFAULT_LIFETIME_SECONDS
+        return APIServiceCredential(
+            binding = binding, secret = token, refreshToken = text("refresh_token") ?: previous?.refreshToken,
+            expiresAt = System.currentTimeMillis() + (lifetime * 1000).toLong(), scopes = scopes,
+        )
+    }
+
     private companion object {
+        const val MAX_TOKEN_BYTES = 64_000L
+        const val DEFAULT_LIFETIME_SECONDS = 3600.0
+        const val REFRESH_MARGIN_MS = 30_000L
         val JSON = Json { ignoreUnknownKeys = true; explicitNulls = false }
         fun sha256(text: String) = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
     }

@@ -20,6 +20,7 @@ import ai.openox.ox.client.features.credentials.SecretSettingsView
 import ai.openox.ox.client.features.services.ActionSettingsView
 import ai.openox.ox.client.features.services.RepositoriesPage
 import ai.openox.ox.client.features.services.ServicesPage
+import ai.openox.ox.runtime.services.search
 import ai.openox.ox.client.features.settings.Appearance
 import ai.openox.ox.client.features.settings.LogsPage
 import ai.openox.ox.client.features.settings.SettingsEnvironment
@@ -239,7 +240,10 @@ internal fun androidx.navigation.NavGraphBuilder.settingsGraph(
         }
         composable<ServicesRoute> {
             val services by hostModel.services.collectAsStateWithLifecycle()
-            ServicesPage(services, hostModel::loadServices, onReload = { hostModel.reloadService(it) }, onRefreshAuth = { hostModel.refreshServiceAuth(it) }) { navigation.popBackStack() }
+            ServicesPage(
+                services, hostModel::loadServices, onReload = { hostModel.reloadService(it) }, onRefreshAuth = { hostModel.refreshServiceAuth(it) },
+                search = hostModel.localHost?.let { host -> { query -> host.services.search(query) } },
+            ) { navigation.popBackStack() }
         }
         composable<RepositoriesRoute> { entry -> SettingsHost(navigation, entry, hostModel) { model -> RepositoriesPage(model) { navigation.popBackStack() } } }
         composable<PermissionsRoute> {

@@ -4,6 +4,8 @@ import ai.openox.ox.diagnostics.OxLog
 import ai.openox.ox.runtime.services.mcp.McpServices
 import ai.openox.ox.runtime.services.repository.Repository
 import ai.openox.ox.runtime.vm.OxFunctionError
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -197,17 +199,17 @@ suspend fun ServiceTools.allServices(): List<Service> = buildList {
     catalog().forEach { add(Service.web(it)) }
 }
 
-suspend fun ServiceTools.search(query: String): List<ServiceMatch> {
+suspend fun ServiceTools.search(query: String): List<ServiceMatch> = withContext(Dispatchers.IO) {
     val all = allServices()
     val byDomain = all.associateBy { it.domain }
     val trimmed = query.trim()
-    if (trimmed.isEmpty()) return all.map { ServiceMatch(it, null, null) }
-    val revision = all.joinToString("\n") { service -> "${service.domain}:${service.title}:${(service.implementation as? Service.Implementation.Web)?.definition?.revision.orEmpty()}" }
+    if (trimmed.isEmpty()) return@withContext all.map { ServiceMatch(it, null, null) }
+    val revision = all.joinToString("\n") { service -> "${service.domain}:${service.title}:${service.summary}:${service.exposedActions.hashCode()}" }
     searchIndex.rebuildLexical(all, services.locale(), "${services.locale()}\n$revision")
     val names = services.preferences.names
     val named = all.filter { names[it.domain]?.contains(trimmed, ignoreCase = true) == true }
     val namedDomains = named.map { it.domain }.toSet()
-    return named.map { ServiceMatch(it, null, null) } + searchIndex.search(trimmed).filter { it.domain !in namedDomains }.mapNotNull { hit ->
+    named.map { ServiceMatch(it, null, null) } + searchIndex.search(trimmed).filter { it.domain !in namedDomains }.mapNotNull { hit ->
         byDomain[hit.domain]?.let { ServiceMatch(it, hit.matchedActionID, hit.matchedAction) }
     }
 }
