@@ -1,5 +1,21 @@
 package ai.openox.ox.client.features.conversation
 
+import ai.openox.ox.android.remote.ServiceRow
+import ai.openox.ox.client.features.services.LivePageCard
+import ai.openox.ox.client.features.services.LocalServiceRows
+import ai.openox.ox.client.features.services.ServicePageInspector
+import ai.openox.ox.runtime.services.web.BrowserPages
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.systemBarsPadding
+import kotlinx.coroutines.delay
+import androidx.core.net.toUri
+import ai.openox.ox.diagnostics.OxLog
+
 import ai.openox.ox.client.features.services.ServiceControlView
 import ai.openox.ox.R
 import ai.openox.ox.platform.Haptics
@@ -205,6 +221,7 @@ private fun AgentContent(item: TranscriptItem.AgentContent, turnEnd: Boolean, li
                 is AgentPart.Shoveler -> ShovelerView(part.cards, "conversation.message.shoveler.${item.id}", onFile)
                 is AgentPart.Skill -> if (part.skill.ownerId != "system") ConversationSkillRow(part.skill, "conversation.message.skillResult.${item.id}.${part.skill.id}")
                 is AgentPart.ServiceControl -> ServiceControlView(part.control)
+                is AgentPart.ServiceInspector -> ServiceInspectorRow(part, "${item.id}.$index")
                 is AgentPart.Widget -> Divided(stringResource(R.string.unsupported_block, part.kind))
             }
         }
@@ -234,5 +251,43 @@ private fun Divided(text: String) {
         HorizontalDivider(Modifier.weight(1f), color = LocalOxColors.current.outline)
         Text(text, style = MaterialTheme.typography.labelMedium, color = LocalOxColors.current.muted)
         HorizontalDivider(Modifier.weight(1f), color = LocalOxColors.current.outline)
+    }
+}
+
+@Composable
+private fun ServiceInspectorRow(link: AgentPart.ServiceInspector, rowID: String) {
+    val pages = BrowserPages.get(LocalContext.current)
+    val service = LocalServiceRows.current.firstOrNull { it.domain == link.domain }
+        ?: ServiceRow(link.domain, link.serviceName, "ready", "unknown")
+    var page by remember(link) { mutableStateOf(pages.store.sessions.firstOrNull { it.isOpen && (if (link.pageID != null) it.id == link.pageID else it.usesService(link.domain)) }) }
+    var inline by remember(link) { mutableStateOf(false) }
+    var presented by remember(link) { mutableStateOf(false) }
+    LaunchedEffect(page) {
+        val current = page ?: return@LaunchedEffect
+        while (current.isOpen) delay(500)
+        page = null
+        inline = false
+        presented = false
+    }
+    val current = page
+    LaunchedEffect(current, inline, presented) {
+        OxLog.info("ServiceInspectorRow.inline", "reason" to "placement", "row" to rowID, "mounted" to (inline && !presented), "page" to (current != null))
+    }
+    val open: (() -> Unit)? = if (current != null) ({ presented = true }) else null
+    LivePageCard(
+        service, link.serviceName,
+        current?.url?.let { it.toUri().host } ?: stringResource(R.string.page_unavailable),
+        if (current == null) LivePageCard.Placeholder.Unavailable(stringResource(R.string.page_unavailable))
+        else LivePageCard.Placeholder.Invitation(stringResource(R.string.open_live_page)),
+        "conversation.message.serviceInspector.${link.domain}", "serviceInspector.open.$rowID",
+        mount = if (inline) current else null, isCollapsed = !inline, isPresented = presented,
+        activate = if (current != null) ({ inline = true }) else null, expand = open,
+    )
+    if (presented && current != null) {
+        Dialog(onDismissRequest = { presented = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Surface(Modifier.fillMaxSize().systemBarsPadding()) {
+                ServicePageInspector(service, pageID = current.id, dismiss = { presented = false })
+            }
+        }
     }
 }

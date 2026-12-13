@@ -23,6 +23,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -58,6 +67,14 @@ fun ServiceDetailView(
     management: ServiceManagement?,
     onBack: () -> Unit,
 ) {
+    var inspect by remember(service.domain) { mutableStateOf(false) }
+    if (inspect) {
+        Dialog(onDismissRequest = { inspect = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Surface(Modifier.fillMaxSize().systemBarsPadding()) {
+                ServicePageInspector(service, dismiss = { inspect = false })
+            }
+        }
+    }
     LaunchedEffect(service.domain) { OxLog.info("ServiceDetail.show", "domain" to service.domain, "actions" to service.actions.size) }
     SettingsScaffold(
         service.title,
@@ -72,6 +89,14 @@ fun ServiceDetailView(
             )
         }) else null,
     ) {
+        if (service.manifest?.text("baseUrl") != null || service.domain == "browser") {
+            LivePageCard(
+                service, service.title, stringResource(R.string.view_live_page),
+                LivePageCard.Placeholder.Invitation(stringResource(R.string.open_live_page)),
+                "conversation.message.serviceInspector.${service.domain}", "serviceInspector.open",
+                isCollapsed = true, expand = { inspect = true },
+            )
+        }
         DescriptionSection(service)
         ActionsSection(service)
         SettingsGroup(null) {

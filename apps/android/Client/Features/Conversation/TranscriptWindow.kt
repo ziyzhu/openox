@@ -32,6 +32,7 @@ sealed interface AgentPart {
     data class Shoveler(val cards: List<ShovelerCard>) : AgentPart
     data class Skill(val skill: SkillSummary) : AgentPart
     data class ServiceControl(val control: ai.openox.ox.client.features.services.ServiceControl) : AgentPart
+    data class ServiceInspector(val domain: String, val serviceName: String, val pageID: String?) : AgentPart
     data class Widget(val kind: String) : AgentPart
 }
 

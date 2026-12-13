@@ -14,6 +14,18 @@ import ai.openox.ox.runtime.services.ServiceMatch
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +46,16 @@ fun ServicesPage(
     search: (suspend (String) -> List<ServiceMatch>)?,
     onBack: () -> Unit,
 ) {
+    var browser by remember { mutableStateOf(false) }
+    if (browser) {
+        Dialog(onDismissRequest = { browser = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Surface(Modifier.fillMaxSize().systemBarsPadding()) {
+                CompositionLocalProvider(LocalServiceRows provides services) {
+                    ServicePageInspector(ServiceRow("browser", stringResource(R.string.browser_title), "ready", "notRequired"), dismiss = { browser = false })
+                }
+            }
+        }
+    }
     val field = rememberTextFieldState()
     val query = field.text.toString().trim()
     var results by remember { mutableStateOf<List<ServiceMatch>?>(null) }
@@ -62,7 +84,11 @@ fun ServicesPage(
             management = ServiceManagement(reload = { onReload(service) }, refreshAuth = { onRefreshAuth(service) })) { detail = null }
         return
     }
-    SettingsScaffold(stringResource(R.string.services), "settings.servicesPage", onBack = onBack) {
+    SettingsScaffold(stringResource(R.string.services), "settings.servicesPage", onBack = onBack, action = {
+        IconButton(onClick = { browser = true }, modifier = Modifier.testTag("serviceBrowser.open")) {
+            Icon(Icons.Outlined.Language, stringResource(R.string.browser_title))
+        }
+    }) {
         SearchField(field, stringResource(R.string.search_services), "conversation.attach.search", inset = 0.dp, fill = MaterialTheme.colorScheme.surface)
         val byDomain = services.associateBy { it.domain }
         val rows = results?.mapNotNull { match -> byDomain[match.service.domain]?.let { it to match.matchedAction } }

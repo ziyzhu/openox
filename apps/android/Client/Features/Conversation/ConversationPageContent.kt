@@ -59,6 +59,10 @@ object Transcript {
                 ShovelerCard(card.string("image"), card.string("title"), card.string("description"), card.string("badge"), artifact(card["artifact"]))
             })
         }
+        item.obj("serviceInspector")?.let { link ->
+            val domain = link.string("domain") ?: return null
+            return AgentPart.ServiceInspector(domain, link.string("serviceName") ?: domain, link.string("pageID"))
+        }
         item.obj("serviceControl")?.let { control ->
             val decoded = ServiceControl.decode(control)
             return if (decoded == null || decoded is ServiceControl.Login) null else AgentPart.ServiceControl(decoded)
@@ -154,6 +158,7 @@ object ConversationBlock {
         }.joinToString("\n\n")
         is AgentPart.ServiceControl -> serviceControlText(part.control)
         is AgentPart.Skill -> if (part.skill.ownerId == "system") "" else listOf(part.skill.name, part.skill.description).filter { it.isNotEmpty() }.joinToString("\n")
+        is AgentPart.ServiceInspector -> ""
         is AgentPart.Widget -> ""
     }
 

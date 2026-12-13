@@ -1,0 +1,170 @@
+package ai.openox.ox.client.features.services
+
+import ai.openox.ox.R
+import android.view.ViewGroup
+import ai.openox.ox.android.remote.ServiceRow
+import ai.openox.ox.client.ui.CellularAutomatonLoader
+import ai.openox.ox.client.ui.OxSpacing
+import ai.openox.ox.client.ui.WebBrowserNavigation
+import ai.openox.ox.client.ui.WebBrowserView
+import ai.openox.ox.diagnostics.OxLog
+import ai.openox.ox.runtime.services.string
+import ai.openox.ox.runtime.services.web.BrowserPages
+import ai.openox.ox.runtime.services.web.BrowserSession
+import ai.openox.ox.runtime.services.web.ServiceHandoffSession
+import ai.openox.ox.runtime.services.web.inspectionPage
+import ai.openox.ox.runtime.services.web.goBack
+import ai.openox.ox.runtime.services.web.goForward
+import ai.openox.ox.runtime.services.web.navigate
+import ai.openox.ox.runtime.services.web.reload
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicInteger
+
+private val inspectorOwners = AtomicInteger(Int.MIN_VALUE)
+
+private sealed interface InspectorState {
+    data object Loading : InspectorState
+    data object Start : InspectorState
+    data class Ready(val page: BrowserSession) : InspectorState
+    data class Failed(val message: String) : InspectorState
+}
+
+@Composable
+fun ServicePageInspector(
+    service: ServiceRow, browserSessionID: String? = null, pageID: String? = null,
+    handoff: ServiceHandoffSession? = null, dismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val pages = BrowserPages.get(context)
+    val scope = rememberCoroutineScope()
+    val owner = remember(service.domain, browserSessionID) { browserSessionID?.toIntOrNull() ?: inspectorOwners.incrementAndGet() }
+    val unavailableMessage = stringResource(R.string.page_unavailable)
+    val blockedMessage = stringResource(R.string.browser_address_blocked)
+    var navigationError by remember { mutableStateOf<String?>(null) }
+    fun navigate(operation: suspend () -> Unit) {
+        scope.launch {
+            try {
+                operation()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                OxLog.error("ServicePageInspector.navigate failed", error, "domain" to service.domain)
+                navigationError = error.message.orEmpty()
+            }
+        }
+    }
+    navigationError?.let { message ->
+        AlertDialog(
+            onDismissRequest = { navigationError = null },
+            title = { Text(stringResource(R.string.browser_load_failed)) }, text = { Text(message) },
+            confirmButton = { TextButton(onClick = { navigationError = null }) { Text(stringResource(R.string.ok)) } },
+        )
+    }
+    var destination by remember(service.domain, pageID) { mutableStateOf(service.manifest?.string("baseUrl")) }
+    var address by remember(destination) { mutableStateOf(destination.orEmpty()) }
+    var state by remember(service.domain, pageID) { mutableStateOf<InspectorState>(InspectorState.Loading) }
+    LaunchedEffect(service.domain, browserSessionID, pageID, destination) {
+        var owned: BrowserSession? = null
+        var attached: BrowserSession? = null
+        state = InspectorState.Loading
+        try {
+            val existing = handoff?.servicePage ?: pageID?.let { id -> pages.store.sessions.firstOrNull { it.id == id && it.isOpen } }
+                ?: pages.store.sessions.lastOrNull { it.isOpen && it.usesService(service.domain) && (browserSessionID == null || it.scopeID.toString() == browserSessionID) }
+            val page = if (existing != null) existing else {
+                if (pageID != null) error(unavailableMessage)
+                val url = destination
+                if (url == null) {
+                    state = InspectorState.Start
+                    awaitCancellation()
+                }
+                val result = pages.open(owner, url)
+                pages.store.sessions.first { it.id == result.string("pageId") }.also { owned = it }
+            }
+            attached = page
+            pages.inspectionPage(page.scopeID, page.id)
+            state = InspectorState.Ready(page)
+            address = page.url.orEmpty()
+            OxLog.info("ServicePageInspector.show", "domain" to service.domain, "session" to page.logLabel)
+            awaitCancellation()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            OxLog.error("ServicePageInspector.attach failed", error, "domain" to service.domain)
+            state = InspectorState.Failed(error.message.orEmpty())
+        } finally {
+            attached?.let { page ->
+                (page.view.parent as? ViewGroup)?.removeView(page.view)
+                page.context.baseContext = pages.application
+            }
+            owned?.let { pages.close(it) }
+            OxLog.info("ServicePageInspector.close", "domain" to service.domain)
+        }
+    }
+    Column(Modifier.fillMaxSize()) {
+        when (val current = state) {
+            is InspectorState.Ready -> WebBrowserView(
+                current.page.view, current.page.context, service.domain, "serviceInspector.close" to dismiss, Modifier.weight(1f),
+                navigation = WebBrowserNavigation(
+                    { navigate { if (handoff != null) handoff.goBack() else pages.goBack(current.page) } },
+                    { navigate { if (handoff != null) handoff.goForward() else pages.goForward(current.page) } },
+                    { if (current.page.isLoading) current.page.view.stopLoading() else navigate { if (handoff != null) handoff.reload() else pages.reload(current.page) } },
+                ),
+                header = {
+                    InspectorAddress(address, { address = it }, {
+                        navigate {
+                            val url = pages.destination(address).toString()
+                            if (handoff != null) {
+                                check(handoff.navigate(url)) { blockedMessage }
+                            } else pages.navigate(current.page, url)
+                        }
+                    })
+                    BrowserDownloadsBar(pages, current.page.id)
+                },
+            )
+            InspectorState.Start -> {
+                TextButton(onClick = dismiss, modifier = Modifier.testTag("serviceInspector.close")) { Text(stringResource(R.string.close)) }
+                Column(Modifier.weight(1f)) { BrowserStartPage(open = { destination = it }) }
+                InspectorAddress(address, { address = it }, { destination = address })
+            }
+            InspectorState.Loading -> CellularAutomatonLoader()
+            is InspectorState.Failed -> {
+                Text(current.message, modifier = Modifier.padding(OxSpacing.md))
+                TextButton(onClick = dismiss, modifier = Modifier.testTag("serviceInspector.close")) { Text(stringResource(R.string.close)) }
+            }
+        }
+        val phase = handoff?.phase?.collectAsStateWithLifecycle()?.value
+        if (phase == ServiceHandoffSession.Phase.Running) {
+            ServiceHandoffActions("serviceHandoff.cancel", "serviceHandoff.done", { handoff.cancel(); dismiss() }, { handoff.dismissPresentation(); dismiss() }, Modifier.padding(OxSpacing.md))
+        }
+    }
+}
+
+@Composable
+private fun InspectorAddress(address: String, change: (String) -> Unit, navigate: () -> Unit) {
+    Row(Modifier.padding(horizontal = OxSpacing.md)) {
+        OutlinedTextField(value = address, onValueChange = change, singleLine = true, label = { Text(stringResource(R.string.browser_website_address)) }, modifier = Modifier.weight(1f).testTag("serviceInspector.address"))
+        TextButton(onClick = navigate, modifier = Modifier.testTag("serviceInspector.navigate")) { Text(stringResource(R.string.browser_go)) }
+    }
+}
