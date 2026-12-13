@@ -46,7 +46,7 @@ internal suspend fun LocalHost.turnState(conversation: Int, catalog: ToolCatalog
     }
     putJsonArray("skillConflicts") {
         val selected = skills.all.map { it.name }.toSet()
-        skills.conflicts.filter { (name, _) -> name !in selected }.forEach { (name, _) -> add(name) }
+        skills.conflicts.filter { it.name !in selected }.forEach { add(it.name) }
     }
     putJsonArray("services") {
         services.attachedServices(conversation).forEach { service ->

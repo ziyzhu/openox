@@ -19,7 +19,7 @@ import ai.openox.ox.runtime.conversations.identifier
 import ai.openox.ox.runtime.conversations.reference
 import ai.openox.ox.runtime.conversations.conversationFunction
 import ai.openox.ox.runtime.conversations.approves
-import ai.openox.ox.runtime.conversations.attach
+import ai.openox.ox.runtime.files.importAttachment
 import ai.openox.ox.runtime.conversations.exportFile
 import ai.openox.ox.runtime.conversations.fileMedia
 import ai.openox.ox.runtime.skills.shareSkillToLocal
@@ -225,7 +225,7 @@ class LocalHost private constructor(context: Context) : HostLink {
             oneTimeSecret = { conversation, key, serviceID -> SecretInputs.entry(key)?.takeIf { it.scope == conversation && it.serviceID == serviceID }?.value },
             tokens = RepositoryTokenStore(application, profileId),
             writeExport = { conversation, name, bytes ->
-                attach(sessions.getOrPut(conversation) { Session(conversation) }, name, bytes)
+                importAttachment(sessions.getOrPut(conversation) { Session(conversation) }, name, bytes)
             },
             changed = {},
         )

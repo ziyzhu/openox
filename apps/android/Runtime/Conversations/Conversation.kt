@@ -1,6 +1,5 @@
 package ai.openox.ox.runtime.conversations
 
-import kotlinx.serialization.json.JsonNull
 import ai.openox.ox.android.remote.HostError
 import ai.openox.ox.diagnostics.OxLog
 import ai.openox.ox.runtime.LocalHost
@@ -14,6 +13,7 @@ import ai.openox.ox.runtime.LocalHost.Session
 import ai.openox.ox.runtime.durable.abortSubmission
 import ai.openox.ox.runtime.durable.prepareDurableConversation
 import ai.openox.ox.runtime.durable.submit
+import ai.openox.ox.runtime.files.importAttachment
 import android.content.Context
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -77,7 +77,7 @@ internal suspend fun LocalHost.send(session: Session, params: JsonObject): JsonE
         val name = upload.text("name")?.takeIf { it.isNotBlank() && it.length <= 240 } ?: throw HostError.Rpc(INVALID_PARAMS, "invalid attachment name")
         val bytes = runCatching { java.util.Base64.getDecoder().decode(upload.text("data").orEmpty()) }.getOrElse { throw HostError.Rpc(INVALID_PARAMS, "invalid attachment data") }
         if (bytes.size > MAX_ATTACHMENT_BYTES) throw HostError.Rpc(INVALID_PARAMS, "Attachments must be 32 MiB or smaller")
-        attach(session, name, bytes)
+        importAttachment(session, name, bytes)
     }
     if (session.running) {
         session.queue += Queued(UUID.randomUUID().toString().uppercase(), text, attached)
@@ -158,33 +158,11 @@ internal suspend fun LocalHost.stop(session: Session): JsonElement {
 private const val MAX_ATTACHMENTS = 10
 private const val MAX_ATTACHMENT_BYTES = 32 * 1024 * 1024
 
-internal suspend fun LocalHost.attach(session: Session, name: String, bytes: ByteArray): String {
-    val clean = name.substringAfterLast('/').replace(Regex("[\\u0000-\\u001f:*?\"<>|\\\\]"), "_").trim().trimStart('.').ifEmpty { "Attachment" }.take(240)
-    val folder = "conversations/${session.number}"
-    val stem = clean.substringBeforeLast('.', clean)
-    val extension = clean.substringAfterLast('.', "").let { if (it.isEmpty() || it == clean) "" else ".$it" }
-    val path = generateSequence(1) { it + 1 }.map { index -> "$folder/${if (index == 1) clean else "$stem $index$extension"}" }.first { candidate ->
-        val stat = runtime.command(buildJsonObject {
-            put("action", "fileStat")
-            put("path", candidate)
-            put("byPath", true)
-        }) as? JsonObject
-        stat?.get("file") == null || stat["file"] is JsonNull
-    }
-    runtime.command(buildJsonObject {
-        put("action", "fileWriteBinary")
-        put("reference", reference(session.number))
-        put("path", path)
-        put("base64", java.util.Base64.getEncoder().encodeToString(bytes))
-    })
-    return path
-}
-
 /** Saves [bytes] as a conversation file when [filename] is set, otherwise sends the image or PDF to the running execution's result. */
 internal suspend fun LocalHost.exportFile(conversation: Int, filename: String?, mimeType: String, bytes: ByteArray): String? {
     if (filename != null) {
         if ('/' in filename || '\\' in filename || filename.startsWith(".")) throw ai.openox.ox.runtime.vm.OxFunctionError("invalid_arguments", "filename must be a basename, never a path")
-        return attach(sessions.getOrPut(conversation) { Session(conversation) }, filename, bytes).substringAfterLast('/')
+        return importAttachment(sessions.getOrPut(conversation) { Session(conversation) }, filename, bytes).substringAfterLast('/')
     }
     val data = if (mimeType == "application/pdf") ai.openox.ox.runtime.files.PDFPreparer.prepareFile(bytes).data else bytes
     tools.await().attachImage(conversation, mimeType, data)

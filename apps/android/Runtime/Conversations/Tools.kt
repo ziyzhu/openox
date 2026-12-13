@@ -151,13 +151,7 @@ internal class OxTools(
             } catch (error: ai.openox.ox.runtime.services.repository.Repository.Failure) {
                 throw OxFunctionError("invalid_arguments", error.message ?: "The skill could not be shared")
             }
-            buildJsonObject {
-                put("name", skill.name)
-                put("description", skill.description)
-                putJsonArray("services") { skill.services.forEach { add(it) } }
-                put("path", "skills/${skill.name}/SKILL.md")
-                put("source", skill.ownerId)
-            }
+            ai.openox.ox.runtime.skills.skillResult(skill, skill.ownerId)
         }
         "__image" -> {
             val data = (arguments["data"] as? JsonPrimitive)?.contentOrNull.orEmpty()

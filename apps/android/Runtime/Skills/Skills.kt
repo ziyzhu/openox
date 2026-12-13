@@ -17,8 +17,6 @@ data class Skill(
     val ownerId: String get() = repository?.let { "repository:${it.first}" } ?: if (owner == SkillOwner.System) "system" else "user"
 }
 
-enum class SkillOwner { System, User, Repository }
-
 class SkillError(message: String) : Exception(message)
 
 object SkillFiles {
@@ -80,42 +78,20 @@ object SkillFiles {
 }
 
 class Skills(private val system: File, private val profile: File, private val repositorySkills: () -> List<Skill> = { emptyList() }) {
-    /** One skill per name: System first, then a saved selection or the only candidate, as iOS SkillCatalog. */
-    val all: List<Skill> get() = catalog().first
+    val all: List<Skill> get() = catalog().skills
 
-    val conflicts: List<Pair<String, List<Skill>>> get() = catalog().second
+    val conflicts: List<SkillCatalog.Conflict> get() = catalog().conflicts
 
     val userFacing: List<Skill> get() = all.filter { it.owner != SkillOwner.System }
 
-    private fun catalog(): Pair<List<Skill>, List<Pair<String, List<Skill>>>> {
-        val candidates = list(system, SkillOwner.System) + list(profile, SkillOwner.User) + repositorySkills()
-        val selections = selections()
-        val grouped = candidates.groupBy { it.name }
-        val resolved = mutableListOf<Skill>()
-        val conflicts = mutableListOf<Pair<String, List<Skill>>>()
-        (grouped.keys + selections.keys).toSortedSet().forEach { name ->
-            val options = grouped[name].orEmpty().sortedBy { it.ownerId }
-            options.firstOrNull { it.owner == SkillOwner.System }?.let {
-                resolved += it
-                return@forEach
-            }
-            val source = selections[name]
-            val selected = if (source != null) options.firstOrNull { it.ownerId == source } else options.singleOrNull()
-            selected?.let { resolved += it }
-            if (options.size > 1 || (source != null && selected == null)) conflicts += name to options
-        }
-        return resolved to conflicts
-    }
+    private fun catalog(): SkillCatalog = SkillCatalog(list(system, SkillOwner.System) + list(profile, SkillOwner.User) + repositorySkills(), selections())
 
     private fun selections(): Map<String, String> {
         val file = File(profile.parentFile, "skill-selections.json").takeIf { it.isFile } ?: return emptyMap()
-        val root = runCatching { kotlinx.serialization.json.Json.parseToJsonElement(file.readText()) as kotlinx.serialization.json.JsonObject }.getOrNull() ?: return emptyMap()
-        return (root["sources"] as? kotlinx.serialization.json.JsonObject).orEmpty().mapNotNull { (name, value) ->
-            (value as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content?.let { name to it }
-        }.toMap()
+        return runCatching { selectionsJson.decodeFromString(SkillSelections.serializer(), file.readText()) }.getOrNull()?.takeIf { it.version == 1 }?.sources.orEmpty()
     }
 
-    fun named(name: String): Skill = all.firstOrNull { it.name == SkillFiles.slug(name) } ?: throw SkillError("No skill named /${SkillFiles.slug(name)} exists.")
+    fun named(name: String): Skill = catalog().skill(SkillFiles.slug(name))
 
     fun resources(skill: Skill): Map<String, String> {
         val root = skill.directory ?: File(if (skill.owner == SkillOwner.System) system else profile, skill.name)
@@ -123,6 +99,8 @@ class Skills(private val system: File, private val profile: File, private val re
             .associate { it.relativeTo(root).invariantSeparatorsPath to it.readText() }
             .filterKeys { path -> path.split('/').let { it.size >= 2 && it[0] in setOf("references", "scripts") } }
     }
+
+    private val selectionsJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
 
     fun exists(name: String): Boolean = File(profile, name).exists()
 
