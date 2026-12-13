@@ -23,21 +23,22 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import ai.openox.ox.runtime.conversations.WidgetMediaSource
 
 /** A `![alt](path)` line in a reply: an inline image or video, or a file card, as iOS MarkdownEmbedView. */
 @Composable
 fun MarkdownEmbedView(path: String, layout: ImageWidgetView.Layout = ImageWidgetView.Layout.Fit, onOpenFile: ((FileRef) -> Unit)? = null) {
     val extension = path.substringAfterLast('/').substringAfterLast('.', "").lowercase()
     if (path.startsWith("https:")) {
-        if (extension in VIDEO_EXTENSIONS) VideoWidgetView(MediaSource.Remote(path)) else ImageWidgetView(MediaSource.Remote(path), layout = layout)
+        if (extension in VIDEO_EXTENSIONS) VideoWidgetView(WidgetMediaSource.Remote(path)) else ImageWidgetView(WidgetMediaSource.Remote(path), layout = layout)
         return
     }
     val resolver = LocalConversationFileResolver.current
     val file = FileRef(path.substringAfterLast('/'), path = path, attachmentId = null)
     when {
         resolver == null -> RemovedLine(file.name)
-        extension in IMAGE_EXTENSIONS -> ImageWidgetView(MediaSource.Artifact(file), layout = layout)
-        extension in VIDEO_EXTENSIONS -> VideoWidgetView(MediaSource.Artifact(file))
+        extension in IMAGE_EXTENSIONS -> ImageWidgetView(WidgetMediaSource.Artifact(file), layout = layout)
+        extension in VIDEO_EXTENSIONS -> VideoWidgetView(WidgetMediaSource.Artifact(file))
         extension in HTML_EXTENSIONS -> InlineCanvasCard(file, onOpenFile)
         else -> AttachmentChip(file) { onOpenFile?.invoke(it) }
     }

@@ -29,6 +29,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import ai.openox.ox.runtime.conversations.WidgetMediaSource
+import ai.openox.ox.runtime.conversations.ShovelerCard
 
 /** A horizontal, snapping row of image, file or text cards, as iOS ShovelerView. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -65,7 +67,7 @@ private fun ShovelerCardView(card: ShovelerCard) {
     Column(Modifier.clip(shape).background(MaterialTheme.colorScheme.background).semantics(mergeDescendants = true) {}) {
         card.image?.takeIf { it.startsWith("https://") }?.let { url ->
             Box(Modifier.height(160.dp)) {
-                ImageWidgetView(MediaSource.Remote(url), Modifier.height(160.dp))
+                ImageWidgetView(WidgetMediaSource.Remote(url), Modifier.height(160.dp))
                 card.badge?.let { Badge(it, Modifier.align(Alignment.TopStart).padding(OxSpacing.sm)) }
             }
         }

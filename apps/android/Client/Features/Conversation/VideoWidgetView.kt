@@ -54,10 +54,11 @@ import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import ai.openox.ox.runtime.conversations.WidgetMediaSource
 
 /** A 4:3 video from a conversation file or URL with a poster frame, playing inline on tap, as iOS VideoWidgetView. */
 @Composable
-fun VideoWidgetView(source: MediaSource, modifier: Modifier = Modifier) {
+fun VideoWidgetView(source: WidgetMediaSource, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val resolver = LocalConversationFileResolver.current
     var asset by remember(source) { mutableStateOf<Uri?>(null) }
@@ -67,8 +68,8 @@ fun VideoWidgetView(source: MediaSource, modifier: Modifier = Modifier) {
     LaunchedEffect(source) {
         try {
             val uri = when (source) {
-                is MediaSource.Remote -> source.url.toUri()
-                is MediaSource.Artifact -> {
+                is WidgetMediaSource.Remote -> source.url.toUri()
+                is WidgetMediaSource.Artifact -> {
                     val data = (resolver ?: throw IllegalStateException("No conversation")).read(source.file)
                     withContext(Dispatchers.IO) {
                         File(context.cacheDir, "videos").apply { mkdirs() }.resolve(source.file.name.replace('/', '_')).apply { writeBytes(data) }.toUri()
