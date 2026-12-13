@@ -7,6 +7,10 @@ import ai.openox.ox.runtime.services.web.browserCall
 import ai.openox.ox.runtime.services.web.WebSessionContract
 import ai.openox.ox.runtime.services.web.WebConversationContract
 import ai.openox.ox.runtime.services.web.BrowserPages
+import ai.openox.ox.runtime.services.web.BrowserSessionStore
+import ai.openox.ox.runtime.services.web.FrameTarget
+import ai.openox.ox.runtime.services.web.ServiceAccess
+import ai.openox.ox.runtime.services.web.bind
 import ai.openox.ox.runtime.vm.ExecutionBudget
 import ai.openox.ox.runtime.vm.Actions
 import ai.openox.ox.runtime.vm.OxFunctionError
@@ -56,6 +60,7 @@ class ServiceTools(
     private val trusted = ConcurrentHashMap<Int, MutableSet<String>>()
     private val webConversations = ai.openox.ox.runtime.services.web.WebConversation.WebConversations()
     private val debugPages = ConcurrentHashMap<String, String>()
+    private val access = ServiceAccess()
 
     suspend fun resolveExisting(domain: String): ServiceDefinition = services.resolve(domain).also {
         if (it.domain != domain.removePrefix("web:")) throw OxFunctionError("service_not_found", "No service is defined for $domain")
@@ -381,18 +386,22 @@ class ServiceTools(
 
     suspend fun loginState(conversation: Int, domain: String): String {
         val service = services.resolve(domain)
-        if (!service.sessions) return "notRequired"
-        val known = run(conversation, service, debugFrame(conversation, service, null), ServiceDefinition.LIST_SESSIONS, JsonObject(emptyMap())) as? JsonArray
-        return if (known.isNullOrEmpty()) "signedOut" else "signedIn"
+        val auth = access.check(service.domain, ServiceAccess.AccessPolicy.Current, "refreshAuth") {
+            if (!service.sessions) ServiceAccess.Auth.NotRequired else {
+                val known = run(conversation, service, debugFrame(conversation, service, null), ServiceDefinition.LIST_SESSIONS, JsonObject(emptyMap())) as? JsonArray
+                ServiceAccess.Auth.Observed(if (known.isNullOrEmpty()) "signedOut" else "signedIn")
+            }
+        }
+        return (auth as? ServiceAccess.Auth.Observed)?.loginState ?: "notRequired"
     }
 
-    private suspend fun debugFrame(conversation: Int, service: ServiceDefinition, baseUrl: String?): BrowserPages.Frame {
+    private suspend fun debugFrame(conversation: Int, service: ServiceDefinition, baseUrl: String?): FrameTarget {
         val existing = debugPages[service.domain]?.let { pageId ->
             runCatching { pages.frames(conversation, pageId).firstOrNull { service.owns(it.host) } }.getOrNull()
         }
         if (existing != null && baseUrl == null) return existing
         val url = baseUrl ?: service.manifest.string("baseUrl") ?: "https://${service.domain}/"
-        val opened = pages.open(conversation, url)
+        val opened = pages.open(conversation, url, purpose = BrowserSessionStore.Purpose.Debug)
         debugPages.put(service.domain, (opened.getValue("pageId") as JsonPrimitive).content)?.let { previous -> runCatching { pages.close(conversation, previous) } }
         return pages.frame(conversation, (opened.getValue("mainFrameId") as JsonPrimitive).content)
     }
@@ -404,7 +413,7 @@ class ServiceTools(
         override val pageOwner = conversation
 
         override suspend fun open(service: ServiceDefinition, url: String): Pair<String, String> {
-            val opened = pages.open(conversation, url)
+            val opened = pages.open(conversation, url, purpose = BrowserSessionStore.Purpose.Conversation)
             return (opened.getValue("pageId") as JsonPrimitive).content to (opened.getValue("mainFrameId") as JsonPrimitive).content
         }
 
@@ -433,7 +442,7 @@ class ServiceTools(
         conversation: Int,
         service: ServiceDefinition,
         actionId: String,
-        frame: BrowserPages.Frame,
+        frame: FrameTarget,
         input: JsonObject,
         session: JsonObject?,
         approve: suspend (label: String, required: Boolean) -> Boolean,
@@ -473,7 +482,7 @@ class ServiceTools(
         }
     }
 
-    private suspend fun run(conversation: Int, service: ServiceDefinition, frame: BrowserPages.Frame, action: String, input: JsonObject): JsonElement {
+    private suspend fun run(conversation: Int, service: ServiceDefinition, frame: FrameTarget, action: String, input: JsonObject): JsonElement {
         val key = JsonPrimitive("${service.domain}:${service.revision}")
         val script = """
             if (!Object.hasOwn(window, '__oxServiceRuntimes')) Object.defineProperty(window, '__oxServiceRuntimes', { value: new Map() });
@@ -494,7 +503,7 @@ class ServiceTools(
             }
             return await __oxService.callServiceAction(${JsonPrimitive(action)}, $input);
         """.trimIndent()
-        return pages.evaluate(conversation, frame.id, script, ACTION_MS)
+        return pages.bind(conversation, service, frame.id).evaluate(script, action, ACTION_MS)
     }
 
     internal suspend fun authorize(conversation: Int, host: String, budget: ExecutionBudget?) {
@@ -510,16 +519,6 @@ class ServiceTools(
     private fun attach(conversation: Int, domain: String) {
         val current = attached(conversation)
         if (domain !in current) preferences.edit { putStringSet(key(conversation), current + domain) }
-    }
-
-    internal fun described(frame: BrowserPages.Frame, known: List<ServiceDefinition>, attached: Set<String>) = buildJsonObject {
-        val owner = known.filter { it.owns(frame.host) }.maxByOrNull { it.domain.length }
-        put("id", frame.id)
-        put("parentId", null as String?)
-        put("origin", frame.origin)
-        put("isMainFrame", true)
-        put("serviceID", owner?.let { "web:${it.domain}" })
-        put("attached", owner != null && owner.domain in attached)
     }
 
     private fun key(conversation: Int) = "services.$conversation"

@@ -51,13 +51,13 @@ internal suspend fun ServiceTools.browserCall(conversation: Int, name: String, a
         if (domains.isEmpty() || domains.size > 50 || source.length > 100_000 || domains.any { !INIT_DOMAIN.matches(it) }) {
             throw OxFunctionError("invalid_arguments", "invalid or excessive document-start script")
         }
-        domains.map(BrowserPages::site).toSet().sorted().forEach { authorize(conversation, it, budget) }
+        domains.map(ServiceWebsiteDataCoordinator::site).toSet().sorted().forEach { authorize(conversation, it, budget) }
         pages.addInitScript(conversation, pageId, source, domains)
     }
     "ox.web.browser.screenshot" -> {
         val pageId = arguments.required("pageId")
-        authorizePage(conversation, pageId, budget)
-        val (url, bitmap) = pages.screenshot(conversation, pageId)
+        val approval = authorizePage(conversation, pageId, budget)
+        val (url, bitmap) = pages.screenshot(conversation, pageId, approval)
         val prepared = ai.openox.ox.runtime.files.ImagePreparer.prepare(bitmap)
         val file = exportFile(conversation, arguments.string("filename")?.let { name -> if (name.contains('.')) name else "$name.${prepared.fileExtension}" }, prepared.mimeType, prepared.data)
         OxLog.info("browser.screenshot", "page" to pageId, "bytes" to prepared.data.size)
@@ -73,10 +73,10 @@ internal suspend fun ServiceTools.browserCall(conversation: Int, name: String, a
     }
     "ox.web.browser.pdf" -> {
         val pageId = arguments.required("pageId")
-        authorizePage(conversation, pageId, budget)
+        val approval = authorizePage(conversation, pageId, budget)
         val target = java.io.File(scratch(conversation), "export-${java.util.UUID.randomUUID()}.pdf")
         try {
-            val (url, count) = budget.exempt { pages.pdf(conversation, pageId, target) }
+            val (url, count) = budget.exempt { pages.pdf(conversation, pageId, target, approval) }
             val bytes = target.readBytes()
             val file = exportFile(conversation, arguments.string("filename")?.let { if (it.endsWith(".pdf", true)) it else "$it.pdf" }, "application/pdf", bytes)
             OxLog.info("browser.pdf", "page" to pageId, "pages" to count, "bytes" to bytes.size)
@@ -93,17 +93,17 @@ internal suspend fun ServiceTools.browserCall(conversation: Int, name: String, a
         }
     }
     "ox.web.browser.goto" -> pages.navigate(conversation, arguments.required("pageId"), arguments.required("url"))
-    "ox.web.browser.reload" -> pages.reload(conversation, arguments.required("pageId"))
+    "ox.web.browser.reload" -> pages.reload(conversation, arguments.required("pageId"), (arguments["fromOrigin"] as? JsonPrimitive)?.booleanOrNull == true)
     "ox.web.browser.goBack" -> pages.travel(conversation, arguments.required("pageId"), forward = false)
     "ox.web.browser.goForward" -> pages.travel(conversation, arguments.required("pageId"), forward = true)
-    "ox.web.browser.waitForURL" -> pages.awaitUrl(
+    "ox.web.browser.waitForURL" -> pages.waitForURL(
         conversation, arguments.required("pageId"), arguments.string("url"),
         ((arguments["timeoutMs"] as? JsonPrimitive)?.longOrNull ?: DEFAULT_WAIT_MS).coerceIn(100, MAX_WAIT_MS),
     )
     "ox.web.browser.frames" -> buildJsonObject {
         val attached = attached(conversation)
         val known = services.entries().mapNotNull { it.definition }
-        putJsonArray("frames") { pages.frames(conversation, arguments.required("pageId")).forEach { add(described(it, known, attached)) } }
+        put("frames", frameMetadata(pages.frames(conversation, arguments.required("pageId")), known, attached))
         put("framesTruncated", false)
     }
     "ox.web.browser.evaluate" -> {
@@ -117,12 +117,12 @@ internal suspend fun ServiceTools.browserCall(conversation: Int, name: String, a
         val attached = attached(conversation)
         val known = services.entries().mapNotNull { it.definition }
         JsonObject(pages.snapshot(conversation, frame.id, arguments.string("selector")) + mapOf(
-            "frames" to buildJsonArray { add(described(frame, known, attached)) },
+            "frames" to frameMetadata(listOf(frame), known, attached),
             "framesTruncated" to JsonPrimitive(false),
         ))
     }
     "ox.web.browser.showPage" -> buildJsonObject {
-        put("status", if (budget.exempt { pages.present(conversation, arguments.required("pageId")) }) "completed" else "cancelled")
+        put("status", budget.exempt { pages.present(conversation, arguments.required("pageId")) })
     }
     "ox.web.browser.close" -> buildJsonObject { put("closed", pages.close(conversation, arguments.required("pageId"))) }
     "ox.web.browser.pages" -> buildJsonObject {
@@ -132,73 +132,19 @@ internal suspend fun ServiceTools.browserCall(conversation: Int, name: String, a
     else -> null
 }
 
-private suspend fun ServiceTools.authorizePage(conversation: Int, pageId: String, budget: ExecutionBudget) {
+private suspend fun ServiceTools.authorizePage(conversation: Int, pageId: String, budget: ExecutionBudget): BrowserApproval {
     pages.pageSite(conversation, pageId)?.let { authorize(conversation, it, budget) }
+    return pages.approval(conversation, pageId)
 }
 
 private fun eventName(name: String): String = name.takeIf { it in BrowserEventLog.NAMES } ?: throw OxFunctionError("invalid_arguments", "Unknown browser event $name")
 
-/** Request and response bodies, raw or as a JSON shape, as iOS ServiceBrowserActionSession.readEventBody. */
 private suspend fun ServiceTools.readEventBody(conversation: Int, arguments: JsonObject, budget: ExecutionBudget): JsonObject {
     val id = arguments.required("id")
     val record = pages.eventRecord(conversation, arguments.required("pageId"), id)
         ?.takeIf { (it["event"] as? JsonPrimitive)?.contentOrNull in setOf("request", "response") }
         ?: throw OxFunctionError("event_unavailable", "The event is unavailable or has no body. Read events again and use a retained request or response event id.")
     (record["site"] as? JsonPrimitive)?.contentOrNull?.let { authorize(conversation, it, budget) }
-    if (arguments.string("mode") != "shape") return buildJsonObject {
-        put("id", id)
-        put("requestBody", record["requestBody"] ?: JsonNull)
-        put("responseBody", record["responseBody"] ?: JsonNull)
-    }
-    return buildJsonObject {
-        put("id", id)
-        putJsonObject("bodyCoverage") {
-            listOf("request", "response").forEach { side ->
-                val text = (record["${side}Body"] as? JsonPrimitive)?.contentOrNull
-                val parsed = text?.let { runCatching { kotlinx.serialization.json.Json.parseToJsonElement(it) }.getOrNull() }
-                val truncated = booleanArrayOf(false)
-                val budgetLeft = intArrayOf(128)
-                this@buildJsonObject.put("${side}Shape", parsed?.let { bodyShape(it, 0, budgetLeft, truncated) } ?: JsonNull)
-                putJsonObject(side) {
-                    put("status", if (text == null) "unavailable" else if (parsed == null) "invalid_json" else "json")
-                    put("shapeTruncated", truncated[0])
-                    put("bodyCompleteness", "unknown")
-                }
-            }
-        }
-    }
+    return readEventBody(record, id, arguments.string("mode"))
 }
 
-private fun bodyShape(value: JsonElement, depth: Int, budget: IntArray, truncated: BooleanArray): JsonObject {
-    if (budget[0] <= 0 || depth >= 5) {
-        truncated[0] = true
-        return buildJsonObject { put("type", "uninspected") }
-    }
-    budget[0] -= 1
-    return when {
-        value is JsonObject -> buildJsonObject {
-            put("type", "object")
-            putJsonObject("properties") {
-                for (key in value.keys.sorted()) {
-                    if (budget[0] <= 0) { truncated[0] = true; break }
-                    if (key.length > 256) { truncated[0] = true; continue }
-                    put(key, bodyShape(value.getValue(key), depth + 1, budget, truncated))
-                }
-            }
-        }
-        value is JsonArray -> buildJsonObject {
-            put("type", "array")
-            if (value.size > 5) truncated[0] = true
-            val items = mutableListOf<JsonObject>()
-            for (item in value.take(5)) {
-                if (budget[0] <= 0) { truncated[0] = true; break }
-                bodyShape(item, depth + 1, budget, truncated).let { if (it !in items) items += it }
-            }
-            put("items", JsonArray(items))
-        }
-        value is JsonNull -> buildJsonObject { put("type", "null") }
-        value is JsonPrimitive && value.isString -> buildJsonObject { put("type", "string") }
-        value is JsonPrimitive && value.booleanOrNull != null -> buildJsonObject { put("type", "boolean") }
-        else -> buildJsonObject { put("type", "number") }
-    }
-}
