@@ -30,7 +30,6 @@ import androidx.compose.material.icons.outlined.Circle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -86,28 +85,6 @@ fun ServicesSheet(services: List<ServiceRow>, attached: List<String>, onLoad: ()
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-fun ServiceSheet(service: ServiceRow, onRemove: () -> Unit, onDismiss: () -> Unit) {
-    OxSheet(onDismiss, service.title, "conversation.serviceSheet") {
-        Column(
-            modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = OxSpacing.xl).padding(bottom = OxSpacing.xl),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(OxSpacing.md),
-        ) {
-            ServiceAvatar(service.title, service.favicon, 56.dp)
-            Text(service.domain, style = MaterialTheme.typography.bodyLarge, color = LocalOxColors.current.secondary)
-            Text(stringResource(R.string.service_attached_detail), style = MaterialTheme.typography.bodyMedium, color = LocalOxColors.current.muted, textAlign = TextAlign.Center)
-            TextButton(
-                onClick = {
-                    onDismiss()
-                    onRemove()
-                },
-                modifier = Modifier.testTag("conversation.service.remove"),
-            ) { Text(stringResource(R.string.service_remove), color = MaterialTheme.colorScheme.error) }
         }
     }
 }

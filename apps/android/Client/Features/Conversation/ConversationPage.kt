@@ -17,6 +17,16 @@ import ai.openox.ox.android.remote.SkillRow
 import ai.openox.ox.android.remote.TurnEnding
 import ai.openox.ox.android.remote.Upload
 import ai.openox.ox.client.ProvidersState
+import ai.openox.ox.client.automation.ClientAutomation
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Dialog
+import ai.openox.ox.client.features.services.ServiceDetailPrimaryAction
+import ai.openox.ox.client.features.services.ServiceDetailView
+import ai.openox.ox.client.features.files.id
+import ai.openox.ox.client.features.files.FileZoomPreview
+import ai.openox.ox.client.features.files.FilePreviewPresentation
+import ai.openox.ox.client.features.files.FileActions
+import ai.openox.ox.client.features.services.LocalServiceRows
 import ai.openox.ox.client.features.providers.ModelSheet
 import ai.openox.ox.client.features.providers.ProvidersSheet
 import ai.openox.ox.client.ui.ChipButton
@@ -147,6 +157,7 @@ fun ChatScreen(model: ChatViewModel, environment: ChatEnvironment, platform: Pla
     var confirmDelete by remember { mutableStateOf(false) }
     var showingUsage by remember { mutableStateOf(false) }
     var showingFiles by remember { mutableStateOf(false) }
+    var previewing by remember { mutableStateOf<FileZoomPreview?>(null) }
     var openRepository by remember { mutableStateOf<String?>(null) }
     val repositories = remember(state.repositories, state.workingDirectory) {
         ConversationRepositories(state.repositories, state.workingDirectory) { root -> openRepository = root }.takeIf { model.capabilities.repositories }
@@ -159,6 +170,15 @@ fun ChatScreen(model: ChatViewModel, environment: ChatEnvironment, platform: Pla
     LaunchedEffect(model, lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { model.observe() } }
     LaunchedEffect(defaultModel) { model.offerDefaultModel(defaultModel) }
     LaunchedEffect(state.conversationId) { environment.onConversationChanged(state.conversationId) }
+    DisposableEffect(model) {
+        ClientAutomation.composer = model.composer
+        onDispose { if (ClientAutomation.composer === model.composer) ClientAutomation.composer = null }
+    }
+    DisposableEffect(model, state.editing != null) {
+        val setter: ((String) -> Unit)? = if (state.editing != null) model::updateDraft else null
+        ClientAutomation.setEditDraft = setter
+        onDispose { if (ClientAutomation.setEditDraft === setter) ClientAutomation.setEditDraft = null }
+    }
     val reviewContext = androidx.compose.ui.platform.LocalContext.current
     val userTurns = state.items.count { it is TranscriptItem.UserText || it is TranscriptItem.UserSkill }
     LaunchedEffect(state.conversationId, userTurns) {
@@ -188,7 +208,7 @@ fun ChatScreen(model: ChatViewModel, environment: ChatEnvironment, platform: Pla
                 is ChatEvent.Open -> environment.onOpenConversation(event.conversationId)
                 ChatEvent.Deleted -> environment.onNewConversation()
                 is ChatEvent.Toast -> platform.toast(event.message)
-                is ChatEvent.File -> platform.openFile(event.name, event.bytes)
+                is ChatEvent.Preview -> previewing = FileZoomPreview(event.file, "conversation:${event.file.id}")
             }
         }
     }
@@ -265,7 +285,7 @@ fun ChatScreen(model: ChatViewModel, environment: ChatEnvironment, platform: Pla
     val viewportLayout = remember { ConversationViewportLayout() }
     var composerTop by remember { mutableFloatStateOf(0f) }
     val density = LocalDensity.current
-    CompositionLocalProvider(LocalConversationLinkHandler provides links, LocalConversationFileResolver provides fileResolver, LocalConversationRepositories provides repositories) {
+    CompositionLocalProvider(LocalConversationLinkHandler provides links, LocalConversationFileResolver provides fileResolver, LocalConversationRepositories provides repositories, LocalServiceRows provides environment.services) {
     Box(Modifier.fillMaxSize().background(LocalOxColors.current.conversationSurface).imePadding()) {
         when (val load = state.load) {
             LoadState.Loading -> ConversationOpeningShell(showsLoader = true)
@@ -381,10 +401,12 @@ fun ChatScreen(model: ChatViewModel, environment: ChatEnvironment, platform: Pla
         }
     }
     if (showingFiles) {
-        ConversationFilesSheet(conversationFiles(state.items), onOpenFile = { file ->
-            showingFiles = false
-            model.open(file)
-        }) { showingFiles = false }
+        CompositionLocalProvider(LocalConversationFileResolver provides fileResolver) {
+            ConversationFilesSheet(conversationFiles(state.items), onOpenFile = { file ->
+                showingFiles = false
+                model.open(file)
+            }) { showingFiles = false }
+        }
     }
     if (choosingModel) {
         ModelSheet(environment.providers, state.model, environment.loadProviders, onChoose = { chosen: ChatModel ->
@@ -401,7 +423,12 @@ fun ChatScreen(model: ChatViewModel, environment: ChatEnvironment, platform: Pla
         ProvidersSheet(platform, changed) { settingUpProviders = false }
     }
     attached.firstOrNull { it.domain == viewingService }?.let { service ->
-        ServiceSheet(service, onRemove = { model.toggleService(service.domain) }) { viewingService = null }
+        Dialog(onDismissRequest = { viewingService = null }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+            ServiceDetailView(service, ServiceDetailPrimaryAction.Attach, isAttached = true, onPrimaryAction = {
+                viewingService = null
+                model.toggleService(service.domain)
+            }, management = null) { viewingService = null }
+        }
     }
     if (choosingServices) {
         ServicesSheet(environment.services, state.services, environment.loadServices, model::toggleService) { choosingServices = false }
@@ -429,6 +456,11 @@ fun ChatScreen(model: ChatViewModel, environment: ChatEnvironment, platform: Pla
     }
     if (renaming) {
         TextDialog(stringResource(R.string.rename), state.title.orEmpty(), stringResource(R.string.save), "conversation.rename", model::rename) { renaming = false }
+    }
+    previewing?.let { preview ->
+        CompositionLocalProvider(LocalConversationFileResolver provides fileResolver) {
+            FilePreviewPresentation(preview, FileActions(open = platform::openFile, share = platform::shareFile)) { previewing = null }
+        }
     }
 }
 
@@ -605,7 +637,7 @@ sealed interface ChatEvent {
     data class Open(val conversationId: String) : ChatEvent
     data object Deleted : ChatEvent
     data class Toast(val message: String) : ChatEvent
-    data class File(val name: String, val bytes: ByteArray) : ChatEvent
+    data class Preview(val file: FileRef) : ChatEvent
 }
 
 class ChatViewModel(internal val client: HostClient, initialId: String?, defaultModel: ChatModel?) : ViewModel() {
@@ -795,8 +827,9 @@ class ChatViewModel(internal val client: HostClient, initialId: String?, default
     }
 
     fun open(file: FileRef) {
-        val id = _state.value.conversationId ?: return
-        perform("conversation.file") { _events.send(ChatEvent.File(file.name, client.download(id, file.path, file.attachmentId))) }
+        if (_state.value.conversationId == null) return
+        OxLog.info("conversation.file.preview", "filename" to file.name)
+        viewModelScope.launch { _events.send(ChatEvent.Preview(file)) }
     }
 
     fun toast(message: String) {

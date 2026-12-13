@@ -36,6 +36,12 @@ internal suspend fun LocalHost.serviceRows(): JsonElement {
                     put("pageCount", 0)
                     put("signIn", if (service.sessions) "unknown" else "notRequired")
                     icons.cached(service.manifest.string("faviconUrl"))?.let { put("favicon", it) }
+                    put("manifest", service.manifest)
+                    putJsonArray("actions") {
+                        val standard = service.standard
+                        standard.mapNotNull { id -> service.actions.firstOrNull { it.string("id") == id } }.forEach { add(JsonObject(it + ("standard" to JsonPrimitive(true)))) }
+                        service.actions.filter { it.string("id") !in standard }.forEach { add(it) }
+                    }
                 }
             }
         }

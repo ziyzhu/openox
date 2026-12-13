@@ -1,5 +1,6 @@
 package ai.openox.ox.client.features.conversation
 
+import ai.openox.ox.client.features.services.ServiceControlView
 import ai.openox.ox.R
 import ai.openox.ox.platform.Haptics
 import ai.openox.ox.platform.rememberHaptics
@@ -186,7 +187,7 @@ private fun UserBubble(id: String, text: String, attachments: List<FileRef>, act
 
 @Composable
 private fun AgentContent(item: TranscriptItem.AgentContent, turnEnd: Boolean, live: Boolean, actions: MessageActions, onFile: (FileRef) -> Unit) {
-    val text = remember(item.parts) { item.parts.filterIsInstance<AgentPart.Text>().joinToString("\n\n") { it.markdown.trim() } }
+    val text = remember(item.parts) { ConversationBlock.responseText(item.parts) }
     Column(
         modifier = Modifier.fillMaxWidth().testTag("conversation.message.agent.${item.id}"),
         verticalArrangement = Arrangement.spacedBy(OxSpacing.sm),
@@ -203,6 +204,7 @@ private fun AgentContent(item: TranscriptItem.AgentContent, turnEnd: Boolean, li
                 is AgentPart.Video -> VideoWidgetView(part.source)
                 is AgentPart.Shoveler -> ShovelerView(part.cards, "conversation.message.shoveler.${item.id}", onFile)
                 is AgentPart.Skill -> if (part.skill.ownerId != "system") ConversationSkillRow(part.skill, "conversation.message.skillResult.${item.id}.${part.skill.id}")
+                is AgentPart.ServiceControl -> ServiceControlView(part.control)
                 is AgentPart.Widget -> Divided(stringResource(R.string.unsupported_block, part.kind))
             }
         }

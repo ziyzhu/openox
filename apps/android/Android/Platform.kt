@@ -110,6 +110,18 @@ class Platform(
         }
     }
 
+    fun shareFile(name: String, bytes: ByteArray) {
+        scope.launch {
+            val file = withContext(Dispatchers.IO) {
+                File(context.cacheDir, "shared").apply { mkdirs() }.resolve(name.replace('/', '_')).apply { writeBytes(bytes) }
+            }
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+            val type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase()) ?: "application/octet-stream"
+            OxLog.info("file.share", "name" to name, "bytes" to bytes.size, "type" to type)
+            start(Intent.createChooser(Intent(Intent.ACTION_SEND).setType(type).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), name))
+        }
+    }
+
     fun import(uris: List<Uri>) {
         if (uris.isEmpty()) return
         scope.launch {

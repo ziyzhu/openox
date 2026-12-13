@@ -468,6 +468,6 @@ class LocalHost private constructor(context: Context) : HostLink {
             "services.invoke", "services.evaluate", "services.refreshAuth", "services.sync", "vm.inspect", "vm.functions", "vm.call", "vm.eval",
             "agents.list", "agents.add", "agents.remove", "agents.conversations",
             "conversations.repositoryStatus", "conversations.repositoryDiff", "conversations.repositorySwitch",
-        )
+        ) + ai.openox.ox.client.automation.ClientAutomation.methods
     }
 }

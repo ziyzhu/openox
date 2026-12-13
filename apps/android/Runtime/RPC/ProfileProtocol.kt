@@ -1,6 +1,7 @@
 package ai.openox.ox.runtime.rpc
 
 import ai.openox.ox.BuildConfig
+import ai.openox.ox.client.automation.ClientAutomation
 import ai.openox.ox.runtime.RuntimeProtocols
 import ai.openox.ox.runtime.repository
 import ai.openox.ox.platform.Device
@@ -93,6 +94,7 @@ internal suspend fun LocalHost.serve(method: String, params: JsonObject, fromApp
             "conversations.rename" -> save(session(params)) { put("title", params.text("title") ?: throw HostError.Rpc(INVALID_PARAMS, "provide a title")) }
             "conversations.pin" -> save(session(params)) { put("favorite", (params["pinned"] as? JsonPrimitive)?.booleanOrNull == true) }
             "conversations.delete" -> delete(session(params))
+            in ClientAutomation.methods -> ClientAutomation.perform(application, method, params)
             else -> throw HostError.Rpc(METHOD_NOT_FOUND, "$method is not available on this device yet")
         }
     } catch (error: CancellationException) {
