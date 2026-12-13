@@ -280,6 +280,7 @@ export class ProfileFileStore {
     return missing;
   }
   info(input: string): Promise<FileInfo> {
+    if (!canonical(input)) return Promise.resolve({ path: "/", name: "", kind: "directory", size: 0, mtimeMs: 0 });
     return this.serialize(async () => this.fileInfo(await this.state(), input), undefined, [input]);
   }
   private fileInfo(state: Awaited<ReturnType<ProfileFileStore["state"]>>, input: string): FileInfo {
