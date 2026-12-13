@@ -69,7 +69,7 @@ class AgentRuntime(
         val line: String get() = "durable=$inFlight durablePeak=$peak durableCommands=$commands durableSlow=$slow"
     }
 
-    suspend fun command(value: JsonObject): JsonElement {
+    suspend fun command(value: JsonObject, entry: String = "agentCommand"): JsonElement {
         open()
         val action = (value["action"] as? JsonPrimitive)?.contentOrNull.orEmpty()
         val started = System.nanoTime()
@@ -84,7 +84,7 @@ class AgentRuntime(
         calls[id] = reply
         post(buildJsonObject {
             put("kind", "command")
-            put("entry", "agentCommand")
+            put("entry", entry)
             put("json", value.toString())
             put("id", id)
         })

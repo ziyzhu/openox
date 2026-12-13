@@ -29,6 +29,7 @@ class AppRegion private constructor(context: Context) {
     val region: StateFlow<String>
     private var refreshTask: Deferred<String?>? = null
     private var monitoring = false
+    @Volatile private var fixed = false
 
     init {
         val stored = state.value.region?.takeIf { it in REGIONS }
@@ -49,6 +50,7 @@ class AppRegion private constructor(context: Context) {
     }
 
     suspend fun refresh() {
+        if (fixed) return
         val task = synchronized(this) { refreshTask ?: scope.async { detect() }.also { refreshTask = it } }
         val detected = task.await()
         synchronized(this) { if (refreshTask === task) refreshTask = null }
@@ -60,6 +62,16 @@ class AppRegion private constructor(context: Context) {
         _region.value = detected
         runCatching { state.update { it.copy(region = detected) } }.onFailure { OxLog.error("appRegion.save.failed", it) }
         OxLog.info("appRegion.detected", "region" to detected, "changed" to (previous != detected))
+    }
+
+    @Synchronized
+    fun setForTesting(value: String) {
+        fixed = true
+        refreshTask?.cancel()
+        refreshTask = null
+        _region.value = value
+        runCatching { state.update { it.copy(region = value) } }.onFailure { OxLog.error("appRegion.save.failed", it) }
+        OxLog.info("appRegion.fixed", "region" to value)
     }
 
     private fun detect(): String? = runCatching {

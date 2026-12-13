@@ -11,7 +11,6 @@ import ai.openox.ox.runtime.conversations.identifier
 import ai.openox.ox.runtime.conversations.receive
 import ai.openox.ox.runtime.durable.AgentRuntime
 import ai.openox.ox.runtime.durable.AgentRuntimeException
-import ai.openox.ox.runtime.vm.ToolCatalog
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -22,6 +21,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
+import ai.openox.ox.runtime.conversations.agentTools
 
 /** Native capabilities the durable agent calls back into: models, tools, files and agent events, as iOS DurableAgentHost. */
 internal suspend fun LocalHost.native(method: String, params: JsonObject, stream: (JsonElement) -> Unit): JsonElement {
@@ -65,16 +65,9 @@ internal suspend fun LocalHost.native(method: String, params: JsonObject, stream
             JsonNull
         }
         "nativeTool" -> {
-            val catalog = catalog.await()
-            val oxTools = tools.await()
-            val execute = object : ai.openox.ox.runtime.agent.tools.AgentTool {
-                override val name = ToolCatalog.EXECUTE
-                override val description = catalog.tool.text("description").orEmpty()
-                override val parameters = catalog.tool["parameters"] as? JsonObject ?: JsonObject(emptyMap())
-                override suspend fun execute(toolCallId: String, args: JsonObject) = oxTools.execute(number, args)
-            }
+            val session = sessions.getOrPut(number) { LocalHost.Session(number) }
             ai.openox.ox.runtime.agent.tools.AgentToolExecutor.execute(
-                execute.takeIf { params.text("name") == it.name }, params.text("callID").orEmpty(), params.text("name").orEmpty(),
+                agentTools(session).firstOrNull { it.name == params.text("name") }, params.text("callID").orEmpty(), params.text("name").orEmpty(),
                 params["arguments"] as? JsonObject ?: JsonObject(emptyMap()),
             )
         }

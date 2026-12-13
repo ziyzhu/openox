@@ -10,7 +10,6 @@ import ai.openox.ox.runtime.conversations.definition
 import ai.openox.ox.runtime.conversations.identifier
 import ai.openox.ox.runtime.conversations.receive
 import ai.openox.ox.runtime.conversations.turnState
-import ai.openox.ox.runtime.agent.configuration
 import ai.openox.ox.runtime.vm.ToolCatalog
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
@@ -26,6 +25,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import ai.openox.ox.runtime.conversations.agentConfiguration
 
 
 /** Attaches the conversation's durable agent with the current model and tool configuration, as iOS prepareDurableConversation. */
@@ -33,7 +33,7 @@ internal suspend fun LocalHost.prepareDurableConversation(session: LocalHost.Ses
     runtime.command(buildJsonObject {
         put("action", "attach")
         put("conversationID", session.number)
-        put("config", configuration(session.choice, catalog.await()))
+        put("config", agentConfiguration(session))
     })
 }
 

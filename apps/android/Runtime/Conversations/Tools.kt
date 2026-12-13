@@ -31,6 +31,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import kotlin.time.Duration.Companion.seconds
 
 internal class OxTools(
     private val catalog: ToolCatalog,
@@ -124,6 +125,9 @@ internal class OxTools(
         val media = transient[conversation] ?: throw OxFunctionError("unavailable", "Attachments are only available inside an execution")
         media.add(mimeType, java.util.Base64.getEncoder().encodeToString(data))
     }
+
+    suspend fun fileSystemOperation(conversation: Int, name: String, arguments: JsonObject): JsonElement =
+        call(conversation, name, arguments, AtomicInteger(), ExecutionBudget(ToolCatalog.TIMEOUT_SECONDS.seconds))
 
     suspend fun evaluate(conversation: Int, source: String): ExecutionOutput {
         val fetches = AtomicInteger()
