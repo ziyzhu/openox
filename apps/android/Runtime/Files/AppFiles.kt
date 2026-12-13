@@ -15,7 +15,6 @@ import ai.openox.ox.runtime.agent.connection.RemoteAgentStatus
 import ai.openox.ox.runtime.conversations.requireApproval
 import ai.openox.ox.runtime.modelproviders.ProviderCatalog
 import ai.openox.ox.runtime.modelproviders.ProviderDocuments
-import ai.openox.ox.runtime.profile.ProfileIO
 import ai.openox.ox.runtime.services.ActionPolicyConfiguration
 import ai.openox.ox.runtime.services.ServicePreferences
 import ai.openox.ox.runtime.services.repository.Repository
@@ -258,7 +257,7 @@ internal class AppFiles(private val host: LocalHost) {
     }
 
     private suspend fun status(): JsonObject {
-        val profiles = ProfileIO.profiles(ai.openox.ox.runtime.storage.AppStoragePaths(host.application))
+        val profiles = ai.openox.ox.runtime.profile.ProfileStore.profiles(ai.openox.ox.runtime.storage.AppStoragePaths(host.application))
         val repository = host.repository.monoRepository()
         val default = host.providers.defaultModel
         return buildJsonObject {

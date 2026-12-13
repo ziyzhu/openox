@@ -24,7 +24,7 @@ object StorageMigrator {
         }
         attempt("pendingRename") {
             paths.pendingRenames.listFiles().orEmpty().forEach { request ->
-                val profile = ProfileIO.profiles(paths).firstOrNull { it.id == request.name }
+                val profile = ai.openox.ox.runtime.profile.ProfileStore.profiles(paths).firstOrNull { it.id == request.name }
                 if (profile != null) ProfileIO.rename(paths, profile, request.readText().trim())
                 request.delete()
             }

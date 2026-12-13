@@ -40,9 +40,6 @@ object ProfileIO {
         return Profile(config.id, folder.name, Profile.Location.Local, folder, Instant.parse(config.createdAt), config.version)
     }
 
-    fun profiles(paths: AppStoragePaths): List<Profile> =
-        paths.profiles.listFiles().orEmpty().filter { it.isDirectory && !it.name.startsWith(".") }.mapNotNull(::profile).sortedBy { it.name.lowercase() }
-
     fun create(paths: AppStoragePaths, id: String, name: String = DEFAULT_NAME): Profile {
         val folder = uniqueFolder(paths, cleanName(name))
         writeConfig(ProfileConfig(id, Instant.now().toString(), CURRENT_VERSION), folder)

@@ -138,6 +138,7 @@ internal suspend fun LocalHost.delete(session: Session): JsonElement {
 }
 
 internal suspend fun LocalHost.save(session: Session, change: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit): JsonElement {
+    ai.openox.ox.runtime.profile.ProfileRepositorySaveGate.debug.pass()
     runtime.command(buildJsonObject {
         put("action", "applicationSave")
         put("reference", reference(session.number))

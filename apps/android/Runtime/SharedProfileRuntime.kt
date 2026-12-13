@@ -191,7 +191,7 @@ class LocalHost private constructor(context: Context) : HostLink {
         appState.update { it.copy(activeProfileID = id) }
     }
     internal val connectionAccess = ConnectionAccess(paths, profileId)
-    internal val activeProfile: Profile = ProfileIO.profiles(paths).firstOrNull { it.id == profileId } ?: ProfileIO.create(paths, profileId)
+    internal val activeProfile: Profile = ai.openox.ox.runtime.profile.ProfileStore.profiles(paths).firstOrNull { it.id == profileId } ?: ProfileIO.create(paths, profileId)
     internal val profileRoot: File get() = activeProfile.root
     internal val fileStore = DurableFileStore(activeProfile.root, activeProfile.stateRoot, paths.trash)
     internal val runtime = AgentRuntime(

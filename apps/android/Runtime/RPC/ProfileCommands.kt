@@ -4,11 +4,9 @@ import ai.openox.ox.android.remote.HostError
 import ai.openox.ox.diagnostics.OxLog
 import ai.openox.ox.runtime.LocalHost
 import ai.openox.ox.runtime.LocalHost.Companion.INVALID_PARAMS
-import ai.openox.ox.runtime.profile.MEMORY_FILE
 import ai.openox.ox.runtime.profile.Profile
 import ai.openox.ox.runtime.profile.ProfileIO
 import ai.openox.ox.runtime.profile.memory
-import ai.openox.ox.runtime.profile.writeTextFile
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -50,14 +48,14 @@ internal suspend fun LocalHost.handleUpdateProfile(params: JsonObject): JsonElem
     var profile = profile()
     if (name != null) {
         val clean = ProfileIO.cleanName(name)
-        if (clean != profile.name && ProfileIO.profiles(paths).any { it.name == clean }) {
+        if (clean != profile.name && ai.openox.ox.runtime.profile.ProfileStore.profiles(paths).any { it.name == clean }) {
             throw HostError.Rpc(INVALID_PARAMS, "A Profile named “$clean” already exists. Choose a different name.")
         }
         paths.pendingRenames.mkdirs()
         java.io.File(paths.pendingRenames, profile.id).writeText(clean)
         profile = profile.copy(name = clean)
     }
-    if (memory != null) writeTextFile(memory, MEMORY_FILE)
+    if (memory != null) ai.openox.ox.runtime.profile.UserMemory(this).apply { text = memory }.waitUntilCurrent()
     OxLog.info("profile.update", "renamed" to (name != null), "memoryChars" to memory?.length)
     return profileResult(profile, contents = true)
 }
