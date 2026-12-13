@@ -52,7 +52,7 @@ class CanvasWebBridge(private val canvas: HTMLView, private val expectedURL: Str
                     put("requestID", requestID)
                 }
             }
-            replyProxy.postMessage(reply.toString())
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) replyProxy.postMessage(reply.toString())
         }
     }
 
@@ -63,18 +63,17 @@ class CanvasWebBridge(private val canvas: HTMLView, private val expectedURL: Str
 
         fun isDocumentURL(url: String, expected: String = DOCUMENT_URL): Boolean = url == "about:blank" || url.substringBefore('#') == expected
 
-        val isSupported: Boolean
-            get() = WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
-
         fun install(view: WebView, canvas: HTMLView, script: String): Boolean {
-            if (!isSupported) {
-                OxLog.warning("Canvas.bridge", "outcome" to "unsupported", "caller" to canvas.id)
-                return false
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+                    WebViewCompat.addWebMessageListener(view, NAME, setOf("*"), CanvasWebBridge(canvas))
+                    WebViewCompat.addDocumentStartJavaScript(view, script, setOf("*"))
+                    OxLog.info("Canvas.bridge", "outcome" to "installed", "caller" to canvas.id)
+                    return true
+                }
             }
-            WebViewCompat.addWebMessageListener(view, NAME, setOf("*"), CanvasWebBridge(canvas))
-            WebViewCompat.addDocumentStartJavaScript(view, script, setOf("*"))
-            OxLog.info("Canvas.bridge", "outcome" to "installed", "caller" to canvas.id)
-            return true
+            OxLog.warning("Canvas.bridge", "outcome" to "unsupported", "caller" to canvas.id)
+            return false
         }
     }
 }
