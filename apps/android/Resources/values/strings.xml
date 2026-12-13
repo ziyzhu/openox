@@ -451,5 +451,6 @@
     <string name="notifications_dont_allow">Don’t Allow</string>
     <string name="notifications_allow">Allow</string>
     <string name="notifications_allow_label">Allow Notifications</string>
+    <string name="loading_earlier_messages">Loading earlier messages…</string>
     <string name="earlier_messages_unavailable">Earlier messages in this conversation couldn\'t be loaded.</string>
 </resources>

@@ -94,6 +94,7 @@ data class ConversationView(
     val model: JsonObject = JsonObject(emptyMap()),
     val temporary: Boolean = false,
     val blocks: List<JsonObject>,
+    val hasOlderHistory: Boolean = false,
     val isBusy: Boolean = false,
     val status: String = "read",
     val pendingPrompt: PendingPrompt? = null,

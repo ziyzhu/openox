@@ -1,5 +1,9 @@
 package ai.openox.ox.android.remote
 
+import ai.openox.ox.runtime.LocalHost
+import ai.openox.ox.runtime.conversations.hasOlderHistory
+import ai.openox.ox.runtime.conversations.loadOlderHistory
+import ai.openox.ox.runtime.conversations.loginService
 import ai.openox.ox.platform.models.HostEndpoint
 import android.util.Base64
 import java.io.ByteArrayOutputStream
@@ -26,6 +30,12 @@ class HostClient(val endpoint: HostEndpoint, private val connection: HostLink) {
     private val downloadLock = Mutex()
     private var checkedGeneration: Int? = null
     private var methods: Set<String> = emptySet()
+
+    val isLocal: Boolean get() = connection is LocalHost
+
+    suspend fun loginService(id: String, domain: String) {
+        (connection as? LocalHost)?.loginService(id, domain)
+    }
 
     fun supports(method: String): Boolean = method in methods
 
@@ -62,7 +72,13 @@ class HostClient(val endpoint: HostEndpoint, private val connection: HostLink) {
         call("conversations.usage", ConversationUsageResult.serializer(), conversation(id))
 
     suspend fun viewConversation(id: String): ConversationView =
-        call("conversations.view", ConversationViewResult.serializer(), conversation(id)).data
+        call("conversations.view", ConversationViewResult.serializer(), conversation(id)).data.let { view ->
+            view.copy(hasOlderHistory = (connection as? LocalHost)?.hasOlderHistory(id) == true)
+        }
+
+    suspend fun loadOlderHistory(id: String) {
+        (connection as? LocalHost)?.loadOlderHistory(id)
+    }
 
     suspend fun send(id: String, text: String, uploads: List<Upload> = emptyList(), skill: String? = null): SendConversationResult =
         call("conversations.send", SendConversationResult.serializer(), buildJsonObject {
