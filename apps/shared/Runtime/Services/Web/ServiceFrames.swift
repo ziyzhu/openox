@@ -66,7 +66,7 @@ extension BrowserSession {
                   let fields = JSONValue.from(raw).objectValue,
                   let id = fields["id"]?.stringValue,
                   let origin = fields["origin"]?.stringValue else { continue }
-            guard origin != "null", let url = URL(string: origin), BrowserNavigation.allowsServiceNavigation(url) else {
+            guard origin != "null", let url = URL(string: origin), BrowserNavigation.allowsServiceNavigation(url, userHost: userHost) else {
                 omittedFrames += 1
                 continue
             }

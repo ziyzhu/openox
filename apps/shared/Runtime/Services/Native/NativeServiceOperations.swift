@@ -18,6 +18,7 @@ final class NativeServiceOperations {
     let importFile: (TransientAttachment, String) async throws -> FileItem
     let choose: (Prompt) async throws -> String?
     let authorizeBrowserSite: (String, String?) async throws -> Void
+    let userHost: String?
 
     init(
         id: UUID,
@@ -28,7 +29,8 @@ final class NativeServiceOperations {
         attachTransient: @escaping (TransientAttachment) throws -> Void,
         importFile: @escaping (TransientAttachment, String) async throws -> FileItem,
         choose: @escaping (Prompt) async throws -> String?,
-        authorizeBrowserSite: @escaping (String, String?) async throws -> Void
+        authorizeBrowserSite: @escaping (String, String?) async throws -> Void,
+        userHost: String? = nil
     ) {
         self.id = id
         self.serviceManager = serviceManager
@@ -39,6 +41,7 @@ final class NativeServiceOperations {
         self.importFile = importFile
         self.choose = choose
         self.authorizeBrowserSite = authorizeBrowserSite
+        self.userHost = userHost
     }
 
     func invoke(service: Service, actionID: String, args: JSONValue, purpose: String?) async throws -> JSONValue? {

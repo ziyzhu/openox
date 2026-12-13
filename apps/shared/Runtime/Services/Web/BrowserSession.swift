@@ -107,6 +107,7 @@ final class BrowserSession: NSObject {
 
     let id = UUID()
     var scopeID: UUID?
+    var userHost: String?
     var lastActiveAt = Date()
     var activeBrowserOperations: Set<UUID> = []
     let page: WebPage

@@ -19,6 +19,8 @@ extension Conversation {
         let call = ToolCall(id: UUID().uuidString, name: ConversationTool.schema.name,
                             arguments: .object(["purpose": .string(purpose), "source": .string(source)]))
         Log.session.info("Conversation.runPage start id=\(id) host=\(url.host ?? "?")")
+        userBrowseHost = BrowserNavigation.userHost(of: url)
+        defer { userBrowseHost = nil }
         await receiveAgentEvent(.runStarted(turnID: nil))
         await receiveAgentEvent(.generationStarted(model: model.id, turnID: nil))
         await receiveAgentEvent(.toolExecutionStart(toolCall: call))
@@ -56,6 +58,9 @@ extension Conversation {
         let message = (try? JSONDecoder().decode(JSONValue.self, from: Data(line.utf8)))?.objectValue?["message"]?.stringValue ?? String(line)
         if message.contains("navigation became a download") {
             return L10n.string("\(host) started a download.")
+        }
+        if message.contains("Browser blocked navigation to a private-network") {
+            return L10n.string("Couldn’t open \(host). It couldn’t be found, or it’s on a private network Ox can’t reach.")
         }
         if message.contains("requires an absolute public HTTPS URL") {
             return L10n.string("Couldn’t open \(host). Only HTTPS websites can be opened.")

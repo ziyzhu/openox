@@ -10,6 +10,7 @@ final class Conversation: Identifiable {
     let parentID: UUID?
     let javaScriptOutputs = JavaScriptOutputStore()
     var appFileRevisions: [String: String] = [:]
+    @ObservationIgnored var userBrowseHost: String?
     @ObservationIgnored var remoteSession: RemoteSession?
     @ObservationIgnored var remoteLink: RemoteLink?
     @ObservationIgnored var remoteLinkReveal: Task<Void, Never>?
@@ -576,7 +577,8 @@ final class Conversation: Identifiable {
             },
             authorizeBrowserSite: { [unowned self] site, purpose in
                 try await requireApproval(action: Actions.browserSite(site), defaultPolicy: .ask, purpose: purpose)
-            }
+            },
+            userHost: userBrowseHost
         )
     }
 

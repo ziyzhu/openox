@@ -3,14 +3,16 @@ import WebKit
 
 extension NativeServiceOperations {
     func openBrowserPage(url raw: String, networkContent: BrowserEventLog.NetworkContent) async throws -> JSONValue {
-        guard let url = URL(string: raw), BrowserNavigation.allowsServiceNavigation(url),
+        let url = URL(string: raw)
+        let userHost = url.flatMap(BrowserNavigation.userHost(of:)).flatMap { $0 == self.userHost ? $0 : nil }
+        guard let url, BrowserNavigation.allowsServiceNavigation(url, userHost: userHost),
               let inspection = await serviceManager.browserService.inspectionAction() else {
             throw RuntimeError.bridge("ox.web.browser.newPage requires an absolute public HTTPS URL. Simulator builds also allow loopback HTTP.")
         }
         let service = serviceManager.browserService
         let action = Service.Action(service: service, definition: inspection.definition, baseURL: url,
                                     role: .blockingAction, scripts: inspection.scripts, scopeID: id)
-        let page = try await service.openOwnedPage(for: action, owner: .browser(id), events: networkContent)
+        let page = try await service.openOwnedPage(for: action, owner: .browser(id), events: networkContent, userHost: userHost)
         let operationID = UUID()
         page.activeBrowserOperations.insert(operationID)
         defer {
@@ -21,7 +23,7 @@ extension NativeServiceOperations {
             let frames = try await page.discoverFrames()
             guard let main = frames.first(where: \.isMainFrame) else { throw Service.EvalError.notReady }
             _ = serviceManager.browserActionSessions.session(for: service, page: page, ownerID: id)
-            Log.webView.info("Browser.open owner=\(id) page=\(page.logLabel) networkContent=\(networkContent.rawValue)")
+            Log.webView.info("Browser.open owner=\(id) page=\(page.logLabel) networkContent=\(networkContent.rawValue) userHost=\(userHost != nil)")
             return .object(["pageId": .string(page.id.uuidString), "mainFrameId": .string(main.id)])
         } catch {
             serviceManager.browserSessions.close(page)

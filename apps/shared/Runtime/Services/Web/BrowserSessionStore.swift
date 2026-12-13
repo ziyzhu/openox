@@ -107,7 +107,8 @@ final class BrowserSessionStore {
         register(page, domain: domain, owner: owner)
     }
 
-    func open(for action: Service.Action, purpose: Purpose, events: BrowserEventLog.NetworkContent? = nil) async throws -> BrowserSession {
+    func open(for action: Service.Action, purpose: Purpose, events: BrowserEventLog.NetworkContent? = nil,
+              userHost: String? = nil) async throws -> BrowserSession {
         let page: BrowserSession
         if case .session = purpose, let existing = sessionPage(for: action) {
             if existing.openingTask == nil {
@@ -127,6 +128,7 @@ final class BrowserSessionStore {
             }
             page = BrowserSession(manager: action.service.manager)
             page.scopeID = action.scopeID
+            page.userHost = userHost
             if let events {
                 page.events.enabled = true
                 page.events.networkContent = events
