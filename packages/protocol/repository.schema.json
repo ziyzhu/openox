@@ -44,6 +44,15 @@
             "maxLength": 100
           },
           "maxItems": 256
+        },
+        "validators": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[A-Za-z0-9._/-]+\\.m?[jt]s$",
+            "maxLength": 200
+          },
+          "maxItems": 16
         }
       },
       "additionalProperties": false,

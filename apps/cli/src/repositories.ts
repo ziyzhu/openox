@@ -7,6 +7,9 @@ import { verifyRepository } from "./repository-verify.ts";
 import { validateServiceManifest } from "@openox/protocol/manifest";
 
 import { validateRepositoryPackage, type RepositoryPackage } from "@openox/protocol/repository";
+import { runRepositoryChecks, type RepositoryCheck, type RepositoryCheckService } from "@openox/protocol/repository-checks";
+import type { ServiceManifest } from "@openox/protocol/manifest";
+import { pathToFileURL } from "node:url";
 import { readSkills } from "@openox/protocol/skill-files";
 
 type RepositoryCheckout = {
@@ -267,12 +270,43 @@ async function inspectRepository(args: string[], context: CliContext): Promise<v
   }
 }
 
+async function repositoryCheckExtensions(root: string, repository: RepositoryPackage): Promise<Record<string, RepositoryCheck>> {
+  const extensions: Record<string, RepositoryCheck> = {};
+  for (const relative of repository.validators ?? []) {
+    const path = resolve(root, relative);
+    if (!path.startsWith(`${resolve(root)}/`)) throw new Error(`validator escapes the repository: ${relative}`);
+    await regularFile(path, 512_000);
+    const module = await import(pathToFileURL(path).href) as { checks?: Record<string, unknown> };
+    if (!module.checks || typeof module.checks !== "object") throw new Error(`${relative} must export checks: Record<string, (context) => problems>`);
+    for (const [name, check] of Object.entries(module.checks)) {
+      if (typeof check !== "function") throw new Error(`${relative}: check ${name} is not a function`);
+      extensions[`${relative}#${name}`] = check as RepositoryCheck;
+    }
+  }
+  return extensions;
+}
+
 async function validateRepository(args: string[], context: CliContext): Promise<void> {
-  const origin = originArgument(args, context, "Usage: ox --repository <path-or-url> repository validate");
+  const json = args.includes("--json");
+  const origin = originArgument(args.filter(argument => argument !== "--json"), context, "Usage: ox --repository <path-or-url> repository validate [--json]");
   const selected = await checkout(origin);
   try {
     const manifest = await readRepository(selected.root);
-    console.log(`${terminalText("valid", [C.bold, C.sky])} ${manifest.name} services=${manifest.services.length} skills=${manifest.skills.length}`);
+    const services: RepositoryCheckService[] = [];
+    for (const id of manifest.services) {
+      if (!id.startsWith("web:") && !id.startsWith("api:")) continue;
+      const directory = join(selected.root, servicePath(id));
+      services.push({ id, directory, manifest: JSON.parse(await readFile(join(directory, "service.json"), "utf8")) as ServiceManifest });
+    }
+    const results = await runRepositoryChecks({ root: selected.root, repository: manifest, services }, await repositoryCheckExtensions(selected.root, manifest));
+    const problems = results.flatMap(result => result.problems.map(problem => ({ check: result.check, severity: problem.severity ?? "error", ...problem })));
+    const errors = problems.filter(problem => problem.severity === "error");
+    if (json) process.stdout.write(`${JSON.stringify({ name: manifest.name, services: manifest.services.length, skills: manifest.skills.length, checks: results.map(result => result.check), problems }, null, 2)}\n`);
+    else {
+      for (const problem of problems) console.log(`${problem.severity === "error" ? terminalText("error", [C.bold]) : "warning"} ${problem.check} ${problem.service ? `${problem.service} ` : ""}${problem.path}: ${problem.message}`);
+      if (!errors.length) console.log(`${terminalText("valid", [C.bold, C.sky])} ${manifest.name} services=${manifest.services.length} skills=${manifest.skills.length} checks=${results.length} warnings=${problems.length}`);
+    }
+    if (errors.length) fail(`repository has ${errors.length} check ${errors.length === 1 ? "error" : "errors"}`);
   } finally {
     await selected.dispose();
   }

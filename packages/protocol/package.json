@@ -11,6 +11,7 @@
     "./fixtures.json": "./fixtures.json",
     "./repository.schema.json": "./repository.schema.json",
     "./repository": "./src/repository.ts",
+    "./repository-checks": "./src/repository-checks.ts",
     "./manifest": "./src/manifest.ts",
     "./catalog": "./src/catalog.ts",
     "./installer": "./src/installer.ts",
