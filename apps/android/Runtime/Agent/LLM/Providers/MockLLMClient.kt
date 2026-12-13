@@ -70,8 +70,11 @@ object MockModel {
     /** Runs one script, then echoes its output in a fenced block, as Android's `js` shortcut always has. */
     private fun scriptScenario(source: String) = Scenario("execute") { context ->
         if (context.turn == 0) listOf(Scenario.execute(source))
-        else listOf(Step.Say("(mock) The script returned:\n\n```\n${context.toolResults.lastOrNull()?.let(::resultText).orEmpty()}\n```"), Step.Stop("stop"))
+        else listOf(Step.Say(scriptReply(context.toolResults.lastOrNull()?.let(::resultText).orEmpty())), Step.Stop("stop"))
     }
+
+    private fun scriptReply(output: String): String =
+        if (output.isBlank()) "(mock) The script returned no output." else "(mock) The script returned:\n\n```\n$output\n```"
 
     private fun recentToolResults(messages: List<JsonObject>): List<JsonObject> {
         val out = mutableListOf<JsonObject>()
