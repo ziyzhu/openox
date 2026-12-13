@@ -52,8 +52,20 @@ nonisolated struct ActionPolicyConfiguration: Codable, Equatable, Sendable {
         try encoder.encode(self).write(to: url, options: .atomic)
     }
 
+    enum Origin: String {
+        case action, source, `default`, actionDefault
+    }
+
     func policy(for action: String, default actionDefault: ActionPolicy) -> ActionPolicy {
-        actions[action] ?? sources[Self.sourceID(for: action)] ?? defaultPolicy ?? actionDefault
+        resolve(action, default: actionDefault).policy
+    }
+
+    func resolve(_ action: String, default actionDefault: ActionPolicy) -> (policy: ActionPolicy, origin: Origin) {
+        if let explicit = actions[action] { return (explicit, .action) }
+        let inherited: (policy: ActionPolicy, origin: Origin)? = sources[Self.sourceID(for: action)].map { ($0, .source) }
+            ?? defaultPolicy.map { ($0, .default) }
+        guard let inherited, inherited.policy != .allow || actionDefault == .allow else { return (actionDefault, .actionDefault) }
+        return inherited
     }
 
     static func sourceID(for action: String) -> String {

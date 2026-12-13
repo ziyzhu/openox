@@ -5639,13 +5639,13 @@
         }
       }
     },
-    "Each Action starts with its own default. A choice here applies to all Actions; choices for a service or a single Action take priority." : {
+    "Each Action starts with its own default. A choice here applies to all Actions, and choices for a service or a single Action take priority. Allow never applies to Actions that ask by default; allow those individually." : {
       "extractionState" : "manual",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "每个操作都有自己的默认设置。此处的选择适用于所有操作；针对服务或单个操作的选择优先。"
+            "value" : "每个操作都有自己的默认设置。此处的选择适用于所有操作，针对服务或单个操作的选择优先。“允许”不适用于默认需要询问的操作；请单独允许这些操作。"
           }
         }
       }

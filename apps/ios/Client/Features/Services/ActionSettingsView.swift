@@ -69,7 +69,7 @@ struct ActionSettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: SettingsLayout.sectionSpacing) {
                 SettingsSection(
-                    footer: "Each Action starts with its own default. A choice here applies to all Actions; choices for a service or a single Action take priority.",
+                    footer: "Each Action starts with its own default. A choice here applies to all Actions, and choices for a service or a single Action take priority. Allow never applies to Actions that ask by default; allow those individually.",
                     layout: .group
                 ) {
                     ActionPolicyPicker(

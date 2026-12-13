@@ -282,17 +282,12 @@ nonisolated struct AppActionPolicyQuery {
         return .object([
             "defaultPolicy": configuration.defaultPolicy.map { .string($0.rawValue) } ?? .null,
             "resolved": action.map { name in
-                let sourceID = ActionPolicyConfiguration.sourceID(for: name)
-                let inheritedFrom: String
-                if configuration.actions[name] != nil { inheritedFrom = "action" }
-                else if configuration.sources[sourceID] != nil { inheritedFrom = "source" }
-                else if configuration.defaultPolicy != nil { inheritedFrom = "default" }
-                else { inheritedFrom = "actionDefault" }
+                let resolved = configuration.resolve(name, default: actionDefaultPolicy ?? .ask)
                 return .object([
                     "action": .string(name),
-                    "source": .string(sourceID),
-                    "policy": .string(configuration.policy(for: name, default: actionDefaultPolicy ?? .ask).rawValue),
-                    "inheritedFrom": .string(inheritedFrom),
+                    "source": .string(ActionPolicyConfiguration.sourceID(for: name)),
+                    "policy": .string(resolved.policy.rawValue),
+                    "inheritedFrom": .string(resolved.origin.rawValue),
                 ])
             } ?? .null,
             "overrides": .array(Array(matches.prefix(limit))),

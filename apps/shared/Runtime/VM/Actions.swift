@@ -122,7 +122,7 @@ nonisolated enum Actions {
     static func defaultPolicy(for action: String) -> ActionPolicy {
         guard builtIn.contains(action) else { return .ask }
         let asking = [
-            fsRm, providerGenerate, providerDeauthenticate, appLogs, appSetAgents,
+            fsRm, providerGenerate, providerSave, providerDeauthenticate, appLogs, appSetAgents, appSetDefaultModel,
             repositoryConnect, repositoryDisconnect,
         ]
         return action.hasSuffix(".delete") || asking.contains(action) ? .ask : .allow
