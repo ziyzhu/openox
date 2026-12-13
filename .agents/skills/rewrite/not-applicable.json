@@ -42,6 +42,10 @@
     "apps/ios/Client/UI/ImmediateScrollTouches.swift": "UIScrollView delaysContentTouches workaround; not needed in Compose.",
     "apps/ios/Client/UI/WebPageMountCoordinator.swift": "Moves one WKWebView between SwiftUI hosts; Android hosts WebViews in BrowserOverlay.",
     "apps/ios/Runtime/SuspensionGuard.swift": "iOS process suspension: holds a ProcessInfo expiring activity so iOS does not suspend Ox while it holds the shared SQLite lock; Android does not kill apps for holding file locks.",
-    "apps/ios/Client/Features/Profile/ProfileMigrationProgressView.swift": "Shows StorageRoot.migrationProgress while earlier iOS Profiles migrate; Android creates current-version Profiles and has no migration stages (see ProfileMigrator+Conversations)."
+    "apps/ios/Client/Features/Profile/ProfileMigrationProgressView.swift": "Shows StorageRoot.migrationProgress while earlier iOS Profiles migrate; Android creates current-version Profiles and has no migration stages (see ProfileMigrator+Conversations).",
+    "apps/ios/Client/Features/WhatsNew/WhatsNewReleases.swift": "In-app release notes are fetched from the iOS App Store Connect version feed (openox.ai/api/ios/versions); Android has no store version feed to read.",
+    "apps/ios/Client/Features/WhatsNew/WhatsNewView.swift": "Presents WhatsNewReleases from the iOS App Store Connect version feed; with no Android feed there is nothing to present.",
+    "apps/ios/Client/Features/Files/ProfileFilesBrowser.swift": "UIDocumentPickerViewController rooted at the shared Profile folder; Android Profiles are app-private and are browsed in-app (Client/Features/Files/ProfileFilesPage.kt, Client/Features/Files/FileScreen.kt).",
+    "apps/ios/Client/Features/Files/PresentedFileChanges.swift": "NSFilePresenter observing a shared Profile file; Android clients read file bytes over files.download (Client/Features/Files/FilePreviewSource.kt), so there is no shared file to observe."
   }
 }
