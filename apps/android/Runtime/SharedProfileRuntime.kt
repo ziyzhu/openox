@@ -49,6 +49,7 @@ import ai.openox.ox.runtime.services.ServiceBundle
 import ai.openox.ox.runtime.services.ServiceIcons
 import ai.openox.ox.runtime.services.ServiceTools
 import ai.openox.ox.runtime.services.check
+import ai.openox.ox.runtime.services.searchPage
 import ai.openox.ox.runtime.services.Services
 import ai.openox.ox.runtime.services.native.DeviceFolderStore
 import ai.openox.ox.runtime.services.string
