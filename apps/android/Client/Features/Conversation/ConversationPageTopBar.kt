@@ -4,7 +4,9 @@ import ai.openox.ox.R
 import ai.openox.ox.client.ui.LocalOxColors
 import ai.openox.ox.client.ui.OxSpacing
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -47,7 +49,7 @@ internal fun Header(
 ) {
     val surface = LocalOxColors.current.conversationSurface
     val pickModel = if ((state.isDraft && state.conversationId == null) || (canChangeModel && state.conversationId != null && !state.phase.isActive)) onModel else ({})
-    Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(0f to surface, 0.7f to surface.copy(alpha = 0.92f), 1f to surface.copy(alpha = 0f)))) {
+    Column(Modifier.fillMaxWidth()) {
         ConversationHeader(
             title = state.title ?: stringResource(R.string.conversation_untitled),
             agentTitle = state.agentName,
@@ -55,7 +57,7 @@ internal fun Header(
             iconButtonSize = OxSpacing.touch,
             onShowSidebar = onSidebar,
             onPickModel = pickModel,
-            modifier = Modifier.statusBarsPadding().padding(top = OxSpacing.sm, bottom = OxSpacing.md),
+            modifier = Modifier.background(surface).statusBarsPadding().padding(top = OxSpacing.sm, bottom = OxSpacing.xs),
         ) {
             if (state.conversationId == null) {
                 TemporaryConversationButton(state.temporary, onTemporary)
@@ -88,5 +90,6 @@ internal fun Header(
                 }
             }
         }
+        Spacer(Modifier.fillMaxWidth().height(OxSpacing.lg).background(Brush.verticalGradient(listOf(surface, surface.copy(alpha = 0f)))))
     }
 }
