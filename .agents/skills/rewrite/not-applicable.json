@@ -42,6 +42,11 @@
     "apps/ios/Client/UI/ImmediateScrollTouches.swift": "UIScrollView delaysContentTouches workaround; not needed in Compose.",
     "apps/ios/Client/UI/WebPageMountCoordinator.swift": "Moves one WKWebView between SwiftUI hosts; Android hosts WebViews in BrowserOverlay.",
     "apps/ios/Runtime/SuspensionGuard.swift": "iOS process suspension: holds a ProcessInfo expiring activity so iOS does not suspend Ox while it holds the shared SQLite lock; Android does not kill apps for holding file locks.",
-    "apps/ios/Client/Features/Profile/ProfileMigrationProgressView.swift": "Shows StorageRoot.migrationProgress while earlier iOS Profiles migrate; Android creates current-version Profiles and has no migration stages (see ProfileMigrator+Conversations)."
+    "apps/ios/Client/Features/Profile/ProfileMigrationProgressView.swift": "Shows StorageRoot.migrationProgress while earlier iOS Profiles migrate; Android creates current-version Profiles and has no migration stages (see ProfileMigrator+Conversations).",
+    "apps/shared/Runtime/Conversations/AgentContextCheckpoint.swift": "context.json checkpoint of pre-durable iOS conversations, read only by ConversationMigrator (not applicable); Android compacts context inside the PiDurable harness (Runtime/Durable/DurableRuntime.kt).",
+    "apps/shared/Runtime/Conversations/ConversationHandoffs.swift": "Parses the <user_interaction> reply that iOS service handoff sheets submit; Android service pages return their result through BrowserPages.present (Runtime/Services/Web/BrowserSession.kt) without a handoff message.",
+    "apps/shared/Runtime/Conversations/OutputDelivery.swift": "Buffers streamed text for StreamFrameDriver's CADisplayLink frames; Android publishes partials straight into LocalHost.Session.live (Runtime/Durable/DurableAgentHost.kt) and Compose recomposes.",
+    "apps/shared/Runtime/Conversations/PrivateDataAccess.swift": "Private-data disclosure gate with no caller in the shared runtime, whose storage step needs temporary conversations that Android does not create; Android native data services ask through ConversationInteractionGate (Runtime/Conversations/ConversationInteractionGate.kt).",
+    "apps/shared/Runtime/RPC/DebugDurableConversation.swift": "Attaches iOS temporary conversations to isolated PiDurable Sessions during the durable rollout; every Android conversation already runs on the Profile's PiDurable runtime (Runtime/SharedProfileRuntime.kt) and Android has no temporary conversations."
   }
 }
