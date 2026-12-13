@@ -203,6 +203,14 @@ class RemoteAgentDirectory(private val file: File, private val http: OkHttpClien
 
     companion object {
         const val DEFAULT_PORT = 9878
+        private val stateJson = Json { ignoreUnknownKeys = true }
+
+        /** The named default agent saved in a Profile's state, as iOS RemoteAgentConfiguration.defaultAgentName. */
+        fun defaultAgentName(stateRoot: File): String? {
+            val file = File(stateRoot, "remote-agents.json").takeIf { it.isFile } ?: return null
+            val configuration = runCatching { stateJson.decodeFromString(RemoteAgentConfiguration.serializer(), file.readText()) }.getOrNull() ?: return null
+            return configuration.defaultEndpoint?.let { endpoint -> configuration.agents.firstOrNull { it.endpoint == endpoint }?.name }
+        }
 
         /** Normalizes a Tailscale name or ws/wss URL, as iOS RemoteAgentDirectory.endpoint(from:). */
         fun endpoint(input: String): String? {

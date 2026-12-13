@@ -12,14 +12,16 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 
 @Composable
-internal fun SkillImportView(proposal: SkillImportProposal, host: LocalHost, isSaving: Boolean, install: (SkillImportCoordinator.Resolution) -> Unit, dismissProposal: () -> Unit) {
+internal fun SkillImportView(proposal: SkillImportProposal, coordinator: SkillImportCoordinator, host: LocalHost) {
     val skill = proposal.skill
-    val hasConflict = host.skills.exists(skill.name) || host.skills.conflicts.any { it.name == skill.name && it.candidates.any { candidate -> candidate.owner == SkillOwner.User } }
-    ImportReviewSheet(stringResource(R.string.package_add_skill), "skillImport", isSaving, dismissProposal, actions = {
+    val hasConflict = host.skills.all.any { it.name == skill.name && it.owner == SkillOwner.User } ||
+        host.skills.conflicts.any { it.name == skill.name && it.candidates.any { candidate -> candidate.owner == SkillOwner.User } }
+    val saving = coordinator.isSaving
+    ImportReviewSheet(stringResource(R.string.package_add_skill), "skillImport", saving, coordinator::dismissProposal, actions = {
         if (hasConflict) {
-            Button({ install(SkillImportCoordinator.Resolution.Replace) }, Modifier.fillMaxWidth().testTag("skillImport.replace"), enabled = !isSaving, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { Text(stringResource(R.string.package_replace_skill)) }
-            OutlinedButton({ install(SkillImportCoordinator.Resolution.Copy) }, Modifier.fillMaxWidth().testTag("skillImport.copy"), enabled = !isSaving) { Text(stringResource(R.string.package_save_copy)) }
-        } else Button({ install(SkillImportCoordinator.Resolution.Add) }, Modifier.fillMaxWidth().testTag("skillImport.add"), enabled = !isSaving) { Text(stringResource(R.string.package_add_skill)) }
+            Button({ coordinator.install(SkillImportCoordinator.Resolution.Replace) }, Modifier.fillMaxWidth().testTag("skillImport.replace"), enabled = !saving, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { Text(stringResource(R.string.package_replace_skill)) }
+            OutlinedButton({ coordinator.install(SkillImportCoordinator.Resolution.Copy) }, Modifier.fillMaxWidth().testTag("skillImport.copy"), enabled = !saving) { Text(stringResource(R.string.package_save_copy)) }
+        } else Button({ coordinator.install(SkillImportCoordinator.Resolution.Add) }, Modifier.fillMaxWidth().testTag("skillImport.add"), enabled = !saving) { Text(stringResource(R.string.package_add_skill)) }
     }) {
         Text("/${skill.name}", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.testTag("skillImport.preview"))
         Text(skill.description)
@@ -28,6 +30,5 @@ internal fun SkillImportView(proposal: SkillImportProposal, host: LocalHost, isS
             skill.services.forEach { Text(it) }
         }
         if (hasConflict) Text(stringResource(R.string.package_skill_conflict, skill.name), color = MaterialTheme.colorScheme.error)
-
     }
 }

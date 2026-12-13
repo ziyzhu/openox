@@ -2,7 +2,19 @@ package ai.openox.ox.client.app
 
 import ai.openox.ox.android.SharedContent
 import ai.openox.ox.android.rememberPlatform
+import ai.openox.ox.R
 import ai.openox.ox.client.HostEvent
+import ai.openox.ox.client.features.services.ServiceImportView
+import ai.openox.ox.client.ui.ErrorAlert
+import ai.openox.ox.diagnostics.OxLog
+import ai.openox.ox.runtime.LocalHost
+import ai.openox.ox.runtime.files.documentName
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.res.stringResource
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import ai.openox.ox.client.HostViewModel
 import ai.openox.ox.client.features.conversation.CompletionBanner
 import ai.openox.ox.client.features.onboarding.HostScreen
@@ -56,7 +68,7 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object SettingsRoot
 
-@Serializable data object ProfileRoute
+@Serializable data class ProfileRoute(val profileID: String? = null)
 
 @Serializable data object MemoryRoute
 
@@ -97,6 +109,17 @@ fun OxApp(shared: StateFlow<SharedContent?>, onShareConsumed: () -> Unit, packag
         var bannerNonce by remember { mutableLongStateOf(0) }
         val pendingShare by shared.collectAsStateWithLifecycle()
         val pendingPackage = packages?.collectAsStateWithLifecycle()?.value
+        LaunchedEffect(pendingPackage) {
+            val uri = pendingPackage ?: return@LaunchedEffect
+            val name = withContext(Dispatchers.IO) { context.documentName(uri) }
+            when (name.substringAfterLast('.').lowercase()) {
+                "skill" -> hostModel.skillImports.receive(uri, name)
+                "conversation", "chat" -> hostModel.conversationImports.receive(uri, name)
+                "service" -> hostModel.serviceImports.receive(uri, name)
+                else -> OxLog.info("DocumentImport.ignored", "source" to name)
+            }
+            onPackageConsumed(uri)
+        }
 
         val open = { id: String? ->
             session = ChatSession(id, session.nonce + 1)
@@ -162,12 +185,24 @@ fun OxApp(shared: StateFlow<SharedContent?>, onShareConsumed: () -> Unit, packag
                     preferences.edit { putString("appearance", option.key) }
                 }, onChangeHost = changeHost)
             }
-            ai.openox.ox.client.features.conversation.PackageImports(pendingPackage, ai.openox.ox.runtime.LocalHost.get(context), onPackageConsumed) { id ->
-                hostModel.useThisDevice()
-                hostModel.refreshConversations()
+            val localHost = LocalHost.get(context)
+            hostModel.serviceImports.let { imports ->
+                imports.proposal?.let { ServiceImportView(it, imports, localHost) }
+                ErrorAlert(stringResource(R.string.service_import_failed), imports.errorMessage, dismiss = imports::dismissError)
+                imports.importedDomain?.let { domain ->
+                    AlertDialog(onDismissRequest = imports::dismissSuccess, title = { Text(stringResource(R.string.service_imported)) }, text = { Text(domain) },
+                        confirmButton = { TextButton(imports::dismissSuccess) { Text(stringResource(R.string.ok)) } })
+                }
+                LaunchedEffect(imports.importedDomain) { if (imports.importedDomain != null) hostModel.loadServices() }
+            }
+            SkillImportModifier(hostModel.skillImports, localHost) {
                 hostModel.loadSkills()
-                hostModel.loadServices()
-                if (id != null) { open(id); navigation.navigate(MainRoute) { popUpTo(0) } }
+                navigation.navigate(SkillsRoute)
+            }
+            ConversationImportModifier(hostModel.conversationImports) { id ->
+                hostModel.refreshConversations()
+                open(id)
+                navigation.navigate(MainRoute) { popUpTo(0) }
             }
             ToastHost(toasts, Modifier.align(Alignment.TopCenter))
             CompletionBanner(banner, { row -> banner = null; open(row.id) }, Modifier.align(Alignment.TopCenter))

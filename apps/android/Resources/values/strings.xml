@@ -458,10 +458,6 @@
     <string name="package_compacted_warning">Compacted context can contain details that aren\'t visible in the conversation.</string>
     <string name="package_referenced_services">Referenced services</string>
     <string name="package_services_not_attached">Services won\'t be attached automatically.</string>
-    <string name="package_wait_for_import">Wait for the current conversation import to finish.</string>
-    <string name="package_open_failed">This isn\'t a valid conversation package.</string>
-    <string name="package_too_large">This conversation package is too large.</string>
-    <string name="package_import_failed">Couldn\'t Import Package</string>
     <string name="package_import_service">Import Service</string>
     <string name="package_service_permissions">Service permissions and login are set up on this device.</string>
     <string name="package_service_conflict">A Local service with this ID already exists. Replacing it changes its source.</string>
@@ -476,12 +472,23 @@
     <string name="profile_create_title">New Profile</string>
     <string name="profile_create_name">Profile name</string>
     <string name="profile_save_in">Save in</string>
-    <string name="profile_on_device">On this device</string>
     <string name="profile_use_device">Use On This Device</string>
     <string name="profile_create_confirm">Create</string>
     <string name="profile_create_failed">Couldn\'t Create Profile</string>
     <string name="profile_export_copy">Export Copy…</string>
-    <string name="profile_export_failed">Couldn\'t Export Profile</string>
-    <string name="profile_folder_unavailable">This folder does not provide direct file access. Choose On this device.</string>
     <string name="package_actions">Actions</string>
+    <string name="conversation_import_failed">Couldn\'t Import Conversation</string>
+    <string name="service_import_failed">Couldn\'t Import Service</string>
+    <string name="service_imported">Service Imported</string>
+    <string name="skill_import_failed">Couldn\'t Import Skill</string>
+    <string name="profiles">Profiles</string>
+    <string name="profiles_footer">Profiles hold conversations, files, and memory. Export a backup to keep a copy outside this device.</string>
+    <string name="profile_add">Add Profile</string>
+    <string name="profile_use">Use</string>
+    <string name="profile_in_use">In Use</string>
+    <string name="profile_current">Current Profile</string>
+    <string name="profile_use_this">Use this Profile</string>
+    <string name="profile_inactive_footer">Use this Profile to change its agent, permissions, services, and secrets.</string>
+    <string name="profile_export_footer">Export to a location outside Ox to keep a copy after deleting the app. Credentials and device permissions aren\'t included.</string>
+    <string name="profile_folder_denied">Access to %1$s was denied. Choose the folder again or check Files and Folders in Settings.</string>
 </resources>

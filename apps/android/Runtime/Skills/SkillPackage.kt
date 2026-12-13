@@ -2,12 +2,20 @@ package ai.openox.ox.runtime.skills
 
 import ai.openox.ox.diagnostics.OxLog
 import ai.openox.ox.runtime.LocalHost
-import ai.openox.ox.runtime.files.FileStaging
-import java.io.File
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import ai.openox.ox.runtime.files.ZipArchiveCodec
 import ai.openox.ox.runtime.files.ZipArchiveError
+import ai.openox.ox.runtime.files.readPackage
+import android.net.Uri
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** A decoded .skill package awaiting the user's choice, as iOS SkillImportProposal. */
 data class SkillImportProposal(val skill: Skill, val resources: Map<String, String>, val sourceName: String)
@@ -55,40 +63,89 @@ object SkillPackageCodec {
         })
     }
 
-    private const val INVALID = "This package doesn't contain a valid SKILL.md."
+    internal const val INVALID = "This package doesn't contain a valid SKILL.md."
 }
 
-internal class SkillImportCoordinator(private val host: LocalHost) {
+/** Opens, reviews and saves .skill packages into the Profile, as iOS SkillImportCoordinator. */
+internal class SkillImportCoordinator(private val host: () -> LocalHost, private val scope: CoroutineScope) {
     enum class Resolution { Add, Replace, Copy }
-    fun receive(data: ByteArray, sourceName: String): SkillImportProposal = SkillPackageCodec.decode(data, sourceName).also {
-        OxLog.info("SkillImport.ready", "name" to it.skill.name, "source" to sourceName)
-    }
-    suspend fun install(proposal: SkillImportProposal, resolution: Resolution) = importSkillPackage(host, proposal, resolution)
-}
 
-private val skillImportLock = Mutex()
-
-internal suspend fun importSkillPackage(host: LocalHost, proposal: SkillImportProposal, choice: SkillImportCoordinator.Resolution) = skillImportLock.withLock {
-    val root = File(host.profileRoot, "skills").apply { mkdirs() }
-    var name = proposal.skill.name
-    if (choice == SkillImportCoordinator.Resolution.Copy) {
-        name = generateSequence(2) { it + 1 }.map { "${proposal.skill.name}-$it" }.first { !host.skills.exists(it) && host.skills.all.none { skill -> skill.name == it } }
+    sealed interface State {
+        data object Idle : State
+        class Loading(val job: Job) : State
+        data class Reviewing(val proposal: SkillImportProposal) : State
+        data class Saving(val proposal: SkillImportProposal) : State
+        data class Imported(val skill: Skill) : State
     }
-    val skill = proposal.skill.copy(name = name, owner = SkillOwner.User, repository = null, directory = null)
-    SkillResources.validate(skill, proposal.resources)
-    val destination = File(root, name)
-    if (choice == SkillImportCoordinator.Resolution.Add && destination.exists()) throw SkillError("A skill named /$name already exists.")
-    val staging = FileStaging.createDirectory(root, "skill-import")
-    val content = File(staging, "source").apply { mkdirs() }
-    val backup = File(staging, "backup")
-    try {
-        File(content, SkillFiles.FILE_NAME).writeText(SkillFiles.serialize(skill))
-        proposal.resources.forEach { (path, text) -> File(content, path).apply { parentFile?.mkdirs(); writeText(text) } }
-        if (destination.exists() && !destination.renameTo(backup)) throw SkillError("Could not replace the skill.")
-        if (!content.renameTo(destination)) {
-            if (backup.exists()) backup.renameTo(destination)
-            throw SkillError("Could not save the skill.")
+
+    var state by mutableStateOf<State>(State.Idle)
+        private set
+    var errorMessage by mutableStateOf<String?>(null)
+        private set
+    val proposal: SkillImportProposal? get() = when (val current = state) {
+        is State.Reviewing -> current.proposal
+        is State.Saving -> current.proposal
+        else -> null
+    }
+    val isSaving: Boolean get() = state is State.Saving
+    val importedSkill: Skill? get() = (state as? State.Imported)?.skill
+
+    fun receive(uri: Uri, sourceName: String) {
+        if (isSaving) {
+            errorMessage = "Wait for the current skill import to finish."
+            OxLog.info("SkillImport.rejected", "reason" to "saving", "source" to sourceName)
+            return
         }
-        OxLog.info("SkillImport.saved", "name" to name, "resolution" to choice.name.lowercase())
-    } finally { FileStaging.cleanup(staging, "skill-import") }
+        (state as? State.Loading)?.job?.cancel()
+        val request = UUID.randomUUID().toString()
+        errorMessage = null
+        state = State.Loading(scope.launch {
+            try {
+                val proposal = withContext(Dispatchers.IO) {
+                    if (sourceName.substringAfterLast('.').lowercase() != "skill") throw SkillError(SkillPackageCodec.INVALID)
+                    val data = host().application.readPackage(uri, SkillPackageCodec.MAXIMUM_PACKAGE_BYTES) { SkillError(it.message(SkillPackageCodec.INVALID, "This skill package is too large.")) }
+                    SkillPackageCodec.decode(data, sourceName)
+                }
+                state = State.Reviewing(proposal)
+                OxLog.info("SkillImport.ready", "request" to request, "name" to proposal.skill.name, "source" to sourceName)
+            } catch (error: CancellationException) { throw error }
+            catch (error: Exception) {
+                state = State.Idle
+                errorMessage = error.message
+                OxLog.error("SkillImport.open", error, "request" to request, "source" to sourceName)
+            }
+        })
+    }
+
+    fun install(resolution: Resolution) {
+        val proposal = (state as? State.Reviewing)?.proposal ?: return
+        state = State.Saving(proposal)
+        scope.launch {
+            try {
+                var skill = proposal.skill
+                var replacing: String? = null
+                when (resolution) {
+                    Resolution.Add -> Unit
+                    Resolution.Replace -> replacing = skill.name
+                    Resolution.Copy -> {
+                        val base = skill.name
+                        var suffix = 2
+                        while (host().skills.exists(skill.name)) skill = skill.copy(name = "$base-${suffix++}")
+                    }
+                }
+                val saved = host().saveSkill(skill, replacing, proposal.resources)
+                state = State.Imported(saved)
+                OxLog.info("SkillImport.saved", "name" to saved.name, "resolution" to resolution.name.lowercase())
+            } catch (error: CancellationException) { throw error }
+            catch (error: Exception) {
+                state = State.Reviewing(proposal)
+                errorMessage = error.message
+                OxLog.error("SkillImport.save", error, "name" to proposal.skill.name)
+            }
+        }
+    }
+
+    fun dismissProposal() { if (state is State.Reviewing) state = State.Idle }
+    fun dismissError() { errorMessage = null }
+    fun consumeImportedSkill() { if (state is State.Imported) state = State.Idle }
 }

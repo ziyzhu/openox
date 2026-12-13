@@ -2,11 +2,19 @@ package ai.openox.ox.runtime.services.repository
 
 import ai.openox.ox.diagnostics.OxLog
 import ai.openox.ox.runtime.LocalHost
-import ai.openox.ox.runtime.files.FileStaging
-import ai.openox.ox.runtime.services.check
-import kotlinx.coroutines.sync.withLock
 import ai.openox.ox.runtime.files.ZipArchiveCodec
 import ai.openox.ox.runtime.files.ZipArchiveError
+import ai.openox.ox.runtime.files.readPackage
+import android.net.Uri
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -81,45 +89,76 @@ object ServicePackageCodec {
 
 data class ServiceImportProposal(val payload: ServicePackagePayload, val sourceName: String)
 
-internal class ServiceImportCoordinator(private val host: LocalHost) {
-    fun receive(data: ByteArray, sourceName: String): ServiceImportProposal = ServiceImportProposal(ServicePackageCodec.decode(data), sourceName).also {
-        OxLog.info("ServiceImport.ready", "id" to it.payload.domain, "source" to sourceName)
+/** Opens, reviews and installs .service packages, as iOS ServiceImportCoordinator. */
+internal class ServiceImportCoordinator(private val host: () -> LocalHost, private val scope: CoroutineScope) {
+    sealed interface State {
+        data object Idle : State
+        class Loading(val job: Job) : State
+        data class Reviewing(val proposal: ServiceImportProposal) : State
+        data class Saving(val proposal: ServiceImportProposal) : State
+        data class Imported(val domain: String) : State
     }
-    suspend fun install(proposal: ServiceImportProposal, replacing: Boolean) = importServicePackage(host, proposal.payload, replacing)
-}
 
-internal suspend fun importServicePackage(host: LocalHost, payload: ServicePackagePayload, replacing: Boolean) {
-    val repository = host.repository
-    repository.lock.withLock {
-        repository.materializeLocalRepository()
-        val original = Repository.loadPackage(repository.localRoot, Repository.Provenance.Local)
-        val existing = original.services.firstOrNull { it.runtimeID == payload.domain }
-        if (existing != null && !replacing) error("A Local service with this ID already exists. Replacing it changes its source.")
-        val service = Repository.ServiceID.of(payload.kind, payload.domain)
-        val stage = FileStaging.createDirectory(repository.localRoot, "service-import")
-        val destination = File(repository.localRoot, service.path)
-        val backup = File(stage, "backup")
-        val content = File(stage, "source").apply { mkdirs() }
-        try {
-            payload.files.forEach { entry -> File(content, entry.path.removePrefix(payload.sourcePrefix)).apply { parentFile?.mkdirs(); writeBytes(entry.data) } }
-            val source = File(content, "actions.js").readText()
-            val problems = host.serviceCatalog.check(payload.manifest, source)
-            require(problems.isEmpty()) { problems.joinToString("; ") }
-            val existingRoot = existing?.let { File(repository.localRoot, it.path) }
-            if (existingRoot != null && existingRoot.exists() && !existingRoot.renameTo(backup)) error("Could not stage the Local source")
-            try {
-                destination.parentFile?.mkdirs()
-                if (!content.renameTo(destination)) error("Could not save the Local source")
-                Repository.writePackage(original.copy(services = (original.services.filter { it.runtimeID != payload.domain } + service).sortedBy { it.rawValue }), repository.localRoot)
-                Repository.loadPackage(repository.localRoot, Repository.Provenance.Local)
-            } catch (error: Exception) {
-                destination.deleteRecursively()
-                if (backup.exists()) backup.renameTo(existingRoot!!)
-                Repository.writePackage(original, repository.localRoot)
-                throw error
-            }
-            OxLog.info("ServiceImport.saved", "id" to payload.domain, "replaced" to replacing)
-        } finally { FileStaging.cleanup(stage, "service-import") }
+    var state by mutableStateOf<State>(State.Idle)
+        private set
+    var errorMessage by mutableStateOf<String?>(null)
+        private set
+    val proposal: ServiceImportProposal? get() = when (val current = state) {
+        is State.Reviewing -> current.proposal
+        is State.Saving -> current.proposal
+        else -> null
     }
-    repository.monoRepository()
+    val isSaving: Boolean get() = state is State.Saving
+    val importedDomain: String? get() = (state as? State.Imported)?.domain
+
+    fun receive(uri: Uri, sourceName: String) {
+        if (isSaving) {
+            errorMessage = "Wait for the current service import to finish."
+            OxLog.info("ServiceImport.rejected", "reason" to "saving", "source" to sourceName)
+            return
+        }
+        (state as? State.Loading)?.job?.cancel()
+        errorMessage = null
+        state = State.Loading(scope.launch {
+            try {
+                val proposal = withContext(Dispatchers.IO) {
+                    if (sourceName.substringAfterLast('.').lowercase() != "service") throw ServicePackageCodec.ServicePackageError(INVALID_PACKAGE)
+                    val data = host().application.readPackage(uri, ServicePackageCodec.MAXIMUM_PACKAGE_BYTES) { ServicePackageCodec.ServicePackageError(it.message(INVALID_PACKAGE, "This service package is too large.")) }
+                    ServiceImportProposal(ServicePackageCodec.decode(data), sourceName)
+                }
+                state = State.Reviewing(proposal)
+                OxLog.info("ServiceImport.ready", "id" to proposal.payload.domain, "source" to sourceName)
+            } catch (error: CancellationException) { throw error }
+            catch (error: Exception) {
+                state = State.Idle
+                errorMessage = error.message
+                OxLog.error("ServiceImport.open", error, "source" to sourceName)
+            }
+        })
+    }
+
+    fun install(replacing: Boolean) {
+        val proposal = (state as? State.Reviewing)?.proposal ?: return
+        state = State.Saving(proposal)
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) { host().serviceCatalog.importServicePackage(proposal.payload, replacing) }
+                state = State.Imported(proposal.payload.domain)
+                OxLog.info("ServiceImport.saved", "id" to proposal.payload.domain, "replaced" to replacing)
+            } catch (error: CancellationException) { throw error }
+            catch (error: Exception) {
+                state = State.Reviewing(proposal)
+                errorMessage = error.message
+                OxLog.error("ServiceImport.save", error, "id" to proposal.payload.domain)
+            }
+        }
+    }
+
+    fun dismissProposal() { if (state is State.Reviewing) state = State.Idle }
+    fun dismissError() { errorMessage = null }
+    fun dismissSuccess() { if (state is State.Imported) state = State.Idle }
+
+    private companion object {
+        const val INVALID_PACKAGE = "This isn't a valid Ox service package."
+    }
 }

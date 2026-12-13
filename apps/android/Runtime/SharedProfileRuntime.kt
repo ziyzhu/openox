@@ -59,6 +59,7 @@ import ai.openox.ox.runtime.services.web.BrowserPages
 import ai.openox.ox.runtime.services.web.WebSearch
 import ai.openox.ox.runtime.services.web.publicweb.WebFetch
 import ai.openox.ox.runtime.skills.SkillsMount
+import ai.openox.ox.runtime.skills.commitSkillFiles
 import ai.openox.ox.runtime.services.ActionApproval
 import ai.openox.ox.runtime.services.repository.MountedRepositoryStore
 import ai.openox.ox.runtime.services.repository.OxRepositories
@@ -363,20 +364,7 @@ class LocalHost private constructor(context: Context) : HostLink {
             services = services,
             skills = SkillsMount(
                 skills = skills,
-                commit = { writes, removes ->
-                    runtime.command(buildJsonObject {
-                        put("action", "fileBatch")
-                        putJsonArray("writes") {
-                            writes.toSortedMap().forEach { (path, text) ->
-                                addJsonObject {
-                                    put("path", path)
-                                    put("text", text)
-                                }
-                            }
-                        }
-                        putJsonArray("removes") { removes.distinct().sorted().forEach { add(it) } }
-                    })
-                },
+                commit = { writes, removes -> commitSkillFiles(writes, removes) },
             ),
             secrets = SecretFunctions(
                 secrets = secrets,

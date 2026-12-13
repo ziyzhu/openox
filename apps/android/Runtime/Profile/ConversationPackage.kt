@@ -5,11 +5,19 @@ import ai.openox.ox.runtime.LocalHost
 import ai.openox.ox.runtime.conversations.*
 import ai.openox.ox.runtime.durable.DurableMessageCodec
 import ai.openox.ox.runtime.files.*
+import android.net.Uri
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import java.io.File
 import java.security.MessageDigest
 import java.util.UUID
 import kotlin.coroutines.coroutineContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
@@ -124,8 +132,10 @@ object ConversationPackageCodec {
         val typed = runCatching { turns.map(ConversationCodec::turn) }.getOrElse { fail(ConversationPackageError.Reason.InvalidTranscript) }
         if (typed.isEmpty() || ConversationFormat.normalize(typed) != typed || ConversationDocument.restoring(typed).turns != typed) fail(ConversationPackageError.Reason.InvalidTranscript)
         val compacted = typed.latestContextCompaction != null
-        if (compacted && payload.context == null) fail(ConversationPackageError.Reason.IncompleteCompaction)
-        val context = if (compacted) runCatching { Json.parseToJsonElement(decodeText(payload.context!!)) as JsonObject }.getOrElse { fail(ConversationPackageError.Reason.InvalidContext) } else null
+        val context = if (compacted) {
+            val data = payload.context ?: fail(ConversationPackageError.Reason.IncompleteCompaction)
+            runCatching { Json.parseToJsonElement(decodeText(data)) as JsonObject }.getOrElse { fail(ConversationPackageError.Reason.InvalidContext) }
+        } else null
         val boundary = context?.let { checkpointBoundary(it, turns) ?: fail(ConversationPackageError.Reason.InvalidContext) }
         if (turns.size != payload.header.turnCount || compacted != payload.header.hasCompactedContext) fail(ConversationPackageError.Reason.InvalidHeader)
         val packaged = payload.files.keys.map { it.lowercase() }.toSet()
@@ -232,10 +242,11 @@ internal fun PreparedConversationPackage.materialized(fileNames: Map<String, Str
     }
     val updatedTurns = turns.map { replace(it) as JsonObject }
     val updatedContext = context?.let { original ->
+        val boundary = contextBoundary ?: throw ConversationPackageError(ConversationPackageError.Reason.InvalidContext)
         val messages = replace(original.getValue("messages"))
         JsonObject(original + mapOf("messages" to messages,
             "messagesDigest" to JsonPrimitive(ConversationPackageCodec.hash(ConversationPackageCodec.canonical(messages).toByteArray())),
-            "transcriptPrefixDigest" to JsonPrimitive(ConversationPackageCodec.hash(ConversationPackageCodec.canonical(JsonArray(updatedTurns.take(contextBoundary!! + 1))).toByteArray()))))
+            "transcriptPrefixDigest" to JsonPrimitive(ConversationPackageCodec.hash(ConversationPackageCodec.canonical(JsonArray(updatedTurns.take(boundary + 1))).toByteArray()))))
     }
     val updatedFiles = files.mapNotNull { (name, source) ->
         val data = when (source) { is ZipArchiveSource.Bytes -> source.data; is ZipArchiveSource.OnDisk -> return@mapNotNull null }
@@ -316,21 +327,21 @@ internal suspend fun LocalHost.exportConversationPackage(number: Int, fileName: 
             put("messages", messages); put("tokensBefore", compacted.tokensBefore); put("createdAt", System.currentTimeMillis() / 1000.0 - 978307200.0)
         }
     }
-    val inventory = profileFiles("").filter { it.reference != null }
+    val inventory = profileFiles("").mapNotNull { file -> file.reference?.let { it to file } }
     val scratch = PackageScratch(application.cacheDir)
     try {
         val names = mutableMapOf<String, String>()
-        val pending = ArrayDeque<DurableProfileFile>()
+        val pending = ArrayDeque<Pair<String, DurableProfileFile>>()
         for (name in ConversationPackageCodec.referencedFiles(turns, context)) {
-            val file = inventory.firstOrNull { it.reference == name || it.aliases?.contains(name) == true } ?: throw ConversationPackageError(ConversationPackageError.Reason.MissingFile, name)
-            names[name.lowercase()] = file.reference!!.substringBeforeLast('.', file.reference) + file.path.substringAfterLast('.', "").let { if (it.isEmpty()) "" else ".$it" }
-            if (pending.none { it.path == file.path }) pending.add(file)
+            val (reference, file) = inventory.firstOrNull { (reference, file) -> reference == name || file.aliases?.contains(name) == true } ?: throw ConversationPackageError(ConversationPackageError.Reason.MissingFile, name)
+            names[name.lowercase()] = reference.substringBeforeLast('.', reference) + file.path.substringAfterLast('.', "").let { if (it.isEmpty()) "" else ".$it" }
+            if (pending.none { it.second.path == file.path }) pending.add(reference to file)
         }
         val files = linkedMapOf<String, ZipArchiveSource>()
         while (pending.isNotEmpty()) {
             coroutineContext.ensureActive()
-            val file = pending.removeFirst()
-            val name = names[file.reference!!.lowercase()] ?: file.reference
+            val (reference, file) = pending.removeFirst()
+            val name = names[reference.lowercase()] ?: reference
             if (name in files) continue
             if (files.size >= ConversationPackageCodec.maximumEntries - 3) throw ConversationPackageError(ConversationPackageError.Reason.TooLarge)
             if (file.size > FileLimits.FILE_BYTES) {
@@ -339,19 +350,19 @@ internal suspend fun LocalHost.exportConversationPackage(number: Int, fileName: 
                 files[name] = ZipArchiveSource.OnDisk(copy)
                 continue
             }
-            val bytes = readFileData(file.reference)
-            var text = if (bytes.size <= FileLimits.TEXT_BYTES) runCatching { Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString() }.getOrNull() else null
-            if (text != null) for (candidate in inventory.filter { it.path != file.path }) {
-                val relative = java.nio.file.Paths.get(file.path).parent.relativize(java.nio.file.Paths.get(candidate.path)).toString()
-                val encoded = android.net.Uri.encode(relative, "/")
-                if (text!!.contains(relative) || text.contains(encoded)) {
-                    val destination = candidate.reference!!
-                    text = text.replace(encoded, destination).replace(relative, destination)
+            val bytes = readFileData(reference)
+            val text = if (bytes.size <= FileLimits.TEXT_BYTES) runCatching { Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString() }.getOrNull() else null
+            val rewritten = text?.let { original ->
+                inventory.filter { it.second.path != file.path }.fold(original) { current, (destination, candidate) ->
+                    val relative = java.nio.file.Paths.get(file.path).parent.relativize(java.nio.file.Paths.get(candidate.path)).toString()
+                    val encoded = android.net.Uri.encode(relative, "/")
+                    if (!current.contains(relative) && !current.contains(encoded)) return@fold current
                     names[destination.lowercase()] = destination
-                    if (destination !in files && pending.none { it.path == candidate.path }) pending.add(candidate)
+                    if (destination !in files && pending.none { it.second.path == candidate.path }) pending.add(destination to candidate)
+                    current.replace(encoded, destination).replace(relative, destination)
                 }
             }
-            files[name] = ZipArchiveSource.Bytes(text?.toByteArray() ?: bytes)
+            files[name] = ZipArchiveSource.Bytes(rewritten?.toByteArray() ?: bytes)
         }
         OxLog.info("ConversationPackage.files", "profile" to profileId, "files" to files.size)
         val header = ConversationPackageHeader(1, ConversationFormat.CURRENT_SCHEMA_VERSION, fileName.trim().ifEmpty { "Conversation" }.take(120),
@@ -541,9 +552,85 @@ private suspend fun LocalHost.importPackageFile(source: ZipArchiveSource, name: 
     } finally { fileStore.perform(buildJsonObject { put("op", "release"); put("token", token) }) }
 }
 
-internal class ConversationImportCoordinator(private val host: LocalHost) {
-    fun receive(url: File, sourceName: String): ConversationImportProposal = ConversationPackageCodec.decode(url, sourceName, host.application.cacheDir).also {
-        OxLog.info("ConversationImport.ready", "title" to it.header.title, "source" to sourceName)
+/** Opens, reviews and imports .conversation packages, as iOS ConversationImportCoordinator. */
+internal class ConversationImportCoordinator(private val host: () -> LocalHost, private val scope: CoroutineScope) {
+    sealed interface State {
+        data object Idle : State
+        class Loading(val job: Job) : State
+        data class Reviewing(val proposal: ConversationImportProposal) : State
+        data class Saving(val proposal: ConversationImportProposal) : State
+        data class Imported(val conversationID: String) : State
     }
-    suspend fun install(proposal: ConversationImportProposal): String = host.importConversationPackage(proposal.payload)
+
+    var state by mutableStateOf<State>(State.Idle)
+        private set
+    var errorMessage by mutableStateOf<String?>(null)
+        private set
+    val proposal: ConversationImportProposal? get() = when (val current = state) {
+        is State.Reviewing -> current.proposal
+        is State.Saving -> current.proposal
+        else -> null
+    }
+    val isSaving: Boolean get() = state is State.Saving
+    val importedConversationID: String? get() = (state as? State.Imported)?.conversationID
+
+    fun receive(uri: Uri, sourceName: String) {
+        if (isSaving) {
+            errorMessage = "Wait for the current conversation import to finish."
+            OxLog.info("ConversationImport.rejected", "reason" to "saving", "source" to sourceName)
+            return
+        }
+        (state as? State.Loading)?.job?.cancel()
+        proposal?.payload?.scratch?.close()
+        val request = UUID.randomUUID().toString()
+        errorMessage = null
+        state = State.Loading(scope.launch {
+            try {
+                val proposal = withContext(Dispatchers.IO) {
+                    if (sourceName.substringAfterLast('.').lowercase() !in setOf("conversation", "chat")) throw ConversationPackageError(ConversationPackageError.Reason.InvalidArchive)
+                    val file = File.createTempFile("conversation-import-", ".zip", host().application.cacheDir)
+                    try {
+                        host().application.copyPackage(uri, ConversationPackageCodec.maximumPackageBytes, file) {
+                            ConversationPackageError(if (it == PackageReadFailure.TooLarge) ConversationPackageError.Reason.TooLarge else ConversationPackageError.Reason.InvalidArchive)
+                        }
+                        ConversationPackageCodec.decode(file, sourceName, host().application.cacheDir)
+                    } finally { file.delete() }
+                }
+                state = State.Reviewing(proposal)
+                OxLog.info("ConversationImport.ready", "request" to request, "title" to proposal.header.title, "source" to sourceName)
+            } catch (error: CancellationException) { throw error }
+            catch (error: Exception) {
+                state = State.Idle
+                errorMessage = error.message
+                OxLog.error("ConversationImport.open", error, "request" to request, "source" to sourceName)
+            }
+        })
+    }
+
+    fun install() {
+        val proposal = (state as? State.Reviewing)?.proposal ?: return
+        state = State.Saving(proposal)
+        scope.launch {
+            try {
+                val id = host().importConversationPackage(proposal.payload)
+                proposal.payload.scratch.close()
+                state = State.Imported(id)
+                OxLog.info("ConversationImport.saved", "conversation" to id, "title" to proposal.header.title)
+            } catch (error: CancellationException) { throw error }
+            catch (error: Exception) {
+                state = State.Reviewing(proposal)
+                errorMessage = error.message
+                OxLog.error("ConversationImport.save", error, "title" to proposal.header.title)
+            }
+        }
+    }
+
+    fun dismissProposal() {
+        val proposal = (state as? State.Reviewing)?.proposal ?: return
+        proposal.payload.scratch.close()
+        state = State.Idle
+    }
+
+    fun dismissError() { errorMessage = null }
+    fun consumeImportedConversation() { if (state is State.Imported) state = State.Idle }
 }

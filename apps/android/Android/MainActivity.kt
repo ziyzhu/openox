@@ -11,6 +11,7 @@ import ai.openox.ox.platform.Device
 import ai.openox.ox.platform.models.AppLocale
 import ai.openox.ox.platform.models.AppRegion
 import ai.openox.ox.runtime.modelproviders.ModelProviders
+import ai.openox.ox.runtime.files.documentName
 import ai.openox.ox.runtime.rpc.AgentProbe
 import android.content.Intent
 import android.net.Uri
@@ -90,7 +91,7 @@ class MainActivity : ComponentActivity() {
             else -> null
         }
         if (candidate != null && candidate.scheme in setOf("content", "file")) {
-            val name = runCatching { contentResolver.query(candidate, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null } }.getOrNull() ?: candidate.lastPathSegment.orEmpty()
+            val name = documentName(candidate)
             if (name.substringAfterLast('.').lowercase() in setOf("conversation", "chat", "service", "skill")) {
                 packages.value = candidate
                 OxLog.info("PackageImport.received", "source" to name)

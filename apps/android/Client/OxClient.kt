@@ -100,6 +100,11 @@ class HostViewModel(application: Application) : AndroidViewModel(application) {
 
     fun useThisDevice() = connect(HostEndpoint.Local)
 
+    private val importHost = { LocalHost.get(getApplication()) }
+    internal val serviceImports = ai.openox.ox.runtime.services.repository.ServiceImportCoordinator(importHost, viewModelScope)
+    internal val skillImports = ai.openox.ox.runtime.skills.SkillImportCoordinator(importHost, viewModelScope)
+    internal val conversationImports = ai.openox.ox.runtime.profile.ConversationImportCoordinator(importHost, viewModelScope)
+
     suspend fun switchProfile(id: String) {
         connection?.cancel()
         currentClient()?.close()

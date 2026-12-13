@@ -24,10 +24,11 @@ object ProfileStore {
         val profile = if (parent == null) ProfileIO.create(paths, java.util.UUID.randomUUID().toString().uppercase(), clean) else {
             val root = java.io.File(parent, clean)
             if (root.exists() || !root.mkdir()) throw IllegalStateException("Could not create the Profile")
-            ProfileIO.writeConfig(ProfileConfig(java.util.UUID.randomUUID().toString().uppercase(), java.time.Instant.now().toString(), ProfileIO.CURRENT_VERSION), root)
+            val config = ProfileConfig(java.util.UUID.randomUUID().toString().uppercase(), java.time.Instant.now().toString(), ProfileIO.CURRENT_VERSION)
+            ProfileIO.writeConfig(config, root)
             val marker = java.io.File(paths.profiles, clean)
-            ProfileIO.writeConfig(ProfileIO.readConfig(root)!!.copy(contentDirectory = root.absolutePath), marker)
-            ProfileIO.profile(marker)!!
+            ProfileIO.writeConfig(config.copy(contentDirectory = root.absolutePath), marker)
+            ProfileIO.profile(marker) ?: throw IllegalStateException("Could not create the Profile")
         }
         OxLog.info("StorageRoot.createProfile", "profile" to profile.id, "location" to profile.location.label)
         return profile

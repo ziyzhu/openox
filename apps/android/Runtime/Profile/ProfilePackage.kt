@@ -105,10 +105,15 @@ object ProfilePackage {
 internal suspend fun LocalHost.exportProfile(parent: Uri, progress: (Double) -> Unit = {}) = withContext(serial) {
     profile.await()
     runtime.command(buildJsonObject { put("action", "profileExportCheck") })
-    val staging = FileStaging.createDirectory(application.cacheDir, "profile-export")
+    ProfilePackage.exportCopy(application, profile(), parent, progress)
+}
+
+/** Exports [profile] into a new folder under the chosen document tree, as iOS StorageRoot.exportProfile. */
+internal suspend fun ProfilePackage.exportCopy(context: Context, profile: Profile, parent: Uri, progress: (Double) -> Unit = {}) {
+    val staging = FileStaging.createDirectory(context.cacheDir, "profile-export")
     try {
-        val copy = File(staging, profile().name)
-        ProfilePackage.export(profile(), copy, progress)
-        ProfilePackage.saveCopy(application, copy, parent)
+        val copy = File(staging, "${profile.name}-${java.time.LocalDate.now()}")
+        export(profile, copy, progress)
+        saveCopy(context, copy, parent)
     } finally { FileStaging.cleanup(staging, "profile-export") }
 }

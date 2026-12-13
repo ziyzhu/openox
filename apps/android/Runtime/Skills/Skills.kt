@@ -1,6 +1,14 @@
 package ai.openox.ox.runtime.skills
 
+import ai.openox.ox.diagnostics.OxLog
+import ai.openox.ox.runtime.LocalHost
+import ai.openox.ox.runtime.profile.profileFiles
 import java.io.File
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.builtins.serializer
 
 data class Skill(
@@ -111,4 +119,41 @@ class Skills(private val system: File, private val profile: File, private val re
             val file = File(directory, SkillFiles.FILE_NAME).takeIf { it.isFile } ?: return@mapNotNull null
             SkillFiles.parse(file.readText(), directory.name, owner)
         }
+}
+
+/** Writes a Profile skill and its resources in one file batch, as iOS ProfileRepository.saveSkill. */
+internal suspend fun LocalHost.saveSkill(skill: Skill, replacing: String? = null, resources: Map<String, String>? = null): Skill {
+    val name = SkillFiles.canonicalName(skill.name)
+    val replaced = replacing?.let(SkillFiles::canonicalName)
+    val existing = profileFiles("skills/$name/")
+    if (existing.isNotEmpty() && replaced != name) throw SkillError("A skill named /$name already exists.")
+    val saved = skill.copy(name = name, owner = SkillOwner.User, repository = null, directory = null)
+    val files = resources ?: replaced?.let { skills.resources(skills.named(it)) }.orEmpty()
+    SkillResources.validate(saved, files)
+    val prefix = "skills/$name/"
+    val writes = files.mapKeys { prefix + it.key } + (prefix + SkillFiles.FILE_NAME to SkillFiles.serialize(saved))
+    var removes = existing.map { it.path }.filter { it !in writes }
+    if (replaced != null && replaced != name) {
+        val source = profileFiles("skills/$replaced/")
+        if (source.isEmpty()) throw SkillError("No skill named /$replaced exists.")
+        removes = removes + source.map { it.path }
+    }
+    commitSkillFiles(writes, removes)
+    OxLog.info("ProfileRepository.saveSkill", "profile" to profileId, "name" to name, "replacing" to (replaced ?: "-"), "files" to writes.size, "removed" to removes.size)
+    return saved
+}
+
+internal suspend fun LocalHost.commitSkillFiles(writes: Map<String, String>, removes: List<String>) {
+    runtime.command(buildJsonObject {
+        put("action", "fileBatch")
+        putJsonArray("writes") {
+            writes.toSortedMap().forEach { (path, text) ->
+                addJsonObject {
+                    put("path", path)
+                    put("text", text)
+                }
+            }
+        }
+        putJsonArray("removes") { removes.distinct().sorted().forEach { add(it) } }
+    })
 }

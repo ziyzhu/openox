@@ -2,10 +2,7 @@ package ai.openox.ox.runtime.files
 
 import ai.openox.ox.diagnostics.OxLog
 import ai.openox.ox.runtime.LocalHost
-import ai.openox.ox.runtime.profile.DurableProfileFile
-import ai.openox.ox.runtime.profile.copyFile
 import ai.openox.ox.runtime.profile.readFileData
-import kotlinx.serialization.json.Json
 import kotlinx.coroutines.CancellationException
 import ai.openox.ox.runtime.vm.OxFunctionError
 import java.io.File
@@ -36,15 +33,6 @@ internal suspend fun LocalHost.fileMedia(conversation: Int, path: String): Tripl
     } else {
         val resolved = path.trimStart('/')
         try {
-            if (VideoTransmission.isMovie(name)) {
-                val stat = runtime.command(buildJsonObject { put("action", "fileStat"); put("path", resolved); put("byPath", '/' in resolved) }) as? JsonObject
-                val descriptor = stat?.get("file") as? JsonObject
-                if (descriptor != null) {
-                    val record = mediaJson.decodeFromJsonElement(DurableProfileFile.serializer(), descriptor)
-                    val video = VideoTransmission.modelInput(application, descriptor, name) { copyFile(record, it) }
-                    if (video != null) return Triple(video.second, "video/mp4", video.first)
-                }
-            }
             readFileData(resolved)
         } catch (error: CancellationException) { throw error }
         catch (error: Exception) {
@@ -56,5 +44,3 @@ internal suspend fun LocalHost.fileMedia(conversation: Int, path: String): Tripl
     val mimeType = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase()) ?: "application/octet-stream"
     return Triple(name, mimeType, bytes)
 }
-
-private val mediaJson = Json { ignoreUnknownKeys = true }

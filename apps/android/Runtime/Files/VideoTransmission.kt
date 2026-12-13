@@ -68,32 +68,4 @@ object VideoTransmission {
         }
         return original
     }
-
-    suspend fun modelInput(context: Context, descriptor: kotlinx.serialization.json.JsonObject, name: String, copyFile: suspend (File) -> Unit): Pair<ByteArray, String>? {
-        val digest = (descriptor["sha256"] as? kotlinx.serialization.json.JsonPrimitive)?.content ?: return null
-        if (!isMovie(name) || !Regex("^[a-f0-9]{64}$").matches(digest)) return null
-        val cache = File(context.cacheDir, "ModelVideoInputs")
-        val cached = File(cache, "$digest.mp4")
-        val outputName = File(name).nameWithoutExtension + ".mp4"
-        if (cached.isFile && cached.length() <= FileLimits.FILE_BYTES) return cached.readBytes() to outputName
-        var directory: File? = null
-        try {
-            val staging = FileStaging.createDirectory(context.cacheDir, "model-video").also { directory = it }
-            val source = File(staging, File(name).name)
-            copyFile(source)
-            val transmitted = prepare(context, source, name)
-            try {
-                if (transmitted.source !is TransmittedFile.Source.Compressed || transmitted.url.length() > FileLimits.FILE_BYTES) {
-                    OxLog.info("VideoTransmission.modelInput", "tooLarge" to true, "digest" to digest.take(12))
-                    return null
-                }
-                cache.mkdirs()
-                transmitted.url.copyTo(cached, overwrite = true)
-                return cached.readBytes() to outputName
-            } finally { transmitted.discard() }
-        } catch (error: CancellationException) { throw error }
-        catch (error: Exception) { OxLog.error("VideoTransmission.modelInput", error); return null }
-        finally { directory?.let { FileStaging.cleanup(it, "model-video") } }
-    }
-
 }
