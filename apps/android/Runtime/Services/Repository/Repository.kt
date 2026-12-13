@@ -321,46 +321,6 @@ class Repository(
             return pkg
         }
 
-        fun writePackage(pkg: Package, root: File) = atomicWrite(File(root, "repository.json"), pkg.json())
-
-        /** Checks one service directory's manifest identity, required files and size, as iOS validateService. */
-        fun validateService(service: ServiceID, root: File) {
-            val serviceRoot = File(root, service.path)
-            if (!serviceRoot.canonicalPath.startsWith(root.canonicalPath + File.separator)) throw Failure("Service path escapes the repository")
-            val manifest = File(serviceRoot, "service.json")
-            if (!manifest.exists() && File(serviceRoot, "manifest.json").exists()) throw Failure("Service ${service.rawValue} uses the unsupported manifest.json. Rename it to service.json.")
-            validateRegularFile(manifest, 512_000)
-            val fields = runCatching { Json.parseToJsonElement(manifest.readText()) as JsonObject }.getOrNull()
-            val identity = (fields?.get(if (service.kind == ServiceKind.Mcp) "id" else "domain") as? JsonPrimitive)?.contentOrNull
-            if (identity != service.runtimeID) throw Failure("Manifest identity mismatch for ${service.rawValue}")
-            if (service.kind == ServiceKind.Web || service.kind == ServiceKind.Api) validateRegularFile(File(serviceRoot, "actions.js"), 1_000_000)
-            var total = 0L
-            serviceRoot.walkTopDown().onEnter { !it.name.startsWith(".") || it == serviceRoot }.forEach { file ->
-                if (java.nio.file.Files.isSymbolicLink(file.toPath())) throw Failure("Symbolic links are not supported")
-                if (file.isFile) total += file.length()
-                if (total > 4_000_000) throw Failure("Service ${service.rawValue} is too large")
-            }
-        }
-
-        fun validateRegularFile(file: File, maximumSize: Long) {
-            if (java.nio.file.Files.isSymbolicLink(file.toPath()) || !file.isFile || file.length() > maximumSize) throw Failure("Invalid file ${file.name}")
-        }
-
-        /** SHA-256 over every file path and its bytes under [paths], as iOS contentHash. */
-        fun contentHash(root: File, paths: List<String>): String {
-            val digest = MessageDigest.getInstance("SHA-256")
-            paths.sorted().forEach { path ->
-                val base = File(root, path)
-                base.walkTopDown().filter { it.isFile && !java.nio.file.Files.isSymbolicLink(it.toPath()) }
-                    .map { "$path/${it.relativeTo(base).invariantSeparatorsPath}" to it }.sortedBy { it.first }
-                    .forEach { (name, file) ->
-                        digest.update(name.toByteArray())
-                        digest.update(file.readBytes())
-                    }
-            }
-            return digest.digest().joinToString("") { "%02x".format(it) }
-        }
-
         fun loadConfiguration(file: File): Configuration {
             if (!file.isFile) return Configuration()
             val value = LENIENT.decodeFromString(Configuration.serializer(), file.readText())

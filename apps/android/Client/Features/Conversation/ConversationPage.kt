@@ -67,6 +67,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -213,9 +214,44 @@ fun ChatScreen(model: ChatViewModel, environment: ChatEnvironment, platform: Pla
     )
 
     LaunchedEffect(platform, model) { platform.onAttachments = model::addAttachments }
-    LaunchedEffect(platform, model) { platform.onSpeech = model::appendDraft }
-
     val context = androidx.compose.ui.platform.LocalContext.current
+    val speechScope = rememberCoroutineScope()
+    val view = androidx.compose.ui.platform.LocalView.current
+    val speech = remember(model) {
+        ConversationSpeechInput(context, speechScope, haptics, platform::requestMicrophone) { on -> view.keepScreenOn = on }
+    }
+    DisposableEffect(speech) { onDispose { speech.cancel("pageDisappear") } }
+    LaunchedEffect(lifecycle, speech) {
+        lifecycle.currentStateFlow.collect { current -> if (current < Lifecycle.State.RESUMED) speech.interrupt("scenePhase") }
+    }
+    LaunchedEffect(state.conversationId) { speech.cancel("conversationChanged") }
+    speech.notice?.let { notice ->
+        LaunchedEffect(notice) {
+            if (notice.isError) platform.error(platform.string(notice.message)) else platform.toast(platform.string(notice.message))
+            speech.notice = null
+        }
+    }
+    fun beginSpeech(trigger: ConversationSpeechInput.Trigger) {
+        if (speech.isPresented) return
+        val composer = model.composer
+        val draftID = composer.draftID
+        val draft = composer.draft
+        val destination = if (composer.isEmpty) ConversationSpeechInput.Destination.Send else ConversationSpeechInput.Destination.Draft
+        composer.setAttachmentMenuPresented(false)
+        speech.begin(trigger, destination) { outcome ->
+            val unchanged = composer.draftID == draftID && composer.draft == draft
+            composer.appendDictation(outcome.text)
+            if (outcome !is ConversationSpeechInput.Outcome.Finished || (destination == ConversationSpeechInput.Destination.Send && !unchanged)) {
+                speech.notice = ConversationSpeechInput.Notice(R.string.speech_kept_in_draft)
+                return@begin
+            }
+            if (destination == ConversationSpeechInput.Destination.Send) {
+                haptics.impact(Haptics.Event.Send)
+                model.send(environment.skills)
+            }
+        }
+    }
+
     val links = remember(model, platform) {
         LinkRouter { url ->
             when (val destination = ConversationLinkDestination(url)) {
@@ -315,13 +351,15 @@ fun ChatScreen(model: ChatViewModel, environment: ChatEnvironment, platform: Pla
                         onOpenService = { viewingService = it.domain },
                         onSend = {
                             haptics.impact(Haptics.Event.Send)
-                            model.send(environment.skills.map { it.name }.toSet())
+                            model.send(environment.skills)
                         },
                         onStop = {
                             haptics.impact(Haptics.Event.Stop)
                             model.stop()
                         },
-                        onVoice = if (platform.speechAvailable) platform::listen else null,
+                        composer = model.composer,
+                        speech = speech.takeIf { platform.speechAvailable && state.editing == null },
+                        onSpeechBegin = ::beginSpeech,
                         placeholder = stringResource(if (state.editing != null) R.string.composer_editing else R.string.composer_placeholder),
                     )
                 }
@@ -576,27 +614,19 @@ class ChatViewModel(internal val client: HostClient, initialId: String?, default
     )
     val state: StateFlow<ChatState> = _state.asStateFlow()
 
-    val draft = TextFieldState()
-
-    private val _attachments = MutableStateFlow<List<Attachment>>(emptyList())
-    val attachments: StateFlow<List<Attachment>> = _attachments.asStateFlow()
+    val composer = ConversationComposerModel()
+    val draft: TextFieldState get() = composer.draftText
+    val attachments: StateFlow<List<Attachment>> get() = composer.draftAttachments
 
     private val _events = Channel<ChatEvent>(Channel.BUFFERED)
     val events = _events.receiveAsFlow()
 
     private var blocks: List<JsonObject> = emptyList()
-    private var attachmentSequence = 0L
     private val useView = client.supports("conversations.view")
 
     val capabilities = Capabilities(client)
 
-    fun updateDraft(value: String) {
-        draft.setTextAndPlaceCursorAtEnd(value)
-    }
-
-    fun appendDraft(value: String) {
-        updateDraft(listOf(draft.text.toString(), value).filter { it.isNotBlank() }.joinToString(" "))
-    }
+    fun updateDraft(value: String) = composer.replaceDraft(value)
 
     fun offerDefaultModel(model: ChatModel?) {
         if (model != null) _state.update { if (it.isDraft && it.model == null) it.copy(model = model) else it }
@@ -633,13 +663,9 @@ class ChatViewModel(internal val client: HostClient, initialId: String?, default
         _state.update { if (it.conversationId == null) it.copy(temporary = temporary) else it }
     }
 
-    fun addAttachments(files: List<Pair<String, ByteArray>>) {
-        _attachments.update { current -> current + files.map { (name, bytes) -> Attachment(++attachmentSequence, name, bytes) } }
-    }
+    fun addAttachments(files: List<Pair<String, ByteArray>>) = composer.attach(files)
 
-    fun removeAttachment(attachment: Attachment) {
-        _attachments.update { current -> current.filterNot { it.id == attachment.id } }
-    }
+    fun removeAttachment(attachment: Attachment) = composer.removeDraftAttachment(attachment)
 
     fun toggleService(domain: String) {
         val next = _state.value.services.let { if (domain in it) it - domain else it + domain }
@@ -651,34 +677,34 @@ class ChatViewModel(internal val client: HostClient, initialId: String?, default
     fun beginEdit(item: TranscriptItem.UserText) {
         if (!capabilities.edit) return
         _state.update { it.copy(editing = item) }
-        draft.setTextAndPlaceCursorAtEnd(item.text)
+        composer.replaceDraft(item.text)
     }
 
     fun cancelEdit() {
         _state.update { it.copy(editing = null) }
-        draft.clearText()
+        composer.discardDraft()
     }
 
-    fun send(skills: Set<String> = emptySet()) {
-        val text = draft.text.toString().trim()
+    fun send(skills: List<SkillRow> = emptyList()) {
         val ready = _state.value
-        val files = _attachments.value
-        if ((text.isEmpty() && files.isEmpty()) || ready.phase == RunPhase.Sending || ready.phase == RunPhase.Stopping) return
+        if (!composer.canSubmit || ready.phase == RunPhase.Sending || ready.phase == RunPhase.Stopping) return
         ready.editing?.let { item ->
-            submitEdit(item, text)
+            submitEdit(item, composer.draft.trim())
             return
         }
-        val skill = SKILL.find(text)?.takeIf { it.groupValues[1] in skills }
-        val message = skill?.let { text.removePrefix(it.value).trim() } ?: text
-        draft.clearText()
-        _attachments.value = emptyList()
+        val invocation = composer.slashInvocation(skills)
+        val taken = composer.takeMessage() ?: return
+        val text = taken.text
+        val files = taken.attachments
+        val skill = invocation?.skill?.name
+        val message = invocation?.argument ?: text
         setPhase(RunPhase.Sending)
         viewModelScope.launch {
             val before = blocks.size
             try {
                 val id = ensureConversation()
-                val result = client.send(id, message, files.map { Upload(it.name, it.bytes) }, skill?.groupValues?.get(1))
-                OxLog.info("conversation.send", "id" to id, "outcome" to result.outcome, "length" to message.length, "attachments" to files.size, "skill" to skill?.groupValues?.get(1))
+                val result = client.send(id, message, files.map { Upload(it.name, it.bytes) }, skill)
+                OxLog.info("conversation.send", "id" to id, "outcome" to result.outcome, "length" to message.length, "attachments" to files.size, "skill" to skill)
                 when (result.outcome) {
                     SendOutcome.Queued, SendOutcome.Completed, SendOutcome.NeedsAttention ->
                         setPhase(RunPhase.AwaitingStart(blocks.size, SystemClock.elapsedRealtime()))
@@ -705,7 +731,7 @@ class ChatViewModel(internal val client: HostClient, initialId: String?, default
     }
 
     fun sendText(text: String) {
-        draft.setTextAndPlaceCursorAtEnd(text)
+        composer.replaceDraft(text)
         send()
     }
 
@@ -789,7 +815,7 @@ class ChatViewModel(internal val client: HostClient, initialId: String?, default
 
     private fun submitEdit(item: TranscriptItem.UserText, text: String) {
         val id = _state.value.conversationId ?: return
-        draft.clearText()
+        composer.discardDraft()
         _state.update { it.copy(editing = null) }
         setPhase(RunPhase.Sending)
         perform("conversation.edit") {
@@ -819,10 +845,7 @@ class ChatViewModel(internal val client: HostClient, initialId: String?, default
         refresh()
     }
 
-    private fun restore(text: String, files: List<Attachment>) {
-        if (draft.text.isEmpty()) draft.setTextAndPlaceCursorAtEnd(text)
-        if (_attachments.value.isEmpty()) _attachments.value = files
-    }
+    private fun restore(text: String, files: List<Attachment>) = composer.restore(text, files)
 
     private fun perform(event: String, action: suspend () -> Unit) {
         viewModelScope.launch {
@@ -955,7 +978,6 @@ class ChatViewModel(internal val client: HostClient, initialId: String?, default
         val ACTIVE_POLL = 350.milliseconds
         val IDLE_POLL = 3.seconds
         val START_GRACE = 8.seconds
-        val SKILL = Regex("""^/([a-z0-9][a-z0-9-]*)(\s|$)""")
         const val CONTINUE = "Continue"
     }
 }

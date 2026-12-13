@@ -11,7 +11,6 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.provider.OpenableColumns
-import android.speech.RecognizerIntent
 import android.webkit.MimeTypeMap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -25,7 +24,6 @@ import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.core.content.FileProvider
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -41,15 +39,13 @@ class Platform(
     private val toasts: ToastState,
 ) {
     var onAttachments: (List<Pair<String, ByteArray>>) -> Unit = {}
-    var onSpeech: (String) -> Unit = {}
     internal var launchPhotos: () -> Unit = {}
     internal var launchFiles: () -> Unit = {}
     internal var launchCamera: () -> Unit = {}
-    internal var launchSpeech: () -> Unit = {}
+    internal var launchMicrophonePermission: () -> Unit = {}
+    private var microphoneGrant: kotlinx.coroutines.CompletableDeferred<Boolean>? = null
 
-    val speechAvailable: Boolean by lazy {
-        Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).resolveActivity(context.packageManager) != null
-    }
+    val speechAvailable: Boolean by lazy { android.speech.SpeechRecognizer.isRecognitionAvailable(context) }
 
     fun string(id: Int): String = context.getString(id)
 
@@ -89,15 +85,18 @@ class Platform(
 
     fun takePhoto() = launchCamera()
 
-    private val speechSession = java.util.UUID.randomUUID()
-
-    /** Starts dictation with exclusive audio focus, as iOS SpeechRecording with AppAudioSession. */
-    fun listen() {
-        ai.openox.ox.platform.AppAudioSession.activateRecording(context, speechSession)
-        launchSpeech()
+    /** Asks for the microphone, as iOS AVAudioApplication.requestRecordPermission. */
+    suspend fun requestMicrophone(): Boolean {
+        val grant = kotlinx.coroutines.CompletableDeferred<Boolean>().also { microphoneGrant = it }
+        launchMicrophonePermission()
+        return grant.await()
     }
 
-    internal fun speechEnded() = ai.openox.ox.platform.AppAudioSession.deactivate(context, speechSession, "speechCaptureStopped")
+    internal fun microphoneAnswered(granted: Boolean) {
+        OxLog.info("speech.microphonePermission", "granted" to granted)
+        microphoneGrant?.complete(granted)
+        microphoneGrant = null
+    }
 
     fun openFile(name: String, bytes: ByteArray) {
         scope.launch {
@@ -163,23 +162,13 @@ fun rememberPlatform(toasts: ToastState): Platform {
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     val platform = remember(context) { Platform(context, clipboard, scope, toasts) }
-    val prompt = stringResource(R.string.voice_prompt)
     val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { platform.import(it) }
     val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { platform.import(it) }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { platform.importPhoto(it) }
-    val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        platform.speechEnded()
-        result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let(platform.onSpeech)
-    }
+    val microphone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission(), platform::microphoneAnswered)
     platform.launchPhotos = { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
     platform.launchFiles = { files.launch(arrayOf("*/*")) }
     platform.launchCamera = { camera.launch(null) }
-    platform.launchSpeech = {
-        speech.launch(
-            Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(RecognizerIntent.EXTRA_PROMPT, prompt),
-        )
-    }
+    platform.launchMicrophonePermission = { microphone.launch(android.Manifest.permission.RECORD_AUDIO) }
     return platform
 }

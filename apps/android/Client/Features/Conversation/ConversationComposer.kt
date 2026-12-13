@@ -74,6 +74,13 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.draw.scale
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
@@ -99,7 +106,9 @@ fun Composer(
     onOpenService: (ServiceRow) -> Unit,
     onSend: () -> Unit,
     onStop: () -> Unit,
-    onVoice: (() -> Unit)?,
+    composer: ConversationComposerModel,
+    speech: ConversationSpeechInput?,
+    onSpeechBegin: (ConversationSpeechInput.Trigger) -> Unit,
     placeholder: String,
     modifier: Modifier = Modifier,
 ) {
@@ -118,6 +127,11 @@ fun Composer(
                 .glass(RoundedCornerShape(24.dp))
                 .clip(RoundedCornerShape(24.dp)),
         ) {
+            val speaking = speech?.isPresented == true
+            if (speaking && (speech.transcript.isNotEmpty() || draft.text.isNotEmpty())) {
+                HoldToTalkTranscript(composer.draft, composer.dictationSeparator(speech.transcript), speech.transcript,
+                    Modifier.padding(horizontal = OxSpacing.lg).padding(top = OxSpacing.md))
+            }
             if (attachments.isNotEmpty() || services.isNotEmpty()) {
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = OxSpacing.md, end = OxSpacing.md, top = OxSpacing.md),
@@ -131,12 +145,21 @@ fun Composer(
                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = OxSpacing.xs),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (attach.any) AttachButton(attach) else Box(Modifier.width(OxSpacing.md))
+                when {
+                    speech?.showsCancel == true -> Box(
+                        Modifier.size(OxSpacing.touch).clip(CircleShape).clickable(role = Role.Button) { speech.cancel("cancelButton") }.testTag("conversation.speechCancel"),
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(Icons.Filled.Close, stringResource(R.string.speech_cancel), tint = MaterialTheme.colorScheme.onSurface) }
+                    speaking -> Box(Modifier.width(OxSpacing.lg))
+                    attach.any -> AttachButton(attach)
+                    else -> Box(Modifier.width(OxSpacing.md))
+                }
                 Box(Modifier.weight(1f).padding(vertical = 14.dp), contentAlignment = Alignment.CenterStart) {
-                    if (draft.text.isEmpty()) {
+                    if (speaking) HoldToTalkWaveform(speech)
+                    else if (draft.text.isEmpty()) {
                         Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = LocalOxColors.current.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    BasicTextField(
+                    if (!speaking) BasicTextField(
                         state = draft,
                         interactionSource = interaction,
                         lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 8),
@@ -145,18 +168,13 @@ fun Composer(
                         modifier = Modifier.fillMaxWidth().testTag("conversation.input"),
                     )
                 }
-                if (onVoice != null) {
-                    Box(
-                        modifier = Modifier.size(OxSpacing.touch).clip(CircleShape).clickable(role = Role.Button) { onVoice() }.testTag("conversation.speechHold"),
-                        contentAlignment = Alignment.Center,
-                    ) { Icon(Icons.Filled.Mic, contentDescription = stringResource(R.string.voice_input), tint = MaterialTheme.colorScheme.onSurface) }
-                }
+                if (speech != null) SpeechControl(speech, onSpeechBegin)
                 AnimatedContent(
                     targetState = when {
                         phase == RunPhase.Sending || phase == RunPhase.Stopping -> ComposerAction.Busy
                         phase.isActive -> ComposerAction.Stop
                         sendable -> ComposerAction.Send
-                        onVoice != null -> ComposerAction.None
+                        speaking || speech != null -> ComposerAction.None
                         else -> ComposerAction.SendDisabled
                     },
                     transitionSpec = { (fadeIn() + scaleIn(initialScale = 0.7f)) togetherWith (fadeOut() + scaleOut(targetScale = 0.7f)) },
@@ -178,6 +196,46 @@ fun Composer(
 }
 
 private enum class ComposerAction { Send, SendDisabled, Stop, Busy, None }
+
+@Composable
+private fun SpeechControl(speech: ConversationSpeechInput, onSpeechBegin: (ConversationSpeechInput.Trigger) -> Unit) {
+    val fill = when {
+        speech.state == ConversationSpeechInput.State.Idle -> Color.Transparent
+        speech.selection == ConversationSpeechInput.ReleaseAction.Cancel -> MaterialTheme.colorScheme.error
+        else -> MaterialTheme.colorScheme.primary
+    }
+    val icon = when {
+        speech.state != ConversationSpeechInput.State.Recording(ConversationSpeechInput.Trigger.Tap) -> Icons.Filled.Mic
+        speech.destination == ConversationSpeechInput.Destination.Send -> Icons.Filled.ArrowUpward
+        else -> Icons.Filled.Check
+    }
+    val scale by animateFloatAsState(if (speech.isRecording) 1.12f else 1f, widthSpring, label = "speechScale")
+    val label = stringResource(R.string.voice_input)
+    val hint = stringResource(R.string.speech_hint)
+    Box(
+        modifier = Modifier
+            .size(OxSpacing.touch)
+            .holdToTalkArea(
+                canBegin = { true },
+                onPress = { if (speech.isPresented) speech.finish() else onSpeechBegin(ConversationSpeechInput.Trigger.Hold(ConversationSpeechInput.ReleaseAction.Send)) },
+                onMove = speech::move,
+                onLift = speech::lift,
+                onCancel = { speech.interrupt("gestureCancelled") },
+            )
+            .semantics {
+                contentDescription = label
+                stateDescription = hint
+                role = Role.Button
+                onClick { if (speech.isPresented) speech.finish() else onSpeechBegin(ConversationSpeechInput.Trigger.Tap); true }
+            }
+            .testTag("conversation.speechHold"),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(34.dp).scale(scale).background(fill, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = if (speech.isPresented) Color.White else MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
+        }
+    }
+}
 
 @Composable
 internal fun RoundAction(icon: ImageVector, label: String, tag: String, color: Color, onClick: (() -> Unit)?) {
