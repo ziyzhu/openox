@@ -206,6 +206,7 @@ struct ConversationComposer: View, Equatable {
     var onOpenRepository: (String) -> Void = { _ in }
     var onOpenChild: (UUID) -> Void = { _ in }
     var onDeleteChild: (UUID) -> Void = { _ in }
+    var backgroundExecutions: BackgroundExecutions?
     let fieldFocused: FocusState<Bool>.Binding
     let isFieldFocused: Bool
     let sessionID: UUID
@@ -492,6 +493,7 @@ struct ConversationComposer: View, Equatable {
 
     private var showsTopStrip: Bool {
         isEditingMessage || !conversationFiles.isEmpty || !attachedServices.isEmpty || !children.isEmpty || !repositories.isEmpty
+            || backgroundExecutions?.activeJobs.isEmpty == false
     }
 
     private var showsDefaultIntents: Bool {
@@ -607,6 +609,9 @@ struct ConversationComposer: View, Equatable {
                     }
                     if !children.isEmpty {
                         ConversationChildrenChip(children: children, onOpen: onOpenChild, onDelete: onDeleteChild)
+                    }
+                    if let backgroundExecutions, !backgroundExecutions.activeJobs.isEmpty {
+                        BackgroundExecutionsChip(executions: backgroundExecutions)
                     }
                     let labels = GitRepositoryLabel.labels(for: repositories)
                     ForEach(repositories, id: \.root) { repository in

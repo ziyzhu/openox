@@ -247,6 +247,7 @@ nonisolated private final class VirtualMachineRuntime: @unchecked Sendable {
             return
         }
         let env = OxFunctionEnvironment(makePromise: makePromise, bridge: { environment.activeBridge })
+        installTimers(into: ctx, makePromise: makePromise)
         if let imageOutput = environment.imageOutput {
             installImageOutput(into: ctx, env: env, output: imageOutput)
         }
@@ -538,6 +539,44 @@ nonisolated private final class VirtualMachineRuntime: @unchecked Sendable {
               queue = emitted.catch(() => {});
               await emitted;
             }, writable: false, configurable: false,
+          });
+        })();
+        """)
+    }
+
+    private func installTimers(into ctx: JSContext, makePromise: @escaping (Bool, @escaping @MainActor (@escaping (JSONValue?) -> Void, @escaping (OxFunctionError) -> Void) async -> Void) -> JSValue) {
+        let sleep: @convention(block) (Double) -> JSValue = { milliseconds in
+            let delay = Duration.milliseconds(Int64(min(max(milliseconds.isFinite ? milliseconds : 0, 0), 2_147_483_647)))
+            return makePromise(false) { resolve, _ in
+                try? await Task.sleep(for: delay)
+                guard !Task.isCancelled else { return }
+                resolve(nil)
+            }
+        }
+        ctx.setObject(sleep as AnyObject, forKeyedSubscript: "__nativeSleep" as NSString)
+        ctx.evaluateScript("""
+        (() => {
+          const active = new Set();
+          let next = 0;
+          const schedule = (callback, delay, args, repeat) => {
+            if (typeof callback !== 'function') throw new TypeError('Timer callback must be a function.');
+            const id = ++next;
+            active.add(id);
+            const tick = () => __nativeSleep(Number(delay) || 0).then(() => {
+              if (!active.has(id)) return;
+              if (!repeat) active.delete(id);
+              callback(...args);
+              if (repeat && active.has(id)) tick();
+            });
+            tick();
+            return id;
+          };
+          const clear = id => { active.delete(id); };
+          Object.assign(globalThis, {
+            setTimeout: (callback, delay, ...args) => schedule(callback, delay, args, false),
+            setInterval: (callback, delay, ...args) => schedule(callback, Math.max(Number(delay) || 0, 10), args, true),
+            clearTimeout: clear,
+            clearInterval: clear,
           });
         })();
         """)

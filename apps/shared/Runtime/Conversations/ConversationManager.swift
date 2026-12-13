@@ -400,6 +400,7 @@ final class ConversationManager {
             guard let self else { throw CancellationError() }
             let plan = try await DurableProfileStore.shared.command(scope: scope, value: .object(["action": .string("recoveryPlan")]))
             let pending = (plan.objectValue?["tasks"]?.arrayValue ?? []) + (plan.objectValue?["submissions"]?.arrayValue ?? [])
+                + (plan.objectValue?["background"]?.arrayValue ?? [])
             var conversations: [Int: Conversation] = [:]
             for item in pending {
                 guard let value = item.objectValue?["reference"] else { throw RuntimeError.bridge("Missing recovery conversation scope") }

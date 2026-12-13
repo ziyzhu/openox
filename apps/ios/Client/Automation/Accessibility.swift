@@ -237,6 +237,14 @@ nonisolated enum A11yID {
             static func delete(_ id: UUID) -> String { "conversation.children.delete.\(id.uuidString)" }
         }
 
+        enum BackgroundExecutions {
+            static let chip = "conversation.backgroundExecutions"
+            static let sheet = "conversation.backgroundExecutions.sheet"
+            static let reviewing = "conversation.backgroundExecutions.reviewing"
+            static func item(_ id: String) -> String { "conversation.backgroundExecutions.item.\(id)" }
+            static func cancel(_ id: String) -> String { "conversation.backgroundExecutions.cancel.\(id)" }
+        }
+
         enum Usage {
             static let open = "conversation.usage.open"
             static let sheet = "conversation.usage.sheet"

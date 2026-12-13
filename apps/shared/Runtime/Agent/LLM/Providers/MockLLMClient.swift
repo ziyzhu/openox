@@ -106,6 +106,15 @@ public struct MockLLMClient: ProviderClient {
                     }
                     return (scenario, turn)
                 }
+                if intent.hasPrefix("background\n") {
+                    let source = String(intent.dropFirst("background\n".count))
+                    let scenario = Scenario(name: "background") { context in
+                        context.turn == 0
+                            ? [.tool(name: "execute", args: .object(["purpose": .string("Run Mock background scenario"), "source": .string(source), "background": .bool(true)]))]
+                            : [.say("(mock) Background execution scheduled."), .stop(.stop)]
+                    }
+                    return (scenario, turn)
+                }
                 if intent.hasPrefix("reply\n") {
                     return (Scenario(name: "reply", steps: [.say(String(intent.dropFirst("reply\n".count))), .stop(.stop)]), turn)
                 }
@@ -116,6 +125,7 @@ public struct MockLLMClient: ProviderClient {
                     }, turn)
                 }
                 if let scenario = scenarios[intent.lowercased()] { return (scenario, turn) }
+                if intent.hasPrefix("[system] Background execution ") { return (Self.backgroundReview(intent), turn) }
                 if intent.hasPrefix("[system]") { continue }
                 return (fallback, turn)
             case .system, .toolResult:
@@ -135,6 +145,15 @@ public struct MockLLMClient: ProviderClient {
             }
         }
         return out.reversed()
+    }
+
+    private static func backgroundReview(_ text: String) -> Scenario {
+        let output = text.range(of: "<background_output>\n").flatMap { open in
+            text.range(of: "\n</background_output>", range: open.upperBound..<text.endIndex).map { String(text[open.upperBound..<$0.lowerBound]) }
+        } ?? ""
+        if output.contains("SILENT") { return Scenario(name: "backgroundSilent", steps: [.stop(.stop)]) }
+        let status = text.contains(" succeeded.") ? "succeeded" : text.contains(" failed.") ? "failed" : "was interrupted"
+        return Scenario(name: "backgroundReview", steps: [.wait(.seconds(2)), .say("(mock) Background execution \(status): \(output)"), .stop(.stop)])
     }
 
     private static func firstText(of message: UserMessage) -> String {

@@ -918,6 +918,7 @@ struct ConversationPage: View {
             browserPageMount: browserPageMount,
             isThinkingTail: block.isLiveThinking,
             remoteLinkLabel: block.isLiveThinking ? conversation.remoteLinkLabel : nil,
+            activityLabel: block.isLiveThinking && conversation.isReviewingBackgroundResult ? String(localized: "Reviewing background result…") : nil,
             allowsLoader: sendHandoff == .idle,
             controls: messageControls(
                 sourceBlockID: block.sourceBlockID,
@@ -1461,6 +1462,7 @@ struct ConversationPage: View {
             onOpenRepository: presentRepository,
             onOpenChild: onOpenConversation,
             onDeleteChild: deleteChild,
+            backgroundExecutions: conversation.backgroundExecutions,
             fieldFocused: $composerFocused,
             isFieldFocused: composerFocused,
             sessionID: conversation.id,

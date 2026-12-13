@@ -9,6 +9,7 @@ struct ThinkingRow: View {
     let startedAt: Date
     let isLive: Bool
     var linkLabel: String?
+    var idleLabel: String?
     var allowsLoader = true
     @Environment(ServiceManager.self) private var serviceManager
     @Environment(\.openConversation) private var openConversation
@@ -41,9 +42,9 @@ struct ThinkingRow: View {
 
     private var liveTargetLabel: String {
         if let linkLabel { return linkLabel }
-        if trace.completedAt != nil { return String(localized: "Plowing…") }
+        if trace.completedAt != nil { return idleLabel ?? String(localized: "Plowing…") }
         guard let last = trace.entries.last else {
-            return L10n.string("Plowing…")
+            return idleLabel ?? L10n.string("Plowing…")
         }
         return previewLabel(last)
     }
@@ -132,7 +133,7 @@ struct ThinkingRow: View {
                 rowHeader
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(accessibilityLabel)
-                    .accessibilityIdentifier(A11yID.ConversationControls.activity)
+                    .accessibilityIdentifier(idleLabel == nil ? A11yID.ConversationControls.activity : A11yID.ConversationControls.BackgroundExecutions.reviewing)
             } else {
                 VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                     Button { isExpanded = true } label: {
@@ -769,7 +770,7 @@ private struct SourceChipList<Chip: View, Trailing: View>: View {
             }
         }
         .scrollIndicators(.hidden)
-        .excludesCompactPageSwitch()
+        .excludesCompactPageSwitchWhenScrolled()
     }
 }
 

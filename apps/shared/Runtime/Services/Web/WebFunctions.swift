@@ -122,7 +122,7 @@ extension Conversation {
         }
     }
 
-    public func fetchWeb(url: String, options: JSONValue?, purpose: String) async throws -> JSONValue? {
+    static func validateFetchOptions(_ options: JSONValue?) throws {
         let fields: [String: JSONValue]
         switch options {
         case nil, .some(.null): fields = [:]
@@ -133,53 +133,61 @@ extension Conversation {
         guard unknown.isEmpty else {
             throw RuntimeError.bridge("ox.web.fetch: unknown option '\(unknown.sorted().joined(separator: ", "))'")
         }
+    }
+
+    public func fetchWeb(url: String, options: JSONValue?, purpose: String) async throws -> JSONValue? {
+        try Self.validateFetchOptions(options)
         let request = try WebFetchRequest(url: url)
         return try await tracked(Actions.webFetch, .object(["url": .string(request.url.absoluteString)]), purpose: purpose) {
             let (_, response) = try await fetchWebResource(request)
-            let readOptions = FileLibrary.readOptions(from: options)
-            if response.kind == .text || response.kind == .file || response.kind == .html {
-                let maxBytes = min(max(readOptions.maxBytes ?? 65_536, 1), FileLimits.fileBytes)
-                let feed = try await Task.detached(priority: .userInitiated) {
-                    try WebFeed.parse(data: response.data, url: response.url, maxBytes: maxBytes)
-                }.value
-                if let feed {
-                    var result = webFetchJSON(response, read: nil).objectValue ?? [:]
-                    result["kind"] = .string("feed")
-                    result["feed"] = feed.value
-                    result["truncated"] = .bool(feed.truncated)
-                    result["unsupported"] = .null
-                    Log.webFetch.info("feed extraction result url=\(LogPrivacy.url(response.url.absoluteString)) bytes=\(response.data.count) truncated=\(feed.truncated)")
-                    return .object(result)
-                }
-            }
-            let read: FileLibrary.Read?
-            switch response.kind {
-            case .text, .html, .pdf:
-                if response.kind == .html {
-                    guard let html = String(data: response.data, encoding: .utf8) else {
-                        throw WebFetchError.invalidText
-                    }
-                    let started = Date()
-                    let markdown = try await Defuddle.markdown(html: html, baseURL: response.url)
-                    let elapsed = Int(Date().timeIntervalSince(started) * 1_000)
-                    Log.webFetch.info("native extraction result url=\(LogPrivacy.url(response.url.absoluteString)) htmlChars=\(html.count) markdownChars=\(markdown.count) ms=\(elapsed)")
-                    read = try FileLibrary.read(
-                        data: Data(markdown.utf8),
-                        kind: .text,
-                        options: readOptions
-                    )
-                } else {
-                    read = try await Task.detached(priority: .userInitiated) {
-                        try FileLibrary.read(data: response.data, kind: response.kind, options: readOptions)
-                    }.value
-                }
-            case .image, .file:
-                read = nil
-            }
-            let result = webFetchJSON(response, read: read)
-            Log.session.info("bridge.web.fetch kind=\(response.kind.rawValue) text=\(read?.text?.count ?? 0) attached=false")
-            return result
+            return try await readFetchedResource(response, options: options)
         }
+    }
+
+    func readFetchedResource(_ response: WebFetchResponse, options: JSONValue?) async throws -> JSONValue {
+        let readOptions = FileLibrary.readOptions(from: options)
+        if response.kind == .text || response.kind == .file || response.kind == .html {
+            let maxBytes = min(max(readOptions.maxBytes ?? 65_536, 1), FileLimits.fileBytes)
+            let feed = try await Task.detached(priority: .userInitiated) {
+                try WebFeed.parse(data: response.data, url: response.url, maxBytes: maxBytes)
+            }.value
+            if let feed {
+                var result = webFetchJSON(response, read: nil).objectValue ?? [:]
+                result["kind"] = .string("feed")
+                result["feed"] = feed.value
+                result["truncated"] = .bool(feed.truncated)
+                result["unsupported"] = .null
+                Log.webFetch.info("feed extraction result url=\(LogPrivacy.url(response.url.absoluteString)) bytes=\(response.data.count) truncated=\(feed.truncated)")
+                return .object(result)
+            }
+        }
+        let read: FileLibrary.Read?
+        switch response.kind {
+        case .text, .html, .pdf:
+            if response.kind == .html {
+                guard let html = String(data: response.data, encoding: .utf8) else {
+                    throw WebFetchError.invalidText
+                }
+                let started = Date()
+                let markdown = try await Defuddle.markdown(html: html, baseURL: response.url)
+                let elapsed = Int(Date().timeIntervalSince(started) * 1_000)
+                Log.webFetch.info("native extraction result url=\(LogPrivacy.url(response.url.absoluteString)) htmlChars=\(html.count) markdownChars=\(markdown.count) ms=\(elapsed)")
+                read = try FileLibrary.read(
+                    data: Data(markdown.utf8),
+                    kind: .text,
+                    options: readOptions
+                )
+            } else {
+                read = try await Task.detached(priority: .userInitiated) {
+                    try FileLibrary.read(data: response.data, kind: response.kind, options: readOptions)
+                }.value
+            }
+        case .image, .file:
+            read = nil
+        }
+        let result = webFetchJSON(response, read: read)
+        Log.session.info("bridge.web.fetch kind=\(response.kind.rawValue) text=\(read?.text?.count ?? 0) attached=false")
+        return result
     }
 
     func fetchWebResource(_ request: WebFetchRequest) async throws -> (Int, WebFetchResponse) {

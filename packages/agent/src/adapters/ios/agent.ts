@@ -30,6 +30,7 @@ import { decodeBase64, encodeBase64 } from "../../core/base64";
 import type { JsonObject } from "@earendil-works/pi-durable";
 
 import { prepareProfileExport, importProfileIdentity } from "../../profile/portability";
+import { BACKGROUND_EXECUTION_TASK, jobId, type BackgroundExecutor, type BackgroundRunOutcome } from "../../profile/background-executions";
 
 const context = BACKGROUND_CONTEXT;
 interface Config { title?: string; promptState: SystemPromptInput; isolatedFiles?: boolean; model: string; contextWindow: number; maxTokens: number;
@@ -59,7 +60,7 @@ type Command = CommandScope & (
   | { action: "conversationRead"; lastReadEntryID?: EntryId | null }
   | ({ action: "conversationSearch" } & ConversationSearchQuery)
   | { action: "conversationVisible" }
-  | { action: "run" | "continue"; content?: UserInput; turnState?: TurnState; requestID?: string }
+  | { action: "run" | "continue"; content?: UserInput; turnState?: TurnState; requestID?: string; backgroundJob?: unknown }
   | { action: "resumeExisting"; submissionID?: SubmissionId; requestID?: string }
   | { action: "fileList"; prefix?: string; limit?: number; fileCursor?: string | null }
   | { action: "fileResolve"; paths: string[] }
@@ -74,6 +75,9 @@ type Command = CommandScope & (
   | { action: "fileMove"; path: string; prefix: string }
   | { action: "applicationLoad"; history?: ApplicationHistoryRequest | null }
   | { action: "conversationContext"; layout?: boolean }
+  | { action: "backgroundSchedule"; purpose: unknown; source: unknown; delayMs: unknown }
+  | { action: "backgroundList" }
+  | { action: "backgroundCancel"; jobId: unknown }
   | { action: "filesPrepare" | "publicFilesInventory" | "applicationSummary" | "applicationDelete" | "conversationMetadata"
       | "profileExportCheck" | "observe" | "recoveryPlan" | "resume" | "abort" | "inspect" | "fileMounts" | "skillPackages" | "close" }
 );
@@ -101,6 +105,7 @@ export interface NativeRecoveryPlan {
   tasks: { reference: ConversationReference; taskID: TaskId }[];
   submissions: { reference: ConversationReference; submissionID: SubmissionId; requestID?: string }[];
   unconfigured: { reference: ConversationReference; reason: string }[];
+  background: { reference: ConversationReference }[];
 }
 
 export class IOSAgentAdapter {
@@ -114,6 +119,23 @@ export class IOSAgentAdapter {
   private models = createModels();
   private filesystemCalls = new Map<string, AbortController>();
   private fileListing?: { root: string; files: Awaited<ReturnType<IOSAgentAdapter["listedFiles"]>> };
+  private backgroundExecutor: BackgroundExecutor = {
+    available: async (job, signal) => {
+      const reference = this.opened?.session.conversations.reference(job.conversationId);
+      if (!reference) return false;
+      return (await native<{ available: boolean }>("backgroundAvailable", { conversationID: job.conversationId, reference }, signal)).available === true;
+    },
+    run: async (job, signal) => {
+      const session = this.current.session;
+      const reference = session.conversations.reference(job.conversationId);
+      return native<BackgroundRunOutcome>("backgroundRun", { conversationID: job.conversationId, reference, jobID: jobId(job.taskId),
+        purpose: job.input.purpose, source: job.input.source }, signal);
+    },
+    changed: conversationId => {
+      const reference = this.opened?.session.conversations.reference(conversationId);
+      if (reference && this.attachments.has(conversationId)) void native("backgroundChanged", { conversationID: conversationId, reference }).catch(() => {});
+    },
+  };
 
   async command(args: Command): Promise<unknown> {
     if (args.action === "composePrompt") return composeIOSPrompt(args.promptState);
@@ -162,6 +184,7 @@ export class IOSAgentAdapter {
           if (events.length) await native("agentEvents", { conversationID: id, reference: session.conversations.reference(id), events });
         },
         onReport: error => { void native("report", { message: String(error) }); },
+        backgroundExecutor: () => this.backgroundExecutor,
       });
       try {
         this.opened = { session, application: new ApplicationPresentation(session), filePayloads, preparingFiles, publicFiles: args.publicFiles === true };
@@ -258,11 +281,15 @@ export class IOSAgentAdapter {
             (await tx.doc(ConversationApplicationMetadata, conversation.id)).fields.turnState = turnState as unknown as JsonObject;
           }, context);
         }
+        if (args.backgroundJob !== undefined) return session.run(target, await session.background.followUp(session.conversations.id(target), args.backgroundJob));
         return session.run(target, args.action === "continue"
           ? { type: "continue", requestId: args.requestID }
           : { type: "input", content: args.content ?? "", requestId: args.requestID });
       }
       case "resumeExisting": return this.resumeExisting(attached(), args.submissionID, args.requestID);
+      case "backgroundSchedule": return session.background.schedule(session.conversations.id(required()), args);
+      case "backgroundList": return session.background.list(session.conversations.id(required()));
+      case "backgroundCancel": return session.background.cancel(session.conversations.id(required()), args.jobId);
       case "resume": {
         const target = attached();
         await this.guardProgress(target);
@@ -469,7 +496,10 @@ export class IOSAgentAdapter {
   private async recoveryPlan(inspection?: HarnessInspection, target?: ConversationReference): Promise<NativeRecoveryPlan> {
     const session = this.current.session;
     const current = inspection ?? await session.harness.inspect(context);
-    const tasks = current.tasks.map(({ record }) => ({ reference: session.conversations.reference(record.conversationId), taskID: record.id }));
+    const tasks = current.tasks.filter(({ record }) => record.kind !== BACKGROUND_EXECUTION_TASK)
+      .map(({ record }) => ({ reference: session.conversations.reference(record.conversationId), taskID: record.id }));
+    const background = [...new Set(current.tasks.filter(({ record }) => record.kind === BACKGROUND_EXECUTION_TASK).map(({ record }) => record.conversationId))]
+      .map(id => ({ reference: session.conversations.reference(id) }));
     const submissions = current.submissions.map(record => ({ reference: session.conversations.reference(record.conversationId),
       submissionID: record.id, ...(record.requestId === undefined ? {} : { requestID: record.requestId }) }));
     const ids = new Set([...tasks, ...submissions].map(({ reference }) => reference.conversationID));
@@ -506,7 +536,7 @@ export class IOSAgentAdapter {
       }
       if (reason) unconfigured.push({ reference: session.conversations.reference(id), reason });
     }
-    return { scheduling: current.scheduling, tasks, submissions, unconfigured };
+    return { scheduling: current.scheduling, tasks, submissions, unconfigured, background };
   }
   private async guardProgress(target?: ConversationReference) {
     if (target && this.current.session.files.physical && (await this.current.session.files.state()).deletedConversations.includes(target.conversationID)) throw new Error("Conversation not found");

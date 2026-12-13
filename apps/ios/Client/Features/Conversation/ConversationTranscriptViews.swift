@@ -627,6 +627,7 @@ struct BlockView: View, Equatable {
     let browserPageMount: WebPageMountCoordinator
     let isThinkingTail: Bool
     let remoteLinkLabel: String?
+    var activityLabel: String? = nil
     var allowsLoader = true
     let controls: MessageControls
     let fileControls: FileControls
@@ -641,6 +642,7 @@ struct BlockView: View, Equatable {
             && lhs.isStreamingTail == rhs.isStreamingTail
             && lhs.isThinkingTail == rhs.isThinkingTail
             && lhs.remoteLinkLabel == rhs.remoteLinkLabel
+            && lhs.activityLabel == rhs.activityLabel
             && lhs.allowsLoader == rhs.allowsLoader
             && lhs.controls.isCopied == rhs.controls.isCopied
             && lhs.editMenuCanMutate == rhs.editMenuCanMutate
@@ -680,6 +682,7 @@ struct BlockView: View, Equatable {
                 startedAt: block.createdAt,
                 isLive: isThinkingTail,
                 linkLabel: remoteLinkLabel,
+                idleLabel: activityLabel,
                 allowsLoader: allowsLoader
             )
             .padding(.horizontal, 4)

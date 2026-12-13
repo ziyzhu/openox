@@ -149,6 +149,7 @@ actor DurableAgentHost {
 
     func handle(_ method: String, _ params: JSONValue, stream: @escaping @Sendable (JSONValue) -> Void) async throws -> JSONValue {
         if method == "fileBackend" { return try await fileBackend(params) }
+        if method.hasPrefix("background") { return try await background(method, params) }
         guard let fields = params.objectValue, let conversationID = fields["conversationID"]?.intValue,
               let binding = bindings[conversationID], let runtime = binding.runtime else { throw RuntimeError.bridge("Native conversation is not attached") }
         if method != "agentEvents", StorageRoot.currentScope != binding.scope {
@@ -165,6 +166,37 @@ actor DurableAgentHost {
                     try await perform(method, fields: fields, conversationID: conversationID, binding: binding, runtime: runtime, stream: stream)
                 }
             }
+        }
+    }
+
+    private func backgroundOwner(_ fields: [String: JSONValue]) async -> Conversation? {
+        guard let conversationID = fields["conversationID"]?.intValue, let binding = bindings[conversationID],
+              StorageRoot.currentScope == binding.scope,
+              fields["reference"]?.objectValue?["profileID"]?.stringValue == binding.runtimeProfileID,
+              fields["reference"]?.objectValue?["conversationID"]?.intValue == conversationID,
+              let tool = binding.configuration.tools.first(where: { $0 is ConversationTool }) as? ConversationTool else { return nil }
+        let conversation = await MainActor.run { tool.conversation }
+        guard let conversation, await conversation.acceptsBackgroundRuns,
+              await conversation.durableRoute?.conversationID == conversationID else { return nil }
+        return conversation
+    }
+
+    private func background(_ method: String, _ params: JSONValue) async throws -> JSONValue {
+        let fields = params.objectValue ?? [:]
+        switch method {
+        case "backgroundAvailable":
+            return .object(["available": .bool(await backgroundOwner(fields) != nil)])
+        case "backgroundChanged":
+            if let owner = await backgroundOwner(fields) { await owner.backgroundExecutions.refresh() }
+            return .null
+        case "backgroundRun":
+            guard let owner = await backgroundOwner(fields), let jobID = fields["jobID"]?.stringValue,
+                  let purpose = fields["purpose"]?.stringValue, let source = fields["source"]?.stringValue else {
+                throw RuntimeError.bridge("Background execution owner is unavailable")
+            }
+            return await owner.runBackgroundExecution(jobID: jobID, purpose: purpose, source: source)
+        default:
+            throw RuntimeError.bridge("Native capability unavailable")
         }
     }
 

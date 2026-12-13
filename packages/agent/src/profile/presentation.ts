@@ -352,7 +352,7 @@ export class ApplicationPresentation {
         if (!state.deletedConversations.includes(id)) state.deletedConversations.push(id);
       }
     }, context);
-    await conversation.abort(context);
+    await conversation.abort(context, { background: true });
     await this.runtime.files.deleteConversation(id);
     await this.runtime.search.remove(id);
   }
