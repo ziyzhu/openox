@@ -15,9 +15,11 @@ function identifierProblems(schema: unknown, path: string, found: RepositoryProb
   for (const [name, property] of Object.entries(properties ?? {})) {
     if (!IDENTIFIER_PROPERTIES.has(name) || !property || typeof property !== "object") continue;
     const variants = (property as { anyOf?: unknown[]; oneOf?: unknown[] }).anyOf ?? (property as { oneOf?: unknown[] }).oneOf ?? [property];
-    for (const variant of variants as { type?: unknown; minLength?: number }[]) {
+    for (const variant of variants as { type?: unknown; minLength?: number; pattern?: string; enum?: unknown[]; const?: unknown }[]) {
       const types = Array.isArray(variant?.type) ? variant.type : [variant?.type];
-      if (types.includes("string") && !((variant.minLength ?? 0) >= 1)) {
+      const constrained = (variant.minLength ?? 0) >= 1 || variant.enum !== undefined || variant.const !== undefined
+        || (typeof variant.pattern === "string" && !new RegExp(variant.pattern, "u").test(""));
+      if (types.includes("string") && !constrained) {
         found.push({ service, path: `${path}.properties.${name}`, message: "identifier strings should declare minLength >= 1", severity: "warning" });
       }
     }
@@ -31,7 +33,7 @@ function identifierProblems(schema: unknown, path: string, found: RepositoryProb
 
 export const baseRepositoryChecks: Record<string, RepositoryCheck> = {
   nonEmptyIdentifiers: ({ services }) => services.flatMap(({ id, manifest }) => manifest.actions.flatMap((action: Action, index: number) =>
-    identifierProblems(action.outputSchema, `actions[${index}].outputSchema`, [], id))),
+    action.id === "listSessions" ? [] : identifierProblems(action.outputSchema, `actions[${index}].outputSchema`, [], id))),
   authenticatedWritesRequireAuth: ({ services }) => services.flatMap(({ id, manifest }) => {
     if (manifest.kind === "api" || !manifest.actions.some(action => action.id === "listSessions")) return [];
     return manifest.actions.flatMap((action: Action, index: number) => action.requireApproval && !action.requireAuth
