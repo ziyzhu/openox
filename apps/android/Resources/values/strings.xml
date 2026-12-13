@@ -457,6 +457,7 @@
     <string name="browser_title">Browser</string>
     <string name="browser_load_failed">Couldn\'t Load Page</string>
     <string name="browser_website_address">Website address</string>
+    <string name="browser_clear_address">Clear address</string>
     <string name="canvas_logging_in">Logging in…</string>
     <string name="page_unavailable">Page unavailable</string>
     <string name="browser_address_blocked">Couldn\'t open this address in this session.</string>

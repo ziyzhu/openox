@@ -15,17 +15,12 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Language
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,11 +43,9 @@ fun ServicesPage(
 ) {
     var browser by remember { mutableStateOf(false) }
     if (browser) {
-        Dialog(onDismissRequest = { browser = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-            Surface(Modifier.fillMaxSize().systemBarsPadding()) {
-                CompositionLocalProvider(LocalServiceRows provides services) {
-                    ServicePageInspector(ServiceRow("browser", stringResource(R.string.browser_title), "ready", "notRequired"), dismiss = { browser = false })
-                }
+        ServicePageInspectorDialog({ browser = false }) {
+            CompositionLocalProvider(LocalServiceRows provides services) {
+                ServicePageInspector(ServiceRow("browser", stringResource(R.string.browser_title), "ready", "notRequired"), dismiss = { browser = false })
             }
         }
     }

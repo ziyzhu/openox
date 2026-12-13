@@ -28,6 +28,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.viewinterop.AndroidView
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+
+object WebBrowserAddress {
+    fun url(address: String): String? {
+        val value = address.trim()
+        if (value.isEmpty() || value.any { it.isWhitespace() }) return null
+        val url = (if ("://" in value) value else "https://$value").toHttpUrlOrNull() ?: return null
+        return url.takeIf { it.host.isNotEmpty() && it.username.isEmpty() && it.password.isEmpty() }?.toString()
+    }
+}
 
 class WebBrowserNavigation(val goBack: () -> Unit, val goForward: () -> Unit, val reload: () -> Unit)
 

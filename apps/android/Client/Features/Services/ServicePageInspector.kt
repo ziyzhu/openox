@@ -5,6 +5,7 @@ import android.view.ViewGroup
 import ai.openox.ox.android.remote.ServiceRow
 import ai.openox.ox.client.ui.CellularAutomatonLoader
 import ai.openox.ox.client.ui.OxSpacing
+import ai.openox.ox.client.ui.WebBrowserAddress
 import ai.openox.ox.client.ui.WebBrowserNavigation
 import ai.openox.ox.client.ui.WebBrowserView
 import ai.openox.ox.diagnostics.OxLog
@@ -17,6 +18,40 @@ import ai.openox.ox.runtime.services.web.goBack
 import ai.openox.ox.runtime.services.web.goForward
 import ai.openox.ox.runtime.services.web.navigate
 import ai.openox.ox.runtime.services.web.reload
+import ai.openox.ox.client.automation.automation
+import ai.openox.ox.client.ui.GlassCircleButton
+import ai.openox.ox.client.ui.LocalOxColors
+import ai.openox.ox.client.ui.glass
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Cancel
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -134,7 +169,7 @@ fun ServicePageInspector(
                 header = {
                     InspectorAddress(address, { address = it }, {
                         navigate {
-                            val url = pages.destination(address).toString()
+                            val url = pages.destination(WebBrowserAddress.url(address) ?: address).toString()
                             if (handoff != null) {
                                 check(handoff.navigate(url)) { blockedMessage }
                             } else pages.navigate(current.page, url)
@@ -144,9 +179,8 @@ fun ServicePageInspector(
                 },
             )
             InspectorState.Start -> {
-                TextButton(onClick = dismiss, modifier = Modifier.testTag("serviceInspector.close")) { Text(stringResource(R.string.close)) }
                 Column(Modifier.weight(1f)) { BrowserStartPage(open = { destination = it }) }
-                InspectorAddress(address, { address = it }, { destination = address })
+                InspectorAddressBar(address, { address = it; destination = it }, dismiss)
             }
             InspectorState.Loading -> CellularAutomatonLoader()
             is InspectorState.Failed -> {
@@ -166,5 +200,55 @@ private fun InspectorAddress(address: String, change: (String) -> Unit, navigate
     Row(Modifier.padding(horizontal = OxSpacing.md)) {
         OutlinedTextField(value = address, onValueChange = change, singleLine = true, label = { Text(stringResource(R.string.browser_website_address)) }, modifier = Modifier.weight(1f).testTag("serviceInspector.address"))
         TextButton(onClick = navigate, modifier = Modifier.testTag("serviceInspector.navigate")) { Text(stringResource(R.string.browser_go)) }
+    }
+}
+
+@Composable
+private fun InspectorAddressBar(initial: String, navigate: (String) -> Unit, close: () -> Unit) {
+    val colors = LocalOxColors.current
+    val field = rememberTextFieldState(initial)
+    val address = field.text.toString()
+    val label = stringResource(R.string.browser_website_address)
+    Row(
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = OxSpacing.sm, bottom = OxSpacing.sm),
+        horizontalArrangement = Arrangement.spacedBy(OxSpacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            Modifier.weight(1f).height(48.dp).glass(CircleShape).padding(start = OxSpacing.lg, end = OxSpacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                if (address.isEmpty()) Text(label, style = MaterialTheme.typography.bodyLarge, color = colors.muted, maxLines = 1)
+                BasicTextField(
+                    state = field,
+                    lineLimits = TextFieldLineLimits.SingleLine,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+                    onKeyboardAction = {
+                        val url = WebBrowserAddress.url(address)
+                        if (url == null) OxLog.warning("ServicePageInspector.address rejected", null, "reason" to "invalid") else navigate(url)
+                    },
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = label }.testTag("serviceInspector.address"),
+                )
+            }
+            if (address.isNotEmpty()) {
+                IconButton(onClick = { field.clearText() }, modifier = Modifier.size(40.dp).testTag("serviceBrowser.clearAddress")) {
+                    Icon(Icons.Filled.Cancel, stringResource(R.string.browser_clear_address), tint = colors.muted, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+        GlassCircleButton(Icons.Filled.Close, stringResource(R.string.close), "serviceInspector.close", Modifier.size(48.dp), onClick = close)
+    }
+}
+
+@Composable
+fun ServicePageInspectorDialog(dismiss: () -> Unit, content: @Composable () -> Unit) {
+    Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        SystemBarAppearance()
+        Surface(Modifier.fillMaxSize().automation()) {
+            Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) { content() }
+        }
     }
 }

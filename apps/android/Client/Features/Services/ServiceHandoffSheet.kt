@@ -87,7 +87,7 @@ private fun WebPagePopupWindow(popup: WebPagePopups.Popup, close: () -> Unit) {
 }
 
 @Composable
-private fun SystemBarAppearance() {
+internal fun SystemBarAppearance() {
     val view = LocalView.current
     val dark = isSystemInDarkTheme()
     SideEffect {

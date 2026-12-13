@@ -27,11 +27,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -69,10 +64,8 @@ fun ServiceDetailView(
 ) {
     var inspect by remember(service.domain) { mutableStateOf(false) }
     if (inspect) {
-        Dialog(onDismissRequest = { inspect = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-            Surface(Modifier.fillMaxSize().systemBarsPadding()) {
-                ServicePageInspector(service, dismiss = { inspect = false })
-            }
+        ServicePageInspectorDialog({ inspect = false }) {
+            ServicePageInspector(service, dismiss = { inspect = false })
         }
     }
     LaunchedEffect(service.domain) { OxLog.info("ServiceDetail.show", "domain" to service.domain, "actions" to service.actions.size) }

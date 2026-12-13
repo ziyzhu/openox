@@ -4,14 +4,10 @@ import ai.openox.ox.android.remote.ServiceRow
 import ai.openox.ox.client.features.services.LivePageCard
 import ai.openox.ox.client.features.services.LocalServiceRows
 import ai.openox.ox.client.features.services.ServicePageInspector
+import ai.openox.ox.client.features.services.ServicePageInspectorDialog
 import ai.openox.ox.runtime.services.web.BrowserPages
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.material3.Surface
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.systemBarsPadding
 import kotlinx.coroutines.delay
 import androidx.core.net.toUri
 import ai.openox.ox.diagnostics.OxLog
@@ -284,10 +280,8 @@ private fun ServiceInspectorRow(link: AgentPart.ServiceInspector, rowID: String)
         activate = if (current != null) ({ inline = true }) else null, expand = open,
     )
     if (presented && current != null) {
-        Dialog(onDismissRequest = { presented = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-            Surface(Modifier.fillMaxSize().systemBarsPadding()) {
-                ServicePageInspector(service, pageID = current.id, dismiss = { presented = false })
-            }
+        ServicePageInspectorDialog({ presented = false }) {
+            ServicePageInspector(service, pageID = current.id, dismiss = { presented = false })
         }
     }
 }
