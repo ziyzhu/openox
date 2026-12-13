@@ -107,6 +107,9 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -157,13 +160,38 @@ class LocalHost private constructor(context: Context) : HostLink {
         var historyMessageCount = 0
         var historyDocument: ai.openox.ox.runtime.conversations.ConversationDocument? = null
         var messages: List<JsonObject> = emptyList()
+        internal var statusChanged: () -> Unit = {}
+        private var streaming = false
         var live: JsonObject? = null
+            set(value) {
+                field = value
+                val next = (value?.get("content") as? JsonArray).orEmpty().any { (it as? JsonObject)?.get("type") == JsonPrimitive("text") && it["text"] != JsonPrimitive("") }
+                if (next != streaming) {
+                    streaming = next
+                    statusChanged()
+                }
+            }
         var streamed: JsonObject? = null
         var interrupted: JsonObject? = null
         var run: Run = Run.Idle
+            set(value) {
+                val changed = field !== value
+                field = value
+                if (changed) statusChanged()
+            }
         var ending: Ending? = null
+            set(value) {
+                val changed = field !== value
+                field = value
+                if (changed) statusChanged()
+            }
         val queue = ai.openox.ox.runtime.conversations.ConversationSubmissionQueue()
         var prompt: Prompt? = null
+            set(value) {
+                val changed = field !== value
+                field = value
+                if (changed) statusChanged()
+            }
         var followIntents: List<FollowIntent> = emptyList()
         var progress: List<Pair<Int, String>> = emptyList()
         /** Stored ox.native.turn annotations that decorate the projected turns, as iOS DurableConversationProjection annotations. */
@@ -184,7 +212,17 @@ class LocalHost private constructor(context: Context) : HostLink {
     private val legacyPreferences = application.getSharedPreferences("agent", Context.MODE_PRIVATE)
     internal val serial = Dispatchers.Default.limitedParallelism(1)
     internal val scope = CoroutineScope(SupervisorJob() + serial)
-    internal val sessions = mutableMapOf<Int, Session>()
+    private val listRevision = MutableStateFlow(0L)
+    val conversationListChanges: StateFlow<Long> = listRevision
+    internal fun conversationListChanged() = listRevision.update { it + 1 }
+    internal val sessions: MutableMap<Int, Session> = object : LinkedHashMap<Int, Session>() {
+        override fun put(key: Int, value: Session): Session? {
+            value.statusChanged = ::conversationListChanged
+            return super.put(key, value).also { conversationListChanged() }
+        }
+
+        override fun remove(key: Int): Session? = super.remove(key)?.also { conversationListChanged() }
+    }
     internal var active: Int? = null
     internal val providers by lazy { ModelProviders.get(application).also { it.catalogFile = File(activeProfile.stateRoot, "providers.json") } }
     internal val transports by lazy { ModelTransports(providers.http) }

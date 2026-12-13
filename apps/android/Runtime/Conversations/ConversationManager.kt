@@ -100,6 +100,7 @@ internal suspend fun LocalHost.save(session: Session, change: kotlinx.serializat
         }
         change()
     })
+    conversationListChanged()
     return JsonObject(emptyMap())
 }
 
