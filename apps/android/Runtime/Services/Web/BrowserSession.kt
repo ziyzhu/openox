@@ -4,6 +4,7 @@ import ai.openox.ox.diagnostics.OxLog
 import ai.openox.ox.runtime.vm.OxFunctionError
 import android.content.Context
 import android.content.MutableContextWrapper
+import android.os.Looper
 import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.webkit.ScriptHandler
@@ -53,6 +54,10 @@ class BrowserSession internal constructor(
     internal var finishedNavigationGeneration = 0
     internal var navigationStartedAt: Long? = null
     internal var navigationPhase: NavigationPhase = NavigationPhase.Unavailable("new")
+        set(value) {
+            field = value
+            publishChrome()
+        }
     internal var navigationFailure: String? = null
     internal val navigationWaiters = HashMap<String, CompletableDeferred<Unit>>()
     internal val finishedNavigations = MutableSharedFlow<String>(extraBufferCapacity = 16)
@@ -64,6 +69,19 @@ class BrowserSession internal constructor(
     val url: String? get() = view.url
     val isReady: Boolean get() = navigationPhase is NavigationPhase.Ready
     val isLoading: Boolean get() = navigationPhase.load != null
+
+    data class Chrome(val url: String?, val isLoading: Boolean, val progress: Float, val canGoBack: Boolean, val canGoForward: Boolean)
+
+    private val chromeState = MutableStateFlow(Chrome(null, false, 0f, false, false))
+    val chrome: StateFlow<Chrome> = chromeState
+
+    internal fun publishChrome() {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            view.post { publishChrome() }
+            return
+        }
+        chromeState.value = Chrome(view.url, isLoading, view.progress / 100f, view.canGoBack(), view.canGoForward())
+    }
 
     fun usesService(host: String): Boolean = serviceDomains.any { host == it || host.endsWith(".$it") }
 

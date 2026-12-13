@@ -118,7 +118,10 @@ private class NavigationDecider(private val pages: BrowserPages, private val pag
 
     override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) = pages.receive(NavigationEvent.Started, page)
 
-    override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) = pages.receive(NavigationEvent.Committed, page)
+    override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+        pages.receive(NavigationEvent.Committed, page)
+        page.publishChrome()
+    }
 
     override fun onPageFinished(view: WebView, url: String?) {
         url?.let { pages.receive(NavigationEvent.Finished(it), page) }
@@ -151,6 +154,8 @@ private class NavigationDecider(private val pages: BrowserPages, private val pag
 
 private class DialogPresenter(private val pages: BrowserPages, private val page: BrowserSession) : WebChromeClient() {
     private val presented: Boolean get() = runCatching { pages.actionScheduler.requireNoPresentation(page) }.isFailure
+
+    override fun onProgressChanged(view: WebView, newProgress: Int) = page.publishChrome()
 
     override fun onJsAlert(view: WebView, url: String?, message: String?, result: JsResult): Boolean = record(result, "alert", url, message)
 
