@@ -11,6 +11,7 @@ import { AGENT_COMMANDS } from "./agent.ts";
 import { staleServeNotice } from "./agent-build.ts";
 import { update, updateNotice } from "./update.ts";
 import packageMetadata from "../package.json";
+import { PI_SUBCOMMAND } from "./agent-pi.ts";
 
 const groups: Record<string, CommandGroup> = {
   profile: group("profile", "Use a Profile open in Ox (--profile <ws-url>), or read a Profile folder from disk (--profile <path>).", PROFILE_COMMANDS),
@@ -28,7 +29,13 @@ const groups: Record<string, CommandGroup> = {
 };
 
 const args = process.argv.slice(2);
-await staleServeNotice(args);
-const notice = await updateNotice(packageMetadata.version, args);
-await runCli("ox", packageMetadata.version, "Use Ox Profiles, repositories, files, services, conversations, and VMs", groups, args);
-await notice();
+if (args[0] === PI_SUBCOMMAND) {
+  process.argv.splice(2, 1);
+  const entry = "./agent-pi-entry.ts";
+  await import(entry);
+} else {
+  await staleServeNotice(args);
+  const notice = await updateNotice(packageMetadata.version, args);
+  await runCli("ox", packageMetadata.version, "Use Ox Profiles, repositories, files, services, conversations, and VMs", groups, args);
+  await notice();
+}

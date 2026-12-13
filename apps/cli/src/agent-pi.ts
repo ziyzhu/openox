@@ -10,20 +10,20 @@ export type Approval = "default" | "approve" | "no-approve";
 const STDERR_TAIL_BYTES = 4096;
 const SHUTDOWN_GRACE_MS = 5000;
 
-export type PiSource = "override" | "bundled" | "path";
+export type PiSource = "override" | "bundled";
 export type PiCommand = { argv: string[]; source: PiSource };
 
 const PI_PACKAGE = "@earendil-works/pi-coding-agent";
 export const PI_MINIMUM_VERSION = packageMetadata.dependencies[PI_PACKAGE];
+export const PI_SUBCOMMAND = "__pi";
 
 export function piCommand(): PiCommand {
   const override = process.env.OX_AGENT_PI;
   if (override) return { argv: [override], source: "override" };
+  if (import.meta.path.startsWith("/$bunfs/")) return { argv: [process.execPath, PI_SUBCOMMAND], source: "bundled" };
   const bundled = bundledPi();
   if (bundled) return { argv: [bunRuntime(), bundled], source: "bundled" };
-  const found = Bun.which("pi");
-  if (found) return { argv: [found], source: "path" };
-  throw new Error(`pi was not found; reinstall the ox CLI with npm, install pi ${PI_MINIMUM_VERSION} or later on PATH, or set OX_AGENT_PI to its executable`);
+  throw new Error(`the bundled pi ${PI_MINIMUM_VERSION} is missing; reinstall the ox CLI, or set OX_AGENT_PI to a pi executable`);
 }
 
 function bunRuntime(): string {
@@ -42,7 +42,7 @@ export async function piVersion(pi: PiCommand): Promise<string> {
   if (await child.exited !== 0 || !output) throw new Error(`${pi.argv.join(" ")} --version failed`);
   const version = output.split(/\s+/).at(-1)!;
   if (Bun.semver.order(version, PI_MINIMUM_VERSION) < 0) {
-    throw new Error(`pi ${version} (${pi.argv.join(" ")}) is older than ${PI_MINIMUM_VERSION}; ${pi.source === "override" ? "point OX_AGENT_PI at a newer pi" : "update pi"}`);
+    throw new Error(`pi ${version} (${pi.argv.join(" ")}) is older than ${PI_MINIMUM_VERSION}; ${pi.source === "override" ? "point OX_AGENT_PI at a newer pi" : "reinstall the ox CLI"}`);
   }
   return version;
 }

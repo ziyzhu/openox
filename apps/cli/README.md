@@ -126,6 +126,6 @@ tail -f ~/Library/Logs/ox-agent-serve.log | jq -c 'select(.event=="tool.call" or
 | Tailscale MagicDNS is unavailable | Turn on MagicDNS in the Tailscale admin console. |
 | Tailscale Serve already has a route on HTTPS port 9878 | Stop the other server, or pass `--port`. |
 | pi has no signed-in model provider yet | Run `ox agent login <provider>`. |
-| pi was not found | Reinstall the CLI with npm, or set `OX_AGENT_PI` to a pi executable. |
+| the bundled pi is missing | Reinstall the CLI, or set `OX_AGENT_PI` to a pi executable. |
 | Ox can't connect | Check that both devices are online in Tailscale and that `ox agent serve` is still running. |
 | A conversation stays busy with no progress | Look for a tool command sleeping at 0% CPU under the pi process (`pgrep -P <pi pid>`, then `lsof -p <pid>` for its folder). Tap Stop or kill that command. |
