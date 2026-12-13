@@ -6,8 +6,8 @@ import ai.openox.ox.platform.models.AppRegion
 import ai.openox.ox.runtime.LocalHost
 import ai.openox.ox.runtime.LocalHost.Companion.INVALID_PARAMS
 import ai.openox.ox.runtime.bootstrapFilesResult
-import ai.openox.ox.runtime.conversations.availablePath
-import ai.openox.ox.runtime.conversations.cleanFileName
+import ai.openox.ox.runtime.files.FileStore
+import ai.openox.ox.runtime.files.availablePath
 import java.util.Base64
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
@@ -45,7 +45,7 @@ internal suspend fun LocalHost.handleBootstrapFiles(params: JsonObject): JsonEle
         for (file in command.artifacts) {
             val bytes = bytes(file.data)
             val duplicate = artifactPaths().firstOrNull { path ->
-                bootstrapFileFamily(path.substringAfterLast('/')) == bootstrapFileFamily(cleanFileName(file.name)) && read(path)?.contentEquals(bytes) == true
+                bootstrapFileFamily(path.substringAfterLast('/')) == bootstrapFileFamily(FileStore.sanitizedFilename(file.name.substringAfterLast('/'))) && read(path)?.contentEquals(bytes) == true
             }
             if (duplicate != null) {
                 installed += duplicate.substringAfterLast('/')
@@ -68,7 +68,7 @@ internal suspend fun LocalHost.handleBootstrapFiles(params: JsonObject): JsonEle
 internal suspend fun LocalHost.handleWriteFile(params: JsonObject): JsonElement {
     val command = decode(ProfileProtocol.WriteFileRequest.serializer(), params)
     val bytes = bytes(command.data)
-    val path = "$ARTIFACTS/${cleanFileName(command.name)}"
+    val path = "$ARTIFACTS/${FileStore.sanitizedFilename(command.name.substringAfterLast('/'))}"
     write(path, bytes)
     OxLog.info("ProfileRPC.debug.artifacts.write", "file" to path.substringAfterLast('/'), "bytes" to bytes.size)
     return JsonObject(emptyMap())

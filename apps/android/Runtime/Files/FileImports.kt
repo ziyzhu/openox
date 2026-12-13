@@ -12,7 +12,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 internal suspend fun LocalHost.importAttachment(session: Session, fileName: String, data: ByteArray): String {
-    val path = attachmentPath(session.number, FileStore.sanitizedFilename(fileName.substringAfterLast('/')))
+    val path = availablePath("conversations/${session.number}", fileName)
     runtime.command(buildJsonObject {
         put("action", "fileWriteBinary")
         put("reference", reference(session.number))
@@ -23,8 +23,9 @@ internal suspend fun LocalHost.importAttachment(session: Session, fileName: Stri
     return path
 }
 
-private suspend fun LocalHost.attachmentPath(conversation: Int, fileName: String): String {
-    val folder = "conversations/$conversation/"
+internal suspend fun LocalHost.availablePath(directory: String, name: String): String {
+    val folder = "$directory/"
+    val fileName = FileStore.sanitizedFilename(name.substringAfterLast('/'))
     suspend fun free(name: String): Boolean {
         val stat = runtime.command(buildJsonObject {
             put("action", "fileStat")
