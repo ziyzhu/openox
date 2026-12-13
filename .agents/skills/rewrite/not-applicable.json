@@ -12,7 +12,7 @@
     "apps/ios/Runtime/Services/IOSServiceManager.swift": "UIKit memory-warning wiring for ServiceManager; not used on Android.",
     "apps/ios/Runtime/Services/Web/ExternalURL.swift": "UIApplication.open; Android opens URLs with Intents (Android/Platform.kt).",
     "apps/ios/Runtime/Services/Web/HiddenPageHost.swift": "Keeps a WKWebView in the UIKit window hierarchy; Android WebViews run off-window in BrowserPages (Runtime/Services/Web/BrowserSession.kt).",
-    "apps/ios/Runtime/Services/Web/WebPagePopupPresenter.swift": "UIKit modal for WKWebView popups; Android shows pages through BrowserOverlay.",
+    "apps/ios/Runtime/Services/Web/WebPagePopupPresenter.swift": "UIKit modal for WKWebView popups; Android presents popup windows from WebPagePopups (Runtime/Services/Web/WebPagePopups.kt) in WebPagePopupWindow (Client/UI/WebBrowserView.kt).",
     "apps/shared/Runtime/OnceContinuation.swift": "Swift CheckedContinuation helper; Kotlin uses CompletableDeferred.",
     "apps/shared/Runtime/RuntimeState.swift": "Swift observation enum for the iOS runtime lifecycle; LocalHost tracks its own state.",
     "apps/shared/Runtime/TailscaleIngress.swift": "Network.framework (NWPathMonitor/utun) Tailscale detection; Android finds Tailscale addresses on NetworkInterface (Runtime/ProfileServer.kt).",
@@ -42,6 +42,7 @@
     "apps/ios/Client/UI/ImmediateScrollTouches.swift": "UIScrollView delaysContentTouches workaround; not needed in Compose.",
     "apps/ios/Client/UI/WebPageMountCoordinator.swift": "Moves one WKWebView between SwiftUI hosts; Android hosts WebViews in BrowserOverlay.",
     "apps/ios/Runtime/SuspensionGuard.swift": "iOS process suspension: holds a ProcessInfo expiring activity so iOS does not suspend Ox while it holds the shared SQLite lock; Android does not kill apps for holding file locks.",
-    "apps/ios/Client/Features/Profile/ProfileMigrationProgressView.swift": "Shows StorageRoot.migrationProgress while earlier iOS Profiles migrate; Android creates current-version Profiles and has no migration stages (see ProfileMigrator+Conversations)."
+    "apps/ios/Client/Features/Profile/ProfileMigrationProgressView.swift": "Shows StorageRoot.migrationProgress while earlier iOS Profiles migrate; Android creates current-version Profiles and has no migration stages (see ProfileMigrator+Conversations).",
+    "apps/shared/Runtime/Services/Web/ServiceBrowserSession.swift": "In-app WebPage browser that iOS LinkOpener presents for conversation links; Android opens web links in Custom Tabs (Client/Features/Conversation/LinkOpener.kt), which provide their own navigation, downloads and popups."
   }
 }
