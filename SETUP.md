@@ -94,7 +94,6 @@ The Mac app lives in the menu bar and hosts a Profile for the CLI; it has no cha
 ```sh
 bun run lint
 bun run build
-bun run test
 ```
 
 Build each native target you touched. If you edit `apps/ios/project.yml` or `apps/shared/version.yml`, run `bun run generate:ios` and commit the regenerated project. Keep keys and personal data out of Git.

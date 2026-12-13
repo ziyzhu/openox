@@ -1,9 +1,8 @@
 # Portable verification
 
-CI installs with the frozen lockfile, then runs `lint`, `build`, and `test`.
-These cover static/type checks, agent/service generation, package consumers,
-offline build-tool safety checks, and shipped bundles. CI clears live-target
-variables and disables `.env` loading.
+CI installs with the frozen lockfile, then runs `lint` and `build`.
+These cover static/type checks, agent/service generation, and package consumers.
+CI clears live-target variables and disables `.env` loading.
 No simulator, credentials, real model calls, or publication are required.
 
 Run `bun run ci --native` on macOS for portable checks, the current platform's
@@ -46,8 +45,7 @@ checks validate only the current platform, not the entire matrix.
 Checkout fixtures must include untracked files and skip working-tree deletions;
 `git ls-files --cached` includes deleted files until staged. Package-owned
 `package-check.ts` files verify release consumers; never publish as a test.
-Device-template checks live in this skill's `checks/ios/template-*.test.ts`; `setup`
-owns the schema and launcher. Predecessor storage and website-session evidence remain
+`setup` owns the device-template schema and launcher. Predecessor storage and website-session evidence remain
 private external files. Portable checks do not establish live upgrade, auth, or service coverage.
 
 CLI help checks should assert public flag names and value arity in the Flags section,

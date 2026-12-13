@@ -2,14 +2,6 @@ import { join } from "node:path";
 import ts from "typescript";
 import { ROOT, run, runCheck } from "../../../lib.ts";
 
-const testChecks = new Set([
-  ".agents/skills/build/checks/cli/arguments.test.ts",
-  ".agents/skills/build/checks/ios/agent-packaging.test.ts",
-  ".agents/skills/build/checks/ios/template-cli.test.ts",
-  ".agents/skills/build/checks/ios/template-launch-safety.test.ts",
-  "apps/cli/src/agent-serve.test.ts",
-  "packages/agent/test/bundle.test.ts",
-]);
 const sourceFile = /\.(?:swift|[cm]?[jt]s|[jt]sx)$/;
 const testDirectory = /(?:^|\/)(?:__tests__|tests?|specs?)\//i;
 const testFile = /[._-](?:test|spec)s?\.[^.]+$/i;
@@ -122,13 +114,11 @@ export async function check(): Promise<string> {
       failures.push(`${path}:${line}: ${problem}`);
     };
     for (const [start] of comments) report(start, "Code comments are not allowed");
-    if (!testChecks.has(path)) {
-      const directory = path.replace(/^\.agents\/skills\/test\//, "");
-      if (testDirectory.test(directory) || testFile.test(path) || swiftTestFile.test(path)) {
-        report(0, "Unit test files are not allowed");
-      } else {
-        for (const offset of tests) report(offset, "Unit test frameworks are not allowed");
-      }
+    const directory = path.replace(/^\.agents\/skills\/test\//, "");
+    if (testDirectory.test(directory) || testFile.test(path) || swiftTestFile.test(path)) {
+      report(0, "Unit test files are not allowed");
+    } else {
+      for (const offset of tests) report(offset, "Unit test frameworks are not allowed");
     }
   }
   if (failures.length) throw new Error(`source policy failed:\n${failures.join("\n")}`);

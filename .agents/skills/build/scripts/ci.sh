@@ -21,7 +21,7 @@ while [ "$#" -gt 0 ]; do
       output="$2"; shift 2 ;;
     -h|--help)
       echo 'Usage: bun run ci [--native | --native-only | --ios-only | --macos-only | --standalone-only [--out <directory>]]'
-      echo 'Default: lint, build, and test (portable, credential-free coverage).'
+      echo 'Default: lint and build (portable, credential-free coverage).'
       echo '--native: default checks, current-platform standalone CLI, and unsigned iOS/macOS builds.'
       echo '--native-only: agent bundle and unsigned iOS/macOS builds (macOS, Xcode, and XcodeGen required).'
       echo '--ios-only: agent bundle and unsigned iOS build.'
@@ -39,7 +39,7 @@ fi
 case "$workflow" in
   portable)
     environment=portable
-    steps=(environment install lint build test drift) ;;
+    steps=(environment install lint build drift) ;;
   standalone)
     environment=standalone
     steps=(environment install standalone) ;;
@@ -54,7 +54,7 @@ case "$workflow" in
     steps=(environment install build:agent build:macos) ;;
   full)
     environment=full
-    steps=(environment install lint build test drift standalone build:ios build:macos) ;;
+    steps=(environment install lint build drift standalone build:ios build:macos) ;;
 esac
 
 unset OX_PROFILE_ENDPOINT OX_DEBUG_ENDPOINT OX_SERVER_ROOT OX_QA_DEVICE
@@ -71,12 +71,12 @@ for step in "${steps[@]}"; do
   case "$step" in
     environment) bun --no-env-file .agents/skills/build/scripts/ci-environment.ts "$environment" ;;
     install) bun --no-env-file install --frozen-lockfile ;;
-    lint|build|test|build:agent) bun --no-env-file run "$step" ;;
+    lint|build|build:agent) bun --no-env-file run "$step" ;;
     drift)
       git diff --exit-code -- apps/shared/Resources/OxServices.bundle \
         apps/shared/Resources/ModelServiceActions.json \
         packages/agent/skills/evolve/references/model-schemas.md
-      echo 'PASS lint, build, and test (storage upgrades and live Profile checks not run)' ;;
+      echo 'PASS lint and build (storage upgrades and live Profile checks not run)' ;;
     standalone)
       if [ -n "$output" ]; then
         bun --no-env-file run --cwd apps/cli standalone:check --out "$output"

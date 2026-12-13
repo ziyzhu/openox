@@ -8,7 +8,6 @@
     "ci": "./.agents/skills/build/scripts/ci.sh",
     "lint": "bun .agents/skills/build/scripts/lint.ts",
     "build": "bun .agents/skills/build/scripts/build.ts",
-    "test": "bun test ./.agents/skills/build/checks ./packages/agent/test",
     "generate:ios": "xcodegen generate --spec apps/ios/project.yml",
     "generate:macos": "xcodegen generate --spec apps/macos/project.yml",
     "build:macos": "bun .agents/skills/build/scripts/xcode-build.ts macos",

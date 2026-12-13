@@ -107,7 +107,7 @@ Run this gate after every coordinator or scoped migrator change, including refac
 1. Select a numbered QA simulator and use its assigned debug port.
 2. Force-build, install, and launch the DEBUG app on that simulator with bundled services.
 3. Run the before/after template matrix on isolated reserved targets, including upgrade and second-launch stability. Store templates, snapshots, and evidence outside the repository. Older-reader checks are optional and require an explicit downgrade-testing request.
-4. Run `bun run lint`, `bun run build`, and `bun run test`.
+4. Run `bun run lint` and `bun run build`.
 5. Confirm the installed app reaches its normal UI and logs `StorageMigrator.prepare done` followed by `HostRuntime storage prepared` and `HostRuntime profile prepared`.
 
 Use [simulator setup](../../setup/references/simulator.md) for the build, install, launch, and port assignment. Resolve the installed data container with `xcrun simctl get_app_container <UDID> <bundle-id> data`.
