@@ -179,9 +179,10 @@ function validateContext(command: string, subcommand: string | undefined, contex
   if (context.profile && command !== "profile") throw new Error("--profile <path> applies only to ox profile; use --profile <ws-url> for a Profile open in Ox");
   if (context.repository && command !== "repository") throw new Error("--repository applies only to ox repository");
   const profileRepositoryAction = command === "repository" && ["list", "connect", "disconnect"].includes(subcommand ?? "");
+  const repositoryTest = command === "repository" && subcommand === "test";
   if (context.repository && profileRepositoryAction) throw new Error(`--repository does not apply to ox repository ${subcommand}; use --profile <ws-url>`);
-  const usesEndpoint = ["conversation", "vm", "profile", "files", "service"].includes(command) || profileRepositoryAction;
-  if (context.endpoint && !usesEndpoint) throw new Error("--profile <ws-url> applies only to ox profile, ox files, ox service, ox conversation, ox vm, and ox repository list|connect|disconnect");
+  const usesEndpoint = ["conversation", "vm", "profile", "files", "service"].includes(command) || profileRepositoryAction || repositoryTest;
+  if (context.endpoint && !usesEndpoint) throw new Error("--profile <ws-url> applies only to ox profile, ox files, ox service, ox conversation, ox vm, and ox repository list|connect|disconnect|test");
 }
 
 export function group(name: string, desc: string, subs: Record<string, SubCommand>): CommandGroup {

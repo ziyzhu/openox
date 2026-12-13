@@ -102,9 +102,10 @@ extension Repository {
 
     static func validatePackageShape(_ data: Data) throws {
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              Set(object.keys).isSubset(of: ["version", "name", "contentHash", "services", "skills", "validators"]),
+              Set(object.keys).isSubset(of: ["version", "name", "contentHash", "services", "skills", "validators", "tests"]),
               object["services"] is [String], object["skills"] is [String],
-              object["validators"] == nil || object["validators"] is [String]
+              object["validators"] == nil || object["validators"] is [String],
+              object["tests"] == nil || object["tests"] is [String]
         else { throw Failure(message: "repository.json is invalid") }
     }
 

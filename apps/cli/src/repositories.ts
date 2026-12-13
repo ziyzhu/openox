@@ -10,6 +10,7 @@ import { validateRepositoryPackage, type RepositoryPackage } from "@openox/proto
 import { runRepositoryChecks, type RepositoryCheck, type RepositoryCheckService } from "@openox/protocol/repository-checks";
 import type { ServiceManifest } from "@openox/protocol/manifest";
 import { pathToFileURL } from "node:url";
+import { runRepositoryTests } from "./repository-testing.ts";
 import { readSkills } from "@openox/protocol/skill-files";
 
 type RepositoryCheckout = {
@@ -30,6 +31,7 @@ const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 export const REPOSITORY_COMMANDS: Record<string, SubCommand> = {
   inspect: { desc: "Inspect a local, localhost, or HTTPS repository", fn: inspectRepository },
   validate: { desc: "Validate a local, localhost, or HTTPS repository", fn: validateRepository },
+  test: { desc: "Run the repository's read-only live tests on a Profile (--profile, --install, --service, --action, --case, --json)", fn: testRepository },
   verify: { desc: "Verify that a Git URL conforms to the Ox Server IR", fn: verifyRepository },
   serve: { desc: "Serve a local or remote repository on localhost", fn: serveRepository },
 };
@@ -307,6 +309,16 @@ async function validateRepository(args: string[], context: CliContext): Promise<
       if (!errors.length) console.log(`${terminalText("valid", [C.bold, C.sky])} ${manifest.name} services=${manifest.services.length} skills=${manifest.skills.length} checks=${results.length} warnings=${problems.length}`);
     }
     if (errors.length) fail(`repository has ${errors.length} check ${errors.length === 1 ? "error" : "errors"}`);
+  } finally {
+    await selected.dispose();
+  }
+}
+
+async function testRepository(args: string[], context: CliContext): Promise<void> {
+  const origin = originArgument(args.filter(argument => argument === "-h" || argument === "--help"), context, "Usage: ox --repository <path-or-url> repository test --profile <ws-url> [--install] [--service <id>,...] [--action <id>,...] [--case <name>,...] [--json]");
+  const selected = await checkout(origin);
+  try {
+    await runRepositoryTests(selected.root, await readRepository(selected.root), args, context);
   } finally {
     await selected.dispose();
   }

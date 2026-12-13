@@ -17,6 +17,7 @@ export const RepositoryPackageSchema = Type.Object({
   services: Type.Array(RepositoryServiceSchema, { maxItems: 256 }),
   skills: Type.Array(Type.String({ pattern: "^[a-z0-9]+(?:-[a-z0-9]+)*$", maxLength: 100 }), { maxItems: 256 }),
   validators: Type.Optional(Type.Array(Type.String({ pattern: "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[A-Za-z0-9._/-]+\\.m?[jt]s$", maxLength: 200 }), { maxItems: 16 })),
+  tests: Type.Optional(Type.Array(Type.String({ pattern: "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[A-Za-z0-9._/-]+\\.json$", maxLength: 200 }), { maxItems: 16 })),
 }, {
   additionalProperties: false,
   $id: "https://openox.ai/schemas/repository-v3.json",

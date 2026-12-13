@@ -12,6 +12,7 @@
     "./repository.schema.json": "./repository.schema.json",
     "./repository": "./src/repository.ts",
     "./repository-checks": "./src/repository-checks.ts",
+    "./repository-testing": "./src/repository-testing.ts",
     "./manifest": "./src/manifest.ts",
     "./catalog": "./src/catalog.ts",
     "./installer": "./src/installer.ts",
