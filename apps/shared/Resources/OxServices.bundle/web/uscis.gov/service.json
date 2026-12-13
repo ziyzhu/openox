@@ -3,7 +3,7 @@
   "name": "USCIS Account",
   "description": "Sign in to your USCIS online account securely.",
   "baseUrl": "https://my.uscis.gov/account/applicant/settings",
-  "faviconUrl": "https://myaccount.uscis.gov/favicon.ico",
+  "faviconUrl": "https://openox.ai/assets/services/uscis.gov/favicon.png",
   "actions": [
     {
       "id": "login",

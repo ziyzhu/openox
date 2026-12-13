@@ -3,7 +3,7 @@
   "name": "Toast Online Ordering",
   "description": "Browse restaurant items and prepare pickup carts.",
   "baseUrl": "https://order.toasttab.com/",
-  "faviconUrl": "https://www.google.com/s2/favicons?domain_url=https%3A%2F%2Ftoasttab.com&sz=128&alt=404",
+  "faviconUrl": "https://openox.ai/assets/services/order.toasttab.com/favicon.png",
   "actions": [
     {
       "id": "addItem",
