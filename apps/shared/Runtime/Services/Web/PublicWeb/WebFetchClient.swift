@@ -112,12 +112,18 @@ nonisolated enum WebFetchURLPolicy {
     static func allowsResolved(_ url: URL, allowsTailscale: Bool = false) async -> Bool {
         guard allows(url) else { return false }
         if isServicesEndpoint(url) || isSimulatorFixture(url) { return true }
-        if allowsTailscale, url.scheme?.lowercased() == "https",
-           let host = host(of: url), host.hasSuffix(".ts.net") {
-            let addresses = await resolve(host)
-            return !addresses.isEmpty && addresses.allSatisfy(isTailscale)
-        }
+        if allowsTailscale, isTailscaleName(url) { return await resolvesTailscaleHost(url) }
         return await resolvesPublicHost(url)
+    }
+
+    static func resolvesTailscaleHost(_ url: URL) async -> Bool {
+        guard isTailscaleName(url), let host = host(of: url) else { return false }
+        let addresses = await resolve(host)
+        return !addresses.isEmpty && addresses.allSatisfy(isTailscale)
+    }
+
+    private static func isTailscaleName(_ url: URL) -> Bool {
+        url.scheme?.lowercased() == "https" && host(of: url)?.hasSuffix(".ts.net") == true
     }
 
     static func hasPublicHost(_ url: URL) -> Bool {

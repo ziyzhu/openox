@@ -160,7 +160,7 @@ export class ProfileFiles {
     path = canonical(path);
     return this.serialize(async () => {
       if (this.store && (!this.isStoredDocument(path) || this.publicFiles && publicDocument(path))) { await this.store.flush(); return; }
-      if (!(await this.index())[path]) throw new FileError("not_found", "File not found", path);
+      if (!(await this.storedIndex())[path]) throw new FileError("not_found", "File not found", path);
       if (this.filePayloads && path.startsWith("artifacts/")) await this.filePayloads.flush(legacyFilePath(path));
     });
   }
@@ -178,8 +178,9 @@ export class ProfileFiles {
     return record.binary ? bytes : new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   }
   async integrity() { return (await this.db.get<{ integrity_check: string }>("PRAGMA integrity_check"))?.integrity_check; }
+  private async storedIndex() { return (await this.harness.snapshot(ProfileIndex, context))!.files; }
   async index() {
-    const index = (await this.harness.snapshot(ProfileIndex, context))!.files;
+    const index = await this.storedIndex();
     if (!this.publicFiles) return index;
     const documents = (await this.physicalStore().listFiles()).filter(file => !file.hidden && publicDocument(file.path));
     return { ...Object.fromEntries(Object.entries(index).filter(([path]) => !publicDocument(path))), ...Object.fromEntries(documents.map(file => [file.path, { size: file.size, mtime: file.mtime, binary: file.binary }])) };
@@ -193,7 +194,7 @@ export class ProfileFiles {
   private async readLocked(path: string): Promise<string | Uint8Array> {
     path = canonical(path);
     if (this.publicFiles && publicDocument(path)) return this.physicalStore().read(path);
-    const metadata = (await this.index())[path];
+    const metadata = (await this.storedIndex())[path];
     if (!metadata) throw new FileError("not_found", "File not found", path);
     if (this.filePayloads && path.startsWith("artifacts/")) return this.readStoredFile(legacyFilePath(path));
     const file = await this.harness.snapshot(ProfileFile, path, context);
@@ -223,7 +224,8 @@ export class ProfileFiles {
       await this.physicalStore().writeDocument(path, content, expected); return;
     }
     await this.serialize(async () => {
-      if (!(await this.index())[path] && Object.keys(await this.index()).length >= 10_000) throw new Error("Profile file count limit reached");
+      const index = await this.storedIndex();
+      if (!index[path] && Object.keys(index).length >= 10_000) throw new Error("Profile file count limit reached");
       if (this.filePayloads && path.startsWith("artifacts/")) {
         if (await this.harness.snapshot(LegacyProfileFile, path, context)) {
           throw new FileError("invalid", "Legacy file references are immutable; choose a distinct filename", path);

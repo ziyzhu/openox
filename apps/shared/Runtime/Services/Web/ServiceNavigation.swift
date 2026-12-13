@@ -221,7 +221,7 @@ extension BrowserSession {
         load: BrowserSession.NavigationLoad,
         url: URL
     ) async {
-        guard BrowserNavigation.allowsServiceNavigation(url) else {
+        guard BrowserNavigation.allowsServiceNavigation(url, userHost: session.userHost) else {
             _ = transitionNavigation(.verified(load, url, .dispatcherMissing), on: session)
             return
         }

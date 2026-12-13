@@ -43,7 +43,7 @@ extension NativeServiceOperations {
         let authorizeSite = { [authorizeBrowserSite] (site: String) in try await authorizeBrowserSite(site, purpose) }
         switch actionID {
         case "goto":
-            guard let raw = fields["url"]?.stringValue, let url = URL(string: raw), BrowserNavigation.allowsServiceNavigation(url) else {
+            guard let raw = fields["url"]?.stringValue, let url = URL(string: raw), BrowserNavigation.allowsServiceNavigation(url, userHost: session.page?.userHost) else {
                 throw RuntimeError.bridge("ox.web.browser.goto requires an absolute public HTTPS URL. Simulator builds also allow loopback HTTP.")
             }
             let landed = try await session.navigate(url)

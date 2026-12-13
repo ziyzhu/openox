@@ -77,7 +77,7 @@ extension BrowserSession {
         session.observeFrames(action)
         let url = action.request.url
         if action.target?.isMainFrame == false {
-            guard let frameURL = url, await BrowserNavigation.resolvesFrameNavigation(frameURL) else {
+            guard let frameURL = url, await BrowserNavigation.resolvesFrameNavigation(frameURL, userHost: session.userHost) else {
                 Log.webView.error("Service.navigation rejected-frame domain=\(domain) url=\(LogPrivacy.url(url?.absoluteString ?? "?"))")
                 return .cancel
             }
@@ -87,10 +87,10 @@ extension BrowserSession {
             guard owns(session) else { return .cancel }
             return await download(url, suggestedFilename: nil, in: session) ? .download : .cancel
         }
-        guard let pageURL = url, await BrowserNavigation.resolvesServiceNavigation(pageURL) else {
+        guard let pageURL = url, await BrowserNavigation.resolvesServiceNavigation(pageURL, userHost: session.userHost) else {
             let scheme = url?.scheme?.uppercased() ?? "unsupported"
             let failure = scheme == "HTTPS"
-                ? "Browser blocked navigation to a private-network, unresolvable, or unsupported HTTPS destination"
+                ? "Browser blocked navigation to a private-network, unresolvable, or unsupported HTTPS destination; Browser loads public hosts, Tailscale .ts.net hosts, and private hosts the person opened directly"
                 : "Browser blocked navigation to an unsupported \(scheme) destination; Browser only loads public HTTPS destinations"
             if owns(session) {
                 session.navigationFailure = failure
