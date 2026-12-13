@@ -114,4 +114,6 @@ Use [simulator setup](../../setup/references/simulator.md) for the build, instal
 Use task-specific DerivedData outside the repository. Installing the new app must
 preserve the predecessor container; do not uninstall or erase as upgrade setup.
 
-For every newly added ordered Profile milestone, compare complete before/after trees from an actual predecessor build and verify second-run stability. Sanitize snapshots without changing their encoded shape and retain them outside the repository. The former storage-replay RPC and committed fixture suite are no longer available; do not claim automated migration coverage from the iOS conversation smoke.
+For every newly added ordered Profile milestone, compare complete before/after trees from an actual predecessor build and verify second-run stability. Sanitize snapshots without changing their encoded shape and retain them outside the repository.
+
+The [release corpus](../compatibility/README.md) replays every App Store release's own macOS output through the current build in `bun run ci --macos-only`. It proves macOS upgrade from each release for Mock-written data only; it does not replace the matrix above for iOS-only, iCloud, credential, interrupted or large-Profile paths. Do not claim automated migration coverage from the iOS conversation smoke.
