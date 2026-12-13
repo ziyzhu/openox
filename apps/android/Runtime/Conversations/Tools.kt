@@ -5,7 +5,7 @@ import ai.openox.ox.runtime.agent.analyzeVision
 import ai.openox.ox.runtime.durable.AgentRuntimeException
 import ai.openox.ox.runtime.files.ProfileFiles
 import ai.openox.ox.runtime.modelproviders.ProviderFunctions
-import ai.openox.ox.runtime.credentials.Secret
+import ai.openox.ox.runtime.credentials.SecretAttempt
 import ai.openox.ox.runtime.credentials.SecretFunctions
 import ai.openox.ox.runtime.services.ServiceTools
 import ai.openox.ox.runtime.skills.SkillsMount
@@ -77,7 +77,7 @@ internal class OxTools(
         }
         val secrets = redactions.remove(conversation)
         val wallTimeMs = (System.nanoTime() - started) / 1_000_000
-        val text = ConversationTool.output(output, wallTimeMs) { line -> secrets?.let { Secret.redact(line, it) } ?: line }
+        val text = ConversationTool.output(output, wallTimeMs) { line -> secrets?.let { SecretAttempt.redact(line, it.toSet()) } ?: line }
         val shown = ConversationTool.header(output.failure != null, wallTimeMs) + truncated(conversation, text)
         OxLog.info(
             "tool.execute", "conversation" to conversation, "purpose" to (arguments["purpose"] as? JsonPrimitive)?.contentOrNull?.take(80),

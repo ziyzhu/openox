@@ -21,7 +21,6 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import androidx.core.content.edit
-import java.net.URI
 import java.security.KeyStore
 import java.util.UUID
 import java.util.concurrent.TimeUnit
@@ -103,9 +102,9 @@ class ModelProviders private constructor(context: Context) {
             .onFailure { OxLog.error("providers.schema.unavailable", it) }
     }
 
-    internal val bundled: List<BundledProvider> by lazy {
+    internal val bundled: List<BundledProviderDefinition> by lazy {
         val text = application.assets.open("agent/providers.json").bufferedReader().use { it.readText() }
-        json.decodeFromString(ListSerializer(BundledProvider.serializer()), text)
+        json.decodeFromString(ListSerializer(BundledProviderDefinition.serializer()), text)
             .filter { it.definition.api in SUPPORTED_PROTOCOLS && (it.definition.auth.kind in SUPPORTED_AUTH || it.definition.auth.adapter in KEYED_ADAPTERS || it.definition.auth.adapter in ACCOUNT_ADAPTERS) }
             .sortedByDescending { it.definition.id == ChatGptAccount.PROVIDER_ID }
     }
@@ -278,29 +277,13 @@ class ModelProviders private constructor(context: Context) {
         refresh()
     }
 
-    fun normalized(address: String): Result<String> = runCatching {
-        val uri = URI(address.trim())
-        require(uri.scheme == "https" || uri.scheme == "http") { "Enter an http:// or https:// address" }
-        require(!uri.host.isNullOrEmpty()) { "The address needs a host name" }
-        val trimmed = address.trim().trimEnd('/')
-        if (uri.path.isNullOrEmpty() || uri.path == "/") "$trimmed/v1" else trimmed
-    }
+    fun normalized(address: String): Result<String> = runCatching { CustomLLMProviderDiscovery.normalizedBaseURL(address) ?: throw CustomLLMProviderError.InvalidURL() }
 
-    suspend fun models(address: String, key: String?): Result<List<ModelDefinition>> = withContext(Dispatchers.IO) {
-        runCatching {
-            val request = Request.Builder().url("$address/models").apply { key?.takeIf { it.isNotBlank() }?.let { header("Authorization", "Bearer ${it.trim()}") } }.build()
-            http.newCall(request).execute().use { response ->
-                check(response.isSuccessful) { "The server answered HTTP ${response.code}" }
-                val body = json.parseToJsonElement(response.body.string()) as? JsonObject
-                val found = (body?.get("data") as? JsonArray).orEmpty().mapNotNull { ((it as? JsonObject)?.get("id") as? JsonPrimitive)?.contentOrNull }.map { ModelDefinition(it, it) }
-                check(found.isNotEmpty()) { "The server listed no models" }
-                found
-            }
-        }.onFailure { OxLog.warning("providers.models.failed", it) }
-    }
+    suspend fun models(address: String, key: String?): Result<List<ModelDefinition>> =
+        runCatching { CustomLLMProviderDiscovery.models(http, address, key) }.onFailure { if (it is CancellationException) throw it else OxLog.warning("providers.models.failed", it) }
 
-    fun addCustom(name: String, address: String, key: String?, models: List<ModelDefinition>): CustomProvider {
-        val provider = CustomProvider("custom:${UUID.randomUUID().toString().lowercase()}", name.trim(), address)
+    fun addCustom(name: String, address: String, key: String?, models: List<ModelDefinition>): CustomLLMProvider {
+        val provider = CustomLLMProvider("custom:${UUID.randomUUID().toString().lowercase()}", name.trim(), address)
         saveCustom(customProviders() + provider)
         if (!key.isNullOrBlank()) keys.write(provider.id, key.trim())
         synchronized(discovered) { discovered[provider.id] = models }
@@ -337,7 +320,7 @@ class ModelProviders private constructor(context: Context) {
         refresh()
     }
 
-    private fun withDiscoveredModels(definition: ProviderDefinition, bundled: BundledProvider): ProviderDefinition {
+    private fun withDiscoveredModels(definition: ProviderDefinition, bundled: BundledProviderDefinition): ProviderDefinition {
         if (bundled.discovery == null) return definition
         val models = synchronized(bundledDiscovered) { bundledDiscovered[definition.id]?.models.orEmpty() }
         val available = if (definition.auth.adapter == GitHubCopilotSubscriptionAccount.PROVIDER_ID) gitHubCopilot.cachedAvailableModelIDs else null
@@ -406,11 +389,11 @@ class ModelProviders private constructor(context: Context) {
     private fun resolved(definition: ProviderDefinition): ProviderDefinition =
         endpointOverrides[definition.id]?.let { definition.copy(url = it) } ?: definition
 
-    private fun customProviders(): List<CustomProvider> =
-        preferences.getString(CUSTOM_KEY, null)?.let { runCatching { json.decodeFromString(ListSerializer(CustomProvider.serializer()), it) }.getOrNull() }.orEmpty()
+    private fun customProviders(): List<CustomLLMProvider> =
+        preferences.getString(CUSTOM_KEY, null)?.let { runCatching { json.decodeFromString(ListSerializer(CustomLLMProvider.serializer()), it) }.getOrNull() }.orEmpty()
 
-    private fun saveCustom(providers: List<CustomProvider>) =
-        preferences.edit { putString(CUSTOM_KEY, json.encodeToString(ListSerializer(CustomProvider.serializer()), providers)) }
+    private fun saveCustom(providers: List<CustomLLMProvider>) =
+        preferences.edit { putString(CUSTOM_KEY, json.encodeToString(ListSerializer(CustomLLMProvider.serializer()), providers)) }
 
     companion object {
         private const val CUSTOM_KEY = "custom"

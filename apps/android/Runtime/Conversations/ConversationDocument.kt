@@ -350,7 +350,7 @@ class ConversationDocument(turns: List<Turn> = emptyList()) {
             is ExecutionEvent.Redact -> execution.copy(effects = execution.effects.map { effect ->
                 if (effect !is ExecutionEffect.Invocation) return@map effect
                 val invocation = effect.invocation
-                fun redact(text: String) = ai.openox.ox.runtime.credentials.Secret.redact(text, event.values)
+                fun redact(text: String) = ai.openox.ox.runtime.credentials.SecretAttempt.redact(text, event.values.toSet())
                 ExecutionEffect.Invocation(invocation.copy(
                     args = kotlinx.serialization.json.Json.parseToJsonElement(redact(invocation.args.toString())),
                     outcome = when (val outcome = invocation.outcome) {

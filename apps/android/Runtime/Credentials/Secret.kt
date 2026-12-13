@@ -37,7 +37,11 @@ data class SecretEntry(
     val usePolicy: String = "reusable",
     val type: SecretType? = null,
     val serviceID: String? = null,
+    val access: List<SecretAccess>? = null,
 )
+
+@Serializable
+data class SecretAccess(val consumer: String, val policy: String)
 
 @Serializable
 data class SecretIndex(val version: Int = 1, val entries: List<SecretEntry> = emptyList()) {
@@ -92,6 +96,15 @@ class Secret(context: Context, private val indexFile: File) {
 
     @Synchronized
     fun entry(key: String): SecretEntry? = index().entries.firstOrNull { it.key == key }
+
+    @Synchronized
+    fun setAccess(key: String, consumer: String, policy: ai.openox.ox.runtime.services.ActionPolicy?) {
+        val current = index()
+        val entry = current.entries.firstOrNull { it.key == key }?.takeIf { it.usePolicy == "reusable" } ?: throw SecretError("Secret entry was not found")
+        val access = entry.access.orEmpty().filter { it.consumer != consumer } + listOfNotNull(policy?.let { SecretAccess(consumer, it.raw) })
+        save(current.copy(entries = current.entries.filter { it.key != key } + entry.copy(access = access.sortedBy { it.consumer }.ifEmpty { null })))
+        OxLog.info("Secret.access", "key" to key, "consumer" to consumer, "policy" to (policy?.raw ?: "removed"))
+    }
 
     /** Types entries whose stored fields match a known type, as iOS Secret.inferMissingTypes. */
     @Synchronized
@@ -159,14 +172,6 @@ class Secret(context: Context, private val indexFile: File) {
             return (serviceID?.substringAfter(':') ?: key).take(80)
         }
 
-        fun redact(text: String, secrets: Collection<String>): String = secrets.filter { it.length >= 4 }.fold(text) { result, secret ->
-            forms(secret).fold(result) { current, form -> if (form.isNotEmpty() && form in current) current.replace(form, "[redacted]") else current }
-        }
-
-        private fun forms(secret: String): List<String> {
-            val encoded = java.util.Base64.getEncoder().encodeToString(secret.toByteArray())
-            return listOf(secret, encoded, encoded.trimEnd('='), java.net.URLEncoder.encode(secret, "UTF-8").replace("+", "%20"))
-        }
     }
 }
 

@@ -88,14 +88,16 @@ internal class ProviderFunctions(
 
     private suspend fun authenticate(conversation: Int, entry: ProviderEntry): JsonElement {
         val id = entry.definition.id
-        val status = when {
-            entry.definition.auth.kind == AuthKind.None -> "not-required"
-            entry.account -> if (signIn(conversation, entry)) "authenticated" else throw cancelled()
-            entry.accountOrKey && chooseAccount(conversation, entry) -> if (signIn(conversation, entry)) "authenticated" else throw cancelled()
-            else -> {
-                val key = credential(conversation, entry)?.trim()?.takeIf { it.isNotEmpty() } ?: throw cancelled()
-                providers.setKey(id, key)
-                "credential-stored"
+        val status = if (entry.definition.auth.kind == AuthKind.None) "not-required" else {
+            val session = ProviderAuthenticationSession(entry.definition)
+            session.complete(present(conversation, entry))
+            when (val outcome = session.run()) {
+                ProviderAuthenticationSession.Outcome.Authenticated, ProviderAuthenticationSession.Outcome.CredentialStored -> outcome.raw
+                ProviderAuthenticationSession.Outcome.Cancelled -> throw cancelled()
+                ProviderAuthenticationSession.Outcome.Failed -> throw OxFunctionError(
+                    "authentication_unavailable",
+                    "Provider authentication could not be presented. Ask the user to open provider settings and log in there; do not repeatedly reopen authentication.",
+                )
             }
         }
         OxLog.info("provider.authenticate", "provider" to id, "status" to status)
@@ -103,6 +105,15 @@ internal class ProviderFunctions(
             put("id", id)
             put("status", status)
         }
+    }
+
+    private suspend fun present(conversation: Int, entry: ProviderEntry): ProviderAuthenticationSession.Outcome = when {
+        entry.account || (entry.accountOrKey && chooseAccount(conversation, entry)) ->
+            if (signIn(conversation, entry)) ProviderAuthenticationSession.Outcome.Authenticated else ProviderAuthenticationSession.Outcome.Cancelled
+        else -> credential(conversation, entry)?.trim()?.takeIf { it.isNotEmpty() }?.let { key ->
+            providers.setKey(entry.definition.id, key)
+            ProviderAuthenticationSession.Outcome.CredentialStored
+        } ?: ProviderAuthenticationSession.Outcome.Cancelled
     }
 
     private fun cancelled() = OxFunctionError("cancelled", "Provider authentication was cancelled. Stop. Do not reopen authentication unless the user asks.")

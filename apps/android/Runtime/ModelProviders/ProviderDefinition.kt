@@ -105,12 +105,6 @@ data class ProviderPresentation(
     val offer: ProviderOffer? = null,
 )
 
-@Serializable
-data class BundledProvider(val definition: ProviderDefinition, val presentation: ProviderPresentation = ProviderPresentation(), val discovery: ProviderModelDiscovery? = null)
-
-@Serializable
-data class CustomProvider(val id: String, val name: String, val url: String)
-
 data class ProviderEntry(
     val definition: ProviderDefinition,
     val website: String?,
@@ -150,7 +144,7 @@ object ProviderDocuments {
         val definition = runCatching { lenient.decodeFromJsonElement(ProviderDefinition.serializer(), document) }
             .getOrElse { throw invalid("Invalid provider: ${it.message?.lineSequence()?.firstOrNull()}") }
         validate(definition)
-        validateAdapter(definition)
+        ProviderClientFactory.validateAdapter(definition)
         return definition
     }
 
@@ -195,15 +189,6 @@ object ProviderDocuments {
         }
     }
 
-    fun validateAdapter(definition: ProviderDefinition) {
-        if (definition.api == WireProtocol.Web) throw invalid("Websites are services, not model providers. Choose an API-backed provider.")
-        if (definition.auth.kind != AuthKind.Custom) return
-        val expected = ADAPTERS[definition.auth.adapter]
-        if (expected == null || definition.id != definition.auth.adapter || definition.url.trimEnd('/') != expected.first.trimEnd('/') || definition.api != expected.second) {
-            throw invalid("Invalid provider: custom adapter must use its registered identity, endpoint, and API format")
-        }
-    }
-
     private fun validateUrl(url: String, field: String, allowHttp: Boolean) {
         val uri = runCatching { URI(url) }.getOrNull()
         val scheme = uri?.scheme
@@ -234,10 +219,4 @@ object ProviderDocuments {
     private val RESERVED_OAUTH = setOf("client_id", "response_type", "redirect_uri", "scope", "state", "nonce", "code_challenge", "code_challenge_method")
     private val SECRET_NAMES = setOf("authorization", "proxy_authorization", "cookie", "set_cookie", "api_key", "apikey", "access_token", "refresh_token", "id_token", "client_secret", "password", "secret")
     private val HEADER_CHARACTERS = (('a'..'z') + ('A'..'Z') + ('0'..'9')).toSet() + "!#$%&'*+-.^_`|~".toSet()
-    private val ADAPTERS = mapOf(
-        "chatgpt" to ("https://api.openai.com/v1/" to WireProtocol.Responses),
-        "github-copilot" to ("https://api.githubcopilot.com" to WireProtocol.Responses),
-        "openrouter" to ("https://openrouter.ai/api/v1" to WireProtocol.ChatCompletions),
-        "xai" to ("https://api.x.ai/v1" to WireProtocol.Responses),
-    )
 }
