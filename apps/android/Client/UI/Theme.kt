@@ -34,6 +34,8 @@ data class OxColors(
     val control: Color,
     val outline: Color,
     val glass: Color,
+    val attention: Color,
+    val indicator: Color,
 )
 
 private val lightOx = OxColors(
@@ -49,6 +51,8 @@ private val lightOx = OxColors(
     control = Color.Black,
     outline = Color(0xFF8E8E93).copy(alpha = 0.18f),
     glass = Color.White.copy(alpha = 0.94f),
+    attention = Color(0xFFF2B705),
+    indicator = Color(0xFF1A7CF5),
 )
 
 private val darkOx = OxColors(
@@ -64,6 +68,8 @@ private val darkOx = OxColors(
     control = Color(0xFFF5A030),
     outline = Color(0xFF9A9A9A).copy(alpha = 0.18f),
     glass = Color(0xFF1C1C1E).copy(alpha = 0.94f),
+    attention = Color(0xFFFFD60A),
+    indicator = Color(0xFF3D9BFF),
 )
 
 val LocalOxColors = staticCompositionLocalOf { lightOx }

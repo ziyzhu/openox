@@ -296,7 +296,7 @@ class HostViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun loadConversations(client: HostClient) {
         val previous = _conversations.value
         try {
-            val rows = client.listConversations().sortedByDescending { it.lastActivity ?: it.createdAt }
+            val rows = client.listConversations().sortedByDescending { it.activityDate }
             announceCompletions(rows)
             _conversations.value = ConversationListState.Loaded(rows)
         } catch (error: CancellationException) {

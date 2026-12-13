@@ -30,8 +30,6 @@
     <string name="conversations_new">New conversation</string>
     <string name="conversation_untitled">New conversation</string>
     <string name="reply_ready">Reply ready</string>
-    <string name="awaiting_approval">Approve</string>
-    <string name="awaiting_reply">Reply</string>
     <string name="awaiting_login">Log in</string>
     <string name="awaiting_verification">Verify</string>
     <string name="awaiting_payment">Pay</string>

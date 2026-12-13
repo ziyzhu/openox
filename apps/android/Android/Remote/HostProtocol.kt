@@ -1,5 +1,6 @@
 package ai.openox.ox.android.remote
 
+import java.time.Instant
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
@@ -40,6 +41,7 @@ data class ConversationRow(
     val stopped: Boolean get() = status == "stopped"
     val failed: Boolean get() = status == "failed"
     val awaiting: String? get() = status.removePrefix("awaiting.").takeIf { status.startsWith("awaiting.") }
+    val activityDate: Instant get() = (lastActivity ?: createdAt).let { runCatching { Instant.parse(it) }.getOrDefault(Instant.EPOCH) }
 }
 
 @Serializable

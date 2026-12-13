@@ -14,12 +14,15 @@ import ai.openox.ox.client.ui.glass
 import ai.openox.ox.runtime.services.string
 import ai.openox.ox.android.remote.ConversationRow
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import ai.openox.ox.client.ui.CellularAutomatonLoader
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -49,7 +52,6 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EditNote
-import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Delete
@@ -145,7 +147,7 @@ fun SidebarScreen(
                     val rows = remember(list.rows, query) {
                         val needle = query.trim().lowercase()
                         val matching = if (needle.isEmpty()) list.rows else list.rows.filter { it.title.lowercase().contains(needle) }
-                        matching.sortedByDescending { it.pinned }
+                        sidebarOrder(matching)
                     }
                     PullToRefreshBox(isRefreshing = false, onRefresh = onRefresh, modifier = Modifier.fillMaxSize().testTag("sidebar.list")) {
                         if (rows.isEmpty()) {
@@ -209,6 +211,8 @@ private fun SidebarRow(row: ConversationRow, selected: Boolean, actions: Convers
                 .testTag("sidebar.row.${row.id}"),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            SidebarStatusDot(row)
+            Spacer(Modifier.width(OxSpacing.lg))
             Text(
                 row.title.trim().ifBlank { stringResource(R.string.conversation_untitled) },
                 style = MaterialTheme.typography.bodyLarge,
@@ -216,27 +220,6 @@ private fun SidebarRow(row: ConversationRow, selected: Boolean, actions: Convers
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(OxSpacing.sm), verticalAlignment = Alignment.CenterVertically) {
-                if (row.pinned) Icon(Icons.Filled.PushPin, contentDescription = null, tint = LocalOxColors.current.muted, modifier = Modifier.size(16.dp))
-                when {
-                    row.running -> CircularProgressIndicator(Modifier.size(14.dp).testTag("sidebar.running.${row.id}"), strokeWidth = 1.5.dp, color = LocalOxColors.current.secondary)
-                    row.awaiting != null -> Text(
-                        stringResource(awaitingLabel(row.awaiting)),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), CircleShape).padding(horizontal = 8.dp, vertical = 3.dp)
-                            .testTag("sidebar.awaiting.${row.id}").clearAndSetSemantics {},
-                    )
-                    row.stopped -> Text(
-                        stringResource(R.string.stopped),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = LocalOxColors.current.secondary,
-                        modifier = Modifier.testTag("sidebar.stopped.${row.id}").clearAndSetSemantics {},
-                    )
-                    row.unread -> Box(Modifier.size(8.dp).background(MaterialTheme.colorScheme.primary, CircleShape).testTag("sidebar.unread.${row.id}"))
-                    row.failed -> Box(Modifier.size(8.dp).background(MaterialTheme.colorScheme.error, CircleShape).testTag("sidebar.failed.${row.id}"))
-                }
-            }
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = MaterialTheme.shapes.large, modifier = Modifier.automation()) {
             actions.pin?.let { pin ->
@@ -306,12 +289,40 @@ private fun SidebarBar(search: TextFieldState, onSettings: () -> Unit, onNew: ()
     }
 }
 
-private fun awaitingLabel(action: String?): Int = when (action) {
-    "approval" -> R.string.awaiting_approval
-    "login" -> R.string.awaiting_login
-    "verification" -> R.string.awaiting_verification
-    "payment" -> R.string.awaiting_payment
-    else -> R.string.awaiting_reply
+private fun sidebarOrder(rows: List<ConversationRow>): List<ConversationRow> {
+    val sorted = rows.sortedByDescending { it.activityDate }
+    val (unread, others) = sorted.partition { it.unread }
+    val (running, idle) = others.partition { it.running || it.awaiting != null }
+    val (pinned, rest) = idle.partition { it.pinned }
+    return unread + running + pinned + rest
+}
+
+@Composable
+private fun SidebarStatusDot(row: ConversationRow, modifier: Modifier = Modifier) {
+    val colors = LocalOxColors.current
+    Crossfade(sidebarDot(row), modifier.size(16.dp).clearAndSetSemantics {}, label = "sidebarStatusDot") { dot ->
+        Box(Modifier.size(16.dp), contentAlignment = Alignment.Center) {
+            when (dot) {
+                SidebarDot.Running -> CellularAutomatonLoader(Modifier.testTag("sidebar.running.${row.id}"), size = 12.dp)
+                SidebarDot.Awaiting -> Box(Modifier.size(8.dp).background(colors.attention, CircleShape).testTag("sidebar.awaiting.${row.id}"))
+                SidebarDot.Unread -> Box(Modifier.size(8.dp).background(colors.indicator, CircleShape).testTag("sidebar.unread.${row.id}"))
+                SidebarDot.Failed -> Box(Modifier.size(8.dp).background(MaterialTheme.colorScheme.error, CircleShape).testTag("sidebar.failed.${row.id}"))
+                SidebarDot.Pinned -> Box(Modifier.size(8.dp).background(colors.secondary, CircleShape))
+                SidebarDot.Read -> Box(Modifier.size(10.dp).border(1.dp, colors.secondary, CircleShape))
+            }
+        }
+    }
+}
+
+private enum class SidebarDot { Read, Pinned, Running, Awaiting, Unread, Failed }
+
+private fun sidebarDot(row: ConversationRow): SidebarDot = when {
+    row.running -> SidebarDot.Running
+    row.awaiting != null -> SidebarDot.Awaiting
+    row.unread -> SidebarDot.Unread
+    row.failed -> SidebarDot.Failed
+    row.pinned -> SidebarDot.Pinned
+    else -> SidebarDot.Read
 }
 
 private fun awaitingStatus(action: String?): Int = when (action) {
