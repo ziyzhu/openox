@@ -8,6 +8,7 @@ import ai.openox.ox.runtime.files.FileError
 import ai.openox.ox.runtime.files.FileItem
 import ai.openox.ox.runtime.files.FileLimits
 import ai.openox.ox.runtime.files.FileStore
+import java.io.File
 import java.util.Base64
 import java.util.UUID
 import kotlin.coroutines.coroutineContext
@@ -18,6 +19,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
@@ -223,3 +225,21 @@ private fun versionedFileName(name: String): String {
 }
 
 private const val PAGE = 100
+
+internal suspend fun LocalHost.copyFile(file: DurableProfileFile, destination: File) {
+    val descriptor = buildJsonObject { put("op", "filesOpen"); put("path", file.path); put("size", file.size) }
+    val token = (fileStore.perform(descriptor) as JsonPrimitive).content
+    try {
+        destination.outputStream().use { output ->
+            var offset = 0L
+            while (offset < file.size) {
+                coroutineContext.ensureActive()
+                val length = minOf(128 * 1024L, file.size - offset).toInt()
+                val chunk = fileStore.perform(buildJsonObject { put("op", "read"); put("token", token); put("offset", offset); put("length", length) }) as JsonArray
+                output.write(chunk.map { (it as JsonPrimitive).int.toByte() }.toByteArray())
+                offset += length
+            }
+        }
+        fileStore.perform(buildJsonObject { put("op", "verify"); put("token", token); put("sha256", file.sha256) })
+    } finally { fileStore.perform(buildJsonObject { put("op", "release"); put("token", token) }) }
+}

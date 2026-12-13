@@ -238,3 +238,104 @@ class ZipArchiveWriter(private val target: File, private val maximumBytes: Long)
         file.close()
     }
 }
+
+fun ZipArchiveCodec.decodeSources(
+    archive: File, maximumArchiveBytes: Long, maximumEntryBytes: Long, maximumEntries: Int,
+    spillAbove: Int, spillDirectory: File,
+): List<Pair<String, ZipArchiveSource>> {
+    fun fail(kind: ZipArchiveError.Kind): Nothing = throw ZipArchiveError(kind)
+    if (archive.length() > maximumArchiveBytes) fail(ZipArchiveError.Kind.TooLarge)
+    data class Record(val path: String, val size: Long, val checksum: Long)
+    val records = RandomAccessFile(archive, "r").use { file ->
+        fun u16(): Int = java.lang.Short.reverseBytes(file.readShort()).toInt() and 0xFFFF
+        fun u32(): Long = java.lang.Integer.reverseBytes(file.readInt()).toLong() and 0xFFFF_FFFFL
+        var end = file.length() - 22
+        var found = false
+        while (end >= maxOf(0, file.length() - 65_557)) {
+            file.seek(end)
+            if (u32() == 0x06054b50L) {
+                file.seek(end + 20)
+                if (end + 22 + u16() == file.length()) { found = true; break }
+            }
+            end--
+        }
+        if (!found) fail(ZipArchiveError.Kind.InvalidArchive)
+        file.seek(end + 4)
+        if (u16() != 0 || u16() != 0) fail(ZipArchiveError.Kind.InvalidArchive)
+        val count = u16()
+        if (count != u16() || count !in 1..maximumEntries) fail(ZipArchiveError.Kind.InvalidArchive)
+        val centralSize = u32()
+        val centralOffset = u32()
+        if (centralOffset + centralSize > end) fail(ZipArchiveError.Kind.InvalidArchive)
+        var cursor = centralOffset
+        val paths = mutableSetOf<String>()
+        var total = 0L
+        buildList {
+            repeat(count) {
+                file.seek(cursor)
+                if (u32() != 0x02014b50L || cursor + 46 > centralOffset + centralSize) fail(ZipArchiveError.Kind.InvalidArchive)
+                u16(); u16()
+                val flags = u16()
+                val method = u16()
+                u16(); u16()
+                val checksum = u32()
+                val compressed = u32()
+                val size = u32()
+                val nameLength = u16()
+                val extra = u16()
+                val comment = u16()
+                val disk = u16()
+                u16()
+                val external = u32()
+                val offset = u32()
+                val next = cursor + 46 + nameLength + extra + comment
+                if (disk != 0 || nameLength == 0 || next > centralOffset + centralSize || offset + 30 > centralOffset) fail(ZipArchiveError.Kind.InvalidArchive)
+                if (flags and 1 != 0) fail(ZipArchiveError.Kind.Encrypted)
+                if (method != 0 && method != 8) fail(ZipArchiveError.Kind.UnsupportedCompression)
+                if (size > maximumEntryBytes || compressed > maximumArchiveBytes || size > maximumArchiveBytes - total) fail(ZipArchiveError.Kind.TooLarge)
+                total += size
+                val name = ByteArray(nameLength).also(file::readFully)
+                val path = runCatching { Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(name)).toString() }.getOrElse { fail(ZipArchiveError.Kind.UnsafePath) }
+                if (path.startsWith('/') || '\\' in path || path.removeSuffix("/").split('/').any { it.isEmpty() || it == "." || it == ".." } || external shr 16 and 0xF000L == 0xA000L) fail(ZipArchiveError.Kind.UnsafePath)
+                if (!paths.add(path.lowercase())) fail(ZipArchiveError.Kind.InvalidArchive)
+                file.seek(offset)
+                if (u32() != 0x04034b50L) fail(ZipArchiveError.Kind.InvalidArchive)
+                u16()
+                if (u16() != flags || u16() != method) fail(ZipArchiveError.Kind.InvalidArchive)
+                file.seek(offset + 26)
+                val localNameLength = u16()
+                val localExtra = u16()
+                if (offset + 30 + localNameLength + localExtra + compressed > centralOffset || localNameLength != nameLength || !ByteArray(localNameLength).also(file::readFully).contentEquals(name)) fail(ZipArchiveError.Kind.InvalidArchive)
+                if (!path.endsWith('/') && external and 0x10L == 0L) add(Record(path, size, checksum))
+                cursor = next
+            }
+            if (cursor != centralOffset + centralSize) fail(ZipArchiveError.Kind.InvalidArchive)
+        }
+    }
+    return java.util.zip.ZipFile(archive).use { zip ->
+        records.map { record ->
+            val entry = zip.getEntry(record.path) ?: fail(ZipArchiveError.Kind.InvalidArchive)
+            val crc = CRC32()
+            var written = 0L
+            val target = if (record.size > spillAbove) File(spillDirectory, UUID.randomUUID().toString()) else null
+            val memory = if (target == null) ByteArrayOutputStream() else null
+            val output = target?.outputStream() ?: memory!!
+            try {
+                output.use { out -> zip.getInputStream(entry).use { input ->
+                    val buffer = ByteArray(128 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        written += count
+                        if (written > record.size) fail(ZipArchiveError.Kind.InvalidArchive)
+                        crc.update(buffer, 0, count)
+                        out.write(buffer, 0, count)
+                    }
+                } }
+                if (written != record.size) fail(ZipArchiveError.Kind.InvalidArchive)
+                if (crc.value != record.checksum) fail(ZipArchiveError.Kind.ChecksumMismatch)
+                record.path to if (target == null) ZipArchiveSource.Bytes(memory!!.toByteArray()) else ZipArchiveSource.OnDisk(target)
+            } catch (error: Exception) { target?.delete(); throw error }
+        }
+    }
+}

@@ -38,3 +38,14 @@ internal suspend fun LocalHost.availablePath(directory: String, name: String): S
     FileStore.numberedFilenames(fileName).firstOrNull { free(it) }?.let { return folder + it }
     return folder + FileStore.sanitizedFilename(UUID.randomUUID().toString().uppercase() + "-" + fileName)
 }
+
+internal fun java.io.InputStream.readLimitedBytes(limit: Int): ByteArray {
+    val output = java.io.ByteArrayOutputStream()
+    val buffer = ByteArray(128 * 1024)
+    while (output.size() <= limit) {
+        val count = read(buffer, 0, minOf(buffer.size, limit - output.size() + 1))
+        if (count < 0) break
+        output.write(buffer, 0, count)
+    }
+    return output.toByteArray()
+}

@@ -69,6 +69,9 @@ android {
         }
     }
 
+    sourceSets.named("test") { kotlin.srcDir(layout.buildDirectory.dir("generated/package-tests").get().asFile) }
+    testOptions.unitTests.isReturnDefaultValues = true
+
     lint {
         warningsAsErrors = true
         abortOnError = true
@@ -106,7 +109,10 @@ dependencies {
     implementation(libs.jgit)
     implementation(libs.mlkit.text)
     implementation(libs.mlkit.labels)
+    implementation(libs.media3.transformer)
+    implementation(libs.media3.effect)
     debugImplementation(libs.compose.ui.tooling)
+    testImplementation(libs.junit)
 }
 
 abstract class AgentBundleTask : DefaultTask() {
@@ -282,3 +288,9 @@ androidComponents {
         variant.sources.assets?.addGeneratedSourceDirectory(peleBundle, PeleBundleTask::output)
     }
 }
+
+val packageTests = tasks.register<Sync>("packageTests") {
+    from("../Android/Tests") { include("*.kt.source"); rename { it.removeSuffix(".source") } }
+    into(layout.buildDirectory.dir("generated/package-tests"))
+}
+tasks.matching { it.name.contains("DebugUnitTest") && it.name != "testDebugUnitTest" }.configureEach { dependsOn(packageTests) }

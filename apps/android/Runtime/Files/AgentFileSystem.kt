@@ -45,17 +45,24 @@ class ProfileFiles(
     /** The app/ mount exists unless the Profile holds a real app folder, as iOS appFilesAvailable. */
     private val appFilesAvailable: Boolean get() = !File(files, APP).exists()
 
+    var hasServiceFiles: (suspend (Int) -> Boolean)? = null
+    var serviceFiles: (suspend (Int, String, String, JsonObject, String) -> JsonElement)? = null
+
     private class Refusal(val code: String, message: String) : Exception(message)
 
     private class Location(val file: File, val writable: Boolean)
 
     private val capabilities = ConcurrentHashMap<String, Capability>()
 
-    val mounts: JsonArray get() = buildJsonArray {
-        (listOf(TEMPORARY to "readOnly", REPOSITORIES to "readWrite", MOUNTS to "readWrite") + listOfNotNull((APP to "readWrite").takeIf { appFilesAvailable }) + listOf("" to "readOnly")).forEach { (path, access) ->
-            addJsonObject {
-                put("path", path)
-                put("access", access)
+    suspend fun mounts(capability: String): JsonArray {
+        val conversation = capabilities[capability]?.conversation
+        val servicesAvailable = conversation != null && hasServiceFiles?.invoke(conversation) == true
+        return buildJsonArray {
+            (listOf(TEMPORARY to "readOnly", REPOSITORIES to "readWrite", MOUNTS to "readWrite") + listOfNotNull((APP to "readWrite").takeIf { appFilesAvailable }) + listOfNotNull(("services" to "readOnly").takeIf { servicesAvailable }) + listOf("" to "readOnly")).forEach { (path, access) ->
+                addJsonObject {
+                    put("path", path)
+                    put("access", access)
+                }
             }
         }
     }
@@ -114,6 +121,10 @@ class ProfileFiles(
         val capability = params.string("capability")?.let(capabilities::get) ?: throw AgentRuntimeException("Filesystem backend capability is expired or outside its scope")
         val operation = params.string("op") ?: throw AgentRuntimeException("Missing filesystem operation")
         val path = params.string("path") ?: throw AgentRuntimeException("Missing filesystem path")
+        if ((path == "services" || path.startsWith("services/")) && hasServiceFiles?.invoke(capability.conversation) == true) {
+            return@withContext serviceFiles?.invoke(capability.conversation, operation, path, params, capability.path)
+                ?: throw AgentRuntimeException("Service files are unavailable")
+        }
         val app = appFiles
         if (app != null && appFilesAvailable && (path == APP || path.startsWith("$APP/"))) {
             if (operation == "write" && capability.operation !in WRITERS) throw AgentRuntimeException("Filesystem capability cannot write")

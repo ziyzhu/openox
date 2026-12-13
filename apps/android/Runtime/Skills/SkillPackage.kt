@@ -1,5 +1,11 @@
 package ai.openox.ox.runtime.skills
 
+import ai.openox.ox.diagnostics.OxLog
+import ai.openox.ox.runtime.LocalHost
+import ai.openox.ox.runtime.files.FileStaging
+import java.io.File
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import ai.openox.ox.runtime.files.ZipArchiveCodec
 import ai.openox.ox.runtime.files.ZipArchiveError
 
@@ -50,4 +56,39 @@ object SkillPackageCodec {
     }
 
     private const val INVALID = "This package doesn't contain a valid SKILL.md."
+}
+
+internal class SkillImportCoordinator(private val host: LocalHost) {
+    enum class Resolution { Add, Replace, Copy }
+    fun receive(data: ByteArray, sourceName: String): SkillImportProposal = SkillPackageCodec.decode(data, sourceName).also {
+        OxLog.info("SkillImport.ready", "name" to it.skill.name, "source" to sourceName)
+    }
+    suspend fun install(proposal: SkillImportProposal, resolution: Resolution) = importSkillPackage(host, proposal, resolution)
+}
+
+private val skillImportLock = Mutex()
+
+internal suspend fun importSkillPackage(host: LocalHost, proposal: SkillImportProposal, choice: SkillImportCoordinator.Resolution) = skillImportLock.withLock {
+    val root = File(host.profileRoot, "skills").apply { mkdirs() }
+    var name = proposal.skill.name
+    if (choice == SkillImportCoordinator.Resolution.Copy) {
+        name = generateSequence(2) { it + 1 }.map { "${proposal.skill.name}-$it" }.first { !host.skills.exists(it) && host.skills.all.none { skill -> skill.name == it } }
+    }
+    val skill = proposal.skill.copy(name = name, owner = SkillOwner.User, repository = null, directory = null)
+    SkillResources.validate(skill, proposal.resources)
+    val destination = File(root, name)
+    if (choice == SkillImportCoordinator.Resolution.Add && destination.exists()) throw SkillError("A skill named /$name already exists.")
+    val staging = FileStaging.createDirectory(root, "skill-import")
+    val content = File(staging, "source").apply { mkdirs() }
+    val backup = File(staging, "backup")
+    try {
+        File(content, SkillFiles.FILE_NAME).writeText(SkillFiles.serialize(skill))
+        proposal.resources.forEach { (path, text) -> File(content, path).apply { parentFile?.mkdirs(); writeText(text) } }
+        if (destination.exists() && !destination.renameTo(backup)) throw SkillError("Could not replace the skill.")
+        if (!content.renameTo(destination)) {
+            if (backup.exists()) backup.renameTo(destination)
+            throw SkillError("Could not save the skill.")
+        }
+        OxLog.info("SkillImport.saved", "name" to name, "resolution" to choice.name.lowercase())
+    } finally { FileStaging.cleanup(staging, "skill-import") }
 }

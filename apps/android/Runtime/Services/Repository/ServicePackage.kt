@@ -1,5 +1,10 @@
 package ai.openox.ox.runtime.services.repository
 
+import ai.openox.ox.diagnostics.OxLog
+import ai.openox.ox.runtime.LocalHost
+import ai.openox.ox.runtime.files.FileStaging
+import ai.openox.ox.runtime.services.check
+import kotlinx.coroutines.sync.withLock
 import ai.openox.ox.runtime.files.ZipArchiveCodec
 import ai.openox.ox.runtime.files.ZipArchiveError
 import java.io.File
@@ -72,4 +77,49 @@ object ServicePackageCodec {
     private fun JsonObject.text(key: String) = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
 
     private val DOMAIN = Regex("^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$")
+}
+
+data class ServiceImportProposal(val payload: ServicePackagePayload, val sourceName: String)
+
+internal class ServiceImportCoordinator(private val host: LocalHost) {
+    fun receive(data: ByteArray, sourceName: String): ServiceImportProposal = ServiceImportProposal(ServicePackageCodec.decode(data), sourceName).also {
+        OxLog.info("ServiceImport.ready", "id" to it.payload.domain, "source" to sourceName)
+    }
+    suspend fun install(proposal: ServiceImportProposal, replacing: Boolean) = importServicePackage(host, proposal.payload, replacing)
+}
+
+internal suspend fun importServicePackage(host: LocalHost, payload: ServicePackagePayload, replacing: Boolean) {
+    val repository = host.repository
+    repository.lock.withLock {
+        repository.materializeLocalRepository()
+        val original = Repository.loadPackage(repository.localRoot, Repository.Provenance.Local)
+        val existing = original.services.firstOrNull { it.runtimeID == payload.domain }
+        if (existing != null && !replacing) error("A Local service with this ID already exists. Replacing it changes its source.")
+        val service = Repository.ServiceID.of(payload.kind, payload.domain)
+        val stage = FileStaging.createDirectory(repository.localRoot, "service-import")
+        val destination = File(repository.localRoot, service.path)
+        val backup = File(stage, "backup")
+        val content = File(stage, "source").apply { mkdirs() }
+        try {
+            payload.files.forEach { entry -> File(content, entry.path.removePrefix(payload.sourcePrefix)).apply { parentFile?.mkdirs(); writeBytes(entry.data) } }
+            val source = File(content, "actions.js").readText()
+            val problems = host.serviceCatalog.check(payload.manifest, source)
+            require(problems.isEmpty()) { problems.joinToString("; ") }
+            val existingRoot = existing?.let { File(repository.localRoot, it.path) }
+            if (existingRoot != null && existingRoot.exists() && !existingRoot.renameTo(backup)) error("Could not stage the Local source")
+            try {
+                destination.parentFile?.mkdirs()
+                if (!content.renameTo(destination)) error("Could not save the Local source")
+                Repository.writePackage(original.copy(services = (original.services.filter { it.runtimeID != payload.domain } + service).sortedBy { it.rawValue }), repository.localRoot)
+                Repository.loadPackage(repository.localRoot, Repository.Provenance.Local)
+            } catch (error: Exception) {
+                destination.deleteRecursively()
+                if (backup.exists()) backup.renameTo(existingRoot!!)
+                Repository.writePackage(original, repository.localRoot)
+                throw error
+            }
+            OxLog.info("ServiceImport.saved", "id" to payload.domain, "replaced" to replacing)
+        } finally { FileStaging.cleanup(stage, "service-import") }
+    }
+    repository.monoRepository()
 }
