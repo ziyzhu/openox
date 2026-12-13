@@ -4,7 +4,16 @@ import ai.openox.ox.R
 import ai.openox.ox.client.ui.LocalOxColors
 import ai.openox.ox.client.ui.OxSpacing
 import ai.openox.ox.platform.models.DiffDocument
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -60,7 +69,8 @@ fun CodeBlockSurface(scrollsHorizontally: Boolean = true, header: @Composable ()
     ) {
         Box(Modifier.padding(horizontal = OxSpacing.lg)) { header() }
         if (scrollsHorizontally) {
-            Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = OxSpacing.lg)) { content() }
+            val scroll = rememberScrollState()
+            Box(Modifier.fillMaxWidth().codeEdgeFade(scroll).horizontalScroll(scroll).padding(horizontal = OxSpacing.lg)) { content() }
         } else {
             content()
         }
@@ -81,5 +91,19 @@ fun CodeBlockView(code: String, accessibilityIdentifier: String, language: Strin
             if (DiffDocument.supports(language)) DiffCodeBlockBody(code, accessibilityIdentifier)
             else SelectableText(code = code, language = language)
         }
+    }
+}
+
+private fun Modifier.codeEdgeFade(scroll: ScrollState): Modifier = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+    drawContent()
+    val edge = OxSpacing.lg.toPx()
+    if (scroll.canScrollBackward) {
+        drawRect(Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), startX = 0f, endX = edge), size = Size(edge, size.height), blendMode = BlendMode.DstIn)
+    }
+    if (scroll.canScrollForward) {
+        drawRect(
+            Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = size.width - edge, endX = size.width),
+            topLeft = Offset(size.width - edge, 0f), size = Size(edge, size.height), blendMode = BlendMode.DstIn,
+        )
     }
 }
