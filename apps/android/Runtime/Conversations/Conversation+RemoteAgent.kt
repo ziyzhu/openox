@@ -116,6 +116,7 @@ internal suspend fun LocalHost.runRemote(session: Session, text: String?, attach
             session.interrupted = session.live?.takeIf { session.ending is Ending.Stopped && it.text().isNotEmpty() }
             session.live = null
             session.run = Run.Idle
+            refreshHistoryAfterRun(session)
             settleModelSelectionChange(session, succeeded = session.ending == null)
         }
         OxLog.info("conversation.remote.finished", "conversation" to session.number, "endpoint" to binding.endpoint, "outcome" to outcome,

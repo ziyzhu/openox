@@ -62,3 +62,11 @@ object ConversationDates {
 
     fun now(): Double = System.currentTimeMillis() / 1000.0
 }
+
+data class ConversationContinuation(
+    val meta: ConversationMeta,
+    val turns: List<Turn>,
+    val intent: String,
+    val attachments: List<ai.openox.ox.runtime.files.FileItem>,
+    val skillInvocation: UserSkillInvocation?,
+)

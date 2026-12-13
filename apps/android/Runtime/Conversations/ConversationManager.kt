@@ -111,6 +111,7 @@ internal suspend fun LocalHost.load(session: Session) {
     }) as JsonObject
     session.messages = conversational(context["messages"])
     loadAnnotations(session)
+    restoreHistory(session)
     val item = (runtime.command(buildJsonObject {
         put("action", "applicationSummary")
         put("reference", reference(session.number))
@@ -191,14 +192,17 @@ internal fun LocalHost.conversational(messages: kotlinx.serialization.json.JsonE
  * turn annotations, as iOS Conversation.document. Reprojected on each read.
  */
 internal fun LocalHost.document(session: Session): ai.openox.ox.runtime.conversations.ConversationDocument {
+    session.historyDocument?.takeUnless { session.running }?.let { return it }
+    val historyDocument = session.historyDocument
+    val messageOffset = if (historyDocument != null) session.historyMessageCount else 0
     val catalog = skills.all
     val turns = ai.openox.ox.runtime.durable.DurableConversationProjection.turns(
-        session.messages,
+        session.messages.drop(messageOffset),
         session.interrupted ?: session.live,
         "pi:$profileId:${session.number}",
         session.annotations,
         session.running,
-        session.progress.groupBy({ it.first }, { it.second }),
+        session.progress.filter { it.first >= messageOffset }.groupBy({ it.first - messageOffset }, { it.second }),
     ) { intent ->
         catalog.firstNotNullOfOrNull { skill ->
             val argument = when {
@@ -213,7 +217,7 @@ internal fun LocalHost.document(session: Session): ai.openox.ox.runtime.conversa
             }, argument)
         }
     }
-    return if (session.running) ai.openox.ox.runtime.conversations.ConversationDocument(turns) else ai.openox.ox.runtime.conversations.ConversationDocument.restoring(turns)
+    return if (session.running) ai.openox.ox.runtime.conversations.ConversationDocument(historyDocument?.turns.orEmpty() + turns, historyDocument?.firstBlockOrdinal ?: 0) else ai.openox.ox.runtime.conversations.ConversationDocument.restoring(turns)
 }
 
 /** The transcript blocks clients render, as iOS Conversation.transcript. */

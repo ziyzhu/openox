@@ -34,6 +34,7 @@ class ServiceTools(
     internal val readFile: suspend (conversation: Int, path: String) -> ByteArray = { _, _ -> throw OxFunctionError("unavailable", "File transfers are not available") },
     /** Saves MCP result files in the conversation folder, returning their paths. */
     internal val saveFiles: suspend (conversation: Int, files: List<ai.openox.ox.runtime.services.mcp.RemoteMCPFile>) -> List<String> = { _, _ -> emptyList() },
+    internal val resumeAgent: suspend (Int, JsonElement, ai.openox.ox.runtime.conversations.ConversationServiceAttachments.SystemEvent) -> Unit,
 ) {
     internal val trusted = ConcurrentHashMap<Int, MutableSet<String>>()
     internal val webConversations = ai.openox.ox.runtime.services.web.WebConversation.WebConversations()
@@ -45,31 +46,31 @@ class ServiceTools(
         if (it.domain != domain.removePrefix("web:")) throw OxFunctionError("service_not_found", "No service is defined for $domain")
     }
 
-    fun attached(conversation: Int): Set<String> = preferences.getStringSet(key(conversation), emptySet()).orEmpty()
+    internal val attachments = ConcurrentHashMap<Int, ai.openox.ox.runtime.conversations.ConversationServiceAttachments>()
 
-    suspend fun attachedMcp(conversation: Int): List<McpServices.Definition> {
-        val domains = attached(conversation)
-        return if (domains.isEmpty()) emptyList() else mcp?.definitions().orEmpty().filter { it.domain in domains }
+    internal fun attachments(conversation: Int) = attachments.getOrPut(conversation) {
+        ai.openox.ox.runtime.conversations.ConversationServiceAttachments(this, conversation) { event, source -> resumeAgent(conversation, event, source) }
     }
 
-    suspend fun attachedServices(conversation: Int): List<ServiceDefinition> {
-        val domains = attached(conversation)
-        return if (domains.isEmpty()) emptyList() else services.entries().mapNotNull { it.definition }.filter { it.domain in domains }
-    }
+    fun attached(conversation: Int): Set<String> = attachments(conversation).domains.toSet()
+
+    suspend fun attachedMcp(conversation: Int): List<McpServices.Definition> =
+        attachments(conversation).resolve().mapNotNull { (it.implementation as? Service.Implementation.Mcp)?.definition }
+
+    suspend fun attachedServices(conversation: Int): List<ServiceDefinition> =
+        attachments(conversation).resolve().mapNotNull { (it.implementation as? Service.Implementation.Web)?.definition }
 
     suspend fun catalog(): List<ServiceDefinition> = services.entries().mapNotNull { it.definition }
 
     suspend fun assign(conversation: Int, domains: List<String>): Set<String> {
-        val known = catalog().map { it.domain }.toSet()
-        val chosen = domains.filter { it in known }.toSet()
-        preferences.edit { putStringSet(key(conversation), chosen) }
-        OxLog.info("services.assigned", "conversation" to conversation, "count" to chosen.size)
-        return chosen
+        attachments(conversation).set(domains)
+        return attached(conversation)
     }
 
     suspend fun forget(conversation: Int) {
         webConversations.close(ai.openox.ox.runtime.services.web.WebConversation.Owner.Conversation(conversation))
         trusted.remove(conversation)
+        attachments.remove(conversation)
         preferences.edit { remove(key(conversation)) }
         pages.release(conversation)
     }
@@ -95,7 +96,7 @@ class ServiceTools(
 
     internal fun setAttached(conversation: Int, domains: Set<String>) = preferences.edit { putStringSet(key(conversation), domains) }
 
-    private fun key(conversation: Int) = "services.$conversation"
+    internal fun key(conversation: Int) = "services.$conversation"
 
     internal fun JsonObject.required(key: String): String =
         string(key)?.takeIf { it.isNotBlank() } ?: throw OxFunctionError("invalid_argument", "Provide $key")

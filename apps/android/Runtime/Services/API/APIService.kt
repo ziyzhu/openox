@@ -45,6 +45,7 @@ class APIService(
     val authorization: APIServiceAuthorization,
     http: OkHttpClient,
 ) {
+    internal val sourceVersion = java.security.MessageDigest.getInstance("SHA-256").digest(source.toByteArray()).joinToString("") { "%02x".format(it) }
     private val client = http.newBuilder().followRedirects(false).followSslRedirects(false).cookieJar(okhttp3.CookieJar.NO_COOKIES)
         .readTimeout(30, TimeUnit.SECONDS).callTimeout(45, TimeUnit.SECONDS).build()
     private val baseUrl = (manifest["baseUrl"] as? JsonPrimitive)?.contentOrNull?.toHttpUrlOrNull() ?: throw APIServiceError("The API service configuration is invalid.")

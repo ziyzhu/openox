@@ -13,6 +13,8 @@ import ai.openox.ox.runtime.durable.submit
 import ai.openox.ox.runtime.files.importAttachment
 import android.content.Context
 import java.util.UUID
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -55,6 +57,8 @@ internal suspend fun LocalHost.send(session: Session, params: JsonObject): JsonE
 }
 
 internal suspend fun LocalHost.start(session: Session, text: String?, attachments: List<String> = emptyList()) {
+    loadCompleteHistory(session)
+    session.historyMessageCount = session.messages.size
     session.ending = null
     session.followIntents = emptyList()
     session.interrupted = null
@@ -93,6 +97,7 @@ private suspend fun LocalHost.runTurn(session: Session, text: String?, attachmen
         session.interrupted = (session.live ?: session.streamed)?.takeIf { session.ending is Ending.Stopped && it.text().isNotEmpty() }
         session.live = null
         session.run = Run.Idle
+        withContext(NonCancellable) { refreshHistoryAfterRun(session) }
         settleModelSelectionChange(session, succeeded = session.ending == null)
         OxLog.info("localHost.run.finished", "conversation" to session.number, "outcome" to outcome, "durationMs" to (System.nanoTime() - started) / 1_000_000)
     }

@@ -1,5 +1,7 @@
 package ai.openox.ox.runtime.services
 
+import ai.openox.ox.runtime.conversations.attachServiceIfNeeded
+
 import ai.openox.ox.diagnostics.OxLog
 import ai.openox.ox.runtime.services.repository.Repository
 import ai.openox.ox.runtime.services.web.FrameTarget

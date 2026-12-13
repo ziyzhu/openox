@@ -1,5 +1,7 @@
 package ai.openox.ox.runtime.services
 
+import ai.openox.ox.runtime.conversations.attachServiceIfNeeded
+
 import ai.openox.ox.diagnostics.OxLog
 import ai.openox.ox.runtime.services.mcp.McpServices
 import ai.openox.ox.runtime.services.repository.Repository
@@ -172,10 +174,8 @@ suspend fun ServiceTools.attachService(conversation: Int, domain: String): JsonO
 }
 
 suspend fun ServiceTools.detachService(conversation: Int, requested: String): JsonObject {
-    val domain = mcpDefinition(requested)?.domain ?: apis?.find(requested)?.domain
-        ?: requested.takeIf { it.startsWith("ios:") }?.let { natives?.find(it)?.domain } ?: services.resolve(requested).domain
-    setAttached(conversation, attached(conversation) - domain)
-    OxLog.info("bridge.service.detach", "domain" to domain)
+    val domain = attachments(conversation).resolveService(requested).domain
+    attachments(conversation).detach(domain)
     return buildJsonObject {
         put("domain", domain)
         put("detached", true)

@@ -9,6 +9,7 @@ import ai.openox.ox.runtime.agent.llm.ModelRequest
 import ai.openox.ox.runtime.agent.llm.ModelTransports
 import ai.openox.ox.runtime.agent.llm.providers.MockModel
 import ai.openox.ox.runtime.agent.llm.providers.chatgpt.ChatGptFailure
+import ai.openox.ox.runtime.conversations.enqueueSystemEvent
 import ai.openox.ox.runtime.conversations.OxTools
 import ai.openox.ox.runtime.credentials.Secret
 import ai.openox.ox.runtime.credentials.SecretFunctions
@@ -148,6 +149,9 @@ class LocalHost private constructor(context: Context) : HostLink {
         val isMock: Boolean get() = providerId == MockModel.ID
     }
     internal class Session(val number: Int) {
+        var history: ai.openox.ox.runtime.conversations.ConversationHistory = ai.openox.ox.runtime.conversations.ConversationHistory.Complete
+        var historyMessageCount = 0
+        var historyDocument: ai.openox.ox.runtime.conversations.ConversationDocument? = null
         var messages: List<JsonObject> = emptyList()
         var live: JsonObject? = null
         var streamed: JsonObject? = null
@@ -303,6 +307,7 @@ class LocalHost private constructor(context: Context) : HostLink {
                 }) as? JsonObject)?.get("path")?.let { (it as? JsonPrimitive)?.contentOrNull } ?: path
                 fileMedia(conversation, resolved).third
             },
+            resumeAgent = { conversation, event, source -> enqueueSystemEvent(conversation, event, source) },
             saveFiles = { conversation, outputs ->
                 HTMLView.live[conversation]?.receiveFiles(outputs)
                     ?: outputs.map { file -> exportFile(conversation, file.suggestedFilename, file.mimeType, file.data) ?: file.suggestedFilename }
