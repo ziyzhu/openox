@@ -2,7 +2,9 @@ package ai.openox.ox.runtime.services
 
 import ai.openox.ox.diagnostics.OxLog
 import ai.openox.ox.runtime.services.repository.Repository
-import ai.openox.ox.runtime.services.web.BrowserPages
+import ai.openox.ox.runtime.services.web.BrowserSessionStore
+import ai.openox.ox.runtime.services.web.FrameTarget
+import ai.openox.ox.runtime.services.web.bind
 import ai.openox.ox.runtime.services.web.WebConversation
 import ai.openox.ox.runtime.services.web.WebConversationContract
 import ai.openox.ox.runtime.vm.Actions
@@ -13,7 +15,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-internal suspend fun ServiceTools.invokeAction(conversation: Int, service: ServiceDefinition, frame: BrowserPages.Frame, actionID: String, input: JsonObject): JsonElement {
+internal suspend fun ServiceTools.invokeAction(conversation: Int, service: ServiceDefinition, frame: FrameTarget, actionID: String, input: JsonObject): JsonElement {
     val key = JsonPrimitive("${service.domain}:${service.revision}")
     val script = """
         if (!Object.hasOwn(window, '__oxServiceRuntimes')) Object.defineProperty(window, '__oxServiceRuntimes', { value: new Map() });
@@ -34,7 +36,7 @@ internal suspend fun ServiceTools.invokeAction(conversation: Int, service: Servi
         }
         return await __oxService.callServiceAction(${JsonPrimitive(actionID)}, $input);
     """.trimIndent()
-    return pages.evaluate(conversation, frame.id, script, ServiceTools.ACTION_MS)
+    return pages.bind(conversation, service, frame.id).evaluate(script, actionID, ServiceTools.ACTION_MS)
 }
 
 suspend fun ServiceTools.invokeFromClient(conversation: Int, domain: String, actionID: String, input: JsonObject, session: JsonObject?, approve: Boolean?): JsonElement {
@@ -59,7 +61,7 @@ private fun ServiceTools.conversationPages(conversation: Int) = object : WebConv
     override val pageOwner = conversation
 
     override suspend fun open(service: ServiceDefinition, url: String): Pair<String, String> {
-        val opened = pages.open(conversation, url)
+        val opened = pages.open(conversation, url, purpose = BrowserSessionStore.Purpose.Conversation)
         return (opened.getValue("pageId") as JsonPrimitive).content to (opened.getValue("mainFrameId") as JsonPrimitive).content
     }
 

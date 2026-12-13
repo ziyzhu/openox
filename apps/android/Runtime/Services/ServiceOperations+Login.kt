@@ -53,7 +53,7 @@ private suspend fun ServiceTools.observeLoginPage(conversation: Int, service: Se
         put("pageID", pageID)
         put("navigationGeneration", generation)
         put("isLoading", false)
-        put("frames", buildJsonArray { frames.forEach { add(described(it, known, attached)) } })
+        put("frames", ai.openox.ox.runtime.services.web.frameMetadata(frames, known, attached))
         put("framesTruncated", false)
         put("document", document)
     }
@@ -76,11 +76,15 @@ private fun loginDocument(fields: JsonObject): JsonObject {
 
 suspend fun ServiceTools.loginState(conversation: Int, domain: String): String {
     val service = services.resolve(domain)
-    if (!service.sessions) return Service.LoginState.NotRequired.raw
-    val known = invokeAction(conversation, service, debugFrame(conversation, service, null), ServiceDefinition.LIST_SESSIONS, JsonObject(emptyMap())) as? JsonArray
-    val state = if (known.isNullOrEmpty()) Service.LoginState.SignedOut else Service.LoginState.SignedIn
-    OxLog.info("Service.auth", "domain" to service.domain, "state" to state.raw)
-    return state.raw
+    val auth = access.check(service.domain, ai.openox.ox.runtime.services.web.ServiceAccess.AccessPolicy.Current, "refreshAuth") {
+        if (!service.sessions) ai.openox.ox.runtime.services.web.ServiceAccess.Auth.NotRequired else {
+            val known = invokeAction(conversation, service, debugFrame(conversation, service, null), ServiceDefinition.LIST_SESSIONS, JsonObject(emptyMap())) as? JsonArray
+            ai.openox.ox.runtime.services.web.ServiceAccess.Auth.Observed((if (known.isNullOrEmpty()) Service.LoginState.SignedOut else Service.LoginState.SignedIn).raw)
+        }
+    }
+    val state = (auth as? ai.openox.ox.runtime.services.web.ServiceAccess.Auth.Observed)?.loginState ?: Service.LoginState.NotRequired.raw
+    OxLog.info("Service.auth", "domain" to service.domain, "state" to state)
+    return state
 }
 
 private const val LOGIN_OBSERVATION_ATTEMPTS = 3

@@ -117,6 +117,9 @@
     <string name="back">Back</string>
     <string name="cancel">Cancel</string>
     <string name="browser_done">Done</string>
+    <string name="browser_forward">Forward</string>
+    <string name="browser_downloading">Downloading %1$s</string>
+    <string name="browser_cancel_download">Cancel download</string>
     <string name="save">Save</string>
     <string name="submit">Submit</string>
     <string name="user_input_secure_detail">Sensitive values are saved encrypted on this device and shared only with the service that asked for them.</string>

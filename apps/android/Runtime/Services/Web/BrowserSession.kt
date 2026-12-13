@@ -1,497 +1,229 @@
 package ai.openox.ox.runtime.services.web
 
 import ai.openox.ox.diagnostics.OxLog
-import ai.openox.ox.runtime.services.web.publicweb.PublicAddress
 import ai.openox.ox.runtime.vm.OxFunctionError
-import android.annotation.SuppressLint
 import android.content.Context
 import android.content.MutableContextWrapper
-import android.graphics.Bitmap
-import android.net.http.SslError
 import android.view.ViewGroup
-import android.webkit.JsPromptResult
-import android.webkit.JsResult
-import android.webkit.RenderProcessGoneDetail
-import android.webkit.SslErrorHandler
-import android.webkit.WebChromeClient
-import android.webkit.WebResourceError
-import android.webkit.WebResourceRequest
-import android.webkit.WebSettings
 import android.webkit.WebView
-import android.webkit.WebViewClient
-import androidx.webkit.WebViewCompat
+import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewFeature
 import java.time.Instant
 import java.util.UUID
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
-class BrowserPages private constructor(private val application: Context) {
-    class Presentation(val pageId: String, val view: WebView, val context: MutableContextWrapper, val host: String, private val outcome: CompletableDeferred<Boolean>) {
-        fun finish(completed: Boolean) {
-            outcome.complete(completed)
-        }
+class BrowserSession internal constructor(
+    val scopeID: Int,
+    val purpose: BrowserSessionStore.Purpose,
+    internal val context: MutableContextWrapper,
+    internal val view: WebView,
+) {
+    class Invocation(val domain: String, val actionID: String, val startedAt: Long = System.currentTimeMillis())
+
+    class InitScript(val domains: List<String>, val source: String, val handle: ScriptHandler)
+
+    val id: String = UUID.randomUUID().toString().uppercase()
+    val logLabel: String get() = id.take(8)
+    val events = BrowserEventLog(logLabel)
+    var lastActiveAt = System.currentTimeMillis()
+    var isOpen = true
+        private set
+    internal var eventScript: ScriptHandler? = null
+    internal var initScript: InitScript? = null
+    internal var lastInvocation: Invocation? = null
+    internal var loginCapture: LoginCapture? = null
+    internal var secretAttempt: SecretBridge.Attempt? = null
+    internal var navigationGeneration = 0
+    internal var finishedNavigationGeneration = 0
+    internal var navigationStartedAt: Long? = null
+    internal var navigationPhase: NavigationPhase = NavigationPhase.Unavailable("new")
+    internal var navigationFailure: String? = null
+    internal val navigationWaiters = HashMap<String, CompletableDeferred<Unit>>()
+    internal val finishedNavigations = MutableSharedFlow<String>(extraBufferCapacity = 16)
+    internal val pendingEvaluations = HashMap<String, CompletableDeferred<JsonElement>>()
+    internal var frameTargets: Map<String, FrameTarget> = emptyMap()
+    internal var omittedFrames = 0
+    internal val serviceDomains = mutableSetOf<String>()
+
+    val url: String? get() = view.url
+    val isReady: Boolean get() = navigationPhase is NavigationPhase.Ready
+    val isLoading: Boolean get() = navigationPhase.load != null
+
+    fun usesService(host: String): Boolean = serviceDomains.any { host == it || host.endsWith(".$it") }
+
+    internal fun finishEvaluation(id: String, result: Result<JsonElement>) {
+        val pending = pendingEvaluations.remove(id) ?: return
+        result.fold(pending::complete, pending::completeExceptionally)
     }
 
-    class Frame(val id: String, val origin: String) {
-        val host: String get() = origin.toHttpUrlOrNull()?.host.orEmpty()
+    internal fun interruptEvaluations(error: Throwable) {
+        pendingEvaluations.keys.toList().forEach { finishEvaluation(it, Result.failure(error)) }
     }
 
-    private class Page(val id: String, val owner: Int, val context: MutableContextWrapper, val view: WebView) {
-        val events = BrowserEventLog(id)
-        var eventScript: androidx.webkit.ScriptHandler? = null
-        var initScript: Pair<List<String>, String>? = null
-        var initHandle: androidx.webkit.ScriptHandler? = null
-        val trustedSites = mutableSetOf<String>()
-        var generation = 0
-        var lastActive = System.currentTimeMillis()
-        var busy = 0
-        var loading = false
-        var presented = false
-        var failure: String? = null
-        var navigation: CompletableDeferred<Unit>? = null
-        var frame: Frame? = null
-        val replies = HashMap<String, CompletableDeferred<JsonObject>>()
+    internal fun setEventRecording(paused: Boolean) {
+        if (!events.enabled || events.paused == paused) return
+        events.setPaused(paused)
+        view.evaluateJavascript("(() => { ${BrowserEventLog.pauseScript(paused)} })()", null)
     }
 
-    private val pages = LinkedHashMap<String, Page>()
-    private val shown = MutableStateFlow<Presentation?>(null)
+    internal fun close(error: Throwable) {
+        if (!isOpen) return
+        view.stopLoading()
+        isOpen = false
+        events.close()
+        interruptEvaluations(error)
+        navigationWaiters.values.forEach { it.completeExceptionally(error) }
+        navigationWaiters.clear()
+        (view.parent as? ViewGroup)?.removeView(view)
+        view.destroy()
+        OxLog.info("BrowserSession.closed", "session" to logLabel)
+    }
+}
 
-    val presentation: StateFlow<Presentation?> = shown
+class BrowserPages private constructor(internal val application: Context) {
+    internal val scope = MainScope()
+    internal val store = BrowserSessionStore()
+    internal val actionScheduler = ServiceActionScheduler(this)
+    internal val websiteData = ServiceWebsiteDataCoordinator(application)
+    internal val downloads = BrowserDownloads(application, scope)
+    internal val popups = WebPagePopups()
+    internal val handoff = MutableStateFlow<ServiceHandoffSession?>(null)
 
-    suspend fun open(owner: Int, url: String, networkContent: BrowserEventLog.NetworkContent = BrowserEventLog.NetworkContent.Omit): JsonObject {
+    val presentation: StateFlow<ServiceHandoffSession?> = handoff
+    val downloadActivity: StateFlow<Map<String, List<BrowserDownloads.Item>>> get() = downloads.activity
+    val popupWindows: StateFlow<List<WebPagePopups.Popup>> get() = popups.windows
+
+    fun cancelDownload(item: BrowserDownloads.Item) = downloads.cancel(item)
+
+    fun closePopup(popup: WebPagePopups.Popup) = popups.closeFromUser(popup)
+
+    suspend fun open(
+        owner: Int,
+        url: String,
+        networkContent: BrowserEventLog.NetworkContent = BrowserEventLog.NetworkContent.Omit,
+        purpose: BrowserSessionStore.Purpose = BrowserSessionStore.Purpose.Browser,
+    ): JsonObject {
         val address = destination(url)
         return withContext(Dispatchers.Main.immediate) {
             if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
                 throw OxFunctionError("unavailable", "This device's WebView is too old for the Browser; update Android System WebView")
             }
-            if (pages.size >= LIMIT) {
-                val idle = pages.values.filter { it.busy == 0 && !it.presented }.minByOrNull { it.lastActive }
-                    ?: throw OxFunctionError("limit_exceeded", "All $LIMIT pages are busy; wait or close a page")
-                destroy(idle)
+            store.reclaimable(actionScheduler::isIdle)?.let { oldest ->
+                OxLog.info("BrowserSession.reclaim", "session" to oldest.logLabel, "scope" to oldest.scopeID, "lastActiveAt" to Instant.ofEpochMilli(oldest.lastActiveAt).toString())
+                close(oldest, EvalError.notActive())
             }
-            val page = create(owner, networkContent)
-            pages[page.id] = page
-            load(page) { page.view.loadUrl(address.toString()) }
-            OxLog.info("browser.page.opened", "page" to page.id, "host" to address.host, "pages" to pages.size)
-            buildJsonObject {
-                put("pageId", page.id)
-                put("mainFrameId", page.frame?.id ?: throw OxFunctionError("frame_unavailable", "The page loaded without an inspectable document"))
+            val page = makeSession(owner, purpose, networkContent)
+            store.register(page)
+            OxLog.info("BrowserSession.open", "purpose" to purpose.logLabel, "session" to page.logLabel, "host" to address.host, "resident" to store.sessions.size)
+            try {
+                val landed = performNavigation(page, NavigationCommand.Load(address.toString()), "load", NAVIGATION_MS)
+                if (landed == null || !store.contains(page) || !page.isReady) {
+                    val error = page.navigationFailure?.let(EvalError::navigationFailed) ?: EvalError.notReady()
+                    close(page, error)
+                    throw error
+                }
+                val main = discoverFrames(page).firstOrNull { it.isMainFrame } ?: throw OxFunctionError("frame_unavailable", "The page loaded without an inspectable document")
+                page.lastActiveAt = System.currentTimeMillis()
+                buildJsonObject {
+                    put("pageId", page.id)
+                    put("mainFrameId", main.id)
+                }
+            } catch (error: CancellationException) {
+                close(page, error)
+                throw error
             }
         }
     }
 
-    suspend fun navigate(owner: Int, pageId: String, url: String): JsonObject {
-        val address = destination(url)
-        return withContext(Dispatchers.Main.immediate) {
-            val page = owned(owner, pageId)
-            load(page) { page.view.loadUrl(address.toString()) }
-            located(page)
-        }
+    suspend fun frames(owner: Int, pageId: String): List<FrameTarget> = withContext(Dispatchers.Main.immediate) {
+        discoverFrames(store.requirePage(pageId, owner))
     }
 
-    suspend fun reload(owner: Int, pageId: String): JsonObject = withContext(Dispatchers.Main.immediate) {
-        val page = owned(owner, pageId)
-        load(page) { page.view.reload() }
-        located(page)
-    }
-
-    suspend fun travel(owner: Int, pageId: String, forward: Boolean): JsonObject = withContext(Dispatchers.Main.immediate) {
-        val page = owned(owner, pageId)
-        val possible = if (forward) page.view.canGoForward() else page.view.canGoBack()
-        if (possible) load(page) { if (forward) page.view.goForward() else page.view.goBack() }
-        buildJsonObject {
-            put("navigated", possible)
-            put("url", page.view.url)
-        }
-    }
-
-    suspend fun awaitUrl(owner: Int, pageId: String, pattern: String?, timeoutMs: Long): JsonObject = withContext(Dispatchers.Main.immediate) {
-        val page = owned(owner, pageId)
-        val generation = page.generation
-        val matcher = pattern?.let { Regex(it.split('*').joinToString(".*") { part -> Regex.escape(part) }) }
-        val arrived = withTimeoutOrNull(timeoutMs) {
-            while (page.loading || (matcher?.matches(page.view.url.orEmpty()) ?: (page.generation != generation)) == false) delay(POLL_MS)
-            true
-        }
-        if (arrived == null) throw OxFunctionError("timeout", "The page did not reach the expected URL in $timeoutMs ms; it is at ${page.view.url}")
-        identify(page)
-        located(page)
-    }
-
-    suspend fun frames(owner: Int, pageId: String): List<Frame> = withContext(Dispatchers.Main.immediate) {
-        val page = owned(owner, pageId)
-        identify(page)
-        listOfNotNull(page.frame)
-    }
-
-    /** The page's navigation generation once loaded, or null when it is closed, loading or owned elsewhere, as iOS isReady/navigationGeneration. */
     suspend fun generation(owner: Int, pageId: String): Int? = withContext(Dispatchers.Main.immediate) {
-        pages[pageId]?.takeIf { it.owner == owner && !it.loading && it.failure == null }?.generation
+        store.sessions.firstOrNull { it.id == pageId && it.scopeID == owner && it.isReady }?.navigationGeneration
     }
 
-    suspend fun frame(owner: Int, frameId: String): Frame = withContext(Dispatchers.Main.immediate) { target(owner, frameId).frame ?: throw stale() }
+    suspend fun frame(owner: Int, frameId: String): FrameTarget = withContext(Dispatchers.Main.immediate) {
+        requireFrame(store.requireFramePage(frameId, owner), frameId)
+    }
 
     suspend fun evaluate(owner: Int, frameId: String, script: String, timeoutMs: Long = EVALUATE_MS): JsonElement = withContext(Dispatchers.Main.immediate) {
-        val page = target(owner, frameId)
-        val frame = page.frame ?: throw stale()
-        if (page.presented) throw OxFunctionError("busy", "The page is waiting for the user; wait for showPage to return")
-        page.busy += 1
-        try {
-            val guard = "if (window.__oxDocumentID !== ${JsonPrimitive(frame.id)} || location.origin !== ${JsonPrimitive(frame.origin)}) throw Error('Frame document changed; inspect the page again');"
-            run(page, "$guard\n$script", timeoutMs)
-        } finally {
-            page.busy -= 1
-            page.lastActive = System.currentTimeMillis()
-        }
+        val page = store.requireFramePage(frameId, owner)
+        val target = requireFrame(page, frameId)
+        actionScheduler.schedule(page, "ox.web.browser.evaluate") { evalOnce(it, target.guarded(script), timeoutMs) }
     }
 
-    suspend fun snapshot(owner: Int, frameId: String, selector: String?): JsonObject {
-        val document = evaluate(owner, frameId, BrowserPageState.script(selector), SNAPSHOT_MS)
-        return withContext(Dispatchers.Main.immediate) {
-            val page = target(owner, frameId)
-            buildJsonObject {
-                put("pageID", page.id)
-                put("navigationGeneration", page.generation)
-                put("url", page.view.url)
-                put("title", page.view.title.orEmpty())
-                put("estimatedProgress", page.view.progress / 100.0)
-                put("isLoading", page.loading)
-                put("hasOnlySecureContent", page.view.url?.startsWith("https://") == true)
-                put("isBlockedByScreenTime", false)
-                put("fullscreenState", "notInFullscreen")
-                put("frameId", frameId)
-                put("document", document)
-            }
-        }
-    }
-
-    suspend fun present(owner: Int, pageId: String): Boolean = withContext(Dispatchers.Main.immediate) {
-        val page = owned(owner, pageId)
-        if (shown.value != null) throw OxFunctionError("busy", "Another page is already being shown to the user")
-        val outcome = CompletableDeferred<Boolean>()
-        page.events.setPaused(true)
-        page.view.evaluateJavascript("(() => { ${BrowserEventLog.pauseScript(true)} })()", null)
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) page.initHandle?.remove()
-        page.initHandle = null
-        page.initScript = null
-        page.presented = true
-        shown.value = Presentation(page.id, page.view, page.context, page.view.url?.toHttpUrlOrNull()?.host.orEmpty(), outcome)
-        OxLog.info("browser.page.presented", "page" to page.id)
-        try {
-            outcome.await()
-        } finally {
-            shown.value = null
-            page.presented = false
-            (page.view.parent as? ViewGroup)?.removeView(page.view)
-            page.context.baseContext = application
-            page.frame = null
-            page.events.setPaused(false)
-            page.view.evaluateJavascript("(() => { ${BrowserEventLog.pauseScript(false)} })()", null)
-            page.lastActive = System.currentTimeMillis()
-            OxLog.info("browser.page.returned", "page" to page.id)
-        }
-    }
-
-    /** The registrable site of the page's current document, for site authorization. */
     suspend fun pageSite(owner: Int, pageId: String): String? = withContext(Dispatchers.Main.immediate) {
-        owned(owner, pageId).view.url?.toHttpUrlOrNull()?.host?.let(::site)
-    }
-
-    suspend fun events(owner: Int, pageId: String, after: String?, names: Set<String>?, limit: Int): JsonObject =
-        withContext(Dispatchers.Main.immediate) { owned(owner, pageId).events.read(after, names, limit) }
-
-    suspend fun waitForEvent(owner: Int, pageId: String, names: Set<String>, timeoutMs: Long): JsonElement {
-        val log = withContext(Dispatchers.Main.immediate) { owned(owner, pageId).events }
-        return withContext(Dispatchers.Main.immediate) { log.next(names, timeoutMs) }
-    }
-
-    suspend fun eventRecord(owner: Int, pageId: String, id: String): JsonObject? = withContext(Dispatchers.Main.immediate) { owned(owner, pageId).events.record(id) }
-
-    /** Replaces the page's document-start script for [domains] and reloads, as iOS ServiceBrowserActionSession.addInitScript. */
-    suspend fun addInitScript(owner: Int, pageId: String, source: String, domains: List<String>): JsonObject = withContext(Dispatchers.Main.immediate) {
-        val page = owned(owner, pageId)
-        val rules = domains.flatMap { listOf("https://$it", "https://*.$it") }.toSet()
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-            page.initHandle?.remove()
-            page.initHandle = WebViewCompat.addDocumentStartJavaScript(page.view, source, rules)
-        } else {
-            throw OxFunctionError("unavailable", "This device's WebView cannot run document-start scripts; update Android System WebView")
-        }
-        page.initScript = domains to source
-        OxLog.info("browser.addInitScript", "page" to page.id, "domains" to domains.size, "bytes" to source.length)
-        load(page) { page.view.reload() }
-        located(page)
-    }
-
-    /** Renders the page's full content to a bitmap, as iOS screenshot of .contents. */
-    suspend fun screenshot(owner: Int, pageId: String): Pair<String?, android.graphics.Bitmap> = withContext(Dispatchers.Main.immediate) {
-        val page = owned(owner, pageId)
-        if (page.presented) throw OxFunctionError("busy", "The page is waiting for the user; wait for showPage to return")
-        val view = page.view
-        val contentHeight = (view.contentHeight * view.resources.displayMetrics.density).toInt().coerceIn(1, MAX_CAPTURE_HEIGHT)
-        val width = view.width.coerceAtLeast(1)
-        view.measure(android.view.View.MeasureSpec.makeMeasureSpec(width, android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(contentHeight, android.view.View.MeasureSpec.EXACTLY))
-        view.layout(0, 0, width, contentHeight)
-        val bitmap = androidx.core.graphics.createBitmap(width, contentHeight)
-        view.draw(android.graphics.Canvas(bitmap))
-        view.layout(0, 0, VIEW_WIDTH, VIEW_HEIGHT)
-        page.lastActive = System.currentTimeMillis()
-        view.url to bitmap
-    }
-
-    /** Prints the page to a PDF file, as iOS exportPDF. */
-    suspend fun pdf(owner: Int, pageId: String, target: java.io.File): Pair<String?, Int> {
-        val (url, adapter) = withContext(Dispatchers.Main.immediate) {
-            val page = owned(owner, pageId)
-            if (page.presented) throw OxFunctionError("busy", "The page is waiting for the user; wait for showPage to return")
-            page.view.url to page.view.createPrintDocumentAdapter("Browser Page")
-        }
-        val pages = android.print.PdfPrinter.print(adapter, target)
-        return url to pages
+        store.requirePage(pageId, owner).url?.toHttpUrlOrNull()?.host?.let(ServiceWebsiteDataCoordinator::site)
     }
 
     suspend fun close(owner: Int, pageId: String): Boolean = withContext(Dispatchers.Main.immediate) {
-        val page = owned(owner, pageId)
-        if (page.busy > 0 || page.presented) throw OxFunctionError("busy", "The page is busy or waiting for the user")
-        destroy(page)
+        val page = store.requirePage(pageId, owner)
+        if (!actionScheduler.isIdle(page)) throw OxFunctionError("busy", "The page is busy or waiting for the user")
+        close(page)
         true
     }
 
     suspend fun release(owner: Int) = withContext(Dispatchers.Main.immediate) {
-        pages.values.filter { it.owner == owner }.forEach(::destroy)
+        store.sessions.filter { it.scopeID == owner }.forEach { close(it) }
     }
 
     suspend fun list(owner: Int): JsonArray = withContext(Dispatchers.Main.immediate) {
         buildJsonArray {
-            pages.values.sortedBy { it.lastActive }.forEach { page ->
-                val mine = page.owner == owner
+            store.sessions.sortedWith(compareBy({ it.lastActiveAt }, { it.id })).forEach { page ->
+                val mine = page.scopeID == owner
                 addJsonObject {
                     put("pageId", page.id)
-                    put("url", if (mine) page.view.url else page.view.url?.toHttpUrlOrNull()?.let { "${it.scheme}://${it.host}" })
+                    put("url", if (mine) page.url else page.url?.toHttpUrlOrNull()?.let { "${it.scheme}://${it.host}" })
                     put("title", if (mine) page.view.title.orEmpty() else "")
-                    put("isLoading", page.loading)
-                    put("busy", page.busy > 0 || page.presented)
+                    put("isLoading", page.isLoading)
+                    put("busy", !actionScheduler.isIdle(page))
                     put("owned", mine)
-                    put("lastActiveAt", Instant.ofEpochMilli(page.lastActive).toString())
+                    put("lastActiveAt", Instant.ofEpochMilli(page.lastActiveAt).toString())
                 }
             }
         }
     }
 
-    private suspend fun destination(url: String): HttpUrl {
+    internal fun close(page: BrowserSession, error: Throwable = EvalError.notActive()) {
+        if (!store.remove(page)) return
+        handoff.value?.takeIf { it.servicePage === page }?.cancel()
+        popups.closeAll(page)
+        actionScheduler.discard(page, error)
+        transitionNavigation(NavigationEvent.Terminated(error), page)
+        SecretRequestGuard.remove(page)
+        page.close(error)
+        OxLog.info("BrowserSession.close", "purpose" to page.purpose.logLabel, "session" to page.logLabel, "resident" to store.sessions.size)
+    }
+
+    internal suspend fun destination(url: String): HttpUrl {
         val address = url.toHttpUrlOrNull()?.takeIf { it.isHttps } ?: throw OxFunctionError("invalid_argument", "Provide an absolute public HTTPS URL")
         if (!BrowserNavigation.resolvesServiceNavigation(address.toString())) {
-            throw OxFunctionError("navigation_failed", "Could not open ${address.host}: it does not resolve to a public address")
+            throw EvalError.navigationFailed("Could not open ${address.host}: it does not resolve to a public address")
         }
         return address
     }
 
-    private fun owned(owner: Int, pageId: String): Page =
-        pages[pageId]?.takeIf { it.owner == owner } ?: throw OxFunctionError("page_unavailable", "The page is closed or belongs to another conversation; list pages and open a new one if needed")
-
-    private fun target(owner: Int, frameId: String): Page =
-        pages.values.firstOrNull { it.owner == owner && it.frame?.id == frameId } ?: throw stale()
-
-    private fun stale() = OxFunctionError("frame_unavailable", "The frame is unavailable. List the page's frames again and use a fresh frameId")
-
-    private fun located(page: Page) = buildJsonObject { put("url", page.view.url) }
-
-    private suspend fun load(page: Page, start: () -> Unit) {
-        if (page.presented) throw OxFunctionError("busy", "The page is waiting for the user; wait for showPage to return")
-        page.busy += 1
-        try {
-            val finished = CompletableDeferred<Unit>()
-            page.navigation = finished
-            page.failure = null
-            start()
-            val completed = withTimeoutOrNull(NAVIGATION_MS) { finished.await() } != null
-            page.navigation = null
-            page.failure?.let { throw OxFunctionError("navigation_failed", "The page could not load: $it") }
-            if (!completed) OxLog.warning("browser.navigation.slow", "page" to page.id)
-            identify(page)
-        } finally {
-            page.busy -= 1
-            page.lastActive = System.currentTimeMillis()
-        }
-    }
-
-    private suspend fun identify(page: Page) {
-        val identity = runCatching { run(page, IDENTITY, IDENTITY_MS) }.getOrNull() as? JsonObject
-        val id = (identity?.get("id") as? JsonPrimitive)?.contentOrNull
-        val origin = (identity?.get("origin") as? JsonPrimitive)?.contentOrNull
-        page.frame = if (id != null && origin != null && origin.startsWith("https://")) Frame(id, origin) else null
-    }
-
-    private suspend fun run(page: Page, body: String, timeoutMs: Long): JsonElement {
-        val id = UUID.randomUUID().toString()
-        val reply = CompletableDeferred<JsonObject>()
-        page.replies[id] = reply
-        try {
-            page.view.evaluateJavascript(WRAPPER.replace(ID_MARKER, id).replace(BODY_MARKER, body), null)
-            val answer = withTimeoutOrNull(timeoutMs) { reply.await() } ?: throw OxFunctionError("timeout", "The page script did not finish in ${timeoutMs / 1000} seconds")
-            (answer["error"] as? JsonPrimitive)?.contentOrNull?.let { throw OxFunctionError("script_failed", it) }
-            return answer["value"] ?: JsonNull
-        } finally {
-            page.replies.remove(id)
-        }
-    }
-
-    private fun invalidate(page: Page) {
-        page.generation += 1
-        page.frame = null
-        page.replies.values.toList().forEach { it.complete(buildJsonObject { put("error", "Frame document changed; inspect the page again") }) }
-    }
-
-    private fun destroy(page: Page) {
-        pages.remove(page.id)
-        page.events.close()
-        invalidate(page)
-        page.navigation?.complete(Unit)
-        (page.view.parent as? ViewGroup)?.removeView(page.view)
-        page.view.stopLoading()
-        page.view.destroy()
-        OxLog.info("browser.page.closed", "page" to page.id, "pages" to pages.size)
-    }
-
-    @SuppressLint("SetJavaScriptEnabled")
-    private fun create(owner: Int, networkContent: BrowserEventLog.NetworkContent = BrowserEventLog.NetworkContent.Omit): Page {
-        val context = MutableContextWrapper(application)
-        val view = WebView(context)
-        val page = Page(UUID.randomUUID().toString().uppercase(), owner, context, view)
-        page.events.networkContent = networkContent
-        page.events.enabled = true
-        view.settings.apply {
-            javaScriptEnabled = true
-            domStorageEnabled = true
-            allowFileAccess = false
-            allowContentAccess = false
-            javaScriptCanOpenWindowsAutomatically = false
-            mediaPlaybackRequiresUserGesture = true
-            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            setSupportMultipleWindows(false)
-        }
-        view.layout(0, 0, VIEW_WIDTH, VIEW_HEIGHT)
-        view.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = request.url.scheme != "https"
-
-            override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
-                page.loading = true
-                invalidate(page)
-            }
-
-            override fun onPageFinished(view: WebView, url: String?) {
-                page.loading = false
-                page.navigation?.complete(Unit)
-            }
-
-            override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: android.webkit.WebResourceResponse) {
-                if (request.isForMainFrame) page.events.append("response", mapOf(
-                    "resourceType" to JsonPrimitive("document"), "method" to JsonPrimitive(request.method), "url" to JsonPrimitive(request.url.toString()),
-                    "status" to JsonPrimitive(errorResponse.statusCode),
-                ))
-            }
-
-            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                if (!request.isForMainFrame) return
-                page.failure = error.description?.toString() ?: "network error"
-                page.navigation?.complete(Unit)
-            }
-
-            override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
-                handler.cancel()
-                page.failure = "the site's certificate is not trusted"
-                page.navigation?.complete(Unit)
-            }
-
-            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-                OxLog.warning("browser.renderer.gone", "page" to page.id, "crashed" to detail.didCrash())
-                page.events.append("crash")
-                destroy(page)
-                return true
-            }
-        }
-        view.webChromeClient = object : WebChromeClient() {
-            override fun onJsAlert(view: WebView, url: String?, message: String?, result: JsResult): Boolean = dismissed(result, "alert", message)
-
-            override fun onJsConfirm(view: WebView, url: String?, message: String?, result: JsResult): Boolean = dismissed(result, "confirm", message)
-
-            override fun onJsPrompt(view: WebView, url: String?, message: String?, defaultValue: String?, result: JsPromptResult): Boolean = dismissed(result, "prompt", message, defaultValue)
-
-            private fun dismissed(result: JsResult, type: String = "alert", message: String? = null, defaultValue: String? = null): Boolean {
-                if (page.presented) return false
-                page.events.append("dialog", buildMap {
-                    put("type", JsonPrimitive(type))
-                    put("message", JsonPrimitive(message.orEmpty().take(2_000)))
-                    put("defaultValue", defaultValue?.let(::JsonPrimitive) ?: JsonNull)
-                    put("disposition", JsonPrimitive("dismissed"))
-                })
-                result.cancel()
-                return true
-            }
-
-            override fun onShowFileChooser(view: WebView, callback: android.webkit.ValueCallback<Array<android.net.Uri>>, params: FileChooserParams): Boolean {
-                if (page.presented) return false
-                page.events.append("filechooser", mapOf("isMultiple" to JsonPrimitive(params.mode == FileChooserParams.MODE_OPEN_MULTIPLE), "disposition" to JsonPrimitive("dismissed")))
-                callback.onReceiveValue(null)
-                return true
-            }
-        }
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
-            WebViewCompat.addWebMessageListener(view, BrowserEventLog.CHANNEL, setOf("*")) { _, message, origin, _, _ ->
-                val host = origin.host.orEmpty()
-                page.events.receive(message.data.orEmpty(), origin.takeIf { host.isNotEmpty() }?.let { "${it.scheme}://$host${if (it.port > 0) ":${it.port}" else ""}" }, host.ifEmpty { null }?.let(::site))
-            }
-            if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-                page.eventScript = WebViewCompat.addDocumentStartJavaScript(view, page.events.script, setOf("*"))
-            }
-            WebViewCompat.addWebMessageListener(view, CHANNEL, setOf("*")) { _, message, _, isMainFrame, _ ->
-                val answer = message.data?.takeIf { isMainFrame }?.let { runCatching { Json.parseToJsonElement(it) }.getOrNull() } as? JsonObject
-                val id = (answer?.get("id") as? JsonPrimitive)?.contentOrNull
-                if (answer != null && id != null) page.replies[id]?.complete(answer)
-            }
-        }
-        return page
-    }
-
     companion object {
-        /** The registrable site for a host, as iOS ServiceWebsiteDataCoordinator.site. */
-        fun site(host: String): String {
-            val normalized = host.lowercase().trim('.')
-            if (normalized.all { it.isDigit() || it == '.' } || ':' in normalized) return normalized
-            return WebsitePublicSuffixList.bundled?.effectiveTLDPlusOne(normalized) ?: "https://$normalized/".toHttpUrlOrNull()?.topPrivateDomain() ?: normalized
-        }
-
-        private const val LIMIT = 8
-        private const val MAX_CAPTURE_HEIGHT = 16_384
-        private const val VIEW_WIDTH = 1080
-        private const val VIEW_HEIGHT = 2160
-        private const val NAVIGATION_MS = 30_000L
-        private const val EVALUATE_MS = 30_000L
-        private const val SNAPSHOT_MS = 5_000L
-        private const val IDENTITY_MS = 3_000L
-        private const val POLL_MS = 150L
-        private const val CHANNEL = "__oxHost"
-        private const val ID_MARKER = "__OX_REPLY_ID__"
-        private const val BODY_MARKER = "__OX_BODY__"
+        const val NAVIGATION_MS = 15_000L
+        const val EVALUATE_MS = 30_000L
+        const val MAXIMUM_DIALOG_MESSAGE_CHARACTERS = 1_000
 
         @Volatile
         private var instance: BrowserPages? = null
@@ -499,30 +231,5 @@ class BrowserPages private constructor(private val application: Context) {
         fun get(context: Context): BrowserPages = instance ?: synchronized(this) {
             instance ?: BrowserPages(context.applicationContext).also { instance = it }
         }
-
-        private val WRAPPER = """
-            (() => {
-              const id = "$ID_MARKER";
-              const reply = payload => {
-                try {
-                  $CHANNEL.postMessage(JSON.stringify(payload));
-                } catch (error) {
-                  $CHANNEL.postMessage(JSON.stringify({ id, error: 'Result is not JSON-compatible: ' + String(error && error.message || error) }));
-                }
-              };
-              (async () => {
-            $BODY_MARKER
-              })().then(
-                value => reply({ id, value: value === undefined ? null : value }),
-                error => reply({ id, error: String(error && error.message || error) })
-              );
-            })();
-        """.trimIndent()
-
-        private val IDENTITY = """
-            if (!Object.hasOwn(window, '__oxDocumentID')) Object.defineProperty(window, '__oxDocumentID', { value: crypto.randomUUID() });
-            return { id: window.__oxDocumentID, origin: location.origin };
-        """.trimIndent()
-
     }
 }

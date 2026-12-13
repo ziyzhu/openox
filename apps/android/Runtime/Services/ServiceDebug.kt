@@ -1,7 +1,8 @@
 package ai.openox.ox.runtime.services
 
 import ai.openox.ox.diagnostics.OxLog
-import ai.openox.ox.runtime.services.web.BrowserPages
+import ai.openox.ox.runtime.services.web.BrowserSessionStore
+import ai.openox.ox.runtime.services.web.FrameTarget
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -28,13 +29,13 @@ suspend fun ServiceTools.debugEvaluate(conversation: Int, domain: String, script
     }
 }
 
-internal suspend fun ServiceTools.debugFrame(conversation: Int, service: ServiceDefinition, baseUrl: String?): BrowserPages.Frame {
+internal suspend fun ServiceTools.debugFrame(conversation: Int, service: ServiceDefinition, baseUrl: String?): FrameTarget {
     val existing = debugPages[service.domain]?.let { pageId ->
         runCatching { pages.frames(conversation, pageId).firstOrNull { service.owns(it.host) } }.getOrNull()
     }
     if (existing != null && baseUrl == null) return existing
     val url = baseUrl ?: service.manifest.string("baseUrl") ?: "https://${service.domain}/"
-    val opened = pages.open(conversation, url)
+    val opened = pages.open(conversation, url, purpose = BrowserSessionStore.Purpose.Debug)
     debugPages.put(service.domain, (opened.getValue("pageId") as JsonPrimitive).content)?.let { previous -> runCatching { pages.close(conversation, previous) } }
     return pages.frame(conversation, (opened.getValue("mainFrameId") as JsonPrimitive).content)
 }

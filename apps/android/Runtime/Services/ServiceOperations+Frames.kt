@@ -2,7 +2,7 @@ package ai.openox.ox.runtime.services
 
 import ai.openox.ox.diagnostics.OxLog
 import ai.openox.ox.runtime.services.repository.Repository
-import ai.openox.ox.runtime.services.web.BrowserPages
+import ai.openox.ox.runtime.services.web.FrameTarget
 import ai.openox.ox.runtime.services.web.WebConversationContract
 import ai.openox.ox.runtime.services.web.WebSessionContract
 import ai.openox.ox.runtime.vm.OxFunctionError
@@ -31,7 +31,7 @@ internal suspend fun ServiceTools.invokeFrameAction(
     conversation: Int,
     service: ServiceDefinition,
     actionID: String,
-    frame: BrowserPages.Frame,
+    frame: FrameTarget,
     input: JsonObject,
     session: JsonObject?,
     approve: suspend (label: String, required: Boolean) -> Boolean,
@@ -77,13 +77,3 @@ internal suspend fun ServiceTools.invokeFrameAction(
 private suspend fun ServiceTools.pageContaining(conversation: Int, frameID: String): String? =
     pages.list(conversation).mapNotNull { (it as? JsonObject)?.takeIf { page -> page.flag("owned") }?.string("pageId") }
         .firstOrNull { pageID -> runCatching { pages.frames(conversation, pageID) }.getOrDefault(emptyList()).any { it.id == frameID } }
-
-internal fun ServiceTools.described(frame: BrowserPages.Frame, known: List<ServiceDefinition>, attached: Set<String>) = buildJsonObject {
-    val owner = known.filter { it.owns(frame.host) }.maxByOrNull { it.domain.length }
-    put("id", frame.id)
-    put("parentId", null as String?)
-    put("origin", frame.origin)
-    put("isMainFrame", true)
-    put("serviceID", owner?.let { "web:${it.domain}" })
-    put("attached", owner != null && owner.domain in attached)
-}

@@ -255,7 +255,9 @@ class LocalHost private constructor(context: Context) : HostLink {
     }
     internal val services by lazy {
         ServiceTools(
-            pages = BrowserPages.get(application),
+            pages = BrowserPages.get(application).also { pages ->
+                pages.downloads.publish = { conversation, fileName, mimeType, bytes -> exportFile(conversation, fileName, mimeType, bytes) }
+            },
             services = serviceCatalog,
             preferences = preferences,
             runtime = { ai.openox.ox.runtime.services.web.ServiceActionRuntime.also { it.install(asset("service-runtime.js")) }.library },

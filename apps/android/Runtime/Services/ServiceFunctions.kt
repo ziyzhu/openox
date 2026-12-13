@@ -39,6 +39,7 @@ class ServiceTools(
     internal val webConversations = ai.openox.ox.runtime.services.web.WebConversation.WebConversations()
     internal val debugPages = ConcurrentHashMap<String, String>()
     internal val searchIndex = ai.openox.ox.runtime.services.repository.ServiceSearchIndex()
+    internal val access = ai.openox.ox.runtime.services.web.ServiceAccess()
 
     suspend fun resolveExisting(domain: String): ServiceDefinition = services.resolve(domain).also {
         if (it.domain != domain.removePrefix("web:")) throw OxFunctionError("service_not_found", "No service is defined for $domain")

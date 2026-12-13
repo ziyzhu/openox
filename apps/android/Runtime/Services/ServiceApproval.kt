@@ -56,7 +56,7 @@ class ActionApproval(
         prompt: String? = null,
         choose: suspend (Request) -> String?,
     ): Outcome {
-        when (policy(action, defaultPolicy)) {
+        when (if (ai.openox.ox.runtime.services.web.BrowserFunctionCatalog.action(named = action) == null) policy(action, defaultPolicy) else ActionPolicy.Allow) {
             ActionPolicy.Allow -> {
                 OxLog.info("actionApproval.allow", "action" to action)
                 return Outcome.Approved

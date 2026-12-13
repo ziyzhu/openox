@@ -8,7 +8,15 @@ import ai.openox.ox.runtime.services.ServiceTools.Companion.MAX_WAIT_MS
 import ai.openox.ox.runtime.services.authorize
 import ai.openox.ox.runtime.services.string
 import ai.openox.ox.runtime.services.web.BrowserEventLog
-import ai.openox.ox.runtime.services.web.BrowserPages
+import ai.openox.ox.runtime.services.web.addInitScript
+import ai.openox.ox.runtime.services.web.events
+import ai.openox.ox.runtime.services.web.navigate
+import ai.openox.ox.runtime.services.web.pdf
+import ai.openox.ox.runtime.services.web.reload
+import ai.openox.ox.runtime.services.web.screenshot
+import ai.openox.ox.runtime.services.web.travel
+import ai.openox.ox.runtime.services.web.waitForEvent
+import ai.openox.ox.runtime.services.web.waitForURL
 import ai.openox.ox.runtime.services.web.authorizePage
 import ai.openox.ox.runtime.services.web.eventName
 import ai.openox.ox.runtime.services.web.readEventBody
@@ -19,6 +27,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
@@ -52,13 +61,13 @@ internal suspend fun ServiceTools.invokeBrowserOperation(conversation: Int, acti
         if (domains.isEmpty() || domains.size > 50 || source.length > 100_000 || domains.any { !INIT_DOMAIN.matches(it) }) {
             throw OxFunctionError("invalid_arguments", "invalid or excessive document-start script")
         }
-        domains.map(BrowserPages::site).toSet().sorted().forEach { authorize(conversation, it, budget) }
+        domains.map(ai.openox.ox.runtime.services.web.ServiceWebsiteDataCoordinator::site).toSet().sorted().forEach { authorize(conversation, it, budget) }
         pages.addInitScript(conversation, pageId, source, domains)
     }
     "screenshot" -> {
         val pageId = arguments.required("pageId")
-        authorizePage(conversation, pageId, budget)
-        val (url, bitmap) = pages.screenshot(conversation, pageId)
+        val approval = authorizePage(conversation, pageId, budget)
+        val (url, bitmap) = pages.screenshot(conversation, pageId, approval)
         val prepared = ai.openox.ox.runtime.files.ImagePreparer.prepare(bitmap)
         val file = exportFile(conversation, arguments.string("filename")?.let { name -> if (name.contains('.')) name else "$name.${prepared.fileExtension}" }, prepared.mimeType, prepared.data)
         OxLog.info("browser.screenshot", "page" to pageId, "bytes" to prepared.data.size)
@@ -74,10 +83,10 @@ internal suspend fun ServiceTools.invokeBrowserOperation(conversation: Int, acti
     }
     "pdf" -> {
         val pageId = arguments.required("pageId")
-        authorizePage(conversation, pageId, budget)
+        val approval = authorizePage(conversation, pageId, budget)
         val target = java.io.File(scratch(conversation), "export-${java.util.UUID.randomUUID()}.pdf")
         try {
-            val (url, count) = budget.exempt { pages.pdf(conversation, pageId, target) }
+            val (url, count) = budget.exempt { pages.pdf(conversation, pageId, target, approval) }
             val bytes = target.readBytes()
             val file = exportFile(conversation, arguments.string("filename")?.let { if (it.endsWith(".pdf", true)) it else "$it.pdf" }, "application/pdf", bytes)
             OxLog.info("browser.pdf", "page" to pageId, "pages" to count, "bytes" to bytes.size)
@@ -94,10 +103,10 @@ internal suspend fun ServiceTools.invokeBrowserOperation(conversation: Int, acti
         }
     }
     "goto" -> pages.navigate(conversation, arguments.required("pageId"), arguments.required("url"))
-    "reload" -> pages.reload(conversation, arguments.required("pageId"))
+    "reload" -> pages.reload(conversation, arguments.required("pageId"), (arguments["fromOrigin"] as? JsonPrimitive)?.booleanOrNull == true)
     "goBack" -> pages.travel(conversation, arguments.required("pageId"), forward = false)
     "goForward" -> pages.travel(conversation, arguments.required("pageId"), forward = true)
-    "waitForURL" -> pages.awaitUrl(
+    "waitForURL" -> pages.waitForURL(
         conversation, arguments.required("pageId"), arguments.string("url"),
         ((arguments["timeoutMs"] as? JsonPrimitive)?.longOrNull ?: DEFAULT_WAIT_MS).coerceIn(100, MAX_WAIT_MS),
     )

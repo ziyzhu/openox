@@ -3,7 +3,7 @@ package ai.openox.ox.runtime.services.native
 import ai.openox.ox.diagnostics.OxLog
 import ai.openox.ox.runtime.services.ServiceTools
 import ai.openox.ox.runtime.services.ServiceTools.Companion.PAGE_LIMIT
-import ai.openox.ox.runtime.services.described
+import ai.openox.ox.runtime.services.web.frameMetadata
 import ai.openox.ox.runtime.services.web.BrowserEventLog
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -29,7 +29,7 @@ internal suspend fun ServiceTools.listBrowserFrames(conversation: Int, pageID: S
     val attached = attached(conversation)
     val known = catalog()
     return buildJsonObject {
-        putJsonArray("frames") { pages.frames(conversation, pageID).forEach { add(described(it, known, attached)) } }
+        put("frames", ai.openox.ox.runtime.services.web.frameMetadata(pages.frames(conversation, pageID), known, attached))
         put("framesTruncated", false)
     }
 }
