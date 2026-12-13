@@ -336,6 +336,17 @@
         }
       }
     },
+    "Chewing on it" : {
+      "comment" : "Rotating ox-themed placeholder shown while the agent is working.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "嚼一嚼"
+          }
+        }
+      }
+    },
     "Context breakdown" : {
       "comment" : "Accessibility label for the stacked context bar.",
       "localizations" : {
@@ -545,6 +556,39 @@
         }
       }
     },
+    "Furrowing" : {
+      "comment" : "Rotating ox-themed placeholder shown while the agent is working.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开垄中"
+          }
+        }
+      }
+    },
+    "Grazing" : {
+      "comment" : "Rotating ox-themed placeholder shown while the agent is working.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "吃草中"
+          }
+        }
+      }
+    },
+    "Hauling" : {
+      "comment" : "Rotating ox-themed placeholder shown while the agent is working.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拉车中"
+          }
+        }
+      }
+    },
     "Message a conversation" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -563,6 +607,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "模型调用"
+          }
+        }
+      }
+    },
+    "Mulling" : {
+      "comment" : "Rotating ox-themed placeholder shown while the agent is working.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "琢磨中"
           }
         }
       }
@@ -606,6 +661,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "回复"
+          }
+        }
+      }
+    },
+    "Ruminating" : {
+      "comment" : "Rotating ox-themed placeholder shown while the agent is working.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "反刍中"
           }
         }
       }
@@ -661,6 +727,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "该对话已不再打开。"
+          }
+        }
+      }
+    },
+    "Tilling" : {
+      "comment" : "Rotating ox-themed placeholder shown while the agent is working.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "耕地中"
           }
         }
       }
@@ -13714,18 +13791,18 @@
         }
       }
     },
-    "Thought for %lld min %lld seconds" : {
+    "Plowed for %lld min %lld seconds" : {
       "comment" : "Collapsed label summarizing how long the agent spent thinking, in minutes and seconds.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "思考了 %lld 分 %lld 秒"
+            "value" : "耕耘了 %lld 分 %lld 秒"
           }
         }
       }
     },
-    "Thought for %lld seconds" : {
+    "Plowed for %lld seconds" : {
       "comment" : "Collapsed label summarizing how long the agent spent thinking, in seconds.",
       "localizations" : {
         "en" : {
@@ -13734,13 +13811,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Thought for %lld second"
+                  "value" : "Plowed for %lld second"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Thought for %lld seconds"
+                  "value" : "Plowed for %lld seconds"
                 }
               }
             }
@@ -13749,7 +13826,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "思考了 %lld 秒"
+            "value" : "耕耘了 %lld 秒"
           }
         }
       }

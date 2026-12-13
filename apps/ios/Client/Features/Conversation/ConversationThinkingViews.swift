@@ -124,7 +124,7 @@ struct ThinkingRow: View {
     private var showsLoader: Bool {
         isLive && label == L10n.string("Plowing…")
     }
-    private var accessibilityLabel: String { showsLoader ? L10n.string("Thinking") : label }
+    private var accessibilityLabel: String { showsLoader ? OxWorkingText.accessibilityLabel : label }
 
     var body: some View {
         Group {
@@ -221,7 +221,7 @@ struct ThinkingRow: View {
                     .transition(.opacity)
             }
             if showsLoader {
-                ShimmerText(text: AttributedString(L10n.string("Thinking")), lineLimit: 1)
+                OxWorkingText()
                     .opacity(allowsLoader ? 1 : 0)
                     .accessibilityHidden(!allowsLoader)
                     .transition(.opacity)
@@ -789,9 +789,9 @@ private enum ThinkingFormat {
 
     static func thoughtFor(_ duration: TimeInterval) -> String {
         let secs = max(1, Int(duration.rounded()))
-        if secs < 60 { return String(format: L10n.string("Thought for %lld seconds"), secs) }
+        if secs < 60 { return String(format: L10n.string("Plowed for %lld seconds"), secs) }
         let m = secs / 60, s = secs % 60
-        return String(format: L10n.string("Thought for %lld min %lld seconds"), m, s)
+        return String(format: L10n.string("Plowed for %lld min %lld seconds"), m, s)
     }
 }
 

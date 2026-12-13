@@ -1,6 +1,6 @@
 ---
 name: farm
-description: "Use to connect an Ox repository from a Git URL or Ox Farm, find repositories on Ox Farm, update a connected repository to its reviewed commit, publish Local services and skills to a Git repository, list a repository on Ox Farm, or contribute a change to an existing repository. Building or repairing a service or skill itself uses Evolve."
+description: "Use to connect an Ox repository from a Git URL or Ox Farm, find repositories on Ox Farm, discover the user's own public and private Ox repositories, update a connected repository to its reviewed commit, publish Local services and skills to a Git repository, list a repository on Ox Farm, or contribute a change to an existing repository. Building or repairing a service or skill itself uses Evolve."
 ---
 
 # Farm
@@ -32,6 +32,14 @@ When website sign-in is needed for the host or the farm, read `skills/authentica
 4. Confirm the returned service and skill counts, then continue with the user's original task if there was one.
 
 To update a connected repository, read it again with `getRepository` and connect again with the new commit; that replaces the existing connection in place. Syncing keeps a pinned repository on its commit.
+
+## Discover your repositories
+
+When the user asks for their own repositories, call `discoverRepositories` on `openox.ai`. When Farm is not signed in, or `repositoryAccess` is `public` and the user wants private repositories, run the website flow in `skills/authenticate/SKILL.md`; the `login` action requests private repository access on GitHub, and the user approves it there.
+
+Each item carries its `repository.json` `version` and whether it matches the supported schema. Offer the valid ones with name, visibility, and counts. For an invalid one, report its `error`; a missing or unsupported version is repaired by setting the supported `version`, through `skills/evolve/SKILL.md` only when the user asks.
+
+Connect a chosen item with `ox.repository.connect` using its `connect` value. A private item needs a token as in Connect a URL. Private repositories cannot be listed on Ox Farm.
 
 ## Connect a URL
 

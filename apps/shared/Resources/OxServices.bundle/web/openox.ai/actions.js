@@ -207,4 +207,27 @@ window.ox.install(({ action }) => {
       connect: repository.bundled ? null : { origin: repository.installUrl, commit: repository.commit },
       serviceCount, skillCount, services, skills, nextCursor: end < total ? repository.commit + ":" + end : null };
   }});
+  action("listSessions", { async invoke() {
+    const session = await read("/farm/api/session");
+    if (session.identity === undefined) return [];
+    if (typeof session.identity !== "string" || typeof session.login !== "string" || !session.login) throw new Error("Invalid Farm session evidence");
+    return [{ id: session.identity, label: session.login, url: "https://openox.ai/farm/submit" }];
+  }});
+  action("login", { async invoke() {
+    const session = await read("/farm/api/session");
+    if (session.identity !== undefined && session.repositoryAccess === "private") return null;
+    const provider = (session.identityProviders || []).find(candidate => candidate.id === "github");
+    if (!provider) throw new Error("GitHub sign-in is not available on Ox Farm");
+    location.assign("/farm/api/auth/github/start?return=submit&access=private");
+    return null;
+  }});
+  action("discoverRepositories", { async invoke() {
+    const result = await read("/farm/api/repositories/discover");
+    if (!["public", "private"].includes(result.repositoryAccess) || !Array.isArray(result.repositories)) throw new Error("Unexpected Farm discovery response");
+    return { repositoryAccess: result.repositoryAccess, items: result.repositories.map(r => ({
+      name: r.name, origin: r.origin, visibility: r.visibility, commit: r.commit, version: r.version, valid: r.valid,
+      ...(r.error ? { error: r.error } : {}), listing: r.listing, serviceCount: r.serviceCount, skillCount: r.skillCount,
+      connect: r.valid ? { origin: r.installUrl, commit: r.commit } : null,
+    })) };
+  }});
 });

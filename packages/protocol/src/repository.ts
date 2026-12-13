@@ -43,7 +43,15 @@ export function qualifiedRepositoryServiceID(kind: RepositoryServiceKind, identi
 }
 
 export function validateRepositoryPackage(raw: unknown, source: "built-in" | "external" = "external"): RepositoryPackage | { error: string } {
-  if (!Value.Check(RepositoryPackageSchema, raw)) return { error: "invalid repository.json" };
+  const version = (raw as { version?: unknown } | null)?.version;
+  if (version === undefined) return { error: `repository.json has no version; set "version": ${REPOSITORY_VERSIONS[0]}` };
+  if (!REPOSITORY_VERSIONS.includes(version as never)) {
+    return { error: `repository.json version ${JSON.stringify(version)} is not supported; supported: ${REPOSITORY_VERSIONS.join(", ")}` };
+  }
+  if (!Value.Check(RepositoryPackageSchema, raw)) {
+    const issue = [...Value.Errors(RepositoryPackageSchema, raw)].find(error => error.keyword !== "boolean");
+    return { error: `invalid repository.json${issue ? ` at ${issue.instancePath || "/"}: ${issue.message}` : ""}` };
+  }
   const repository = raw as RepositoryPackage;
   const identities = new Set<string>();
   for (const service of repository.services) {
