@@ -21,6 +21,7 @@ class ToolCatalog private constructor(
     val help: JsonObject,
     val schemas: JsonObject,
     val tool: JsonObject,
+    val guidance: JsonObject,
     private val truncation: String,
     private val unsavedTruncation: String,
 ) {
@@ -123,6 +124,7 @@ class ToolCatalog private constructor(
                         put("additionalProperties", false)
                     }
                 },
+                guidance = generated["guidance"] as? JsonObject ?: JsonObject(emptyMap()),
                 truncation = (generated["truncation"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
                 unsavedTruncation = (generated["unsavedTruncation"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
             )
@@ -165,6 +167,7 @@ class ToolCatalog private constructor(
                   maxFetches: facts.maxFetches, maxTransientAttachments: 0, canCancelLoops: true, functions: names,
                 }),
                 help,
+                guidance: Object.fromEntries(['tool.read', 'tool.write', 'tool.edit'].map(key => [key, OxPrompts.guidanceText(key)])),
                 truncation: OxPrompts.outputTruncation({ ...truncationFacts, path: facts.path, saveError: null }),
                 unsavedTruncation: OxPrompts.outputTruncation({ ...truncationFacts, path: null, saveError: facts.saveError }),
               });

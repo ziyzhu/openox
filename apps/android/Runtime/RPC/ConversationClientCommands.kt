@@ -18,7 +18,6 @@ import ai.openox.ox.runtime.conversations.reference
 import ai.openox.ox.runtime.conversations.remember
 import ai.openox.ox.runtime.conversations.save
 import ai.openox.ox.runtime.conversations.start
-import ai.openox.ox.runtime.conversations.status
 import ai.openox.ox.runtime.durable.fork
 import ai.openox.ox.runtime.agent.connection.RemoteGitRepository
 import ai.openox.ox.runtime.agent.connection.RemoteGitSummary
@@ -36,6 +35,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import ai.openox.ox.runtime.status
 
 internal suspend fun LocalHost.view(session: Session): JsonElement {
     load(session)
@@ -99,9 +99,9 @@ internal suspend fun LocalHost.view(session: Session): JsonElement {
                 }
             }
             putJsonArray("queued") {
-                session.queue.forEach { queued ->
+                session.queue.submissions.forEach { queued ->
                     addJsonObject {
-                        put("id", queued.id)
+                        put("id", queued.id.rawValue)
                         put("text", queued.text)
                         putJsonArray("attachments") {}
                     }
@@ -208,9 +208,9 @@ internal suspend fun LocalHost.handleRetryFailedConversation(session: Session): 
 
 internal fun LocalHost.handleCancelQueuedConversation(session: Session, params: JsonObject): JsonElement {
     val id = params.text("blockId").orEmpty()
-    if (session.queue.none { it.id == id }) throw HostError.Rpc(INVALID_PARAMS, "unknown queued message: $id")
-    session.queue = session.queue.filter { it.id != id }
-    OxLog.info("localHost.cancelQueued", "conversation" to session.number, "remaining" to session.queue.size)
+    val queued = session.queue.submission(id) ?: throw HostError.Rpc(INVALID_PARAMS, "unknown queued message: $id")
+    session.queue.take(queued.id)
+    OxLog.info("localHost.cancelQueued", "conversation" to session.number, "remaining" to session.queue.count)
     return JsonObject(emptyMap())
 }
 

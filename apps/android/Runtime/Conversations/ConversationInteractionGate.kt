@@ -1,11 +1,8 @@
 package ai.openox.ox.runtime.conversations
 
-import ai.openox.ox.android.remote.HostError
 import ai.openox.ox.diagnostics.OxLog
 import ai.openox.ox.runtime.LocalHost
-import ai.openox.ox.runtime.LocalHost.Companion.INVALID_PARAMS
 import ai.openox.ox.runtime.LocalHost.Prompt
-import ai.openox.ox.runtime.LocalHost.Session
 import ai.openox.ox.platform.models.L10n
 import ai.openox.ox.runtime.LocalHost.Companion.CANCELLED
 import ai.openox.ox.runtime.modelproviders.ProviderEntry
@@ -23,22 +20,6 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
-
-internal suspend fun LocalHost.respond(session: Session, params: JsonObject, fromApp: Boolean = false): JsonElement {
-    val prompt = session.prompt?.takeIf { it.id == params.text("promptId") } ?: throw HostError.Rpc(INVALID_PARAMS, "pending prompt not found; inspect the conversation before responding")
-    val answer = params.text("answer").orEmpty()
-    if (prompt.form?.isSensitive == true && !fromApp) throw HostError.Rpc(INVALID_PARAMS, "enter credentials in Ox, not through conversation responses")
-    if (!prompt.accepts(answer)) throw HostError.Rpc(INVALID_PARAMS, "provide one of the prompt options or an allowed custom answer")
-    prompt.answer.complete(answer)
-    OxLog.info("localHost.prompt.answered", "conversation" to session.number, "option" to prompt.options.indexOf(answer))
-    return buildJsonObject {
-        put("conversationId", identifier(session.number))
-        put("promptId", prompt.id)
-    }
-}
 
 /** Applies the Action's policy and, when it asks, presents Approve, Always allow and Deny, like iOS ConversationInteractionGate.requireApproval. */
 internal suspend fun LocalHost.requireApproval(
@@ -65,9 +46,11 @@ internal suspend fun LocalHost.ask(conversation: Int, text: String, options: Lis
         session
     } ?: return null
     OxLog.info("localHost.prompt.asked", "conversation" to conversation, "options" to options.size, "custom" to allowsCustomAnswer)
+    val notice = announce(conversation, if (approval) ConversationAttention.PermissionNeeded else ConversationAttention.InputNeeded, prompt.id)
     return try {
         prompt.answer.await()
     } finally {
+        notice?.let(::dismissAttention)
         withContext(NonCancellable + serial) { sessions[conversation]?.let { if (it.prompt === prompt) it.prompt = null } }
     }
 }

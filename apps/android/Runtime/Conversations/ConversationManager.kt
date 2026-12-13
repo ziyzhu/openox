@@ -7,15 +7,12 @@ import ai.openox.ox.runtime.LocalHost.Choice
 import ai.openox.ox.runtime.LocalHost.Companion.INVALID_PARAMS
 import ai.openox.ox.runtime.LocalHost.Companion.LIST_PAGE
 import ai.openox.ox.runtime.LocalHost.Companion.MOCK
-import ai.openox.ox.runtime.LocalHost.Ending
 import ai.openox.ox.runtime.LocalHost.Run
 import ai.openox.ox.runtime.LocalHost.Session
-import ai.openox.ox.runtime.agent.llm.providers.MockModel
 import ai.openox.ox.runtime.services.string
 import android.content.Context
 import android.os.Build
 import androidx.core.content.edit
-import java.time.Instant
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -28,9 +25,9 @@ import kotlinx.serialization.json.add
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
+import ai.openox.ox.runtime.stopConversation
 
 internal fun LocalHost.remember(session: Session) = preferences.edit {
     putString("model.${session.number}", buildJsonObject {
@@ -38,53 +35,6 @@ internal fun LocalHost.remember(session: Session) = preferences.edit {
         put("modelId", session.choice.modelId)
         session.choice.effort?.let { put("effort", it) }
     }.toString())
-}
-
-internal suspend fun LocalHost.list(): JsonElement {
-    val rows = mutableListOf<JsonObject>()
-    var cursor: JsonElement = JsonNull
-    do {
-        val page = runtime.command(buildJsonObject {
-            put("action", "applicationList")
-            put("limit", LIST_PAGE)
-            put("listCursor", cursor)
-        }) as JsonObject
-        (page["items"] as? JsonArray).orEmpty().forEach { item -> row(item as JsonObject)?.let(rows::add) }
-        cursor = page["next"] ?: JsonNull
-    } while (cursor !is JsonNull)
-    return buildJsonObject { put("conversations", JsonArray(rows)) }
-}
-
-internal fun LocalHost.row(item: JsonObject): JsonObject? {
-    val number = ((item["reference"] as? JsonObject)?.get("conversationID") as? JsonPrimitive)?.intOrNull ?: return null
-    val at = (item["lastMessageAt"] as? JsonPrimitive)?.longOrNull?.let { Instant.ofEpochMilli(it).toString() } ?: return null
-    val session = sessions[number]
-    return buildJsonObject {
-        put("id", identifier(number))
-        put("title", (item["presentation"] as? JsonObject)?.text("title").orEmpty())
-        put("model", ((item["agent"] as? JsonObject)?.get("model") as? JsonObject)?.text("modelId") ?: MockModel.ID)
-        put("createdAt", at)
-        put("lastActivity", at)
-        put("active", false)
-        put("pinned", (item["favorite"] as? JsonPrimitive)?.booleanOrNull == true)
-        val status = status(session, (item["unread"] as? JsonPrimitive)?.booleanOrNull == true)
-        put("state", state(status))
-        put("status", status)
-    }
-}
-
-internal fun state(status: String): String = when {
-    status == "thinking" || status == "streaming" -> "running"
-    status.startsWith("awaiting.") -> "awaiting"
-    else -> status
-}
-
-internal fun LocalHost.status(session: Session?, unread: Boolean): String = when {
-    session?.running == true -> if (session.live.text().isEmpty()) "thinking" else "streaming"
-    session?.ending is Ending.Stopped -> "stopped"
-    session?.ending is Ending.Failed -> "failed"
-    unread -> "unread"
-    else -> "read"
 }
 
 internal suspend fun LocalHost.create(params: JsonObject, parent: Int? = null): JsonElement {
@@ -122,7 +72,7 @@ internal suspend fun LocalHost.create(params: JsonObject, parent: Int? = null): 
 }
 
 internal suspend fun LocalHost.delete(session: Session): JsonElement {
-    if (session.running) stop(session)
+    if (session.running) stopConversation(session)
     (session.run as? Run.Active)?.job?.join()
     runtime.command(buildJsonObject {
         put("action", "applicationDelete")

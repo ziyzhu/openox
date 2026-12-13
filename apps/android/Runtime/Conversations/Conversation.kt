@@ -4,13 +4,10 @@ import ai.openox.ox.android.remote.HostError
 import ai.openox.ox.diagnostics.OxLog
 import ai.openox.ox.runtime.LocalHost
 import ai.openox.ox.runtime.LocalHost.Companion.INVALID_PARAMS
-import ai.openox.ox.runtime.LocalHost.Companion.SETTLE_POLL_MS
 import ai.openox.ox.runtime.LocalHost.Companion.TITLE_LENGTH
 import ai.openox.ox.runtime.LocalHost.Ending
-import ai.openox.ox.runtime.LocalHost.Queued
 import ai.openox.ox.runtime.LocalHost.Run
 import ai.openox.ox.runtime.LocalHost.Session
-import ai.openox.ox.runtime.durable.abortSubmission
 import ai.openox.ox.runtime.durable.prepareDurableConversation
 import ai.openox.ox.runtime.durable.submit
 import ai.openox.ox.runtime.files.importAttachment
@@ -18,9 +15,7 @@ import android.content.Context
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -33,45 +28,13 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 
-internal suspend fun LocalHost.settle(queued: JsonObject): JsonElement {
-    val id = queued.text("conversationId") ?: return queued
-    while (true) {
-        val outcome = withContext(serial) {
-            val session = sessions[number(id) ?: return@withContext null] ?: return@withContext null
-            when {
-                session.prompt != null -> buildJsonObject {
-                    put("conversationId", id)
-                    put("outcome", "needsAttention")
-                }
-                session.running || session.queue.isNotEmpty() -> null
-                else -> buildJsonObject {
-                    put("conversationId", id)
-                    when (val ending = session.ending) {
-                        Ending.Stopped -> put("outcome", "cancelled")
-                        is Ending.Failed -> {
-                            put("outcome", "failed")
-                            put("error", ending.message)
-                        }
-                        null -> {
-                            put("outcome", "completed")
-                            put("text", session.messages.lastOrNull { it.text("role") == "assistant" }.text())
-                        }
-                    }
-                }
-            }
-        }
-        if (outcome != null) return outcome
-        delay(SETTLE_POLL_MS)
-    }
-}
-
 internal suspend fun LocalHost.send(session: Session, params: JsonObject): JsonElement {
     val argument = params.text("text").orEmpty()
     val uploads = (params["attachments"] as? JsonArray).orEmpty().map { it as? JsonObject ?: throw HostError.Rpc(INVALID_PARAMS, "invalid attachment") }
     if (uploads.size > MAX_ATTACHMENTS) throw HostError.Rpc(INVALID_PARAMS, "Attach at most $MAX_ATTACHMENTS files")
     val skill = params.text("skill")?.let { name -> skills.all.firstOrNull { it.name == name } ?: throw HostError.Rpc(INVALID_PARAMS, "unknown skill: $name") }
     val text = skill?.let { if (argument.isEmpty()) it.instructions else "${it.instructions}\n\n$argument" } ?: argument
-    if (text.isBlank() && uploads.isEmpty()) throw HostError.Rpc(INVALID_PARAMS, "provide a message")
+    if (text.isBlank() && uploads.isEmpty()) throw ai.openox.ox.runtime.ConversationControlError.MissingText.rpc()
     load(session)
     val attached = uploads.map { upload ->
         val name = upload.text("name")?.takeIf { it.isNotBlank() && it.length <= 240 } ?: throw HostError.Rpc(INVALID_PARAMS, "invalid attachment name")
@@ -80,11 +43,11 @@ internal suspend fun LocalHost.send(session: Session, params: JsonObject): JsonE
         importAttachment(session, name, bytes)
     }
     if (session.running) {
-        session.queue += Queued(UUID.randomUUID().toString().uppercase(), text, attached)
+        session.queue.append(ConversationSubmissionQueue.Submission(SubmissionID(), text, attached))
     } else {
         start(session, text, attached)
     }
-    OxLog.info("localHost.send", "conversation" to session.number, "chars" to text.length, "attachments" to attached.size, "skill" to skill?.name, "queued" to session.queue.size)
+    OxLog.info("localHost.send", "conversation" to session.number, "chars" to text.length, "attachments" to attached.size, "skill" to skill?.name, "queued" to session.queue.count)
     return buildJsonObject {
         put("conversationId", identifier(session.number))
         put("outcome", "queued")
@@ -107,7 +70,7 @@ internal suspend fun LocalHost.run(session: Session, text: String?, attachments:
     }
 
 private suspend fun LocalHost.runTurn(session: Session, text: String?, attachments: List<String>) {
-    if (session.remoteAgent != null) return runRemote(session, text, attachments)
+    if (session.agentRoute is AgentRoute.Remote) return runRemote(session, text, attachments)
     val started = System.nanoTime()
     var outcome = "failed"
     try {
@@ -116,10 +79,10 @@ private suspend fun LocalHost.runTurn(session: Session, text: String?, attachmen
         val receipt = result["receipt"] as? JsonObject
         session.messages = conversational(result["messages"])
         outcome = receipt?.text("status") ?: "unknown"
-        session.ending = when {
-            outcome == "done" -> null
-            receipt?.text("reason") == "aborted" -> Ending.Stopped
-            else -> Ending.Failed(receipt?.text("detail") ?: session.messages.lastOrNull()?.text("errorMessage") ?: "The reply did not finish")
+        session.ending = when (val run = ConversationRunOutcome.of(receipt, session.messages)) {
+            ConversationRunOutcome.Completed -> null
+            ConversationRunOutcome.Aborted -> Ending.Stopped
+            is ConversationRunOutcome.Failed -> Ending.Failed(run.message, run.kind)
         }
     } catch (error: CancellationException) {
         throw error
@@ -133,26 +96,10 @@ private suspend fun LocalHost.runTurn(session: Session, text: String?, attachmen
         settleModelSelectionChange(session, succeeded = session.ending == null)
         OxLog.info("localHost.run.finished", "conversation" to session.number, "outcome" to outcome, "durationMs" to (System.nanoTime() - started) / 1_000_000)
     }
-    val next = session.queue.firstOrNull() ?: return
+    val next = session.queue.next ?: return
     if (session.ending != null) return
-    session.queue = session.queue.drop(1)
+    session.queue.take(next.id)
     start(session, next.text, next.attachments)
-}
-
-internal suspend fun LocalHost.stop(session: Session): JsonElement {
-    val running = session.running
-    if (running && session.remoteAgent != null) {
-        session.queue = emptyList()
-        stopRemote(session)
-    } else if (running) {
-        session.queue = emptyList()
-        abortSubmission(session)
-    }
-    OxLog.info("localHost.stop", "conversation" to session.number, "wasRunning" to running)
-    return buildJsonObject {
-        put("conversationId", identifier(session.number))
-        put("wasRunning", running)
-    }
 }
 
 private const val MAX_ATTACHMENTS = 10

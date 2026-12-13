@@ -41,6 +41,7 @@ class MainActivity : ComponentActivity() {
         AppRegion.get(this).start()
         AppLocale.get(this).applyToInterface()
         lifecycle.addObserver(LogFile.flushObserver)
+        lifecycle.addObserver(ai.openox.ox.runtime.conversations.ConversationFeedback.observer)
         FolderPicker.attach(chooseFolder)
         ai.openox.ox.runtime.services.native.NativePermission.attach(requestPermissions)
         if (savedInstanceState == null) receive(intent)

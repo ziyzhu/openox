@@ -28,7 +28,6 @@ import ai.openox.ox.runtime.conversations.requireApproval
 import ai.openox.ox.runtime.conversations.create
 import ai.openox.ox.runtime.conversations.load
 import ai.openox.ox.runtime.conversations.save
-import ai.openox.ox.runtime.conversations.settle
 import ai.openox.ox.runtime.durable.AgentDatabase
 import ai.openox.ox.runtime.durable.AgentRuntime
 import ai.openox.ox.runtime.durable.AgentRuntimeException
@@ -111,7 +110,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonObject
-import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
@@ -119,6 +117,7 @@ import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import ai.openox.ox.runtime.conversations.detachForTermination
 
 class LocalHost private constructor(context: Context) : HostLink {
     internal sealed interface Run {
@@ -127,9 +126,8 @@ class LocalHost private constructor(context: Context) : HostLink {
     }
     internal sealed interface Ending {
         data object Stopped : Ending
-        data class Failed(val message: String) : Ending
+        data class Failed(val message: String, val kind: ai.openox.ox.runtime.agent.llm.LLMFailureKind? = null) : Ending
     }
-    internal class Queued(val id: String, val text: String, val attachments: List<String> = emptyList())
     internal class Prompt(
         val id: String,
         val text: String,
@@ -156,7 +154,7 @@ class LocalHost private constructor(context: Context) : HostLink {
         var interrupted: JsonObject? = null
         var run: Run = Run.Idle
         var ending: Ending? = null
-        var queue: List<Queued> = emptyList()
+        val queue = ai.openox.ox.runtime.conversations.ConversationSubmissionQueue()
         var prompt: Prompt? = null
         var followIntents: List<FollowIntent> = emptyList()
         var progress: List<Pair<Int, String>> = emptyList()
@@ -417,15 +415,9 @@ class LocalHost private constructor(context: Context) : HostLink {
         set(value) {
             connectionAccess.allowsConnections = value
         }
-    override suspend fun request(method: String, params: JsonObject, timeout: Duration): JsonElement = handle(method, params, fromApp = true)
+    override suspend fun request(method: String, params: JsonObject, timeout: Duration): JsonElement = serve(method, params, fromApp = true)
 
-    internal suspend fun requestFromNetwork(method: String, params: JsonObject): JsonElement = handle(method, params, fromApp = false)
-
-    private suspend fun handle(method: String, params: JsonObject, fromApp: Boolean): JsonElement {
-        val result = serve(method, params, fromApp)
-        val wait = method == "conversations.send" && (params["wait"] as? JsonPrimitive)?.booleanOrNull != false
-        return if (wait) settle(result as JsonObject) else result
-    }
+    internal suspend fun requestFromNetwork(method: String, params: JsonObject): JsonElement = serve(method, params, fromApp = false)
     override fun close() {
         OxLog.info("localHost.detached")
     }
@@ -433,7 +425,7 @@ class LocalHost private constructor(context: Context) : HostLink {
     internal fun shutdown() {
         server.close()
         scope.launch {
-            sessions.values.forEach { (it.run as? Run.Active)?.job?.cancel() }
+            sessions.values.forEach { detachForTermination(it) }
             if (profile.isCompleted && !profile.isCancelled) runCatching { runtime.command(buildJsonObject { put("action", "close") }) }
             runtime.close()
             OxLog.info("localHost.closed")
@@ -458,7 +450,6 @@ class LocalHost private constructor(context: Context) : HostLink {
         }
 
         val MOCK = Choice(MockModel.ID, MockModel.ID)
-        const val RPC_VERSION = 5
         const val LIST_PAGE = 100
         const val SETTLE_POLL_MS = 250L
         const val MOCK_TOKENS = 32_768
@@ -470,14 +461,5 @@ class LocalHost private constructor(context: Context) : HostLink {
         const val METHOD_NOT_FOUND = -32601
         const val INVALID_PARAMS = -32602
         const val INTERNAL_ERROR = -32603
-        val METHODS = listOf(
-            "profile.describe", "providers.list", "conversations.list", "conversations.new", "conversations.view", "conversations.usage", "conversations.send",
-            "conversations.stop", "conversations.respond", "conversations.setServices", "conversations.setModel", "services.list", "conversations.rename", "conversations.pin", "conversations.delete",
-            "conversations.get", "conversations.open", "profile.inspect", "profile.update", "logs.list", "skills.list", "repositories.list", "repositories.connectFolder", "repositories.disconnectFolder",
-            "conversations.branch", "conversations.edit", "conversations.retryFailed", "conversations.cancelQueued", "files.download", "files.list", "files.mount", "files.assign", "files.unmount",
-            "services.invoke", "services.evaluate", "services.refreshAuth", "services.sync", "vm.inspect", "vm.functions", "vm.call", "vm.eval",
-            "agents.list", "agents.add", "agents.remove", "agents.conversations",
-            "conversations.repositoryStatus", "conversations.repositoryDiff", "conversations.repositorySwitch",
-        )
     }
 }

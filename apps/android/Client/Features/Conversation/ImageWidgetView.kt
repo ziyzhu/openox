@@ -62,17 +62,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import ai.openox.ox.runtime.conversations.WidgetMediaSource
 
 /** An image from a conversation file or an https URL, shown inline and opened full screen with zoom, as iOS ImageWidgetView. */
 @Composable
-fun ImageWidgetView(source: MediaSource, modifier: Modifier = Modifier, layout: ImageWidgetView.Layout = ImageWidgetView.Layout.Fit) {
+fun ImageWidgetView(source: WidgetMediaSource, modifier: Modifier = Modifier, layout: ImageWidgetView.Layout = ImageWidgetView.Layout.Fit) {
     val resolver = LocalConversationFileResolver.current
     var state by remember(source) { mutableStateOf<ImageWidgetView.LoadState>(ImageWidgetView.LoadState.Loading) }
     var retry by remember(source) { mutableIntStateOf(0) }
     var preview by remember { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(source, retry) {
         state = ImageWidgetView.LoadState.Loading
-        val kind = if (source is MediaSource.Artifact) "file" else "remote"
+        val kind = if (source is WidgetMediaSource.Artifact) "file" else "remote"
         state = try {
             val data = ImageWidgetView.data(source, resolver)
             val bitmap = withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(data, 0, data.size) } ?: throw IllegalArgumentException("Unsupported image")
@@ -86,8 +87,8 @@ fun ImageWidgetView(source: MediaSource, modifier: Modifier = Modifier, layout: 
         }
     }
     val openTag = when (source) {
-        is MediaSource.Artifact -> "conversation.message.file.${source.file.name}"
-        is MediaSource.Remote -> "conversation.message.image.open"
+        is WidgetMediaSource.Artifact -> "conversation.message.file.${source.file.name}"
+        is WidgetMediaSource.Remote -> "conversation.message.image.open"
     }
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
         when (val current = state) {
@@ -131,9 +132,9 @@ object ImageWidgetView {
 
     private val http by lazy { OkHttpClient.Builder().callTimeout(30, TimeUnit.SECONDS).build() }
 
-    suspend fun data(source: MediaSource, resolver: ConversationFileResolver?): ByteArray = when (source) {
-        is MediaSource.Artifact -> (resolver ?: throw IllegalStateException("No conversation")).read(source.file)
-        is MediaSource.Remote -> withContext(Dispatchers.IO) {
+    suspend fun data(source: WidgetMediaSource, resolver: ConversationFileResolver?): ByteArray = when (source) {
+        is WidgetMediaSource.Artifact -> (resolver ?: throw IllegalStateException("No conversation")).read(source.file)
+        is WidgetMediaSource.Remote -> withContext(Dispatchers.IO) {
             if (!source.url.startsWith("https://")) throw IllegalArgumentException("Only https images load")
             http.newCall(Request.Builder().url(source.url).build()).execute().use { response ->
                 if (!response.isSuccessful || response.request.url.scheme != "https") throw IllegalStateException("HTTP ${response.code}")

@@ -56,7 +56,7 @@ internal suspend fun NativeServiceOperations.composeMessage(conversation: Int, o
         else -> emptyList()
     }
     val body = opts.text("body")?.trim()
-    if (!MessageComposer.canSend(context)) throw ai.openox.ox.runtime.vm.OxFunctionError("unavailable", "This device can't send text messages.")
+    if (!MessageComposer.canSend(context)) throw ai.openox.ox.runtime.vm.OxFunctionError("unavailable", ai.openox.ox.runtime.conversations.MessageComposeError.Unavailable.errorDescription)
     val recipients = queries.flatMap { query ->
         if (query.all { it in "+0123456789 ()-." } && query.count(Char::isDigit) >= 5) listOf(query)
         else provider { contacts.resolve(query) }.map { it.number }.distinct().takeIf { it.size == 1 }.orEmpty()

@@ -6,6 +6,8 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import ai.openox.ox.runtime.conversations.WidgetMediaSource
+import ai.openox.ox.runtime.conversations.ShovelerCard
 
 sealed interface TranscriptItem {
     val id: String
@@ -31,19 +33,12 @@ sealed interface AgentPart {
     data class Text(val markdown: String) : AgentPart
     data class Progress(val text: String) : AgentPart
     data class File(val file: FileRef) : AgentPart
-    data class Image(val source: MediaSource) : AgentPart
-    data class Video(val source: MediaSource) : AgentPart
+    data class Image(val source: WidgetMediaSource) : AgentPart
+    data class Video(val source: WidgetMediaSource) : AgentPart
     data class Shoveler(val cards: List<ShovelerCard>) : AgentPart
     data class Skill(val skill: SkillSummary) : AgentPart
     data class Widget(val kind: String) : AgentPart
 }
-
-sealed interface MediaSource {
-    data class Remote(val url: String) : MediaSource
-    data class Artifact(val file: FileRef) : MediaSource
-}
-
-data class ShovelerCard(val image: String?, val title: String?, val description: String?, val badge: String?, val artifact: FileRef?)
 
 data class SkillSummary(val name: String, val description: String, val instructions: String, val ownerId: String) {
     val id: String get() = "$ownerId:$name"
@@ -124,9 +119,9 @@ object Transcript {
         return AgentPart.Widget(item.keys.firstOrNull() ?: "content")
     }
 
-    private fun media(source: JsonObject): MediaSource? = when (source.string("type")) {
-        "remote" -> source.string("url")?.let(MediaSource::Remote)
-        "artifact" -> artifact(source["artifact"])?.let(MediaSource::Artifact)
+    private fun media(source: JsonObject): WidgetMediaSource? = when (source.string("type")) {
+        "remote" -> source.string("url")?.let(WidgetMediaSource::Remote)
+        "artifact" -> artifact(source["artifact"])?.let(WidgetMediaSource::Artifact)
         else -> null
     }
 

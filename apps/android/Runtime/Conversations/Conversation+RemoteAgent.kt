@@ -121,9 +121,9 @@ internal suspend fun LocalHost.runRemote(session: Session, text: String?, attach
         OxLog.info("conversation.remote.finished", "conversation" to session.number, "endpoint" to binding.endpoint, "outcome" to outcome,
             "durationMs" to (System.nanoTime() - started) / 1_000_000)
     }
-    val next = session.queue.firstOrNull() ?: return
+    val next = session.queue.next ?: return
     if (session.ending != null) return
-    session.queue = session.queue.drop(1)
+    session.queue.take(next.id)
     start(session, next.text, next.attachments)
 }
 

@@ -1,9 +1,6 @@
 package ai.openox.ox.runtime
 
-import ai.openox.ox.android.remote.HostError
 import ai.openox.ox.runtime.LocalHost
-import ai.openox.ox.diagnostics.LogContext
-import ai.openox.ox.diagnostics.LogRequest
 import ai.openox.ox.diagnostics.OxLog
 import java.io.BufferedInputStream
 import java.io.EOFException
@@ -19,8 +16,6 @@ import java.net.Socket
 import java.security.MessageDigest
 import java.util.Base64
 import java.util.concurrent.atomic.AtomicInteger
-import kotlin.time.Duration.Companion.minutes
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -29,16 +24,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonNull
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.put
-import kotlinx.serialization.json.putJsonObject
 
 class ProfileServer(private val host: LocalHost, private val loopback: Boolean, private val port: Int = DEFAULT_PORT) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -185,7 +170,7 @@ class ProfileServer(private val host: LocalHost, private val loopback: Boolean, 
                     if (pending.incrementAndGet() > MAX_PENDING) throw IllegalStateException("Profile request limit exceeded")
                     scope.launch {
                         try {
-                            respond(data)?.let { reply ->
+                            ai.openox.ox.runtime.rpc.ProfileRPC.handle(data, host)?.let { reply ->
                                 try {
                                     frames.send(OPCODE_TEXT, reply.toByteArray())
                                 } catch (error: java.io.IOException) {
@@ -199,69 +184,6 @@ class ProfileServer(private val host: LocalHost, private val loopback: Boolean, 
                 }
                 else -> throw IllegalStateException("Unsupported WebSocket opcode ${frame.opcode}")
             }
-        }
-    }
-
-    private suspend fun respond(data: String): String? {
-        val value = runCatching { json.parseToJsonElement(data) }.getOrNull() ?: return failure(null, PARSE_ERROR, "Parse error")
-        if (value is JsonArray) {
-            if (value.isEmpty() || value.size > MAX_BATCH) return failure(null, INVALID_REQUEST, "Invalid Request")
-            val responses = value.mapNotNull { request(it) }
-            return if (responses.isEmpty()) null else JsonArray(responses).toString()
-        }
-        return request(value)?.toString()
-    }
-
-    private suspend fun request(value: JsonElement): JsonElement? {
-        val request = value as? JsonObject
-        val method = (request?.get("method") as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
-        val id = request?.get("id")
-        if (request == null || (request["jsonrpc"] as? JsonPrimitive)?.contentOrNull != "2.0" || method == null || !validId(id)) {
-            return failureObject(null, INVALID_REQUEST, "Invalid Request")
-        }
-        val params = when (val raw = request["params"]) {
-            null, JsonArray(emptyList()) -> JsonObject(emptyMap())
-            is JsonObject -> raw
-            else -> return id?.let { failureObject(it, INVALID_PARAMS_CODE, "Parameters must be an object") }
-        }
-        val logRequest = (id as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content?.take(64)?.let(::LogRequest)
-        val started = System.nanoTime()
-        val response = LogContext.withRequest(logRequest) {
-            try {
-                val result = host.requestFromNetwork(method, params)
-                buildJsonObject {
-                    put("jsonrpc", "2.0")
-                    put("id", id ?: JsonNull)
-                    put("result", result)
-                }
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: HostError.Rpc) {
-                failed(method, error.code, error, started)
-                failureObject(id, error.code, error.message ?: "Request failed")
-            } catch (error: Exception) {
-                failed(method, INTERNAL_ERROR, error, started)
-                failureObject(id, INTERNAL_ERROR, error.message ?: "Request failed")
-            }
-        }
-        logRequest?.finish()
-        return if (id == null) null else response
-    }
-
-    private fun failed(method: String, code: Int, error: Exception, started: Long) {
-        OxLog.warning("ProfileRPC.failed", error, "method" to method, "code" to code, "durationMs" to (System.nanoTime() - started) / 1_000_000)
-    }
-
-    private fun validId(id: JsonElement?): Boolean = id == null || id is JsonNull || (id is JsonPrimitive && (id.isString || id.content.toDoubleOrNull() != null))
-
-    private fun failure(id: JsonElement?, code: Int, message: String) = failureObject(id, code, message).toString()
-
-    private fun failureObject(id: JsonElement?, code: Int, message: String) = buildJsonObject {
-        put("jsonrpc", "2.0")
-        put("id", id ?: JsonNull)
-        putJsonObject("error") {
-            put("code", code)
-            put("message", message)
         }
     }
 
@@ -347,13 +269,6 @@ class ProfileServer(private val host: LocalHost, private val loopback: Boolean, 
         const val OPCODE_CLOSE = 0x8
         const val OPCODE_PING = 0x9
         const val OPCODE_PONG = 0xA
-        const val PARSE_ERROR = -32700
-        const val INVALID_PARAMS_CODE = -32602
-        const val MAX_BATCH = 64
-        const val INVALID_REQUEST = -32600
-        const val INTERNAL_ERROR = -32603
-        val REQUEST_TIMEOUT = 10.minutes
-        val json = Json { ignoreUnknownKeys = true }
 
         fun isTailscale(address: InetAddress): Boolean {
             val bytes = address.address

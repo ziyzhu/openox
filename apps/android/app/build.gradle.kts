@@ -126,6 +126,9 @@ abstract class AgentBundleTask : DefaultTask() {
     abstract val validation: RegularFileProperty
 
     @get:InputFile
+    abstract val harnessStorage: RegularFileProperty
+
+    @get:InputFile
     abstract val runtime: RegularFileProperty
 
     @get:InputFile
@@ -163,6 +166,7 @@ abstract class AgentBundleTask : DefaultTask() {
         val decoded = groovy.json.JsonSlurper().parseText("[" + literal.replace(Regex("\\\\u\\{([0-9a-fA-F]{4})\\}"), "\\\\u$1") + "]") as List<*>
         target.resolve("standard-service-actions.json").writeText(decoded.single() as String)
         harness.get().asFile.copyTo(target.resolve("harness.js"), overwrite = true)
+        harnessStorage.get().asFile.copyTo(target.resolve("harness-storage.js"), overwrite = true)
         prompts.get().asFile.copyTo(target.resolve("prompts.js"), overwrite = true)
         extraction.get().asFile.copyTo(target.resolve("web-extraction.js"), overwrite = true)
         providers.get().asFile.copyTo(target.resolve("providers.json"), overwrite = true)
@@ -180,6 +184,7 @@ abstract class AgentBundleTask : DefaultTask() {
 
 val agentBundle = tasks.register<AgentBundleTask>("agentBundle") {
     harness.set(rootProject.layout.projectDirectory.file("../shared/Resources/PiDurable.bundle/harness.js"))
+    harnessStorage.set(rootProject.layout.projectDirectory.file("../shared/Resources/PiDurable.bundle/harness-storage.js"))
     prompts.set(rootProject.layout.projectDirectory.file("../shared/Resources/PiDurable.bundle/prompts.js"))
     extraction.set(rootProject.layout.projectDirectory.file("../shared/Resources/PiDurable.bundle/web-extraction.js"))
     providers.set(rootProject.layout.projectDirectory.file("../shared/Runtime/ModelProviders/providers.json"))
