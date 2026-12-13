@@ -35,7 +35,7 @@ class XAISubscriptionAccount(keys: ProviderKeys, private val http: OkHttpClient)
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            OxLog.error("xaiAccount.validToken.refreshFailed", "message" to error.message?.take(2_048))
+            OxLog.error("xaiAccount.validToken.refreshFailed", error)
             if (forceRefresh) throw error
             current()?.accessToken ?: throw XAIError("Not logged in to xAI")
         }

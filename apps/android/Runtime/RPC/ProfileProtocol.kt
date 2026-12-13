@@ -71,8 +71,7 @@ internal suspend fun LocalHost.serve(method: String, params: JsonObject, fromApp
             "repositories.connectFolder" -> handleConnectRepositoryFolder(params)
             "repositories.disconnectFolder" -> handleDisconnectRepositoryFolder(params)
             "conversations.branch" -> handleBranchConversation(session(params), params)
-            "conversations.retry" -> handleRerunConversation(session(params), params, null, "retry")
-            "conversations.edit" -> handleRerunConversation(session(params), params, params.text("text") ?: throw HostError.Rpc(INVALID_PARAMS, "provide a message"), "edit")
+            "conversations.edit" -> handleEditConversation(session(params), params, params.text("text") ?: throw HostError.Rpc(INVALID_PARAMS, "provide a message"))
             "conversations.retryFailed" -> handleRetryFailedConversation(session(params))
             "conversations.cancelQueued" -> handleCancelQueuedConversation(session(params), params)
             "files.download" -> handleDownloadFile(params)
@@ -98,7 +97,7 @@ internal suspend fun LocalHost.serve(method: String, params: JsonObject, fromApp
     } catch (error: HostError) {
         throw error
     } catch (error: Exception) {
-        OxLog.warning("localHost.request.failed", "method" to method, "message" to error.message)
+        OxLog.warning("localHost.request.failed", error, "method" to method)
         throw HostError.Rpc(INTERNAL_ERROR, error.message?.lineSequence()?.firstOrNull() ?: "The on-device Host failed")
     }
 }

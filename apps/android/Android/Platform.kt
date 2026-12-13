@@ -120,7 +120,7 @@ class Platform(
                         val name = displayName(uri)
                         val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return@runCatching null
                         if (bytes.size > MAX_UPLOAD) null else name to bytes
-                    }.onFailure { OxLog.warning("attachments.read.failed", "error" to it.javaClass.simpleName, "message" to it.message) }.getOrNull()
+                    }.onFailure { OxLog.warning("attachments.read.failed", it) }.getOrNull()
                 }
             }
             if (files.size < uris.size) error(context.getString(R.string.attachment_skipped))

@@ -2,6 +2,8 @@ package ai.openox.ox.runtime
 
 import ai.openox.ox.android.remote.HostError
 import ai.openox.ox.runtime.LocalHost
+import ai.openox.ox.diagnostics.LogContext
+import ai.openox.ox.diagnostics.LogRequest
 import ai.openox.ox.diagnostics.OxLog
 import java.io.BufferedInputStream
 import java.io.EOFException
@@ -110,7 +112,7 @@ class ProfileServer(private val host: LocalHost, private val loopback: Boolean, 
         OxLog.info("profileServer.ready", "address" to address.hostAddress, "port" to port)
         server
     } catch (error: Exception) {
-        OxLog.warning("profileServer.failed", "address" to address.hostAddress, "port" to port, "message" to error.message)
+        OxLog.warning("profileServer.failed", error, "address" to address.hostAddress, "port" to port)
         null
     }
 
@@ -135,7 +137,7 @@ class ProfileServer(private val host: LocalHost, private val loopback: Boolean, 
                 try {
                     serve(socket)
                 } catch (error: Exception) {
-                    if (error !is EOFException) OxLog.warning("profileServer.connection.failed", "message" to error.message)
+                    if (error !is EOFException) OxLog.warning("profileServer.connection.failed", error)
                 } finally {
                     synchronized(clients) { clients.remove(socket) }
                     runCatching { socket.close() }
@@ -222,21 +224,32 @@ class ProfileServer(private val host: LocalHost, private val loopback: Boolean, 
             is JsonObject -> raw
             else -> return id?.let { failureObject(it, INVALID_PARAMS_CODE, "Parameters must be an object") }
         }
-        val response = try {
-            val result = host.requestFromNetwork(method, params)
-            buildJsonObject {
-                put("jsonrpc", "2.0")
-                put("id", id ?: JsonNull)
-                put("result", result)
+        val logRequest = (id as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content?.take(64)?.let(::LogRequest)
+        val started = System.nanoTime()
+        val response = LogContext.withRequest(logRequest) {
+            try {
+                val result = host.requestFromNetwork(method, params)
+                buildJsonObject {
+                    put("jsonrpc", "2.0")
+                    put("id", id ?: JsonNull)
+                    put("result", result)
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: HostError.Rpc) {
+                failed(method, error.code, error, started)
+                failureObject(id, error.code, error.message ?: "Request failed")
+            } catch (error: Exception) {
+                failed(method, INTERNAL_ERROR, error, started)
+                failureObject(id, INTERNAL_ERROR, error.message ?: "Request failed")
             }
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: HostError.Rpc) {
-            failureObject(id, error.code, error.message ?: "Request failed")
-        } catch (error: Exception) {
-            failureObject(id, INTERNAL_ERROR, error.message ?: "Request failed")
         }
+        logRequest?.finish()
         return if (id == null) null else response
+    }
+
+    private fun failed(method: String, code: Int, error: Exception, started: Long) {
+        OxLog.warning("ProfileRPC.failed", error, "method" to method, "code" to code, "durationMs" to (System.nanoTime() - started) / 1_000_000)
     }
 
     private fun validId(id: JsonElement?): Boolean = id == null || id is JsonNull || (id is JsonPrimitive && (id.isString || id.content.toDoubleOrNull() != null))

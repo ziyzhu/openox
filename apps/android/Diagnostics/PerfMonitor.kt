@@ -69,9 +69,13 @@ object PerfMonitor {
         if (task != null) return
         val application = context.applicationContext
         val power = application.getSystemService(PowerManager::class.java)
+        val memory = android.app.ActivityManager.MemoryInfo().also { application.getSystemService(android.app.ActivityManager::class.java).getMemoryInfo(it) }
         OxLog.info(
-            "perf.start", "version" to BuildConfig.VERSION_NAME, "build" to BuildConfig.VERSION_CODE,
-            "cores" to Runtime.getRuntime().availableProcessors(), "thermal" to thermalName(power.currentThermalStatus), "lowPower" to power.isPowerSaveMode,
+            "App.launch", "launch" to OxLog.launchID, "version" to BuildConfig.VERSION_NAME, "build" to BuildConfig.VERSION_CODE,
+            "host" to ai.openox.ox.platform.Device.HOST_KIND, "mode" to ai.openox.ox.platform.Device.hostMode,
+            "os" to "Android_${android.os.Build.VERSION.RELEASE}_(SDK_${android.os.Build.VERSION.SDK_INT})", "machine" to android.os.Build.MODEL.replace(' ', '_'),
+            "cores" to Runtime.getRuntime().availableProcessors(), "memoryMB" to memory.totalMem / 1_048_576,
+            "thermal" to thermalName(power.currentThermalStatus), "lowPower" to power.isPowerSaveMode,
         )
         watchMemoryPressure(application)
         watchProcessInfo(application, power)

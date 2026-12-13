@@ -35,7 +35,6 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.SubdirectoryArrowRight
@@ -119,7 +118,6 @@ data class MessageActions(
     val share: (String) -> Unit,
     val edit: ((TranscriptItem.UserText) -> Unit)?,
     val branch: ((TranscriptItem.AgentContent) -> Unit)?,
-    val retry: ((TranscriptItem.AgentContent) -> Unit)?,
 )
 
 @Composable
@@ -209,7 +207,6 @@ private fun AgentContent(item: TranscriptItem.AgentContent, turnEnd: Boolean, li
                 ActionIcon(Icons.Outlined.ContentCopy, stringResource(R.string.copy), "conversation.message.copy.${item.id}") { actions.copy(text) }
                 ActionIcon(Icons.Outlined.Share, stringResource(R.string.share), "conversation.message.share.${item.id}") { actions.share(text) }
                 actions.branch?.let { branch -> ActionIcon(Icons.AutoMirrored.Outlined.CallSplit, stringResource(R.string.branch), "conversation.message.branch.${item.id}") { branch(item) } }
-                actions.retry?.let { retry -> ActionIcon(Icons.Outlined.Refresh, stringResource(R.string.retry_reply), "conversation.message.retry.${item.id}") { retry(item) } }
             }
         }
     }

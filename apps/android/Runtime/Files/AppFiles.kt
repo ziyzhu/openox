@@ -231,13 +231,9 @@ internal class AppFiles(private val host: LocalHost) {
             putJsonObject("resolved") {
                 put("action", action)
                 put("source", source)
-                put("policy", configuration.policy(action, Actions.defaultPolicy(action)).raw)
-                put("inheritedFrom", when {
-                    configuration.actions[action] != null -> "action"
-                    configuration.sources[source] != null -> "source"
-                    configuration.defaultPolicy != null -> "default"
-                    else -> "actionDefault"
-                })
+                val (policy, origin) = configuration.resolve(action, Actions.defaultPolicy(action))
+                put("policy", policy.raw)
+                put("inheritedFrom", origin.raw)
             }
             putJsonArray("overrides") {
                 configuration.sources[source]?.let { policy ->
@@ -359,6 +355,11 @@ internal class AppFiles(private val host: LocalHost) {
                     put("category", entry.category)
                     put("message", message)
                     put("truncated", entry.message.length > 2_048)
+                    entry.correlation.launch?.let { put("launch", it) }
+                    entry.correlation.conversation?.let { put("conversation", it) }
+                    entry.correlation.turn?.let { put("turn", it) }
+                    entry.correlation.request?.let { put("request", it) }
+                    entry.error?.let { put("error", it.summary.take(1_024)) }
                 }.toString()).append('\n')
                 if (builder.length > MAX_READ) throw IllegalStateException("Diagnostic view exceeds its safety limit")
             }

@@ -271,16 +271,15 @@ extension ProfileProtocol {
     }
 
     @MainActor
-    static func handleRerunConversation(
-        _ command: String,
+    static func handleEditConversation(
         conversationId: String,
         blockId: String,
-        text: String?,
+        text: String,
         conversationManager: ConversationManager,
         reply: ProfileRPC.Reply
     ) {
-        clientConversation(command, conversationId, manager: conversationManager, reply: reply) { conversation in
-            guard let result = await conversation.rerun(at: try uuid(blockId, "block"), replacingText: text) else {
+        clientConversation("conversations.edit", conversationId, manager: conversationManager, reply: reply) { conversation in
+            guard let result = await conversation.editAndRerun(at: try uuid(blockId, "block"), newText: text) else {
                 throw RuntimeError.bridge("cannot rerun from block \(blockId)")
             }
             reply.success(ConversationIDResult(conversationId: try await settledID(result.replacement)))

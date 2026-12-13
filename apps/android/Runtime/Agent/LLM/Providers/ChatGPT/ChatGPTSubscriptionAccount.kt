@@ -99,7 +99,7 @@ class ChatGptAccount(private val keys: ProviderKeys, private val preferences: Sh
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            OxLog.warning("chatgpt.signIn.failed", "message" to error.message?.take(200))
+            OxLog.warning("chatgpt.signIn.failed", error)
             throw if (error is ChatGptFailure) error else ChatGptFailure("ChatGPT sign-in failed: ${error.message ?: error.javaClass.simpleName}")
         } finally {
             current.value = resting()
@@ -142,7 +142,7 @@ class ChatGptAccount(private val keys: ProviderKeys, private val preferences: Sh
                 ?: throw ChatGptFailure("ChatGPT did not publish a valid revocation endpoint")
             val form = FormBody.Builder().add("token", tokens.refreshToken).add("token_type_hint", "refresh_token").add("client_id", tokens.clientId).build()
             send(Request.Builder().url(endpoint).post(form).build()).use { check(it.code == 200) { "HTTP ${it.code}" } }
-        }.onFailure { OxLog.warning("chatgpt.revoke.unconfirmed", "message" to it.message?.take(120)) }
+        }.onFailure { OxLog.warning("chatgpt.revoke.unconfirmed", it) }
     }
 
     private fun resting(): State = stored()?.takeIf { it.usable }?.let { State.SignedIn(it.email) } ?: State.SignedOut
@@ -198,7 +198,7 @@ class ChatGptAccount(private val keys: ProviderKeys, private val preferences: Sh
             try {
                 return withContext(Dispatchers.IO) { http.newCall(request).execute() }
             } catch (error: IOException) {
-                OxLog.warning("chatgpt.network.failed", "host" to request.url.host, "attempt" to attempt, "message" to error.message?.take(120))
+                OxLog.warning("chatgpt.network.failed", error, "host" to request.url.host, "attempt" to attempt)
                 if (attempt == ATTEMPTS) throw ChatGptFailure("Could not reach ChatGPT: ${error.message ?: error.javaClass.simpleName}. Check the connection and try again.")
                 delay(RETRY_MS * attempt)
                 attempt += 1

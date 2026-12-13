@@ -189,7 +189,7 @@ class HostViewModel(application: Application) : AndroidViewModel(application) {
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                OxLog.warning("$event.failed", "domain" to service.domain, "message" to error.message)
+                OxLog.warning("$event.failed", error, "domain" to service.domain)
                 _events.send(HostEvent.Toast(error.message ?: "Something went wrong", error = true))
             }
         }
@@ -213,7 +213,7 @@ class HostViewModel(application: Application) : AndroidViewModel(application) {
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                OxLog.warning("$method.failed", "message" to error.message)
+                OxLog.warning("$method.failed", error)
             }
         }
     }
@@ -227,7 +227,7 @@ class HostViewModel(application: Application) : AndroidViewModel(application) {
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                OxLog.warning("$event.failed", "message" to error.message)
+                OxLog.warning("$event.failed", error)
                 _events.send(HostEvent.Toast(error.message ?: "Something went wrong", error = true))
             }
             loadConversations(client)
@@ -268,7 +268,7 @@ class HostViewModel(application: Application) : AndroidViewModel(application) {
                 throw error
             } catch (error: Exception) {
                 client.close()
-                OxLog.warning("host.connect.failed", "endpoint" to endpoint, "message" to error.message)
+                OxLog.warning("host.connect.failed", error, "endpoint" to endpoint)
                 _host.value = HostState.Failed(endpoint, error.message ?: "Could not reach the Host")
             }
         }

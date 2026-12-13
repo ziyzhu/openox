@@ -409,7 +409,7 @@ class SettingsViewModel(private val client: HostClient) : ViewModel() {
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                OxLog.warning("$event.failed", "message" to error.message)
+                OxLog.warning("$event.failed", error)
                 Loadable.Failed(error.message ?: "Could not load")
             }
         }
@@ -423,7 +423,7 @@ class SettingsViewModel(private val client: HostClient) : ViewModel() {
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                OxLog.warning("$event.failed", "message" to error.message)
+                OxLog.warning("$event.failed", error)
                 _messages.send(error.message ?: "Something went wrong")
             }
         }

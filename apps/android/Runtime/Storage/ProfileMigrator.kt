@@ -52,7 +52,7 @@ object ProfileMigrator {
             merge(stage, profile.root)
             OxLog.info("storage.fresh.published", "profile" to profile.id)
         } catch (error: Exception) {
-            OxLog.error("storage.fresh.failed", "profile" to profile.id, "message" to error.message)
+            OxLog.error("storage.fresh.failed", error, "profile" to profile.id)
             throw error
         } finally {
             stage.parentFile?.deleteRecursively()

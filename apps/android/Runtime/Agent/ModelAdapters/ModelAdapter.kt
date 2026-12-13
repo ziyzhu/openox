@@ -18,7 +18,7 @@ object ModelAdapterPipeline {
         var transformed = messages
         for (adapter in listOf(ToolExchangeAdapter(), FileReferenceAdapter(wireProtocol))) {
             val next = runCatching { adapter.transform(transformed, model) }.getOrElse {
-                OxLog.error("modelAdapter.failed", "adapter" to adapter.id, "model" to model.id, "message" to it.message)
+                OxLog.error("modelAdapter.failed", it, "adapter" to adapter.id, "model" to model.id)
                 return transformed
             } ?: continue
             transformed = next

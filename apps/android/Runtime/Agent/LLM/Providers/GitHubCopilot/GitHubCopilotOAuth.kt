@@ -69,7 +69,7 @@ object GitHubCopilotOAuth {
                 val available = try {
                     availableModelIDs(http, token)
                 } catch (error: GitHubCopilotError) {
-                    OxLog.warning("githubCopilot.models.unavailable", "message" to error.message)
+                    OxLog.warning("githubCopilot.models.unavailable", error)
                     null
                 }
                 return GitHubCopilotTokens(token, accountLabel(http, token), available)

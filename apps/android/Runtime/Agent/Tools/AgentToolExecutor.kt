@@ -42,7 +42,7 @@ object AgentToolExecutor {
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            OxLog.error("executeTool.threw", "tool" to name, "id" to callId, "message" to error.message)
+            OxLog.error("executeTool.threw", error, "tool" to name, "id" to callId)
             errorResult(error.message ?: "The tool failed")
         }
         val changed = after?.invoke(call, result) ?: return result

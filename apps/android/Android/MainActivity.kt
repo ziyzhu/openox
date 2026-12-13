@@ -36,7 +36,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         OxLog.attach(filesDir)
         Device.attach(this)
-        OxLog.info("device.launch", "id" to Device.id, "internal" to Device.isInternal)
+        OxLog.info("device.identity", "id" to Device.id, "internal" to Device.isInternal)
         PerfMonitor.start(this)
         AppRegion.get(this).start()
         AppLocale.get(this).applyToInterface()

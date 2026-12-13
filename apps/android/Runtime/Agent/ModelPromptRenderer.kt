@@ -27,7 +27,7 @@ object ModelPromptRenderer {
                 engine.evaluate<String>("String(OxPrompts.${method.raw}($input))", "ox-trusted://render.js")
             }
         } catch (error: Exception) {
-            OxLog.error("promptRenderer.failed", "method" to method.raw, "message" to error.message)
+            OxLog.error("promptRenderer.failed", error, "method" to method.raw)
             throw error
         }
     }

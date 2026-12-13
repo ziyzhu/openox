@@ -25,7 +25,7 @@ internal fun Repository.deleteLocalService(id: String): Repository.ServiceKind {
         }
         staging.deleteRecursively()
     } catch (error: Exception) {
-        OxLog.error("repository.local.delete.failed", "id" to service.rawValue, "message" to error.message)
+        OxLog.error("repository.local.delete.failed", error, "id" to service.rawValue)
         configuration = originalConfiguration
         runCatching { saveConfiguration() }
         runCatching { Repository.writePackage(original, localRoot) }

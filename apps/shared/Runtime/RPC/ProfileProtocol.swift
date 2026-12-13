@@ -75,12 +75,9 @@ enum ProfileProtocol {
         case .pinConversation: handlePinConversation(try decode(PinConversationRequest.self), conversationManager: conversations, reply: reply)
         case .deleteConversation: handleDeleteConversation(try decode(ConversationIDRequest.self), conversationManager: conversations, reply: reply)
         case .branchConversation: handleBranchConversation(try decode(ConversationBlockRequest.self), conversationManager: conversations, reply: reply)
-        case .retryConversation:
-            let request = try decode(ConversationBlockRequest.self)
-            handleRerunConversation("conversations.retry", conversationId: request.conversationId, blockId: request.blockId, text: nil, conversationManager: conversations, reply: reply)
         case .editConversation:
             let request = try decode(EditConversationRequest.self)
-            handleRerunConversation("conversations.edit", conversationId: request.conversationId, blockId: request.blockId, text: request.text, conversationManager: conversations, reply: reply)
+            handleEditConversation(conversationId: request.conversationId, blockId: request.blockId, text: request.text, conversationManager: conversations, reply: reply)
         case .retryFailedConversation: handleRetryFailedConversation(try decode(ConversationIDRequest.self), conversationManager: conversations, reply: reply)
         case .cancelQueuedConversation: handleCancelQueuedConversation(try decode(ConversationBlockRequest.self), conversationManager: conversations, reply: reply)
         case .setConversationServices: handleSetConversationServices(try decode(ConversationServicesRequest.self), conversationManager: conversations, serviceManager: services, reply: reply)

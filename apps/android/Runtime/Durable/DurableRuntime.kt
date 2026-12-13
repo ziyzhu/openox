@@ -111,7 +111,7 @@ class AgentRuntime(
         inbox.send(STOP)
         current.pump.join()
         current.engine.close()
-        scope.launch(native) { runCatching { database.close() }.onFailure { OxLog.error("agent.database.close.failed", "message" to it.message) } }.join()
+        scope.launch(native) { runCatching { database.close() }.onFailure { OxLog.error("agent.database.close.failed", it) } }.join()
         scope.cancel()
         javascript.close()
         native.close()
@@ -224,7 +224,7 @@ class AgentRuntime(
                 deliver(id, JsonNull, "Native operation cancelled")
                 throw error
             } catch (error: Exception) {
-                OxLog.warning("agent.native.failed", "method" to method, "message" to error.message)
+                OxLog.warning("agent.native.failed", error, "method" to method)
                 deliver(id, JsonNull, error.message ?: error.javaClass.simpleName)
             } finally {
                 tasks.remove(id)

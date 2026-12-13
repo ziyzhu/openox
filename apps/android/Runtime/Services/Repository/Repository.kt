@@ -93,7 +93,7 @@ class Repository(
         }
     }
 
-    data class Package(val version: Int, val name: String, val contentHash: String?, val services: List<ServiceID>, val skills: List<String> = emptyList()) {
+    data class Package(val version: Int, val name: String, val contentHash: String?, val services: List<ServiceID>, val skills: List<String> = emptyList(), val validators: List<String>? = null) {
         fun json(): String = buildString {
             val encode = { value: String -> JsonPrimitive(value).toString().replace("\\/", "/") }
             append("{\n")
@@ -101,6 +101,7 @@ class Repository(
             append("  \"name\" : ${encode(name)},\n")
             append("  \"services\" : ${list(services.map { it.rawValue }, encode)},\n")
             append("  \"skills\" : ${list(skills, encode)},\n")
+            validators?.let { append("  \"validators\" : ${list(it, encode)},\n") }
             append("  \"version\" : $version\n}\n")
         }
 
@@ -178,7 +179,7 @@ class Repository(
         loaded.pkg.skills.filter { !(loaded.descriptor.provenance == Provenance.Bundled && it in bundledSkillNames) }.mapNotNull { name ->
             val directory = File(loaded.root, "skills/$name")
             runCatching { SkillFiles.parsed(File(directory, SkillFiles.FILE_NAME).readText(), name, SkillOwner.Repository) }
-                .onFailure { OxLog.error("repository.skill.invalid", "name" to name, "repository" to loaded.descriptor.id, "message" to it.message) }
+                .onFailure { OxLog.error("repository.skill.invalid", it, "name" to name, "repository" to loaded.descriptor.id) }
                 .getOrNull()?.copy(repository = Triple(loaded.descriptor.id, loaded.descriptor.name, loaded.descriptor.provenance == Provenance.Local), directory = directory)
         }
     }
@@ -240,7 +241,7 @@ class Repository(
         val pkg = runCatching {
             root = mountedRoot(record.grantID, record.relativePath)
             loadPackage(root, Provenance.Mounted)
-        }.onFailure { OxLog.error("repository.mounted.unavailable", "id" to record.id, "grant" to record.grantID, "message" to it.message) }
+        }.onFailure { OxLog.error("repository.mounted.unavailable", it, "id" to record.id, "grant" to record.grantID) }
         return loaded(pkg, record.id, "mounts/${record.grantID}", Provenance.Mounted, record.isEnabled, root)
     }
 
@@ -288,9 +289,10 @@ class Repository(
                 ?: throw Failure("The repository is missing repository.json at its root.")
             if (java.nio.file.Files.isSymbolicLink(manifest.toPath()) || manifest.length() > 512_000) throw Failure("repository.json is invalid or too large")
             val fields = runCatching { Json.parseToJsonElement(manifest.readText()) as JsonObject }.getOrNull() ?: throw Failure("repository.json is invalid")
-            if (!setOf("version", "name", "contentHash", "services", "skills").containsAll(fields.keys)) throw Failure("repository.json is invalid")
+            if (!setOf("version", "name", "contentHash", "services", "skills", "validators").containsAll(fields.keys)) throw Failure("repository.json is invalid")
             val services = fields["services"] as? JsonArray ?: throw Failure("repository.json is invalid")
             val skills = (fields["skills"] ?: JsonArray(emptyList())) as? JsonArray ?: throw Failure("repository.json is invalid")
+            val validators = fields["validators"]?.let { it as? JsonArray ?: throw Failure("repository.json is invalid") }
             val version = (fields["version"] as? JsonPrimitive)?.intOrNull ?: throw Failure("repository.json is invalid")
             val name = (fields["name"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull ?: throw Failure("repository.json is invalid")
             val hash = fields["contentHash"]?.let { (it as? JsonPrimitive)?.takeIf { value -> value.isString }?.contentOrNull ?: throw Failure("repository.json is invalid") }
@@ -298,6 +300,7 @@ class Repository(
                 version, name, hash,
                 services.map { ServiceID.parse((it as? JsonPrimitive)?.takeIf { value -> value.isString }?.contentOrNull ?: throw Failure("repository.json is invalid")) },
                 skills.map { (it as? JsonPrimitive)?.takeIf { value -> value.isString }?.contentOrNull ?: throw Failure("repository.json is invalid") },
+                validators?.map { (it as? JsonPrimitive)?.takeIf { value -> value.isString }?.contentOrNull ?: throw Failure("repository.json is invalid") },
             )
             if (version !in RuntimeProtocols.repository) throw Failure(RuntimeProtocols.unsupported("repository.json", version, RuntimeProtocols.repository))
             if (name.isBlank() || name.length > 100 || pkg.services.size > 256 || pkg.skills.size > 256 || pkg.skills.toSet().size != pkg.skills.size ||

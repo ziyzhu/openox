@@ -106,7 +106,7 @@ object L10n {
                     text?.let { locale to it }
                 }.toMap()
             }.filterValues { it.isNotEmpty() }
-        }.onFailure { OxLog.error("l10n.catalog.failed", "error" to it.message) }.getOrDefault(emptyMap())
+        }.onFailure { OxLog.error("l10n.catalog.failed", it) }.getOrDefault(emptyMap())
         catalog = loaded
         OxLog.info("l10n.catalog.loaded", "strings" to loaded.size)
     }

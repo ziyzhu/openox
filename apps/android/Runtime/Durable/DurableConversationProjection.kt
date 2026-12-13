@@ -54,7 +54,7 @@ object DurableConversationProjection {
             if (fields["kind"].string() !in setOf("ox.native.turn", "ox.native.presentation")) continue
             val stored = (fields["data"] as? JsonObject)?.get("turn") as? JsonObject ?: continue
             val turn = runCatching { ConversationCodec.turn(restoringStepText(stored)) }.getOrElse {
-                OxLog.warning("piDurable.annotation.ignored", "entry" to (fields["id"] as? JsonPrimitive)?.intOrNull, "message" to it.message)
+                OxLog.warning("piDurable.annotation.ignored", it, "entry" to (fields["id"] as? JsonPrimitive)?.intOrNull)
                 null
             } ?: continue
             if (seen.add(turn.id.rawValue)) latest += turn
@@ -99,11 +99,11 @@ object DurableConversationProjection {
         (messages + listOfNotNull(live)).forEachIndexed { index, value ->
             progress[index]?.forEach(builder::progress)
             val message = runCatching { DurableMessageCodec.decode(value, includeTransientReferences = false) }.getOrElse {
-                OxLog.warning("piDurable.message.ignored", "index" to index, "message" to it.message)
+                OxLog.warning("piDurable.message.ignored", it, "index" to index)
                 return@forEachIndexed
             }
             runCatching { builder.append(message, "$namespace:m$index", null) }.onFailure {
-                OxLog.warning("piDurable.projection.skipped", "index" to index, "message" to it.message)
+                OxLog.warning("piDurable.projection.skipped", it, "index" to index)
             }
         }
         progress[messages.size + (if (live != null) 1 else 0)]?.forEach(builder::progress)

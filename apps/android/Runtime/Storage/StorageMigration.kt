@@ -35,7 +35,7 @@ object StorageMigrator {
         try {
             body()
         } catch (error: Exception) {
-            OxLog.error("storage.migrate.failed", "step" to step, "message" to error.message)
+            OxLog.error("storage.migrate.failed", error, "step" to step)
         }
     }
 }

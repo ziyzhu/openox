@@ -10,6 +10,7 @@ import ai.openox.ox.runtime.LocalHost.Session
 import ai.openox.ox.runtime.conversations.blocks
 import ai.openox.ox.runtime.conversations.definition
 import ai.openox.ox.runtime.conversations.document
+import ai.openox.ox.runtime.conversations.forkRemote
 import ai.openox.ox.runtime.conversations.identifier
 import ai.openox.ox.runtime.conversations.load
 import ai.openox.ox.runtime.conversations.model
@@ -137,7 +138,7 @@ private fun LocalHost.userTurns(session: Session, blockId: String): List<ai.open
     return document.turns.take(index + 1).filterIsInstance<ai.openox.ox.runtime.conversations.Turn.User>().map { it.turn }
 }
 
-private suspend fun LocalHost.forked(session: Session, beforeUser: Int, command: String): Session {
+private suspend fun LocalHost.forked(session: Session, beforeUser: Int, command: String, remoteAgent: ai.openox.ox.runtime.agent.connection.RemoteAgentBinding? = null): Session {
     load(session)
     if (session.running) throw HostError.Rpc(INVALID_PARAMS, "Wait for the reply to finish before using $command")
     val title = (runtime.command(buildJsonObject {
@@ -148,6 +149,10 @@ private suspend fun LocalHost.forked(session: Session, beforeUser: Int, command:
     val branched = sessions.getOrPut(number) { Session(number) }.apply { choice = session.choice }
     remember(branched)
     load(branched)
+    if (remoteAgent != null) {
+        branched.remoteAgent = remoteAgent
+        save(branched) {}
+    }
     runtime.command(buildJsonObject {
         put("action", "conversationPresent")
         put("reference", reference(number))
@@ -160,18 +165,26 @@ private suspend fun LocalHost.forked(session: Session, beforeUser: Int, command:
 
 internal suspend fun LocalHost.handleBranchConversation(session: Session, params: JsonObject): JsonElement {
     load(session)
-    val users = userTurns(session, params.text("blockId").orEmpty()).size
-    val branched = forked(session, users, "branch")
+    val blockId = params.text("blockId").orEmpty()
+    val users = userTurns(session, blockId).size
+    val remote = session.remoteAgent?.let {
+        val document = document(session)
+        val target = document.turnIndex(blockId) ?: throw HostError.Rpc(INVALID_PARAMS, "unknown block: $blockId")
+        try { forkRemote(session, document.turns.take(target + 1)) } catch (error: ai.openox.ox.runtime.agent.connection.RemoteAgentError) {
+            OxLog.error("conversation.remote.forkFailed", error, "conversation" to session.number)
+            throw HostError.Rpc(INVALID_PARAMS, ai.openox.ox.platform.models.L10n.string("Couldn't branch: %@").replace("%@", error.message.orEmpty()))
+        }
+    }
+    val branched = forked(session, users, "branch", remote)
     return buildJsonObject { put("conversationId", identifier(branched.number)) }
 }
 
-internal suspend fun LocalHost.handleRerunConversation(session: Session, params: JsonObject, replacing: String?, command: String): JsonElement {
+internal suspend fun LocalHost.handleEditConversation(session: Session, params: JsonObject, text: String): JsonElement {
     load(session)
     val turns = userTurns(session, params.text("blockId").orEmpty())
     val cut = turns.lastIndex.takeIf { it >= 0 } ?: throw HostError.Rpc(INVALID_PARAMS, "cannot rerun from block ${params.text("blockId")}")
-    val text = replacing ?: turns[cut].intent
     if (text.isBlank()) throw HostError.Rpc(INVALID_PARAMS, "provide a message")
-    val replacement = forked(session, cut, command)
+    val replacement = forked(session, cut, "edit")
     start(replacement, text)
     return buildJsonObject { put("conversationId", identifier(replacement.number)) }
 }
@@ -200,7 +213,7 @@ internal suspend fun LocalHost.usage(session: Session): JsonElement {
     val remote = session.remoteAgent
     val fill = contextFill(session)
     val layout = runCatching { contextLayout(session) }
-        .onFailure { OxLog.info("localHost.conversation.usage.layoutUnavailable", "conversation" to session.number, "error" to it.message?.take(200)) }
+        .onFailure { OxLog.info("localHost.conversation.usage.layoutUnavailable", it, "conversation" to session.number) }
         .getOrNull()?.scaled(fill?.used)
     OxLog.info("localHost.conversation.usage", "conversation" to session.number, "calls" to usage.total.calls, "models" to usage.models.size, "layout" to (layout != null))
     return buildJsonObject {

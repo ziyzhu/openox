@@ -69,7 +69,7 @@ class RemoteAgentDirectory(private val file: File, private val http: OkHttpClien
             if (it.format != 1) throw IllegalStateException("Remote agent configuration")
         }
     }.getOrElse {
-        OxLog.error("remoteAgentConfiguration.load.failed", "message" to it.message)
+        OxLog.error("remoteAgentConfiguration.load.failed", it)
         RemoteAgentConfiguration()
     }
 
@@ -155,7 +155,7 @@ class RemoteAgentDirectory(private val file: File, private val http: OkHttpClien
         } catch (error: Exception) {
             if (error is kotlinx.coroutines.CancellationException) throw error
             statuses[endpoint] = RemoteAgentStatus.Offline(error.message ?: "The agent is unavailable")
-            OxLog.info("remoteAgentDirectory.refresh", "endpoint" to endpoint, "online" to false, "message" to error.message?.take(200))
+            OxLog.info("remoteAgentDirectory.refresh", error, "endpoint" to endpoint, "online" to false)
         }
     }
 

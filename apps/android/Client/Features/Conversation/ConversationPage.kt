@@ -137,7 +137,6 @@ fun ChatScreen(model: ChatViewModel, environment: ChatEnvironment, platform: Pla
     var confirmDelete by remember { mutableStateOf(false) }
     var showingUsage by remember { mutableStateOf(false) }
     var confirmBranch by remember { mutableStateOf<TranscriptItem.AgentContent?>(null) }
-    var confirmRetry by remember { mutableStateOf<TranscriptItem.AgentContent?>(null) }
     var renaming by remember { mutableStateOf(false) }
     val defaultModel = (environment.providers as? ProvidersState.Loaded)?.defaultModel
 
@@ -188,7 +187,6 @@ fun ChatScreen(model: ChatViewModel, environment: ChatEnvironment, platform: Pla
         share = platform::shareText,
         edit = if (model.capabilities.edit && !state.phase.isActive) model::beginEdit else null,
         branch = if (model.capabilities.branch && !state.phase.isActive) ({ confirmBranch = it }) else null,
-        retry = if (model.capabilities.retry && !state.phase.isActive) ({ confirmRetry = it }) else null,
     )
 
     val attach = AttachOptions(
@@ -335,16 +333,6 @@ fun ChatScreen(model: ChatViewModel, environment: ChatEnvironment, platform: Pla
             onConfirm = { model.branch(item) },
             onDismiss = { confirmBranch = null },
             destructive = false,
-        )
-    }
-    confirmRetry?.let { item ->
-        ConfirmDialog(
-            title = stringResource(R.string.regenerate_title),
-            message = stringResource(R.string.regenerate_message),
-            confirm = stringResource(R.string.regenerate_confirm),
-            tag = "conversation.retry",
-            onConfirm = { model.retry(item) },
-            onDismiss = { confirmRetry = null },
         )
     }
     if (renaming) {
@@ -610,7 +598,7 @@ class ChatViewModel(internal val client: HostClient, initialId: String?, default
                 throw error
             } catch (error: Exception) {
                 val delivered = error is HostError.Unavailable && error.sent && arrived(before)
-                OxLog.warning("conversation.send.failed", "message" to error.message, "delivered" to delivered)
+                OxLog.warning("conversation.send.failed", error, "delivered" to delivered)
                 if (delivered) {
                     setPhase(RunPhase.AwaitingStart(before, SystemClock.elapsedRealtime()))
                     refresh()
@@ -659,15 +647,6 @@ class ChatViewModel(internal val client: HostClient, initialId: String?, default
         perform("conversation.retryFailed") {
             client.retryFailed(id)
             setPhase(RunPhase.AwaitingStart(blocks.size, SystemClock.elapsedRealtime()))
-        }
-    }
-
-    fun retry(item: TranscriptItem.AgentContent) {
-        val id = _state.value.conversationId ?: return
-        setPhase(RunPhase.Sending)
-        perform("conversation.retry") {
-            adopt(client.retry(id, item.id))
-            setPhase(RunPhase.AwaitingStart(0, SystemClock.elapsedRealtime()))
         }
     }
 
@@ -760,7 +739,7 @@ class ChatViewModel(internal val client: HostClient, initialId: String?, default
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                OxLog.warning("$event.failed", "id" to _state.value.conversationId, "message" to error.message)
+                OxLog.warning("$event.failed", error, "id" to _state.value.conversationId)
                 setPhase(if (_state.value.phase == RunPhase.Sending) RunPhase.Idle else _state.value.phase, Notice(error.message ?: "Something went wrong", connection = false))
             }
         }
@@ -773,7 +752,7 @@ class ChatViewModel(internal val client: HostClient, initialId: String?, default
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            OxLog.warning("conversation.open.failed", "id" to id, "message" to error.message)
+            OxLog.warning("conversation.open.failed", error, "id" to id)
             _state.update { it.copy(load = LoadState.Failed(error.message ?: "Could not open the conversation")) }
         }
     }
@@ -785,7 +764,7 @@ class ChatViewModel(internal val client: HostClient, initialId: String?, default
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            OxLog.warning("conversation.refresh.failed", "id" to id, "message" to error.message)
+            OxLog.warning("conversation.refresh.failed", error, "id" to id)
             notice(Notice(error.message ?: "Lost the Host connection", connection = true))
         }
     }
@@ -863,7 +842,6 @@ class ChatViewModel(internal val client: HostClient, initialId: String?, default
 
     class Capabilities(client: HostClient) {
         val edit = client.supports("conversations.edit")
-        val retry = client.supports("conversations.retry")
         val branch = client.supports("conversations.branch")
         val delete = client.supports("conversations.delete")
         val rename = client.supports("conversations.rename")

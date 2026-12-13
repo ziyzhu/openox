@@ -123,7 +123,7 @@ class Services(
     } catch (error: kotlinx.coroutines.CancellationException) {
         throw error
     } catch (error: Exception) {
-        OxLog.warning("services.validation.failed", "message" to error.message?.lineSequence()?.firstOrNull())
+        OxLog.warning("services.validation.failed", error)
         listOf("validation could not run: ${error.message?.lineSequence()?.firstOrNull()}")
     }
 

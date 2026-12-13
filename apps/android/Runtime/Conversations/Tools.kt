@@ -285,7 +285,7 @@ internal class OxTools(
         val headEnd = (budget / 2).let { if (text[it - 1].isHighSurrogate()) it - 1 else it }
         val tailStart = (text.length - (budget - budget / 2)).let { if (text[it].isLowSurrogate()) it + 1 else it }
         val saved = runCatching { files.keep(conversation, text) }.onFailure { if (it is CancellationException) throw it }
-        saved.exceptionOrNull()?.let { OxLog.error("tool.output.save.failed", "conversation" to conversation, "outputChars" to text.length, "error" to it.message) }
+        saved.exceptionOrNull()?.let { OxLog.error("tool.output.save.failed", it, "conversation" to conversation, "outputChars" to text.length) }
         return catalog.truncation(
             head = text.substring(0, headEnd), tail = text.substring(tailStart),
             originalTokens = tokens(text.length), totalLines = text.count { it == '\n' } + 1, truncatedTokens = tokens(tailStart - headEnd), saved = saved,

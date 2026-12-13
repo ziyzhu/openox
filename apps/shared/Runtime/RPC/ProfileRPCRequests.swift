@@ -36,7 +36,6 @@ extension ProfileProtocol {
         case pinConversation = "conversations.pin"
         case deleteConversation = "conversations.delete"
         case branchConversation = "conversations.branch"
-        case retryConversation = "conversations.retry"
         case retryFailedConversation = "conversations.retryFailed"
         case editConversation = "conversations.edit"
         case cancelQueuedConversation = "conversations.cancelQueued"

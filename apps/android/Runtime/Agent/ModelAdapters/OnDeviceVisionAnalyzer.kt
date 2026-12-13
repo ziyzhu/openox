@@ -74,7 +74,7 @@ object OnDeviceVisionAnalyzer {
     private suspend fun <T> await(task: Task<T>): T? = suspendCancellableCoroutine { continuation ->
         task.addOnSuccessListener { continuation.resume(it) }
         task.addOnFailureListener { error ->
-            OxLog.warning("vision.task.failed", "message" to error.message)
+            OxLog.warning("vision.task.failed", error)
             continuation.resume(null)
         }
     }

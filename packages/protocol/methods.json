@@ -257,14 +257,6 @@
         "$ref": "./schema.json#/definitions/ConversationIDResult"
       }
     },
-    "conversations.retry": {
-      "params": {
-        "$ref": "./schema.json#/definitions/ConversationBlockRequest"
-      },
-      "result": {
-        "$ref": "./schema.json#/definitions/ConversationIDResult"
-      }
-    },
     "conversations.retryFailed": {
       "params": {
         "$ref": "./schema.json#/definitions/ConversationIDRequest"

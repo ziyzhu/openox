@@ -67,10 +67,6 @@
     <string name="branch_title">Branch into a new conversation?</string>
     <string name="branch_message">Forks this conversation at this reply and switches to the new one. The original stays put.</string>
     <string name="branch_confirm">Branch</string>
-    <string name="regenerate_title">Regenerate this reply?</string>
-    <string name="regenerate_message">Creates a new branch from this prompt. The original conversation is kept.</string>
-    <string name="regenerate_confirm">Regenerate</string>
-    <string name="retry_reply">Regenerate reply</string>
     <string name="message_copied">Message copied</string>
     <string name="from_parent">From %1$s</string>
     <string name="scroll_to_bottom">Scroll to bottom</string>

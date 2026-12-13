@@ -1309,15 +1309,14 @@ final class Conversation: Identifiable {
         try await interactions.requireApproval(action: action, defaultPolicy: defaultPolicy, args: args, purpose: purpose, prompt: prompt)
     }
 
-    func rerun(at blockId: UUID, replacingText: String?) async -> (receipt: SubmissionReceipt, replacement: Conversation)? {
+    func editAndRerun(at blockId: UUID, newText: String) async -> (receipt: SubmissionReceipt, replacement: Conversation)? {
         guard (try? await loadCompleteHistory()) != nil,
               let target = document.turnIndex(containingBlock: blockId),
               let cut = document.lastUserTurn(through: target) else {
             Log.session.warning("Conversation.rerun no cut for block=\(blockId)")
             return nil
         }
-        let text = replacingText ?? cut.turn.intent
-        Log.session.info("Conversation.rerun id=\(id) at=\(blockId) cutEntry=\(cut.index) edited=\(replacingText != nil)")
+        Log.session.info("Conversation.rerun id=\(id) at=\(blockId) cutEntry=\(cut.index)")
         cancelAll()
         let snapshot = continuation(
             before: cut.index,
@@ -1326,12 +1325,7 @@ final class Conversation: Identifiable {
             skillInvocation: cut.turn.skillInvocation
         )
         guard let replacement = conversationManager?.replaceForRerun(from: self, snapshot: snapshot) else { return nil }
-        let receipt = replacement.enqueue(
-            text,
-            attachments: cut.turn.attachments,
-            skillInvocation: replacingText == nil ? cut.turn.skillInvocation : nil
-        )
-        return (receipt, replacement)
+        return (replacement.enqueue(newText, attachments: cut.turn.attachments), replacement)
     }
 
     func branchSnapshot(at blockId: UUID) async -> ConversationContinuation? {

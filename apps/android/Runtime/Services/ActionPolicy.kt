@@ -32,8 +32,16 @@ data class ActionPolicyConfiguration(
         if (format != CURRENT_FORMAT) throw IllegalStateException("Action policies use an unsupported format")
     }
 
-    fun policy(action: String, actionDefault: ActionPolicy): ActionPolicy =
-        actions[action] ?: sources[sourceId(action)] ?: defaultPolicy ?: actionDefault
+    enum class Origin(val raw: String) { Action("action"), Source("source"), Default("default"), ActionDefault("actionDefault") }
+
+    fun policy(action: String, actionDefault: ActionPolicy): ActionPolicy = resolve(action, actionDefault).first
+
+    fun resolve(action: String, actionDefault: ActionPolicy): Pair<ActionPolicy, Origin> {
+        actions[action]?.let { return it to Origin.Action }
+        val inherited = sources[sourceId(action)]?.let { it to Origin.Source } ?: defaultPolicy?.let { it to Origin.Default }
+        if (inherited == null || (inherited.first == ActionPolicy.Allow && actionDefault != ActionPolicy.Allow)) return actionDefault to Origin.ActionDefault
+        return inherited
+    }
 
     fun save(file: File) {
         validate()
@@ -88,7 +96,7 @@ class ActionPolicies(private val file: File) {
     private fun load(): ActionPolicyConfiguration = try {
         ActionPolicyConfiguration.load(file)
     } catch (error: Exception) {
-        OxLog.error("actionPolicies.unavailable", "error" to error.message)
+        OxLog.error("actionPolicies.unavailable", error)
         ActionPolicyConfiguration(defaultPolicy = ActionPolicy.Ask)
     }
 
@@ -104,7 +112,7 @@ class ActionPolicies(private val file: File) {
         current = next
         true
     } catch (error: Exception) {
-        OxLog.error("actionPolicies.save.failed", "error" to error.message)
+        OxLog.error("actionPolicies.save.failed", error)
         reload()
         false
     }

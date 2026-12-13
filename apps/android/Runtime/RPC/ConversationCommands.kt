@@ -88,7 +88,7 @@ internal fun LocalHost.handleGetLogs(params: JsonObject): JsonElement {
         throw HostError.Rpc(INVALID_PARAMS, "logs.list: limit must be 1...2000 and cursor must be a nonempty token.")
     }
     val query = try {
-        LogQuery(text("level"), text("category"), text("query"), text("since"))
+        LogQuery(text("level"), text("category"), text("query"), text("since"), ai.openox.ox.diagnostics.LogCorrelation(launch = text("launch"), conversation = text("conversation"), request = text("request")))
     } catch (error: IllegalArgumentException) {
         throw HostError.Rpc(INVALID_PARAMS, error.message ?: "Invalid log filters")
     }
@@ -108,6 +108,12 @@ internal fun LocalHost.handleGetLogs(params: JsonObject): JsonElement {
                     put("thread", entry.thread)
                     put("location", entry.location)
                     put("message", entry.message)
+                    entry.correlation.launch?.let { put("launch", it) }
+                    entry.correlation.conversation?.let { put("conversation", it) }
+                    entry.correlation.submission?.let { put("submission", it) }
+                    entry.correlation.turn?.let { put("turn", it) }
+                    entry.correlation.request?.let { put("request", it) }
+                    entry.error?.let { put("error", logJson.encodeToJsonElement(ai.openox.ox.diagnostics.LogError.serializer(), it)) }
                 }
             }
         }
@@ -116,5 +122,6 @@ internal fun LocalHost.handleGetLogs(params: JsonObject): JsonElement {
     }
 }
 
+private val logJson = kotlinx.serialization.json.Json { explicitNulls = false }
 private const val MAX_LOGS = 2_000
 private const val MAX_CURSOR = 2_048

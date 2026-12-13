@@ -31,8 +31,13 @@ import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 
-class RemoteAgentError(message: String) : Exception(message) {
+class RemoteAgentError(message: String, val code: Int? = null) : Exception(message) {
+    val isMissingRepository: Boolean get() = code == MISSING_REPOSITORY_CODE
+
     companion object {
+        const val MISSING_REPOSITORY_CODE = -32003
+        const val METHOD_NOT_FOUND_CODE = -32601
+
         fun disconnected(reason: String) = RemoteAgentError("The agent disconnected: $reason")
         fun timedOut(method: String) = RemoteAgentError("The agent did not answer $method in time")
         fun invalidResponse(method: String) = RemoteAgentError("The agent returned an invalid $method response")
@@ -155,7 +160,7 @@ class RemoteAgentClient(val endpoint: String, http: OkHttpClient) {
             val id = (fields["id"] as? JsonPrimitive)?.intOrNull ?: return
             val (name, answer) = pending.remove(id) ?: return
             val error = fields["error"] as? JsonObject
-            if (error != null) answer.completeExceptionally(RemoteAgentError(((error["message"] as? JsonPrimitive)?.contentOrNull) ?: "$name failed"))
+            if (error != null) answer.completeExceptionally(RemoteAgentError(((error["message"] as? JsonPrimitive)?.contentOrNull) ?: "$name failed", (error["code"] as? JsonPrimitive)?.intOrNull))
             else answer.complete(fields["result"] ?: JsonNull)
         }
 

@@ -24,7 +24,7 @@ class ProviderKeys(context: Context, store: String = "provider-keys") {
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(TAG_BITS, Base64.decode(stored[0], Base64.NO_WRAP)))
             String(cipher.doFinal(Base64.decode(stored[1], Base64.NO_WRAP)), Charsets.UTF_8)
-        }.onFailure { OxLog.error("providerKeys.read.failed", "provider" to providerId, "message" to it.message) }.getOrNull()
+        }.onFailure { OxLog.error("providerKeys.read.failed", it, "provider" to providerId) }.getOrNull()
     }
 
     fun write(providerId: String, value: String) {

@@ -50,7 +50,7 @@ internal suspend fun LocalHost.native(method: String, params: JsonObject, stream
                     val credential = try {
                         providers.credential(choice.providerId)
                     } catch (error: ChatGptFailure) {
-                        null.also { OxLog.warning("localHost.credential.unavailable", "provider" to choice.providerId, "message" to error.message) }
+                        null.also { OxLog.warning("localHost.credential.unavailable", error, "provider" to choice.providerId) }
                     }
                     transports.stream(
                         ModelRequest(

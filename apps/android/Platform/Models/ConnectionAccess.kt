@@ -24,7 +24,7 @@ class ConnectionAccess(private val paths: AppStoragePaths, private val profileID
             if (next.allowConnections == value) return true
             next.copy(allowConnections = value).save(file)
         } catch (error: Exception) {
-            OxLog.error("connectionAccess.save.failed", "profile" to profileID, "message" to error.message)
+            OxLog.error("connectionAccess.save.failed", error, "profile" to profileID)
             return false
         }
         OxLog.info("connectionAccess", "allowConnections" to value, "profile" to profileID, "active" to active)
@@ -38,7 +38,7 @@ class ConnectionAccess(private val paths: AppStoragePaths, private val profileID
     private fun load(profileID: String): ConnectionSettings = try {
         ConnectionSettings.load(ConnectionSettings.file(paths.profileConfiguration(profileID)))
     } catch (error: Exception) {
-        OxLog.error("connectionAccess.load.failed", "profile" to profileID, "message" to error.message)
+        OxLog.error("connectionAccess.load.failed", error, "profile" to profileID)
         ConnectionSettings()
     }
 }

@@ -74,7 +74,12 @@ internal val Scenario.Companion.login: Scenario get() = handoff(
 
 internal val Scenario.Companion.botControl: Scenario get() = handoff(
     "bot-control", "Complete human verification on the existing capture page.\n",
-    "console.log(await ox.service.showPage({ name: \"web:archive.ph:createCapture\", input: { url: \"https://example.com/\" }, purpose: \"Complete verification\" }));",
+    """
+    const { pageId } = await ox.web.browser.newPage({ url: "https://example.com/", purpose: "Open verification page" });
+    console.log(await ox.web.browser.showPage({ pageId, purpose: "Complete verification" }));
+    const { frames } = await ox.web.browser.frames({ pageId, purpose: "Find verification page" });
+    console.log((await ox.web.browser.snapshot({ frameId: frames[0].id, purpose: "Check verification page" })).title);
+    """.trimIndent(),
     "The live verification page is above. Choose Done or Cancel to continue in the next turn.",
 )
 

@@ -216,7 +216,7 @@ class LocalHost private constructor(context: Context) : HostLink {
             repositoryStaging = File(application.filesDir, "RepositoryStaging/$profileId"),
             mounted = MountedRepositoryStore(File(paths.configuration, "mounted-repositories.json")),
             mountedRoot = { grantId, relativePath -> mountedRepositoryRoot(grantId, relativePath) },
-        ).also { runCatching { it.prepareStorage() }.onFailure { error -> OxLog.error("repository.prepare.failed", "message" to error.message) } }
+        ).also { runCatching { it.prepareStorage() }.onFailure { error -> OxLog.error("repository.prepare.failed", error) } }
     }
     internal val repositoryFunctions by lazy {
         OxRepositories(
@@ -464,7 +464,7 @@ class LocalHost private constructor(context: Context) : HostLink {
             "profile.describe", "providers.list", "conversations.list", "conversations.new", "conversations.view", "conversations.usage", "conversations.send",
             "conversations.stop", "conversations.respond", "conversations.setServices", "conversations.setModel", "services.list", "conversations.rename", "conversations.pin", "conversations.delete",
             "conversations.get", "conversations.open", "profile.inspect", "profile.update", "logs.list", "skills.list", "repositories.list", "repositories.connectFolder", "repositories.disconnectFolder",
-            "conversations.branch", "conversations.retry", "conversations.edit", "conversations.retryFailed", "conversations.cancelQueued", "files.download", "files.list", "files.mount", "files.assign", "files.unmount",
+            "conversations.branch", "conversations.edit", "conversations.retryFailed", "conversations.cancelQueued", "files.download", "files.list", "files.mount", "files.assign", "files.unmount",
             "services.invoke", "services.evaluate", "services.refreshAuth", "services.sync", "vm.inspect", "vm.functions", "vm.call", "vm.eval",
             "agents.list", "agents.add", "agents.remove", "agents.conversations",
         )

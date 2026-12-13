@@ -10,7 +10,21 @@ import java.util.concurrent.Executors
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-data class LogEntry(val id: Long, val date: Instant, val level: LogLevel, val category: String, val thread: String, val location: String, val message: String)
+data class LogEntry(
+    val id: Long,
+    val date: Instant,
+    val level: LogLevel,
+    val category: String,
+    val thread: String,
+    val location: String,
+    val message: String,
+    val correlation: LogCorrelation = LogCorrelation(),
+    val error: LogError? = null,
+) {
+    fun matches(needle: String): Boolean =
+        message.contains(needle, ignoreCase = true) || category.contains(needle, ignoreCase = true) ||
+            correlation.matches(needle) || error?.summary?.contains(needle, ignoreCase = true) == true
+}
 
 enum class LogLevel(val label: String) {
     Debug("debug"), Info("info"), Warning("warning"), Error("error");
@@ -25,7 +39,7 @@ object LogFile {
     private const val COMPACT_BYTES = 5 * 1024 * 1024
     private const val MAX_LIMIT = 2_000
     private const val MAX_CURSOR = 2_048
-    private const val MAX_PENDING = 64
+    private const val INACTIVE_CAPACITY = 2_000
     private val queue = Executors.newSingleThreadExecutor { task -> Thread(task, "ox-logfile").apply { isDaemon = true } }
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -33,10 +47,17 @@ object LogFile {
     private var file: File? = null
 
     @Serializable
-    private data class Line(val ts: String, val level: String, val category: String, val thread: String, val loc: String, val msg: String)
+    private data class Line(
+        val ts: String, val level: String, val category: String, val thread: String, val loc: String, val msg: String,
+        val launch: String? = null, val conversation: String? = null, val submission: String? = null, val turn: String? = null,
+        val request: String? = null, val error: LogError? = null,
+    )
 
     @Serializable
-    private data class Filters(val level: String, val category: String?, val query: String?, val since: String?)
+    private data class Filters(
+        val level: String, val category: String?, val query: String?, val since: String?,
+        val launch: String?, val conversation: String?, val request: String?,
+    )
 
     @Serializable
     private data class Cursor(val version: Int, val file: String, val before: Int, val anchor: String, val filters: String)
@@ -46,26 +67,43 @@ object LogFile {
     class ReadError(message: String) : Exception(message)
 
     private val pending = ArrayDeque<String>()
+    private var droppedWhileInactive = 0
 
     fun activate(destination: File) {
         queue.submit {
             file = destination
+            if (droppedWhileInactive > 0) {
+                pending.addFirst(marker("LogFile.inactiveOverflow dropped=$droppedWhileInactive capacity=$INACTIVE_CAPACITY", pending.firstOrNull()))
+                droppedWhileInactive = 0
+            }
             if (pending.isNotEmpty()) write(destination, pending.joinToString("") { it + "\n" })
             pending.clear()
         }.get()
+    }
+
+    private fun marker(message: String, before: String? = null): String {
+        val ts = before?.let { runCatching { json.decodeFromString(Line.serializer(), it).ts }.getOrNull() } ?: Instant.now().toString()
+        return json.encodeToString(Line.serializer(), Line(ts, LogLevel.Warning.label, "LogFile", "logfile", "[LogFile.kt]", message, launch = OxLog.launchID))
     }
 
     fun flush() {
         queue.submit {}.get()
     }
 
-    fun append(date: Instant, level: LogLevel, category: String, thread: String, location: String, message: String) {
-        val line = json.encodeToString(Line.serializer(), Line(date.toString(), level.label, category, thread, location, message))
+    fun append(entry: LogEntry) {
+        val correlation = entry.correlation
+        val line = json.encodeToString(Line.serializer(), Line(
+            entry.date.toString(), entry.level.label, entry.category, entry.thread, entry.location, entry.message,
+            correlation.launch, correlation.conversation, correlation.submission, correlation.turn, correlation.request, entry.error,
+        ))
         queue.execute {
             val target = file
             if (target == null) {
                 pending.addLast(line)
-                if (pending.size > MAX_PENDING) pending.removeFirst()
+                if (pending.size > INACTIVE_CAPACITY) {
+                    pending.removeFirst()
+                    droppedWhileInactive += 1
+                }
             } else {
                 write(target, line + "\n")
             }
@@ -89,7 +127,10 @@ object LogFile {
             return@submit Page(emptyList(), null)
         }
         val identity = digest(target!!.canonicalPath.toByteArray()) + ":" + Files.readAttributes(target.toPath(), BasicFileAttributes::class.java).fileKey()
-        val filters = digest(json.encodeToString(Filters.serializer(), Filters(query.level.label, query.category, query.query, query.since?.toString())).toByteArray())
+        val filters = digest(json.encodeToString(Filters.serializer(), Filters(
+            query.level.label, query.category, query.query, query.since?.toString(),
+            query.correlation.launch, query.correlation.conversation, query.correlation.request,
+        )).toByteArray())
         var before = data.size
         if (cursor != null) {
             val token = runCatching {
@@ -129,7 +170,8 @@ object LogFile {
         val line = runCatching { json.decodeFromString(Line.serializer(), String(data, start, stop - start)) }.getOrNull() ?: return null
         val date = runCatching { Instant.parse(line.ts) }.getOrNull() ?: return null
         val level = LogLevel.named(line.level) ?: return null
-        return LogEntry(start + 1L, date, level, line.category, line.thread, line.loc, line.msg)
+        val correlation = LogCorrelation(line.launch, line.conversation, line.submission, line.turn, line.request)
+        return LogEntry(start + 1L, date, level, line.category, line.thread, line.loc, line.msg, correlation, line.error)
     }
 
     private fun lineAt(data: ByteArray, offset: Int): ByteArray {
@@ -143,7 +185,10 @@ object LogFile {
         val cut = data.size - COMPACT_BYTES
         var start = cut
         while (start < data.size && data[start] != NEWLINE) start++
-        target.writeBytes(data.copyOfRange(minOf(start + 1, data.size), data.size))
+        val kept = data.copyOfRange(minOf(start + 1, data.size), data.size)
+        val oldest = String(kept.copyOfRange(0, kept.indexOf(NEWLINE).takeIf { it >= 0 } ?: kept.size))
+        val marker = marker("LogFile.compacted droppedBytes=${data.size - kept.size} keptBytes=${kept.size}", oldest)
+        target.writeBytes((marker + "\n").toByteArray() + kept)
     }
 
     private fun digest(data: ByteArray): String = Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(data))

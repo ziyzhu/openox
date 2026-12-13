@@ -61,7 +61,7 @@ internal object OpenAIResponsesWebSocketPool {
                 release(key, entry, keep = false)
                 if (handler.received) throw error
                 if (reused && attempt == 0) return@repeat
-                OxLog.warning("responsesWebSocket.fallback", "message" to error.message?.take(200))
+                OxLog.warning("responsesWebSocket.fallback", error)
             }
             fallbacks[session] = System.currentTimeMillis() + FALLBACK_MS
             return null

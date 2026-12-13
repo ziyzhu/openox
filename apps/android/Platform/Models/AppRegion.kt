@@ -58,7 +58,7 @@ class AppRegion private constructor(context: Context) {
         }
         val previous = _region.value
         _region.value = detected
-        runCatching { state.update { it.copy(region = detected) } }.onFailure { OxLog.error("appRegion.save.failed", "message" to it.message) }
+        runCatching { state.update { it.copy(region = detected) } }.onFailure { OxLog.error("appRegion.save.failed", it) }
         OxLog.info("appRegion.detected", "region" to detected, "changed" to (previous != detected))
     }
 

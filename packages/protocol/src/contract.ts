@@ -243,7 +243,6 @@ export const Methods = {
   "conversations.pin": method("pinConversation", "PinConversationRequest", "EmptyResult"),
   "conversations.delete": method("deleteConversation", "ConversationIDRequest", "EmptyResult"),
   "conversations.branch": method("branchConversation", "ConversationBlockRequest", "ConversationIDResult"),
-  "conversations.retry": method("retryConversation", "ConversationBlockRequest", "ConversationIDResult"),
   "conversations.retryFailed": method("retryFailedConversation", "ConversationIDRequest", "ConversationIDResult"),
   "conversations.edit": method("editConversation", "EditConversationRequest", "ConversationIDResult"),
   "conversations.cancelQueued": method("cancelQueuedConversation", "ConversationBlockRequest", "EmptyResult"),

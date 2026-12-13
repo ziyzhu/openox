@@ -117,7 +117,7 @@ object Actions {
 
     fun defaultPolicy(action: String): ActionPolicy {
         if (action !in builtIn) return ActionPolicy.Ask
-        val asking = listOf(fsRm, providerGenerate, providerDeauthenticate, appLogs, appSetAgents, repositoryConnect, repositoryDisconnect)
+        val asking = listOf(fsRm, providerGenerate, providerSave, providerDeauthenticate, appLogs, appSetAgents, appSetDefaultModel, repositoryConnect, repositoryDisconnect)
         return if (action.endsWith(".delete") || action in asking) ActionPolicy.Ask else ActionPolicy.Allow
     }
 

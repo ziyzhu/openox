@@ -21,7 +21,7 @@ object Defuddle {
     } catch (error: CancellationException) {
         throw error
     } catch (error: Exception) {
-        OxLog.warning("web.extract.failed", "message" to error.message?.lineSequence()?.firstOrNull())
+        OxLog.warning("web.extract.failed", error)
         null
     }
 

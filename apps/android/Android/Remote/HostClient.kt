@@ -100,9 +100,6 @@ class HostClient(val endpoint: HostEndpoint, private val connection: HostLink) {
     suspend fun branch(id: String, blockId: String): String =
         call("conversations.branch", ConversationIDResult.serializer(), conversation(id) { put("blockId", blockId) }, 60.seconds).conversationId
 
-    suspend fun retry(id: String, blockId: String): String =
-        call("conversations.retry", ConversationIDResult.serializer(), conversation(id) { put("blockId", blockId) }, 60.seconds).conversationId
-
     suspend fun edit(id: String, blockId: String, text: String): String =
         call("conversations.edit", ConversationIDResult.serializer(), conversation(id) {
             put("blockId", blockId)

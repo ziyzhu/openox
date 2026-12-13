@@ -25,7 +25,7 @@ class MountedRepositoryStore(private val file: File) {
             throw IllegalStateException("Unsupported mounted repository settings; use the version that last saved them or a newer build")
         }
         decoded
-    }.onFailure { OxLog.error("mountedRepositories.unavailable", "message" to it.message) }
+    }.onFailure { OxLog.error("mountedRepositories.unavailable", it) }
 
     @Synchronized
     fun records(): List<Record> = document.getOrThrow().repositories

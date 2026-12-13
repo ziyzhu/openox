@@ -101,7 +101,12 @@ internal suspend fun LocalHost.start(session: Session, text: String?, attachment
     session.run = Run.Active(scope.launch { run(session, text, attachments) })
 }
 
-internal suspend fun LocalHost.run(session: Session, text: String?, attachments: List<String> = emptyList()) {
+internal suspend fun LocalHost.run(session: Session, text: String?, attachments: List<String> = emptyList()) =
+    ai.openox.ox.diagnostics.LogContext.withConversation(identifier(session.number)) {
+        ai.openox.ox.diagnostics.LogContext.withTurn(java.util.UUID.randomUUID().toString()) { runTurn(session, text, attachments) }
+    }
+
+private suspend fun LocalHost.runTurn(session: Session, text: String?, attachments: List<String>) {
     if (session.remoteAgent != null) return runRemote(session, text, attachments)
     val started = System.nanoTime()
     var outcome = "failed"
@@ -119,6 +124,7 @@ internal suspend fun LocalHost.run(session: Session, text: String?, attachments:
     } catch (error: CancellationException) {
         throw error
     } catch (error: Exception) {
+        OxLog.error("localHost.run.failed", error, "conversation" to session.number)
         session.ending = Ending.Failed(error.message?.lineSequence()?.firstOrNull() ?: "The reply failed")
     } finally {
         session.interrupted = (session.live ?: session.streamed)?.takeIf { session.ending is Ending.Stopped && it.text().isNotEmpty() }
@@ -202,7 +208,7 @@ internal suspend fun LocalHost.fileMedia(conversation: Int, path: String): Tripl
                 put("path", resolved)
             }) as? JsonObject
         } catch (error: Exception) {
-            ai.openox.ox.diagnostics.OxLog.warning("fileMedia.read.failed", "path" to resolved, "message" to error.message?.take(200))
+            ai.openox.ox.diagnostics.OxLog.warning("fileMedia.read.failed", error, "path" to resolved)
             throw ai.openox.ox.runtime.vm.OxFunctionError("not_found", "File not found: $path")
         }
         (read?.get("base64") as? JsonPrimitive)?.contentOrNull?.let { java.util.Base64.getDecoder().decode(it) }

@@ -130,7 +130,7 @@ internal suspend fun LocalHost.runRemote(session: Session, text: String?, attach
 internal suspend fun LocalHost.stopRemote(session: Session) {
     val id = session.remoteAgent?.conversationID ?: return
     runCatching { remoteAgents.client(session.remoteAgent!!.endpoint).call("conversations.stop", buildJsonObject { put("id", id) }, 15_000) }
-        .onFailure { OxLog.warning("conversation.remote.stopFailed", "conversation" to session.number, "message" to it.message?.take(200)) }
+        .onFailure { OxLog.warning("conversation.remote.stopFailed", it, "conversation" to session.number) }
 }
 
 private suspend fun LocalHost.openRemote(session: Session, client: RemoteAgentClient, context: JsonObject, tools: JsonArray): String {
@@ -244,7 +244,7 @@ private suspend fun reattach(client: RemoteAgentClient, id: String, context: Jso
             OxLog.info("conversation.remote.reattached", "agentConversation" to id, "attempt" to attempt + 1, "replay" to replay, "running" to running)
             return if (replay == "gap" && !running) L10n.string("The agent finished or restarted while Ox was away, so the end of this reply couldn't be shown. Send a message to continue.") else null
         } catch (error: RemoteAgentError) {
-            OxLog.info("conversation.remote.reattachRetry", "agentConversation" to id, "attempt" to attempt + 1, "message" to error.message?.take(200))
+            OxLog.info("conversation.remote.reattachRetry", error, "agentConversation" to id, "attempt" to attempt + 1)
         }
     }
     return "The agent disconnected"
@@ -283,7 +283,7 @@ private suspend fun LocalHost.answerRemotePrompt(conversation: Int, client: Remo
         }
     }
     runCatching { client.call("conversations.respond", response) }
-        .onFailure { OxLog.error("conversation.remote.respondFailed", "conversation" to conversation, "message" to it.message?.take(200)) }
+        .onFailure { OxLog.error("conversation.remote.respondFailed", it, "conversation" to conversation) }
 }
 
 /**
@@ -313,7 +313,28 @@ private suspend fun LocalHost.recordRemoteTurn(session: Session, messages: List<
                 }
             }
         })
-    }.onFailure { OxLog.error("conversation.remote.recordFailed", "conversation" to session.number, "message" to it.message?.take(200)) }
+    }.onFailure { OxLog.error("conversation.remote.recordFailed", it, "conversation" to session.number) }
+}
+
+/** Asks the agent to copy its conversation through the last reply in [turns], returning the fork's binding, as iOS Conversation.forkRemote. */
+internal suspend fun LocalHost.forkRemote(session: Session, turns: List<Turn>): RemoteAgentBinding {
+    val binding = session.remoteAgent
+    val conversationID = binding?.conversationID ?: throw RemoteAgentError(L10n.string("This conversation hasn't reached the agent yet."))
+    val reply = turns.asReversed().firstNotNullOfOrNull { turn ->
+        (turn as? Turn.Agent)?.turn?.generations?.lastOrNull { it.assistantMessage != null }?.assistantMessage
+    } ?: throw RemoteAgentError(L10n.string("There's no reply to branch from yet."))
+    val forked = try {
+        remoteAgents.client(binding.endpoint).call("conversations.fork", buildJsonObject {
+            put("id", conversationID)
+            put("through", reply.timestamp)
+        }, 30_000) as? JsonObject
+    } catch (error: RemoteAgentError) {
+        if (error.code != RemoteAgentError.METHOD_NOT_FOUND_CODE) throw error
+        throw RemoteAgentError(L10n.string("Update ox on %@ to branch this conversation.").replace("%@", remoteAgents.displayName(binding.endpoint)))
+    }
+    val forkID = (forked?.get("id") as? JsonPrimitive)?.contentOrNull ?: throw RemoteAgentError.invalidResponse("conversations.fork")
+    OxLog.info("conversation.remote.forked", "conversation" to session.number, "remote" to conversationID, "fork" to forkID)
+    return binding.copy(conversationID = forkID, cwd = (forked["cwd"] as? JsonPrimitive)?.contentOrNull ?: binding.cwd, lastSeq = null, detached = null)
 }
 
 /** Creates the binding for a new conversation on a remote agent, as iOS Conversation.selectAgent. */

@@ -84,7 +84,7 @@ fun ConversationUsageSheet(client: HostClient, conversationId: String, revision:
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            OxLog.warning("ConversationUsageSheet.failed", "conversation" to conversationId, "message" to error.message?.take(200))
+            OxLog.warning("ConversationUsageSheet.failed", error, "conversation" to conversationId)
             UsageLoad.Failed(error.message ?: "")
         }
     }

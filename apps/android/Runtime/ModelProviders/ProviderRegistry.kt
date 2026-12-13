@@ -100,7 +100,7 @@ class ModelProviders private constructor(context: Context) {
     data class DiscoveredModels(val fetchedAtMs: Long, val models: List<ModelDefinition>)
     init {
         runCatching { ProviderDocuments.install(application.assets.open("agent/provider-definition.schema.json").bufferedReader().use { it.readText() }) }
-            .onFailure { OxLog.error("providers.schema.unavailable", "message" to it.message) }
+            .onFailure { OxLog.error("providers.schema.unavailable", it) }
     }
 
     internal val bundled: List<BundledProvider> by lazy {
@@ -159,13 +159,13 @@ class ModelProviders private constructor(context: Context) {
         } catch (error: Exception) {
             catalog = ProviderCatalog()
             catalogAvailable = false
-            OxLog.error("providers.catalog.unavailable", "message" to error.message)
+            OxLog.error("providers.catalog.unavailable", error)
         }
         refresh()
     }
 
     private fun saved(): Map<String, ProviderDefinition> = catalog.providers.mapNotNull { document ->
-        runCatching { ProviderDocuments.decode(document) }.onFailure { OxLog.error("providers.catalog.invalid", "message" to it.message) }.getOrNull()
+        runCatching { ProviderDocuments.decode(document) }.onFailure { OxLog.error("providers.catalog.invalid", it) }.getOrNull()
     }.associateBy { it.id }
 
     fun source(providerId: String): String = when {
@@ -296,7 +296,7 @@ class ModelProviders private constructor(context: Context) {
                 check(found.isNotEmpty()) { "The server listed no models" }
                 found
             }
-        }.onFailure { OxLog.warning("providers.models.failed", "message" to it.message?.take(120)) }
+        }.onFailure { OxLog.warning("providers.models.failed", it) }
     }
 
     fun addCustom(name: String, address: String, key: String?, models: List<ModelDefinition>): CustomProvider {
@@ -330,7 +330,7 @@ class ModelProviders private constructor(context: Context) {
                         (body["data"] as? JsonArray).orEmpty().mapNotNull { ((it as? JsonObject)?.get("id") as? JsonPrimitive)?.contentOrNull }
                             .map { ModelDefinition(it, it) }
                     }
-                }.onFailure { OxLog.warning("providers.discover.failed", "provider" to provider.id, "message" to it.message) }.getOrNull()
+                }.onFailure { OxLog.warning("providers.discover.failed", it, "provider" to provider.id) }.getOrNull()
             } ?: return@forEach
             synchronized(discovered) { discovered[provider.id] = models }
         }
@@ -364,7 +364,7 @@ class ModelProviders private constructor(context: Context) {
             runCatching {
                 paths.discoveredModels.parentFile?.mkdirs()
                 paths.discoveredModels.writeText(json.encodeToString(MapSerializer(String.serializer(), DiscoveredModels.serializer()), bundledDiscovered))
-            }.onFailure { OxLog.warning("providers.discover.cacheWriteFailed", "provider" to providerId, "message" to it.message) }
+            }.onFailure { OxLog.warning("providers.discover.cacheWriteFailed", it, "provider" to providerId) }
         }
         refresh()
         OxLog.info("providers.discover", "provider" to providerId, "models" to models.size)
@@ -380,7 +380,7 @@ class ModelProviders private constructor(context: Context) {
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            OxLog.warning("providers.discover.failed", "provider" to providerId, "message" to error.message?.take(200))
+            OxLog.warning("providers.discover.failed", error, "provider" to providerId)
         }
     }
 
@@ -399,7 +399,7 @@ class ModelProviders private constructor(context: Context) {
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            OxLog.warning("providers.modelCatalog.failed", "message" to error.message?.take(200))
+            OxLog.warning("providers.modelCatalog.failed", error)
         }
     }
 

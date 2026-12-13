@@ -82,7 +82,7 @@ object AgentProbe {
                 "events" to events.joinToString(","), "reply" to reply,
             )
         } catch (error: Exception) {
-            OxLog.error("agent.probe.failed", "message" to error.message, "events" to events.joinToString(","))
+            OxLog.error("agent.probe.failed", error, "events" to events.joinToString(","))
         } finally {
             runCatching { runtime.command(buildJsonObject { put("action", "close") }) }
             runtime.close()
