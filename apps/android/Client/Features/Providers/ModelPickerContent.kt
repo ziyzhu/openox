@@ -54,12 +54,14 @@ fun ModelSheet(
     title: String = stringResource(R.string.models),
     onSetUp: (() -> Unit)? = null,
     thinking: Boolean = false,
+    header: (@Composable () -> Unit)? = null,
 ) {
     val search = rememberTextFieldState()
     val query = search.text.toString()
     val haptics = rememberHaptics()
     LaunchedEffect(Unit) { onLoad() }
     OxSheet(onDismiss, title, "conversation.modelSelection") {
+        header?.invoke()
         SearchField(search, stringResource(R.string.search_models), "conversation.modelSearch")
         when (providers) {
             ProvidersState.Idle, ProvidersState.Loading -> Box(Modifier.fillMaxWidth().padding(OxSpacing.xl), contentAlignment = Alignment.Center) { CircularProgressIndicator() }

@@ -69,6 +69,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object RepositoriesRoute
 
 @Serializable data object LogsRoute
+@Serializable data object NotificationsRoute
 
 @Serializable data object PermissionsRoute
 

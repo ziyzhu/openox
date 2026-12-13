@@ -22,6 +22,7 @@ import ai.openox.ox.client.features.services.RepositoriesPage
 import ai.openox.ox.client.features.services.ServicesPage
 import ai.openox.ox.client.features.settings.Appearance
 import ai.openox.ox.client.features.settings.LogsPage
+import ai.openox.ox.client.features.settings.NotificationSetupView
 import ai.openox.ox.client.features.settings.SettingsEnvironment
 import ai.openox.ox.client.features.settings.SettingsPage
 import ai.openox.ox.client.features.settings.SettingsScreen
@@ -140,6 +141,7 @@ internal fun MainScreen(
                             currentId = id
                             hostModel.openConversationId = id
                         },
+                        agents = hostModel.localHost?.remoteAgents,
                     ),
                     platform = platform,
                 )
@@ -205,6 +207,7 @@ internal fun androidx.navigation.NavGraphBuilder.settingsGraph(
                                     SettingsPage.Logs -> LogsRoute
                                     SettingsPage.Permissions -> PermissionsRoute
                                     SettingsPage.Secrets -> SecretsRoute
+                                    SettingsPage.Notifications -> NotificationsRoute
                                 },
                             )
                         },
@@ -248,6 +251,7 @@ internal fun androidx.navigation.NavGraphBuilder.settingsGraph(
         composable<SecretsRoute> {
             hostModel.localHost?.let { host -> SecretSettingsView(host.secrets) { navigation.popBackStack() } }
         }
+        composable<NotificationsRoute> { NotificationSetupView { navigation.popBackStack() } }
         composable<LogsRoute> { entry -> SettingsHost(navigation, entry, hostModel) { model -> LogsPage(model) { navigation.popBackStack() } } }
     }
 }

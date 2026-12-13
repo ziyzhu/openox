@@ -96,10 +96,7 @@ fun ProvidersSheet(platform: Platform, onChanged: () -> Unit, onDismiss: () -> U
                 entry.website?.let { ai.openox.ox.android.remote.PromptLink(it, getKey) },
                 accessibilityIdentifier = "provider.authentication",
             ) ?: return@launch
-            values["key"]?.trim()?.takeIf { it.isNotEmpty() }?.let { key ->
-                providers.setKey(entry.definition.id, key)
-                onChanged()
-            }
+            runCatching { ProviderCredentialEntry.save(values["key"].orEmpty(), entry.definition.id, providers) }.onSuccess { onChanged() }
         }
         Unit
     }
@@ -186,8 +183,7 @@ fun ProvidersSheet(platform: Platform, onChanged: () -> Unit, onDismiss: () -> U
         TextDialog(
             stringResource(R.string.provider_key_title, entry.definition.name), "", stringResource(R.string.save), "settings.providerKey",
             onConfirm = { value ->
-                providers.setKey(entry.definition.id, value)
-                onChanged()
+                runCatching { ProviderCredentialEntry.save(value, entry.definition.id, providers) }.onSuccess { onChanged() }
             },
             secret = true,
             help = {

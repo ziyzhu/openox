@@ -27,7 +27,8 @@ import ai.openox.ox.client.features.files.FileZoomPreview
 import ai.openox.ox.client.features.files.FilePreviewPresentation
 import ai.openox.ox.client.features.files.FileActions
 import ai.openox.ox.client.features.services.LocalServiceRows
-import ai.openox.ox.client.features.providers.ModelSheet
+import ai.openox.ox.client.features.providers.AgentPickerSheet
+import ai.openox.ox.client.features.providers.AgentSelection
 import ai.openox.ox.client.features.providers.ProvidersSheet
 import ai.openox.ox.client.ui.ChipButton
 import ai.openox.ox.client.ui.ChipStyle
@@ -124,6 +125,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import ai.openox.ox.runtime.agent.connection.RemoteAgentDirectory
 
 data class ChatEnvironment(
     val providers: ProvidersState,
@@ -136,6 +138,7 @@ data class ChatEnvironment(
     val onOpenConversation: (String) -> Unit,
     val onNewConversation: () -> Unit,
     val onConversationChanged: (String?) -> Unit,
+    val agents: RemoteAgentDirectory? = null,
 )
 
 @Composable
@@ -409,15 +412,20 @@ fun ChatScreen(model: ChatViewModel, environment: ChatEnvironment, platform: Pla
         }
     }
     if (choosingModel) {
-        ModelSheet(environment.providers, state.model, environment.loadProviders, onChoose = { chosen: ChatModel ->
-            model.chooseModel(chosen)
-            choosingModel = false
-        }, onDismiss = { choosingModel = false }, thinking = model.capabilities.setModel, onSetUp = environment.onProvidersChanged?.let {
-            {
+        AgentPickerSheet(
+            state, environment.providers, AgentSelection(environment.agents, model::selectAgent, model::selectRemoteModel), thinking = model.capabilities.setModel,
+            onLoadProviders = environment.loadProviders,
+            onChoose = { chosen: ChatModel ->
+                model.chooseModel(chosen)
                 choosingModel = false
-                settingUpProviders = true
-            }
-        })
+            },
+            onSetUp = environment.onProvidersChanged?.let {
+                {
+                    choosingModel = false
+                    settingUpProviders = true
+                }
+            },
+        ) { choosingModel = false }
     }
     environment.onProvidersChanged?.takeIf { settingUpProviders }?.let { changed ->
         ProvidersSheet(platform, changed) { settingUpProviders = false }
@@ -627,6 +635,7 @@ data class ChatState(
     val notice: Notice? = null,
     val contextFill: ai.openox.ox.android.remote.ContextFill? = null,
     val agentName: String? = null,
+    val agentEndpoint: String? = null,
     val repositories: List<ai.openox.ox.android.remote.GitRepositoryRow> = emptyList(),
     val workingDirectory: String? = null,
 ) {
@@ -691,8 +700,20 @@ class ChatViewModel(internal val client: HostClient, initialId: String?, default
         }
     }
 
+    fun selectAgent(endpoint: String?, name: String?) {
+        val selected = _state.value.conversationId == null
+        OxLog.info("AgentPicker.agent", "agent" to (endpoint?.let(ai.openox.ox.diagnostics.LogPrivacy::url) ?: "local"), "selected" to selected)
+        if (selected) _state.update { it.copy(agentEndpoint = endpoint, agentName = name, model = null, temporary = false) }
+    }
+
+    fun selectRemoteModel(model: ChatModel?) {
+        if (_state.value.conversationId != null || _state.value.agentEndpoint == null) return
+        OxLog.info("AgentPicker.remoteModel", "model" to (model?.modelId ?: "default"))
+        _state.update { it.copy(model = model) }
+    }
+
     fun setTemporary(temporary: Boolean) {
-        _state.update { if (it.conversationId == null) it.copy(temporary = temporary) else it }
+        _state.update { if (it.conversationId == null && it.agentEndpoint == null) it.copy(temporary = temporary) else it }
     }
 
     fun addAttachments(files: List<Pair<String, ByteArray>>) = composer.attach(files)
@@ -860,7 +881,7 @@ class ChatViewModel(internal val client: HostClient, initialId: String?, default
     private suspend fun ensureConversation(): String {
         _state.value.conversationId?.let { return it }
         val current = _state.value
-        val created = client.newConversation(current.model?.providerId, current.model?.modelId, current.temporary, current.model?.effort)
+        val created = client.newConversation(current.model?.providerId, current.model?.modelId, current.temporary, current.model?.effort, current.agentEndpoint)
         OxLog.info("conversation.new", "id" to created.conversationId, "model" to created.model, "temporary" to created.temporary)
         _state.update { it.copy(conversationId = created.conversationId) }
         if (current.services.isNotEmpty()) client.setServices(created.conversationId, current.services)

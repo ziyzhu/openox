@@ -34,9 +34,10 @@ class HostClient(val endpoint: HostEndpoint, private val connection: HostLink) {
     suspend fun listConversations(): List<ConversationRow> =
         call("conversations.list", ListConversationsResult.serializer()).conversations
 
-    suspend fun newConversation(providerId: String?, modelId: String?, temporary: Boolean, effort: String? = null): NewConversationResult =
+    suspend fun newConversation(providerId: String?, modelId: String?, temporary: Boolean, effort: String? = null, agentEndpoint: String? = null): NewConversationResult =
         call("conversations.new", NewConversationResult.serializer(), buildJsonObject {
             if (temporary) put("temporary", true)
+            if (agentEndpoint != null) put("agentEndpoint", agentEndpoint)
             if (providerId != null && modelId != null) {
                 put("providerId", providerId)
                 put("modelId", modelId)
