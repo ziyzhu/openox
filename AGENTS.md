@@ -75,6 +75,6 @@ After you push a change:
 1. `README.md`, `OnboardingView.swift`, and the openox website should be consistent.
 1. Always require user confirmation before destructive actions.
 1. Hosted service and model-provider icons live only in the `openox-service-assets-prod` S3 bucket.
-1. Reuse the fixed `ox-1`–`ox-5` simulator pool for all simulator work.
+1. Lease a shared `sim-1`–`sim-10` pool simulator per the ios-simulator skill for all simulator work.
 1. Secrets should never be exposed to Ox as plain text, only via references.
 
