@@ -528,6 +528,7 @@ private struct InteractionResponseBubble: View {
 
 struct QueuedBubble: View {
     let message: Conversation.QueuedMessage
+    var showsControls = true
     let onOpenAttachment: (FileItem) -> Void
     let onOpenSkill: (Skill) -> Void
     let onEdit: () -> Void
@@ -556,6 +557,9 @@ struct QueuedBubble: View {
             .font(Theme.Fonts.caption)
             .foregroundStyle(Theme.Colors.onSurfaceMuted)
             .padding(.trailing, 4)
+            .opacity(showsControls ? 1 : 0)
+            .allowsHitTesting(showsControls)
+            .animation(.easeOut(duration: 0.2), value: showsControls)
         }
         .accessibilityElement(children: .contain)
     }

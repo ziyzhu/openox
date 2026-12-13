@@ -1068,6 +1068,7 @@ struct ConversationPage: View {
     private func queuedRow(_ queued: Conversation.QueuedMessage, identified: Bool = true) -> some View {
         let row = QueuedBubble(
             message: queued,
+            showsControls: sendHandoff.submissionID != queued.id,
             onOpenAttachment: { openAttachment($0) },
             onOpenSkill: { openSkill($0) },
             onEdit: { editQueued() }
