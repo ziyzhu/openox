@@ -6,7 +6,12 @@ import ai.openox.ox.android.remote.ServiceRow
 import ai.openox.ox.client.ui.CellularAutomatonLoader
 import ai.openox.ox.client.ui.OxSpacing
 import ai.openox.ox.client.ui.WebBrowserAddress
+import ai.openox.ox.client.ui.WebBrowserMenu
+import ai.openox.ox.client.ui.WebBrowserMode
 import ai.openox.ox.client.ui.WebBrowserNavigation
+import ai.openox.ox.client.ui.WebBrowserPageState
+import android.content.Intent
+import androidx.core.net.toUri
 import ai.openox.ox.client.ui.WebBrowserView
 import ai.openox.ox.diagnostics.OxLog
 import ai.openox.ox.runtime.services.string
@@ -56,7 +61,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -159,25 +163,35 @@ fun ServicePageInspector(
     }
     Column(Modifier.fillMaxSize()) {
         when (val current = state) {
-            is InspectorState.Ready -> WebBrowserView(
-                current.page.view, current.page.context, service.domain, "serviceInspector.close" to dismiss, Modifier.weight(1f),
-                navigation = WebBrowserNavigation(
-                    { navigate { if (handoff != null) handoff.goBack() else pages.goBack(current.page) } },
-                    { navigate { if (handoff != null) handoff.goForward() else pages.goForward(current.page) } },
-                    { if (current.page.isLoading) current.page.view.stopLoading() else navigate { if (handoff != null) handoff.reload() else pages.reload(current.page) } },
-                ),
-                header = {
-                    InspectorAddress(address, { address = it }, {
+            is InspectorState.Ready -> {
+                val chrome by current.page.chrome.collectAsStateWithLifecycle()
+                WebBrowserView(
+                    current.page.view, current.page.context,
+                    state = WebBrowserPageState(chrome.url, chrome.isLoading, chrome.progress, chrome.canGoBack, chrome.canGoForward),
+                    mode = if (handoff != null) WebBrowserMode.Handoff else WebBrowserMode.Inspection,
+                    fallbackHost = service.domain,
+                    close = "serviceInspector.close" to dismiss,
+                    navigation = WebBrowserNavigation(
+                        { navigate { if (handoff != null) handoff.goBack() else pages.goBack(current.page) } },
+                        { navigate { if (handoff != null) handoff.goForward() else pages.goForward(current.page) } },
+                        { if (current.page.isLoading) current.page.view.stopLoading() else navigate { if (handoff != null) handoff.reload() else pages.reload(current.page) } },
+                    ),
+                    navigate = { url ->
                         navigate {
-                            val url = pages.destination(WebBrowserAddress.url(address) ?: address).toString()
+                            val destination = pages.destination(url).toString()
                             if (handoff != null) {
-                                check(handoff.navigate(url)) { blockedMessage }
-                            } else pages.navigate(current.page, url)
+                                check(handoff.navigate(destination)) { blockedMessage }
+                            } else pages.navigate(current.page, destination)
                         }
-                    })
-                    BrowserDownloadsBar(pages, current.page.id)
-                },
-            )
+                    },
+                    menu = WebBrowserMenu(
+                        share = { url -> context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url), null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
+                        openExternally = { url -> context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
+                    ),
+                    modifier = Modifier.weight(1f),
+                    overlay = { BrowserDownloadsBar(pages, current.page.id) },
+                )
+            }
             InspectorState.Start -> {
                 Column(Modifier.weight(1f)) { BrowserStartPage(open = { destination = it }) }
                 InspectorAddressBar(address, { address = it; destination = it }, dismiss)
@@ -192,14 +206,6 @@ fun ServicePageInspector(
         if (phase == ServiceHandoffSession.Phase.Running) {
             ServiceHandoffActions("serviceHandoff.cancel", "serviceHandoff.done", { handoff.cancel(); dismiss() }, { handoff.dismissPresentation(); dismiss() }, Modifier.padding(OxSpacing.md))
         }
-    }
-}
-
-@Composable
-private fun InspectorAddress(address: String, change: (String) -> Unit, navigate: () -> Unit) {
-    Row(Modifier.padding(horizontal = OxSpacing.md)) {
-        OutlinedTextField(value = address, onValueChange = change, singleLine = true, label = { Text(stringResource(R.string.browser_website_address)) }, modifier = Modifier.weight(1f).testTag("serviceInspector.address"))
-        TextButton(onClick = navigate, modifier = Modifier.testTag("serviceInspector.navigate")) { Text(stringResource(R.string.browser_go)) }
     }
 }
 
