@@ -159,7 +159,9 @@ fun SidebarScreen(
                             }
                             LazyColumn(state = listState, contentPadding = PaddingValues(top = OxSpacing.sm, bottom = 120.dp)) {
                                 items(rows, key = { it.id }) { row ->
-                                    SidebarRow(row, selected = row.id == currentId, actions = actions, onClick = { onOpen(row) })
+                                    Box(Modifier.animateItem()) {
+                                        SidebarRow(row, selected = row.id == currentId, actions = actions, onClick = { onOpen(row) })
+                                    }
                                 }
                             }
                         }

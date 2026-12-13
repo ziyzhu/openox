@@ -26,6 +26,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -149,9 +150,21 @@ class HostViewModel(application: Application) : AndroidViewModel(application) {
             OxLog.info("host.foreground.reconnect", "endpoint" to failed.endpoint)
             connect(failed.endpoint)
         }
-        while (true) {
-            currentClient()?.let { loadConversations(it) }
-            delay(LIST_POLL)
+        _host.collectLatest { state ->
+            val client = (state as? HostState.Connected)?.client ?: return@collectLatest
+            val host = local
+            if (client.isLocal && host != null) {
+                host.conversationListChanges.collectLatest {
+                    loadConversations(client)
+                    delay(LIST_INDEX_SETTLE)
+                    loadConversations(client)
+                }
+            } else {
+                while (true) {
+                    loadConversations(client)
+                    delay(LIST_POLL)
+                }
+            }
         }
     }
 
@@ -330,5 +343,6 @@ class HostViewModel(application: Application) : AndroidViewModel(application) {
         const val ENDPOINT_KEY = "endpoint"
         const val KEEPALIVE_SECONDS = 15L
         val LIST_POLL = 4.seconds
+        val LIST_INDEX_SETTLE = 1.seconds
     }
 }
