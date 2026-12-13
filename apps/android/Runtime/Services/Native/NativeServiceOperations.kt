@@ -1,11 +1,10 @@
 package ai.openox.ox.runtime.services.native
 
-import ai.openox.ox.runtime.services.ServiceManifest
+import ai.openox.ox.runtime.services.IOSService
+import ai.openox.ox.runtime.services.Service.Auth
 import ai.openox.ox.runtime.services.repository.Repository
 import ai.openox.ox.runtime.vm.OxFunctionError
 import android.content.Context
-import java.io.File
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -41,19 +40,14 @@ class NativeServiceOperations(
     internal val maps = MapProvider(context)
     internal val notifications = NotificationProvider(context)
 
-    suspend fun services(): List<Service> = repository.monoRepository().active.filterValues { it.kind == Repository.ServiceKind.IOS }.mapNotNull { (domain, source) ->
-        runCatching { Json.parseToJsonElement(File(source.root, "service.json").readText()) as JsonObject }.getOrNull()
-            ?.let { Service(domain, ServiceManifest.localized(it, locale())) }
-    }.sortedBy { it.domain }
+    suspend fun services(): List<Service> =
+        NativeServiceCatalog.definitions(repository.monoRepository().active.filterValues { it.kind == Repository.ServiceKind.IOS }, locale()).sortedBy { it.domain }
 
     suspend fun find(domain: String): Service? = services().firstOrNull { it.domain == domain.trim().lowercase() || it.domain == "ios:${domain.trim().lowercase()}" }
 
-    fun login(service: Service): String = when (service.permission?.state(context)) {
-        null -> "notRequired"
-        NativePermissionState.Granted -> "authorized"
-        NativePermissionState.Denied -> "notAuthorized"
-        NativePermissionState.NotDetermined -> "signedOut"
-    }
+    fun implementation(service: Service) = IOSService(context, service)
+
+    fun login(service: Service): String = implementation(service).checkAccess().loginState.raw
 
     fun summary(service: Service, attached: Boolean) = buildJsonObject {
         put("domain", service.domain)
@@ -87,22 +81,21 @@ class NativeServiceOperations(
 
     /** permissionStatus and requestPermission, as iOS invokeStandardServiceAction for native services. */
     suspend fun standard(service: Service, actionId: String): JsonObject {
-        val permission = service.permission
+        val implementation = implementation(service)
         if (actionId == "permissionStatus") return buildJsonObject {
-            put("state", when (permission?.state(context)) {
-                null -> "notRequired"
-                NativePermissionState.Granted -> "authorized"
-                NativePermissionState.Denied -> "denied"
-                NativePermissionState.NotDetermined -> "authorizationRequired"
+            put("state", when (implementation.checkAccess()) {
+                Auth.NotRequired -> "notRequired"
+                Auth.Authorized -> "authorized"
+                Auth.AuthorizationRequired -> "authorizationRequired"
+                Auth.NotAuthorized -> "denied"
             })
         }
-        if (permission == null) return buildJsonObject {
+        if (!implementation.requiresPermission) return buildJsonObject {
             put("completed", true)
             put("completion", "notRequired")
             put("state", "notRequired")
         }
-        val state = permission.request(context)
-        if (state != NativePermissionState.Granted) throw OxFunctionError("handoff_incomplete", "${service.name} access was not granted. Tell the user it can be allowed in Settings › Apps › Ox › Permissions. Do not request it again automatically.")
+        if (implementation.updatePermission() != NativePermissionState.Granted) throw OxFunctionError("handoff_incomplete", "${service.name} access was not granted. Tell the user it can be allowed in Settings › Apps › Ox › Permissions. Do not request it again automatically.")
         return buildJsonObject {
             put("completed", true)
             put("completion", "authorized")

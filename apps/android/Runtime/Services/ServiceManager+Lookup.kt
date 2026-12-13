@@ -2,9 +2,7 @@ package ai.openox.ox.runtime.services
 
 import ai.openox.ox.runtime.credentials.ProviderKeys
 import ai.openox.ox.runtime.services.api.APIService
-import ai.openox.ox.runtime.services.api.APIServiceAuth
 import ai.openox.ox.runtime.services.api.APIServiceAuthorization
-import ai.openox.ox.runtime.services.api.APIServiceCredential
 import ai.openox.ox.runtime.services.repository.Repository
 import ai.openox.ox.runtime.vm.OxFunctionError
 import java.io.File
@@ -25,8 +23,7 @@ class ApiServices(
     private val keys: ProviderKeys,
     private val http: OkHttpClient,
     private val names: () -> Map<String, String>,
-    /** Presents the app-only credential form for [service] and returns secret and optional username, or null when cancelled. */
-    private val credential: suspend (conversation: Int, service: APIService, needsUsername: Boolean) -> Pair<String, String?>?,
+    private val login: suspend (conversation: Int, service: APIService) -> Boolean,
     /** The shared service validator's problems for a manifest and its actions.js. */
     private val validate: suspend (manifest: JsonObject, source: String) -> List<String> = { _, _ -> emptyList() },
 ) {
@@ -97,10 +94,9 @@ class ApiServices(
             put("completion", "notRequired")
             put("state", "notRequired")
         }
-        if (auth.auth is APIServiceAuth.OAuth) throw OxFunctionError("unavailable", "OAuth API services are not available on this device yet.")
-        val (secret, username) = credential(conversation, service, auth.auth == APIServiceAuth.Basic)
-            ?: throw OxFunctionError("handoff_incomplete", "Credential setup did not finish. Tell the user setup was not completed. Do not reopen it automatically.")
-        auth.save(APIServiceCredential(binding = auth.binding, secret = secret, username = username))
+        if (!login(conversation, service)) {
+            throw OxFunctionError("handoff_incomplete", "Credential setup did not finish. Tell the user setup was not completed. Do not reopen it automatically.")
+        }
         return buildJsonObject {
             put("completed", true)
             put("completion", "configured")

@@ -9,6 +9,11 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import ai.openox.ox.runtime.services.string
+import ai.openox.ox.runtime.services.debugEvaluate
+import ai.openox.ox.runtime.services.forgetDebugPages
+import ai.openox.ox.runtime.services.invokeFromClient
+import ai.openox.ox.runtime.services.loginState
+import ai.openox.ox.runtime.services.reloadProfileConfiguration
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -60,7 +65,7 @@ internal suspend fun LocalHost.handleEvaluate(params: JsonObject): JsonElement {
     val domain = params.text("domain")?.takeIf { it.isNotEmpty() } ?: throw HostError.Rpc(INVALID_PARAMS, "missing id/domain/script")
     val script = params.text("script")?.takeIf { it.isNotEmpty() } ?: throw HostError.Rpc(INVALID_PARAMS, "missing id/domain/script")
     val session = active?.let { sessions[it] } ?: throw HostError.Rpc(INVALID_PARAMS, "session unavailable")
-    return buildJsonObject { put("value", serviceCall { services.evaluateFromClient(session.number, domain, script) }) }
+    return buildJsonObject { put("value", serviceCall { services.debugEvaluate(session.number, domain, script) }) }
 }
 
 internal suspend fun LocalHost.handleRefreshServiceAuth(params: JsonObject): JsonElement {
@@ -71,6 +76,7 @@ internal suspend fun LocalHost.handleRefreshServiceAuth(params: JsonObject): Jso
 
 internal suspend fun LocalHost.handleSyncServices(): JsonElement {
     services.forgetDebugPages()
+    serviceCatalog.reloadProfileConfiguration()
     val count = services.catalog().size
     OxLog.debug("profileRPC.services.sync", "services" to count)
     return buildJsonObject {

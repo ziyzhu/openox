@@ -1,6 +1,7 @@
 package ai.openox.ox.runtime.services.mcp
 
 import ai.openox.ox.diagnostics.OxLog
+import ai.openox.ox.runtime.services.repository.MCPCatalogManifest
 import ai.openox.ox.runtime.services.repository.Repository
 import ai.openox.ox.runtime.services.repository.saveMCPService
 import ai.openox.ox.runtime.vm.OxFunctionError
@@ -30,17 +31,22 @@ class McpServices(
     private val oauth: RemoteMCPOAuth,
     private val http: OkHttpClient,
     private val names: () -> Map<String, String>,
+    private val locale: () -> String? = { null },
 ) {
     data class Definition(val domain: String, val name: String, val description: String?, val endpoint: String, val transport: RemoteMCPTransport?, val faviconUrl: String?, val repository: String, val provenance: String)
 
     private val connections = ConcurrentHashMap<String, RemoteMCPService>()
 
     suspend fun definitions(): List<Definition> = repository.monoRepository().active.filterValues { it.kind == Repository.ServiceKind.Mcp }.mapNotNull { (id, source) ->
-        val fields = runCatching { Json.parseToJsonElement(File(source.root, "service.json").readText()) as JsonObject }.getOrNull() ?: return@mapNotNull null
-        val endpoint = fields.text("endpoint")?.let { runCatching { RemoteMCPService.endpoint(it) }.getOrNull() } ?: return@mapNotNull null
+        val manifest = runCatching { Json.parseToJsonElement(File(source.root, "service.json").readText()) as JsonObject }.getOrNull()
+            ?.let(MCPCatalogManifest::decode)?.takeIf { it.id == id && it.isValid }?.localized(locale())
+            ?: run {
+                OxLog.error("ServiceManager.listMCPServices.invalid", "id" to id)
+                return@mapNotNull null
+            }
         Definition(
-            id, names()[id] ?: fields.text("name") ?: id, fields.text("description"), endpoint, RemoteMCPTransport.of(fields.text("transport")),
-            fields.text("faviconUrl"), source.repositoryID, source.provenance.raw,
+            id, names()[id] ?: manifest.name, manifest.description, manifest.endpoint, manifest.transport,
+            manifest.faviconUrl, source.repositoryID, source.provenance.raw,
         )
     }.sortedBy { it.domain }
 
@@ -195,14 +201,14 @@ class McpServices(
             if (replacing.repository != Repository.LOCAL_ID) throw OxFunctionError("permission_denied", "ox.service.update: repository MCP definitions are read-only; copy the service to Local before editing it.")
             if (existing.any { it.endpoint == endpoint && it.domain != replacing.domain }) throw OxFunctionError("invalid_arguments", "An MCP service already uses this endpoint.")
         } else existing.firstOrNull { it.endpoint == endpoint }?.let { return it }
-        val domain = replacing?.domain ?: identifier(endpoint, existing.map { it.domain }.toSet() + repository.monoRepository().active.keys)
-        val manifest = buildJsonObject {
-            favicon?.let { put("faviconUrl", it) }
-            put("endpoint", endpoint)
-            put("id", domain)
-            put("name", name)
-            RemoteMCPTransport.of(transport)?.let { put("transport", it.raw) } ?: replacing?.transport?.takeIf { transport == null }?.let { put("transport", it.raw) }
-        }
+        val domain = replacing?.domain ?: MCPCatalogManifest.identifier(endpoint, existing.map { it.domain }.toSet() + repository.monoRepository().active.keys)
+        val manifest = MCPCatalogManifest(
+            id = domain,
+            name = name,
+            endpoint = endpoint,
+            faviconUrl = favicon,
+            transport = RemoteMCPTransport.of(transport) ?: replacing?.transport?.takeIf { transport == null },
+        ).encoded()
         repository.lock.withLock { repository.saveMCPService(domain, manifest, creating = replacing == null) }
         if (replacing != null && replacing.endpoint != endpoint) {
             connections.remove(domain)?.remove()
@@ -224,15 +230,5 @@ class McpServices(
 
     companion object {
         private const val PAGE = 10
-
-        /** The endpoint host's labels, with a numeric suffix when taken, as iOS MCPCatalogManifest.identifier. */
-        fun identifier(endpoint: String, taken: Set<String>): String {
-            val labels = endpoint.toHttpUrlOrNull()?.host.orEmpty().lowercase().split('.').map { it.replace(Regex("[^a-z0-9]+"), "-").trim('-') }.filter { it.isNotEmpty() }
-            val base = labels.joinToString(".").ifEmpty { "mcp" }
-            var candidate = base
-            var suffix = 2
-            while (candidate in taken) candidate = "$base-${suffix++}"
-            return candidate
-        }
     }
 }

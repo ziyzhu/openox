@@ -48,6 +48,9 @@ import ai.openox.ox.runtime.rpc.serve
 import ai.openox.ox.runtime.services.ServiceBundle
 import ai.openox.ox.runtime.services.ServiceIcons
 import ai.openox.ox.runtime.services.ServiceTools
+import ai.openox.ox.runtime.services.check
+import ai.openox.ox.runtime.services.presentAPIServiceLogin
+import ai.openox.ox.runtime.services.searchPage
 import ai.openox.ox.runtime.services.Services
 import ai.openox.ox.runtime.services.native.DeviceFolderStore
 import ai.openox.ox.runtime.services.string
@@ -60,7 +63,6 @@ import ai.openox.ox.runtime.services.repository.MountedRepositoryStore
 import ai.openox.ox.runtime.services.repository.OxRepositories
 import ai.openox.ox.runtime.services.mcp.McpServices
 import ai.openox.ox.runtime.services.ApiServices
-import ai.openox.ox.runtime.conversations.apiCredential
 import ai.openox.ox.runtime.conversations.providerChoosesAccount
 import ai.openox.ox.runtime.conversations.providerSignIn
 import ai.openox.ox.runtime.services.mcp.RemoteMCPOAuth
@@ -269,15 +271,14 @@ class LocalHost private constructor(context: Context) : HostLink {
                 },
                 http = providers.http,
                 names = { runCatching { ServicePreferences.load(File(activeProfile.stateRoot, "services.json")).names }.getOrDefault(emptyMap()) },
+                locale = { AppLocale.get(application).serviceLocale(AppRegion.get(application).region.value) },
             ),
             apis = ApiServices(
                 repository = repository,
                 keys = ProviderKeys(application, "api-credentials-$profileId"),
                 http = providers.http,
                 names = { runCatching { ServicePreferences.load(File(activeProfile.stateRoot, "services.json")).names }.getOrDefault(emptyMap()) },
-                credential = { conversation, service, needsUsername ->
-                    apiCredential(conversation, (service.manifest["name"] as? JsonPrimitive)?.contentOrNull ?: service.domain, needsUsername)
-                },
+                login = { conversation, service -> presentAPIServiceLogin(conversation, service, (service.manifest["name"] as? JsonPrimitive)?.contentOrNull ?: service.domain) },
                 validate = { manifest, source -> serviceCatalog.check(manifest, source) },
             ),
             natives = ai.openox.ox.runtime.services.native.NativeServiceOperations(

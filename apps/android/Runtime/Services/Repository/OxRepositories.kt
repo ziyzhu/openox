@@ -3,7 +3,6 @@ package ai.openox.ox.runtime.services.repository
 import ai.openox.ox.diagnostics.OxLog
 import ai.openox.ox.runtime.services.repository.Repository.Provenance
 import ai.openox.ox.runtime.vm.OxFunctionError
-import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -96,38 +95,7 @@ internal class OxRepositories(
                 }
             }
             put("truncated", conflicts.size > LIMIT_CONFLICTS)
-            if (compare && service != null) put("comparison", compareSources(service))
-        }
-    }
-
-    /** File hashes of each candidate source, as iOS Repository.compareSources. */
-    private suspend fun compareSources(service: String): JsonObject = withContext(Dispatchers.IO) {
-        val sources = repository.candidateSources[service]?.takeIf { it.size > 1 } ?: throw Repository.Failure("Service source conflict is no longer available; inspect conflicts again.")
-        val sets = sources.map { source ->
-            source.root.walkTopDown().filter { it.isFile }.associate { file ->
-                if (java.nio.file.Files.isSymbolicLink(file.toPath())) throw Repository.Failure("Symbolic links are not supported")
-                val bytes = file.readBytes()
-                file.relativeTo(source.root).invariantSeparatorsPath to (bytes.size to MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) })
-            }
-        }
-        buildJsonObject {
-            put("identical", sets.drop(1).all { it == sets.first() })
-            putJsonArray("candidates") {
-                sources.zip(sets).forEach { (source, files) ->
-                    addJsonObject {
-                        put("repository", source.repositoryID)
-                        putJsonArray("files") {
-                            files.toSortedMap().forEach { (path, value) ->
-                                addJsonObject {
-                                    put("path", path)
-                                    put("bytes", value.first)
-                                    put("sha256", value.second)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+            if (compare && service != null) put("comparison", repository.compareSources(service))
         }
     }
 

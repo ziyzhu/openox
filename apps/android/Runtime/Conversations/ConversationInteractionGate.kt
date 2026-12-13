@@ -85,18 +85,6 @@ internal suspend fun LocalHost.providerCredential(conversation: Int, entry: Prov
     return form.values(answer)?.get("key")
 }
 
-/** The API service credential form (username and password for Basic, otherwise one secret), answerable only in the app. */
-internal suspend fun LocalHost.apiCredential(conversation: Int, title: String, needsUsername: Boolean): Pair<String, String?>? {
-    val fields = buildList {
-        if (needsUsername) add(UserInputField("username", L10n.string("Username"), null, UserInputField.Storage.Credential))
-        add(UserInputField("secret", L10n.string(if (needsUsername) "Password" else "API key"), null, UserInputField.Storage.Credential))
-    }
-    val form = UserInputForm(title, fields, null)
-    val answer = ask(conversation, form.body, listOf(CANCELLED), allowsCustomAnswer = false, form = form)?.takeIf { it != CANCELLED } ?: return null
-    val values = form.values(answer) ?: return null
-    return values.getValue("secret") to values["username"]
-}
-
 /**
  * Account sign-in for ox.provider.authenticate: ChatGPT and authorization-code providers open the browser; device-code
  * providers show the code as a prompt while polling, as iOS ProviderAuthenticationSheet.

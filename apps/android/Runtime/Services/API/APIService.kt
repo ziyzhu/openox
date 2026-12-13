@@ -150,7 +150,10 @@ class APIService(
         }
         builder.method(method, body ?: if (method in setOf("POST", "PUT", "PATCH")) ByteArray(0).toRequestBody(null) else null)
         var request = builder.build()
-        if (authenticated) request = authorization.prepare(request)
+        if (authenticated) {
+            authorization.refreshIfExpired(client)
+            request = authorization.prepare(request)
+        }
         val (status, data) = send(request)
         OxLog.info("apiService.request", "service" to domain, "method" to method, "status" to status, "bytes" to data.size)
         if (status == 401 && authenticated) {
