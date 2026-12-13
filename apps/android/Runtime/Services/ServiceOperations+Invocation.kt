@@ -1,5 +1,7 @@
 package ai.openox.ox.runtime.services
 
+import ai.openox.ox.runtime.conversations.attachServiceIfNeeded
+
 import ai.openox.ox.diagnostics.OxLog
 import ai.openox.ox.runtime.services.repository.Repository
 import ai.openox.ox.runtime.vm.Actions
@@ -14,19 +16,14 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 
-internal fun ServiceTools.attachServiceIfNeeded(conversation: Int, domain: String) {
-    val current = attached(conversation)
-    if (domain in current) return
-    setAttached(conversation, current + domain)
-    OxLog.info("bridge.service.attach", "domain" to domain, "implicit" to true)
-}
-
 suspend fun ServiceTools.invokeAction(conversation: Int, arguments: JsonObject): JsonElement {
     val name = arguments.required("name")
-    val parts = name.split(':')
+    val target = attachments(conversation).target(name, "ox.service.invoke")
+    val parts = name.split(':', limit = 3)
     val input = arguments["input"] as? JsonObject ?: JsonObject(emptyMap())
-    if (parts.size != 3) throw OxFunctionError("unavailable", "Only web service actions named web:<domain>:<action> are available on this device yet")
-    val (kind, domain, actionID) = parts
+    val kind = parts[0]
+    val domain = target.first.domain.removePrefix("ios:")
+    val actionID = target.second
     return when {
         kind == "mcp" -> invokeMCPAction(conversation, domain, actionID, input)
         kind == "api" -> invokeAPIAction(conversation, domain, actionID, input)
@@ -39,7 +36,7 @@ suspend fun ServiceTools.invokeAction(conversation: Int, arguments: JsonObject):
                 approver.allows(conversation, service.qualified(actionID), "${service.name} - $label", if (required) ActionPolicy.Ask else ActionPolicy.Allow, input)
             }
         }
-        else -> throw OxFunctionError("unavailable", "Only web service actions named web:<domain>:<action> are available on this device yet")
+        else -> throw OxFunctionError("unknown_action", "unknown action \"$name\"")
     }
 }
 

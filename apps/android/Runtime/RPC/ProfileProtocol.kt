@@ -43,7 +43,7 @@ internal suspend fun LocalHost.serve(method: String, params: JsonObject, fromApp
             "providers.list" -> listProviders()
             "conversations.list" -> ProfileProtocol.listConversationsResult(ProfileProtocol.conversationRows(listConversations()) { remoteAgents.agent(it.endpoint)?.name ?: it.endpoint })
             "conversations.new" -> create(params)
-            "conversations.view" -> view(session(params))
+            "conversations.view" -> view(session(params), completeHistory = !fromApp)
             "conversations.usage" -> usage(session(params))
             "conversations.get", "conversations.open" -> snapshot(session(params))
             "conversations.send" -> sendText(session(params), params, if ((params["wait"] as? JsonPrimitive)?.booleanOrNull == false) ConversationSendMode.Enqueue else ConversationSendMode.UntilAttention).json()

@@ -1,5 +1,12 @@
 package ai.openox.ox.client.features.conversation
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.foundation.clickable
+import ai.openox.ox.client.features.services.LocalServiceLogin
+
 import ai.openox.ox.R
 import ai.openox.ox.platform.rememberHaptics
 import ai.openox.ox.platform.Haptics
@@ -288,7 +295,7 @@ fun ChatScreen(model: ChatViewModel, environment: ChatEnvironment, platform: Pla
     val viewportLayout = remember { ConversationViewportLayout() }
     var composerTop by remember { mutableFloatStateOf(0f) }
     val density = LocalDensity.current
-    CompositionLocalProvider(LocalConversationLinkHandler provides links, LocalConversationFileResolver provides fileResolver, LocalConversationRepositories provides repositories, LocalServiceRows provides environment.services) {
+    CompositionLocalProvider(LocalConversationLinkHandler provides links, LocalConversationFileResolver provides fileResolver, LocalConversationRepositories provides repositories, LocalServiceRows provides environment.services, LocalServiceLogin provides if (model.client.isLocal) model::loginService else null) {
     Box(Modifier.fillMaxSize().background(LocalOxColors.current.conversationSurface).imePadding()) {
         when (val load = state.load) {
             LoadState.Loading -> ConversationOpeningShell(showsLoader = true)
@@ -312,6 +319,7 @@ fun ChatScreen(model: ChatViewModel, environment: ChatEnvironment, platform: Pla
                 onFollow = { model.sendText(it.message) },
                 onCancelQueued = if (model.capabilities.cancelQueued) model::cancelQueued else null,
                 onParent = environment.onOpenConversation,
+                onOlderHistory = model::loadOlderHistory,
             )
         }
         Header(
@@ -485,6 +493,7 @@ private fun Transcript(
     onFollow: (FollowIntent) -> Unit,
     onCancelQueued: ((QueuedMessage) -> Unit)?,
     onParent: (String) -> Unit,
+    onOlderHistory: () -> Unit,
 ) {
     val items = state.items
     val bottomPadding = with(LocalDensity.current) { viewportLayout.composerHeight.toDp() }
@@ -493,8 +502,18 @@ private fun Transcript(
         EmptyState(state.temporary)
         return
     }
-    val leadingRows = if (state.parentId != null) 1 else 0
+    val leadingRows = (if (state.parentId != null) 1 else 0) + (if (state.hasOlderHistory) 1 else 0)
     val list = rememberLazyListState(initialFirstVisibleItemIndex = leadingRows + items.lastIndex.coerceAtLeast(0), initialFirstVisibleItemScrollOffset = Int.MAX_VALUE / 4)
+    LaunchedEffect(list) {
+        var scrolled = false
+        snapshotFlow { list.isScrollInProgress }.distinctUntilChanged().collect { scrolling ->
+            if (scrolling) scrolled = true
+            else if (scrolled) {
+                scrolled = false
+                if (list.firstVisibleItemIndex == 0) onOlderHistory()
+            }
+        }
+    }
     val scope = rememberCoroutineScope()
     val turnEnds = remember(items, state.phase) {
         items.indices.filter { index ->
@@ -546,6 +565,15 @@ private fun Transcript(
         ) {
             state.parentId?.let { parent ->
                 item(key = "parent") { ParentLink(state.parentTitle, onClick = { onParent(parent) }) }
+            }
+            if (state.hasOlderHistory) {
+                item(key = "earlierWindowBoundary") {
+                    val label = stringResource(R.string.loading_earlier_messages)
+                    Box(Modifier.fillMaxWidth().height(44.dp).clickable(enabled = !state.loadingHistory, onClick = onOlderHistory)
+                        .semantics { contentDescription = label }.testTag("conversation.loadOlderHistory"), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(Modifier.size(20.dp), color = LocalOxColors.current.secondary, strokeWidth = 2.dp)
+                    }
+                }
             }
             items(items, key = { it.id }) { item ->
                 val rising = item.id == handoff.submissionID
@@ -623,6 +651,8 @@ data class ChatState(
     val model: ChatModel? = null,
     val temporary: Boolean = false,
     val items: List<TranscriptItem> = emptyList(),
+    val hasOlderHistory: Boolean = false,
+    val loadingHistory: Boolean = false,
     val pendingPrompt: PendingPrompt? = null,
     val turnEnding: TurnEnding? = null,
     val followIntents: List<FollowIntent> = emptyList(),
@@ -681,6 +711,36 @@ class ChatViewModel(internal val client: HostClient, initialId: String?, default
             while (true) {
                 delay(if (active) ACTIVE_POLL else IDLE_POLL)
                 if (_state.value.load is LoadState.Ready && _state.value.conversationId != null) refresh()
+            }
+        }
+    }
+
+    fun loginService(domain: String) {
+        val id = _state.value.conversationId ?: return
+        viewModelScope.launch {
+            try {
+                client.loginService(id, domain)
+                refresh()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                OxLog.error("Conversation.loginService failed", error, "domain" to domain)
+                notice(Notice(error.message ?: "The service operation failed", connection = false))
+            }
+        }
+    }
+
+    fun loadOlderHistory() {
+        val state = _state.value
+        val id = state.conversationId ?: return
+        if (!state.hasOlderHistory || state.loadingHistory) return
+        _state.update { it.copy(loadingHistory = true) }
+        viewModelScope.launch {
+            try {
+                client.loadOlderHistory(id)
+                refresh()
+            } finally {
+                _state.update { it.copy(loadingHistory = false) }
             }
         }
     }
@@ -955,6 +1015,7 @@ class ChatViewModel(internal val client: HostClient, initialId: String?, default
                 title = view.title.ifBlank { null },
                 model = modelOf(view.providerId, view.model) ?: previous.model,
                 temporary = view.temporary,
+                hasOlderHistory = view.hasOlderHistory,
                 items = if (changed || previous.items.isEmpty()) Transcript.items(blocks, old, previous.items) else previous.items,
                 pendingPrompt = view.pendingPrompt,
                 turnEnding = view.turnEnding,

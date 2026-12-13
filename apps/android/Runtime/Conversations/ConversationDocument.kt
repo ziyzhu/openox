@@ -52,14 +52,14 @@ sealed interface ExecutionEvent {
  * A conversation's turns and their rendered blocks, as iOS ConversationDocument. Android reprojects all blocks after
  * each edit; iOS reprojects only the trailing agent turns, which yields the same blocks.
  */
-class ConversationDocument(turns: List<Turn> = emptyList()) {
+class ConversationDocument(turns: List<Turn> = emptyList(), firstBlockOrdinal: Int = 0) {
     var turns: List<Turn> = reconcileMaterializedContent(ConversationFormat.normalize(turns))
         private set
     var projection: List<Block> = emptyList()
         private set
     var sourceTurnIDs: Map<RenderBlockID, TurnID> = emptyMap()
         private set
-    var firstBlockOrdinal = 0
+    var firstBlockOrdinal = firstBlockOrdinal
         private set
 
     init {
@@ -161,6 +161,18 @@ class ConversationDocument(turns: List<Turn> = emptyList()) {
     /** Every file the transcript shows, newest first and unique by name, as iOS referencedFiles. */
     val referencedFiles: List<FileItem>
         get() = projection.asReversed().flatMap(::files).distinctBy { it.fileName.lowercase() }.filter { it.availability != FileItem.Availability.Unavailable }
+
+    fun prependOlder(older: ConversationDocument): Boolean {
+        val reserved = turns.map { it.id }.toSet()
+        if (older.firstBlockOrdinal + older.blockCount != firstBlockOrdinal || older.turns.any { it.id in reserved }) return false
+        val combined = ConversationDocument(older.turns + turns, older.firstBlockOrdinal)
+        if (combined.projection.drop(older.blockCount) != projection) return false
+        turns = combined.turns
+        firstBlockOrdinal = combined.firstBlockOrdinal
+        projection = combined.projection
+        sourceTurnIDs = combined.sourceTurnIDs
+        return true
+    }
 
     fun refreshFiles(files: Map<String, FileItem>) {
         val updated = turns.map { turn -> turn.mappingFiles { files[it.fileName] ?: files[it.fileName.lowercase()] ?: it.updatingAvailability(FileItem.Availability.Unavailable) } }
@@ -407,7 +419,13 @@ class ConversationDocument(turns: List<Turn> = emptyList()) {
 
     companion object {
         /** A restored document whose unfinished turns are sealed as cancelled, as iOS restoring. */
-        fun restoring(turns: List<Turn>): ConversationDocument = ConversationDocument(turns).apply { apply(ConversationDocumentEvent.SealAllTurns) }
+        fun restoring(turns: List<Turn>, before: Int? = null): ConversationDocument = ConversationDocument(turns).apply {
+            apply(ConversationDocumentEvent.SealAllTurns)
+            if (before != null) {
+                firstBlockOrdinal = before - blockCount
+                reproject()
+            }
+        }
 
         private fun reject(event: String) = OxLog.error("conversationDocument.reject", "event" to event)
 

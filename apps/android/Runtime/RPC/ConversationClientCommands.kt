@@ -4,6 +4,7 @@ import ai.openox.ox.android.remote.HostError
 import ai.openox.ox.runtime.conversations.UserInputField
 import ai.openox.ox.diagnostics.OxLog
 import ai.openox.ox.runtime.LocalHost
+import ai.openox.ox.runtime.conversations.completeState
 import ai.openox.ox.runtime.LocalHost.Companion.INVALID_PARAMS
 import ai.openox.ox.runtime.LocalHost.Ending
 import ai.openox.ox.runtime.LocalHost.Session
@@ -37,8 +38,8 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import ai.openox.ox.runtime.status
 
-internal suspend fun LocalHost.view(session: Session): JsonElement {
-    load(session)
+internal suspend fun LocalHost.view(session: Session, completeHistory: Boolean = false): JsonElement {
+    if (completeHistory) completeState(session) else load(session)
     val summary = (runtime.command(buildJsonObject {
         put("action", "applicationSummary")
         put("reference", reference(session.number))
@@ -148,7 +149,7 @@ private fun LocalHost.userTurns(session: Session, blockId: String): List<ai.open
 }
 
 private suspend fun LocalHost.forked(session: Session, beforeUser: Int, command: String, remoteAgent: ai.openox.ox.runtime.agent.connection.RemoteAgentBinding? = null): Session {
-    load(session)
+    completeState(session)
     if (session.running) throw HostError.Rpc(INVALID_PARAMS, "Wait for the reply to finish before using $command")
     val title = (runtime.command(buildJsonObject {
         put("action", "applicationSummary")
@@ -173,7 +174,7 @@ private suspend fun LocalHost.forked(session: Session, beforeUser: Int, command:
 }
 
 internal suspend fun LocalHost.handleBranchConversation(session: Session, params: JsonObject): JsonElement {
-    load(session)
+    completeState(session)
     val blockId = params.text("blockId").orEmpty()
     val users = userTurns(session, blockId).size
     val remote = session.remoteAgent?.let {
@@ -189,7 +190,7 @@ internal suspend fun LocalHost.handleBranchConversation(session: Session, params
 }
 
 internal suspend fun LocalHost.handleEditConversation(session: Session, params: JsonObject, text: String): JsonElement {
-    load(session)
+    completeState(session)
     val turns = userTurns(session, params.text("blockId").orEmpty())
     val cut = turns.lastIndex.takeIf { it >= 0 } ?: throw HostError.Rpc(INVALID_PARAMS, "cannot rerun from block ${params.text("blockId")}")
     if (text.isBlank()) throw HostError.Rpc(INVALID_PARAMS, "provide a message")
@@ -199,7 +200,7 @@ internal suspend fun LocalHost.handleEditConversation(session: Session, params: 
 }
 
 internal suspend fun LocalHost.handleRetryFailedConversation(session: Session): JsonElement {
-    load(session)
+    completeState(session)
     if (session.running || session.ending !is Ending.Failed) throw HostError.Rpc(INVALID_PARAMS, "the last reply did not fail")
     OxLog.info("localHost.retryFailed", "conversation" to session.number)
     start(session, null)
@@ -216,7 +217,7 @@ internal fun LocalHost.handleCancelQueuedConversation(session: Session, params: 
 
 /** Usage totals, context fill and the last request's context layout, as iOS ProfileProtocol.handleConversationUsage. */
 internal suspend fun LocalHost.usage(session: Session): JsonElement {
-    load(session)
+    completeState(session)
     val turns = document(session).turns
     val usage = ai.openox.ox.runtime.conversations.ConversationUsage(turns)
     val remote = session.remoteAgent

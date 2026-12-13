@@ -5,6 +5,7 @@ import ai.openox.ox.android.remote.ServiceRow
 import ai.openox.ox.client.ui.LocalOxColors
 import ai.openox.ox.client.ui.OxSpacing
 import ai.openox.ox.client.ui.glass
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -68,6 +69,8 @@ sealed interface ServiceControl {
     }
 }
 
+val LocalServiceLogin = compositionLocalOf<((String) -> Unit)?> { null }
+
 val LocalServiceRows = compositionLocalOf { emptyList<ServiceRow>() }
 
 private enum class ServiceControlPhase { Ready, Working, Completed }
@@ -85,12 +88,14 @@ fun ServiceControlView(control: ServiceControl, login: (suspend (String) -> Bool
             is ServiceControl.Payment -> R.string.awaiting_payment
         },
     )
+    val onLogin = LocalServiceLogin.current?.takeIf { control is ServiceControl.Login }
     val shape = RoundedCornerShape(18.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = OxSpacing.touch)
             .glass(shape)
+            .then(if (onLogin != null) Modifier.clickable { onLogin(control.domain) } else Modifier)
             .padding(OxSpacing.md)
             .testTag("conversation.serviceControl.${control.domain}"),
         verticalAlignment = Alignment.CenterVertically,

@@ -462,4 +462,6 @@
     <string name="canvas_logging_in">Logging in…</string>
     <string name="page_unavailable">Page unavailable</string>
     <string name="browser_address_blocked">Couldn\'t open this address in this session.</string>
+    <string name="loading_earlier_messages">Loading earlier messages…</string>
+    <string name="earlier_messages_unavailable">Earlier messages in this conversation couldn\'t be loaded.</string>
 </resources>

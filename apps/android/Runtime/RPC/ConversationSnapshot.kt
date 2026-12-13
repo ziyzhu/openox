@@ -6,6 +6,7 @@ import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.JsonPrimitive
 import ai.openox.ox.runtime.LocalHost
+import ai.openox.ox.runtime.conversations.completeState
 import ai.openox.ox.runtime.LocalHost.Session
 import ai.openox.ox.runtime.conversations.blocks
 import ai.openox.ox.runtime.conversations.identifier
@@ -22,7 +23,7 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
 internal suspend fun LocalHost.snapshot(session: Session): JsonElement {
-    load(session)
+    completeState(session)
     val catalog = catalog.await()
     val configuration = configuration(session.choice, catalog)
     val prompt = runtime.command(buildJsonObject {
