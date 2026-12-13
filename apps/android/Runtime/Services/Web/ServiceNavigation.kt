@@ -74,7 +74,7 @@ private suspend fun BrowserPages.navigationTimedOut(lease: NavigationLease, page
 }
 
 private fun BrowserPages.verifyNavigation(page: BrowserSession, load: NavigationLoad, url: String) {
-    if (!BrowserNavigation.allowsServiceNavigation(url)) {
+    if (!BrowserNavigation.allowsServiceNavigation(url, page.userHost)) {
         transitionNavigation(NavigationEvent.Verified(load, url, NavigationVerification.DispatcherMissing), page)
         return
     }

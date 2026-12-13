@@ -42,6 +42,7 @@ class BrowserSession internal constructor(
     val id: String = UUID.randomUUID().toString().uppercase()
     val logLabel: String get() = id.take(8)
     val events = BrowserEventLog(logLabel)
+    var userHost: String? = null
     var lastActiveAt = System.currentTimeMillis()
     var isOpen = true
         private set
@@ -136,8 +137,9 @@ class BrowserPages private constructor(internal val application: Context) {
         url: String,
         networkContent: BrowserEventLog.NetworkContent = BrowserEventLog.NetworkContent.Omit,
         purpose: BrowserSessionStore.Purpose = BrowserSessionStore.Purpose.Browser,
+        userHost: String? = null,
     ): JsonObject {
-        val address = destination(url)
+        val address = destination(url, userHost)
         return withContext(Dispatchers.Main.immediate) {
             if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
                 throw OxFunctionError("unavailable", "This device's WebView is too old for the Browser; update Android System WebView")
@@ -147,6 +149,7 @@ class BrowserPages private constructor(internal val application: Context) {
                 close(oldest, EvalError.notActive())
             }
             val page = makeSession(owner, purpose, networkContent)
+            page.userHost = userHost
             store.register(page)
             OxLog.info("BrowserSession.open", "purpose" to purpose.logLabel, "session" to page.logLabel, "host" to address.host, "resident" to store.sessions.size)
             try {
@@ -230,9 +233,9 @@ class BrowserPages private constructor(internal val application: Context) {
         OxLog.info("BrowserSession.close", "purpose" to page.purpose.logLabel, "session" to page.logLabel, "resident" to store.sessions.size)
     }
 
-    internal suspend fun destination(url: String): HttpUrl {
+    internal suspend fun destination(url: String, userHost: String? = null): HttpUrl {
         val address = url.toHttpUrlOrNull()?.takeIf { it.isHttps } ?: throw OxFunctionError("invalid_argument", "Provide an absolute public HTTPS URL")
-        if (!BrowserNavigation.resolvesServiceNavigation(address.toString())) {
+        if (!BrowserNavigation.resolvesServiceNavigation(address.toString(), userHost)) {
             throw EvalError.navigationFailed("Could not open ${address.host}: it does not resolve to a public address")
         }
         return address

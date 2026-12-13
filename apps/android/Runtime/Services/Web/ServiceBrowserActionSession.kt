@@ -47,7 +47,8 @@ private fun requireUnchanged(page: BrowserSession, approval: BrowserApproval) {
 }
 
 suspend fun BrowserPages.navigate(owner: Int, pageId: String, url: String): JsonObject {
-    val address = destination(url)
+    val userHost = withContext(Dispatchers.Main.immediate) { inspectionPage(owner, pageId).userHost }
+    val address = destination(url, userHost)
     return withContext(Dispatchers.Main.immediate) {
         val page = inspectionPage(owner, pageId)
         val landed = navigate(page, address.toString()) ?: throw EvalError.navigationFailed(page.navigationFailure ?: "Browser did not complete the navigation")

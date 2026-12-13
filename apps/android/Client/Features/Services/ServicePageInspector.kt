@@ -15,6 +15,7 @@ import androidx.core.net.toUri
 import ai.openox.ox.client.ui.WebBrowserView
 import ai.openox.ox.diagnostics.OxLog
 import ai.openox.ox.runtime.services.string
+import ai.openox.ox.runtime.services.web.BrowserNavigation
 import ai.openox.ox.runtime.services.web.BrowserPages
 import ai.openox.ox.runtime.services.web.BrowserSession
 import ai.openox.ox.runtime.services.web.ServiceHandoffSession
@@ -123,6 +124,11 @@ fun ServicePageInspector(
     }
     var destination by remember(service.domain, pageID) { mutableStateOf(service.manifest?.string("baseUrl")) }
     var address by remember(destination) { mutableStateOf(destination.orEmpty()) }
+    var userHost by remember(service.domain, pageID) { mutableStateOf<String?>(null) }
+    fun open(url: String) {
+        userHost = BrowserNavigation.userHost(url)
+        destination = url
+    }
     var state by remember(service.domain, pageID) { mutableStateOf<InspectorState>(InspectorState.Loading) }
     LaunchedEffect(service.domain, browserSessionID, pageID, destination) {
         var owned: BrowserSession? = null
@@ -138,7 +144,7 @@ fun ServicePageInspector(
                     state = InspectorState.Start
                     awaitCancellation()
                 }
-                val result = pages.open(owner, url)
+                val result = pages.open(owner, url, userHost = userHost)
                 pages.store.sessions.first { it.id == result.string("pageId") }.also { owned = it }
             }
             attached = page
@@ -178,7 +184,7 @@ fun ServicePageInspector(
                     ),
                     navigate = { url ->
                         navigate {
-                            val destination = pages.destination(url).toString()
+                            val destination = pages.destination(url, current.page.userHost).toString()
                             if (handoff != null) {
                                 check(handoff.navigate(destination)) { blockedMessage }
                             } else pages.navigate(current.page, destination)
@@ -193,8 +199,8 @@ fun ServicePageInspector(
                 )
             }
             InspectorState.Start -> {
-                Column(Modifier.weight(1f)) { BrowserStartPage(open = { destination = it }) }
-                InspectorAddressBar(address, { address = it; destination = it }, dismiss)
+                Column(Modifier.weight(1f)) { BrowserStartPage(open = ::open) }
+                InspectorAddressBar(address, { address = it; open(it) }, dismiss)
             }
             InspectorState.Loading -> CellularAutomatonLoader()
             is InspectorState.Failed -> {

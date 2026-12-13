@@ -40,7 +40,7 @@ internal suspend fun BrowserPages.discoverFrames(page: BrowserSession): List<Fra
     val origin = (fields?.get("origin") as? JsonPrimitive)?.contentOrNull
     val found = when {
         id == null || origin == null -> emptyList()
-        origin == "null" || !BrowserNavigation.allowsServiceNavigation(origin) -> {
+        origin == "null" || !BrowserNavigation.allowsServiceNavigation(origin, page.userHost) -> {
             page.omittedFrames += 1
             emptyList()
         }

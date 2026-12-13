@@ -41,6 +41,19 @@ object PublicAddress {
     suspend fun require(host: String) = withContext(Dispatchers.IO) {
         if (InetAddress.getAllByName(host).any { !allows(it) }) throw UnknownHostException("$host is not a public address")
     }
+
+    suspend fun resolvesTailscaleHost(url: HttpUrl): Boolean {
+        if (!isTailscaleName(url)) return false
+        val addresses = withContext(Dispatchers.IO) { runCatching { InetAddress.getAllByName(url.host).toList() }.getOrDefault(emptyList()) }
+        return addresses.isNotEmpty() && addresses.all(::isTailscale)
+    }
+
+    private fun isTailscale(address: InetAddress): Boolean {
+        val bytes = address.address.map { it.toInt() and 0xFF }
+        return if (bytes.size == 4) bytes[0] == 100 && bytes[1] in 64..127 else bytes.take(6) == listOf(0xfd, 0x7a, 0x11, 0x5c, 0xa1, 0xe0)
+    }
+
+    private fun isTailscaleName(url: HttpUrl): Boolean = url.isHttps && url.host.lowercase().trimEnd('.').endsWith(".ts.net")
 }
 
 class WebFetch(http: OkHttpClient, private val extractionBundle: () -> String) {

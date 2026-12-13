@@ -71,11 +71,7 @@ Swift counterpart at its mirrored path. Do not add exclusions; move or merge the
 
 ## Following main
 
-A port matches the Swift at the `syncedTo` commit recorded for it in `ports.json`.
-After rebasing the port onto `main`, run
-`bun .agents/skills/rewrite/scripts/port-status.ts <target> --stale` and clear its
-changed, added and deleted Swift files before porting new ones, then set `syncedTo`
-to the `main` commit the port was rebased onto in the same commit.
+To follow `main`, port the Swift changes since the `syncedTo` commit in `ports.json` using the git history, then advance `syncedTo` to the `main` commit caught up to in the same commit.
 
 ## CLI parity
 

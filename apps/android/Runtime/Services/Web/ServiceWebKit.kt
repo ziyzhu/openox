@@ -87,7 +87,7 @@ private class NavigationDecider(private val pages: BrowserPages, private val pag
             if (!allowed) OxLog.error("Service.navigation", "outcome" to "rejected-frame", "url" to LogPrivacy.url(url))
             return !allowed
         }
-        if (!BrowserNavigation.allowsServiceNavigation(url)) {
+        if (!BrowserNavigation.allowsServiceNavigation(url, page.userHost)) {
             reject(url, scheme)
             return true
         }
@@ -98,7 +98,7 @@ private class NavigationDecider(private val pages: BrowserPages, private val pag
 
     override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
         val url = request.url.toString()
-        if (request.isForMainFrame && request.url.scheme == "https" && !runBlocking { BrowserNavigation.resolvesServiceNavigation(url) }) {
+        if (request.isForMainFrame && request.url.scheme == "https" && !runBlocking { BrowserNavigation.resolvesServiceNavigation(url, page.userHost) }) {
             pages.scope.launch { reject(url, "https") }
             return blocked()
         }
@@ -107,7 +107,7 @@ private class NavigationDecider(private val pages: BrowserPages, private val pag
 
     private fun reject(url: String, scheme: String?) {
         val label = scheme?.uppercase() ?: "unsupported"
-        val failure = if (label == "HTTPS") "Browser blocked navigation to a private-network, unresolvable, or unsupported HTTPS destination"
+        val failure = if (label == "HTTPS") "Browser blocked navigation to a private-network, unresolvable, or unsupported HTTPS destination; Browser loads public hosts, Tailscale .ts.net hosts, and private hosts the person opened directly"
         else "Browser blocked navigation to an unsupported $label destination; Browser only loads public HTTPS destinations"
         if (pages.store.contains(page)) page.navigationFailure = failure
         OxLog.error("Service.navigation", "outcome" to "rejected", "session" to page.logLabel, "url" to LogPrivacy.url(url))
