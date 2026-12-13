@@ -97,7 +97,7 @@ launchctl kickstart -k gui/$(id -u)/dev.openox.agent-serve
 
 The second command restarts the agent, for example after you update the CLI.
 
-On macOS, pi runs in a sandbox that denies Desktop, Documents, Downloads, Movies, Music, Pictures, iCloud Drive and cloud storage folders, unless the conversation's folder is inside one of them. Commands there fail at once instead of waiting on a privacy prompt that a background agent can't show, so the agent needs no Full Disk Access.
+On macOS, give the `ox` binary Full Disk Access in System Settings > Privacy & Security. A background agent can't answer privacy prompts, so without it, commands that touch Desktop, Documents, Downloads, iCloud Drive and similar folders wait on a prompt nobody sees. Grant it to a standalone `ox` (from the release archive) rather than to `bun` or `node`, which would give every script they run the same access.
 
 ## Check and troubleshoot
 
