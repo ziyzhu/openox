@@ -31,6 +31,7 @@ export class OxConversations {
   private harness: Harness;
   private ready: () => void;
   private prepare: (reference: ConversationReference) => Promise<void>;
+  private transcriptSizes = new Map<ConversationId, { newest: EntryId; bytes: number }>();
 
   constructor(profileID: string, harness: Harness, ready: () => void, prepare: (reference: ConversationReference) => Promise<void> = async () => {}) {
     this.profileID = profileID;
@@ -115,6 +116,25 @@ export class OxConversations {
     const presentations = await Promise.all(candidates.map(record => this.harness.snapshot(ConversationPresentation, record.id, context)));
     return { items: candidates.filter((_, index) => presentations[index]?.visible).map(record => this.reference(record.id)),
       next: page.next ? { profileID: this.profileID, pi: page.next } : undefined };
+  }
+
+  async transcriptBytes(reference: ConversationReference) {
+    await this.prepare(reference);
+    const conversation = await this.handle(reference);
+    const newest = await this.harness.commit(tx => tx.latestEntryId(conversation.id), context);
+    if (newest === undefined) return 0;
+    const cached = this.transcriptSizes.get(conversation.id);
+    if (cached?.newest === newest) return cached.bytes;
+    const encoder = new TextEncoder();
+    let bytes = cached && cached.newest < newest ? cached.bytes : 0;
+    let cursor: Cursor | undefined;
+    do {
+      const page = await conversation.entries(bytes ? { minEntryId: (cached!.newest + 1) as EntryId } : {}, 100, cursor, context);
+      for (const entry of page.items) bytes += encoder.encode(JSON.stringify(entry)).length + 1;
+      cursor = page.next;
+    } while (cursor);
+    this.transcriptSizes.set(conversation.id, { newest, bytes });
+    return bytes;
   }
 
   async history(reference: ConversationReference, limit = 100, cursor?: ConversationHistoryCursor) {
