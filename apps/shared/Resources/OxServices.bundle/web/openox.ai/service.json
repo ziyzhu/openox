@@ -1,7 +1,7 @@
 {
   "domain": "openox.ai",
   "name": "Ox Farm",
-  "description": "Browse reviewed Ox repositories and their services and skills without signing in.",
+  "description": "Browse reviewed Ox repositories and their services and skills, and find the Ox repositories on the signed-in account, including private ones.",
   "baseUrl": "https://openox.ai/farm",
   "faviconUrl": "https://openox.ai/assets/services/openox.ai/favicon.png",
   "$defs": {
@@ -99,6 +99,93 @@
       "required": [
         "name",
         "description"
+      ],
+      "additionalProperties": false
+    },
+    "discoveredRepository": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "origin": {
+          "type": "string"
+        },
+        "visibility": {
+          "type": "string",
+          "enum": [
+            "public",
+            "private"
+          ]
+        },
+        "commit": {
+          "type": "string"
+        },
+        "version": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "valid": {
+          "type": "boolean"
+        },
+        "error": {
+          "type": "string"
+        },
+        "listing": {
+          "type": "string",
+          "enum": [
+            "unlisted",
+            "pending",
+            "rejected",
+            "listed"
+          ]
+        },
+        "serviceCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "skillCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "connect": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "origin": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "commit": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "origin",
+                "commit"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "origin",
+        "visibility",
+        "commit",
+        "version",
+        "valid",
+        "listing",
+        "serviceCount",
+        "skillCount",
+        "connect"
       ],
       "additionalProperties": false
     }
@@ -255,6 +342,95 @@
         "additionalProperties": false
       },
       "requireAuth": false,
+      "requireApproval": false
+    },
+    {
+      "id": "listSessions",
+      "label": "List Farm sessions",
+      "description": "Discover the account signed in to Ox Farm. Errors do not establish absence.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1
+            },
+            "url": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "id",
+            "label",
+            "url"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "requireAuth": false,
+      "requireApproval": false
+    },
+    {
+      "id": "login",
+      "label": "Sign in to Ox Farm",
+      "baseUrl": "https://openox.ai/farm/submit",
+      "description": "Start GitHub sign-in with private repository access for discovery; the user completes it on GitHub. Completion does not verify authentication.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "null"
+      },
+      "requireAuth": false,
+      "requireApproval": false
+    },
+    {
+      "id": "discoverRepositories",
+      "label": "Discover my repositories",
+      "description": "Find Ox repositories on the signed-in account: every repository whose default branch has a repository.json, with its version and whether it matches the supported schema. Private repositories appear only after sign-in with private access; repositoryAccess reports which. connect is null for invalid repositories.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "repositoryAccess": {
+            "type": "string",
+            "enum": [
+              "public",
+              "private"
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/discoveredRepository"
+            }
+          }
+        },
+        "required": [
+          "repositoryAccess",
+          "items"
+        ],
+        "additionalProperties": false
+      },
+      "requireAuth": true,
       "requireApproval": false
     }
   ]
