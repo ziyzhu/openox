@@ -20,7 +20,7 @@ struct ShovelerView: View {
             .padding(.bottom, 1)
         }
         .scrollTargetBehavior(.viewAligned)
-        .excludesCompactPageSwitch()
+        .excludesCompactPageSwitchWhenScrolled()
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityIdentifier(accessibilityPrefix)
     }

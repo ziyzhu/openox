@@ -502,7 +502,7 @@ private struct MarkdownRenderBlockView: View {
                 .fixedSize(horizontal: false, vertical: true)
             }
             .defaultScrollAnchor(.leading)
-            .excludesCompactPageSwitch()
+            .excludesCompactPageSwitchWhenScrolled()
             .accessibilityIdentifier("\(accessibilityIdentifier).embeds")
         case .images(let blocks):
             images(blocks.compactMap { block in
@@ -618,7 +618,7 @@ private struct MarkdownBlockView: View {
                 }
                 .fixedSize(horizontal: true, vertical: false)
             }
-            .excludesCompactPageSwitch()
+            .excludesCompactPageSwitchWhenScrolled()
             .defaultScrollAnchor(nil, for: .sizeChanges)
             .environment(\.openURL, openURL)
         case .rule:

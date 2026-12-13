@@ -193,7 +193,7 @@ struct DiffHunkBody: View {
             .frame(minWidth: minWidth, minHeight: font.lineHeight * CGFloat(lines.count), alignment: .leading)
             .padding(.horizontal, Theme.Spacing.lg)
         }
-        .excludesCompactPageSwitch()
+        .excludesCompactPageSwitchWhenScrolled()
         .defaultScrollAnchor(nil, for: .sizeChanges)
     }
 }
