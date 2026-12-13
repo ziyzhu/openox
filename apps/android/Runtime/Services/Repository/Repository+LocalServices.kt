@@ -36,6 +36,51 @@ internal fun Repository.deleteLocalService(id: String): Repository.ServiceKind {
     return service.kind
 }
 
+/** Installs a decoded .service package as a Local service, rolling back on failure, as iOS importLocalService. */
+internal fun Repository.importLocalService(payload: ServicePackagePayload, replacing: Boolean) {
+    materializeLocalRepository()
+    if (!configuration.localEnabled) throw Repository.Failure("The Local repository is disabled.")
+    val original = Repository.loadPackage(localRoot, Repository.Provenance.Local)
+    val service = Repository.ServiceID.of(payload.kind, payload.domain)
+    val existing = original.services.firstOrNull { it.runtimeID == payload.domain }
+    if (existing != null && !replacing) throw Repository.Failure("A Local service already exists for ${payload.domain}.")
+    if (existing != null && existing.kind != payload.kind) throw Repository.Failure("A different Local service already uses ${payload.domain}.")
+    if (existing == null && replacing) throw Repository.Failure("There is no Local service to replace.")
+    val destination = File(localRoot, service.path)
+    if (existing == null && destination.exists()) throw Repository.Failure("Local source already exists for ${payload.domain}.")
+    repositoryStaging.mkdirs()
+    val staging = File(repositoryStaging, "importing-${UUID.randomUUID()}")
+    val staged = File(staging, service.path)
+    val backup = File(repositoryStaging, "replaced-${UUID.randomUUID()}")
+    val originalConfiguration = configuration
+    try {
+        for (file in payload.files) {
+            if (!file.path.startsWith(payload.sourcePrefix)) throw ServicePackageCodec.ServicePackageError("This service package has missing or invalid source files.")
+            File(staging, file.path.removePrefix("services/")).apply { parentFile?.mkdirs() }.writeBytes(file.data)
+        }
+        Repository.validateService(service, staging)
+        destination.parentFile?.mkdirs()
+        if (existing != null && !destination.renameTo(backup)) throw Repository.Failure("Could not stage the Local source for replacement")
+        if (!staged.renameTo(destination)) throw Repository.Failure("Could not save the Local source")
+        if (existing == null) Repository.writePackage(original.copy(services = (original.services + service).sortedBy { it.rawValue }), localRoot)
+        Repository.loadPackage(localRoot, Repository.Provenance.Local)
+        configuration = configuration.copy(resolutions = configuration.resolutions + (payload.domain to Repository.LOCAL_ID))
+        saveConfiguration()
+        if (existing != null) backup.deleteRecursively()
+        OxLog.info("Repository.import", "id" to service.rawValue, "files" to payload.files.size, "replaced" to (existing != null))
+    } catch (error: Exception) {
+        OxLog.error("Repository.import.failed", error, "id" to service.rawValue)
+        configuration = originalConfiguration
+        runCatching { saveConfiguration() }
+        if (existing == null) runCatching { Repository.writePackage(original, localRoot) }
+        if (backup.exists()) {
+            destination.deleteRecursively()
+            runCatching { backup.renameTo(destination) }
+        } else if (existing == null) destination.deleteRecursively()
+        throw error
+    } finally { staging.deleteRecursively() }
+}
+
 /** Copies a skill into Local and registers it, failing if Local already has the name, as iOS saveSkill(createOnly: true). */
 internal fun Repository.shareSkill(skill: ai.openox.ox.runtime.skills.Skill, resources: Map<String, String>) {
     materializeLocalRepository()

@@ -106,6 +106,8 @@ dependencies {
     implementation(libs.jgit)
     implementation(libs.mlkit.text)
     implementation(libs.mlkit.labels)
+    implementation(libs.media3.transformer)
+    implementation(libs.media3.effect)
     debugImplementation(libs.compose.ui.tooling)
 }
 

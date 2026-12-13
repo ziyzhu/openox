@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import ai.openox.ox.client.features.services.LocalServiceLogin
 
 import ai.openox.ox.R
+import ai.openox.ox.runtime.conversations.number
 import ai.openox.ox.platform.rememberHaptics
 import ai.openox.ox.platform.Haptics
 import ai.openox.ox.android.Platform
@@ -245,7 +246,9 @@ fun ChatScreen(model: ChatViewModel, environment: ChatEnvironment, platform: Pla
 
     LaunchedEffect(platform, model) { platform.onAttachments = model::addAttachments }
     val context = androidx.compose.ui.platform.LocalContext.current
+    val exportTitle = stringResource(R.string.conversation_untitled)
     val speechScope = rememberCoroutineScope()
+    val exportScope = rememberCoroutineScope()
     val view = androidx.compose.ui.platform.LocalView.current
     val speech = remember(model) {
         ConversationSpeechInput(context, speechScope, haptics, platform::requestMicrophone) { on -> view.keepScreenOn = on }
@@ -334,7 +337,19 @@ fun ChatScreen(model: ChatViewModel, environment: ChatEnvironment, platform: Pla
             onFiles = { showingFiles = true },
             onParent = environment.onOpenConversation,
             onCopy = { actions.copy(model.transcriptText()) },
-            onExport = { platform.shareText(model.transcriptText()) },
+            onExport = {
+                exportScope.launch {
+                    try {
+                        val host = ai.openox.ox.runtime.LocalHost.shared(context)
+                        val number = state.conversationId?.let { host?.number(it) }
+                        if (host != null && number != null) {
+                            val file = ai.openox.ox.runtime.profile.ConversationPackageDocument(host, number, state.title ?: exportTitle).write()
+                            platform.shareFile(file)
+                        } else platform.shareText(model.transcriptText())
+                    } catch (error: kotlinx.coroutines.CancellationException) { throw error }
+                    catch (error: Exception) { platform.error(error.message.orEmpty()) }
+                }
+            },
             onRename = { renaming = true },
             onDelete = { confirmDelete = true },
             usageTitle = if (model.capabilities.usage && state.items.isNotEmpty()) {

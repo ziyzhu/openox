@@ -232,3 +232,77 @@ class McpServices(
         private const val PAGE = 10
     }
 }
+
+object RemoteMCPResourcePath {
+    const val value = "~value"
+    private const val maximumComponentBytes = 200
+    private const val maximumPathBytes = 3_000
+    private const val unreserved = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!$&'()*+,;=:@"
+
+    fun components(uri: String): List<String> {
+        val colon = uri.indexOf(':')
+        if (colon <= 0) return listOf("~opaque", encode(uri))
+        val scheme = uri.take(colon).lowercase()
+        val remainder = uri.drop(colon + 1)
+        val mark = remainder.indexOfFirst { it == '?' || it == '#' }.let { if (it < 0) remainder.length else it }
+        val rest = remainder.take(mark)
+        val suffix = remainder.drop(mark)
+        val parts = if (rest.startsWith("//")) {
+            val body = rest.drop(2)
+            val authority = body.substringBefore('/')
+            val path = body.drop(authority.length).trimStart('/')
+            listOf(scheme, if (authority.isEmpty()) "~empty" else encode(authority)) +
+                if (path.isEmpty()) emptyList() else path.split('/').map { if (it.isEmpty()) "~empty" else encode(it) }
+        } else listOf(scheme, "~opaque", if (rest.isEmpty()) "~empty" else encode(rest))
+        val suffixed = if (suffix.isEmpty()) parts else parts.dropLast(1) + (parts.last() + "~suffix" + encode(suffix))
+        val bounded = suffixed.map { if (it.toByteArray().size > maximumComponentBytes) "~sha256-" + digest(it) else it }
+        return if (bounded.joinToString("/").toByteArray().size > maximumPathBytes) listOf(scheme, "~sha256-" + digest(uri)) else bounded
+    }
+
+    fun encode(text: String): String {
+        if (text == ".") return "%2E"
+        if (text == "..") return "%2E%2E"
+        val encoded = text.toByteArray().joinToString("") { byte ->
+            val code = byte.toInt() and 0xFF
+            if (code < 0x80 && code.toChar() in unreserved) code.toChar().toString() else "%%%02X".format(code)
+        }
+        return if (encoded.startsWith('.')) "%2E" + encoded.drop(1) else encoded
+    }
+
+    fun digest(text: String): String = sha256Hex(text.toByteArray())
+
+    fun skillName(value: String?): String? = value?.takeIf { it.length in 1..64 && Regex("^[a-z0-9][a-z0-9_-]*$").matches(it) }
+}
+
+data class RemoteMCPResourceEntry(val uri: String, val mimeType: String?, val size: Int?, val digest: String?)
+
+object RemoteMCPResourceContent {
+    private val pretty = Json { prettyPrint = true }
+
+    fun data(contents: List<JsonElement>, uri: String): ByteArray {
+        if (contents.isEmpty()) throw RemoteMCPError("MCP protocol error: resources/read returned no content")
+        val part = contents.singleOrNull() as? JsonObject
+        if (part != null) {
+            (part["text"] as? JsonPrimitive)?.contentOrNull?.let { return it.toByteArray() }
+            (part["blob"] as? JsonPrimitive)?.contentOrNull?.let { blob ->
+                return runCatching { java.util.Base64.getDecoder().decode(blob) }.getOrElse { throw RemoteMCPError("MCP protocol error: resource blob is not Base64") }
+            }
+            throw RemoteMCPError("MCP protocol error: resource content has neither text nor blob")
+        }
+        return (pretty.encodeToString(JsonElement.serializer(), sorted(kotlinx.serialization.json.JsonArray(contents))) + "\n").toByteArray()
+    }
+
+    fun verify(data: ByteArray, entry: RemoteMCPResourceEntry) {
+        if (entry.size != null && entry.size != data.size) throw RemoteMCPError("MCP protocol error: skill file size does not match its manifest")
+        val expected = entry.digest ?: return
+        if (expected.lowercase() != "sha256:" + sha256Hex(data)) throw RemoteMCPError("MCP protocol error: skill file digest does not match its manifest")
+    }
+
+    private fun sorted(value: JsonElement): JsonElement = when (value) {
+        is JsonObject -> JsonObject(value.toSortedMap().mapValues { sorted(it.value) })
+        is kotlinx.serialization.json.JsonArray -> kotlinx.serialization.json.JsonArray(value.map(::sorted))
+        else -> value
+    }
+}
+
+private fun sha256Hex(data: ByteArray): String = java.security.MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(it) }

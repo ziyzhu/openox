@@ -1,5 +1,6 @@
 package ai.openox.ox.android
 
+import ai.openox.ox.runtime.files.readLimitedBytes
 import ai.openox.ox.R
 import ai.openox.ox.client.ui.ToastState
 import ai.openox.ox.diagnostics.OxLog
@@ -110,6 +111,17 @@ class Platform(
         }
     }
 
+    fun shareFile(file: File) {
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+        val type = when (file.extension.lowercase()) {
+            "conversation" -> "application/x-ox-conversation"
+            "service" -> "application/x-ox-service"
+            "skill" -> "application/x-ox-skill"
+            else -> "application/octet-stream"
+        }
+        start(Intent.createChooser(Intent(Intent.ACTION_SEND).setType(type).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), file.name))
+    }
+
     fun shareFile(name: String, bytes: ByteArray) {
         scope.launch {
             val file = withContext(Dispatchers.IO) {
@@ -129,7 +141,18 @@ class Platform(
                 uris.mapNotNull { uri ->
                     runCatching {
                         val name = displayName(uri)
-                        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return@runCatching null
+                        val bytes = if (ai.openox.ox.runtime.files.VideoTransmission.isMovie(name)) {
+                            val staging = ai.openox.ox.runtime.files.FileStaging.createDirectory(context.cacheDir, "video-import")
+                            try {
+                                val source = File(staging, File(name).name)
+                                context.contentResolver.openInputStream(uri)?.use { input -> source.outputStream().use { input.copyTo(it) } } ?: return@runCatching null
+                                val transmitted = ai.openox.ox.runtime.files.VideoTransmission.prepare(context, source, name)
+                                try {
+                                    if (transmitted.url.length() > MAX_UPLOAD) return@runCatching null
+                                    return@runCatching transmitted.name to transmitted.url.readBytes()
+                                } finally { transmitted.discard() }
+                            } finally { ai.openox.ox.runtime.files.FileStaging.cleanup(staging, "video-import") }
+                        } else context.contentResolver.openInputStream(uri)?.use { it.readLimitedBytes(MAX_UPLOAD) } ?: return@runCatching null
                         if (bytes.size > MAX_UPLOAD) null else name to bytes
                     }.onFailure { OxLog.warning("attachments.read.failed", it) }.getOrNull()
                 }

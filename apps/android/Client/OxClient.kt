@@ -52,6 +52,7 @@ sealed interface ProvidersState {
 }
 
 sealed interface HostEvent {
+    data object ProfileChanged : HostEvent
     data class Completed(val row: ConversationRow) : HostEvent
     data class Toast(val message: String, val error: Boolean) : HostEvent
 }
@@ -98,6 +99,22 @@ class HostViewModel(application: Application) : AndroidViewModel(application) {
     val remoteAddress: String get() = savedAddress.takeUnless { it == HostEndpoint.Local.url }.orEmpty()
 
     fun useThisDevice() = connect(HostEndpoint.Local)
+
+    private val importHost = { LocalHost.get(getApplication()) }
+    internal val serviceImports = ai.openox.ox.runtime.services.repository.ServiceImportCoordinator(importHost, viewModelScope)
+    internal val skillImports = ai.openox.ox.runtime.skills.SkillImportCoordinator(importHost, viewModelScope)
+    internal val conversationImports = ai.openox.ox.runtime.profile.ConversationImportCoordinator(importHost, viewModelScope)
+
+    suspend fun switchProfile(id: String) {
+        connection?.cancel()
+        currentClient()?.close()
+        local = null
+        _host.value = HostState.Connecting(HostEndpoint.Local)
+        LocalHost.switchProfile(getApplication(), id)
+        openConversationId = null
+        _events.send(HostEvent.ProfileChanged)
+        connect(HostEndpoint.Local)
+    }
 
     init {
         HostEndpoint.parse(savedAddress).onSuccess(::connect)

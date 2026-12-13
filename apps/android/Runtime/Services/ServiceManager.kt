@@ -1,7 +1,10 @@
 package ai.openox.ox.runtime.services
 
 import ai.openox.ox.runtime.services.repository.Repository
+import ai.openox.ox.runtime.services.repository.ServicePackageCodec
+import ai.openox.ox.runtime.services.repository.ServicePackagePayload
 import ai.openox.ox.runtime.services.repository.deleteLocalService
+import ai.openox.ox.runtime.services.repository.importLocalService
 import kotlinx.coroutines.sync.withLock
 import ai.openox.ox.runtime.vm.OxFunctionError
 import java.io.File
@@ -41,6 +44,16 @@ class Services(
     }
 
     suspend fun deleteLocal(domain: String): Repository.ServiceKind = repository.lock.withLock { repository.deleteLocalService(domain) }
+
+    /** Validates and installs a .service package as a Local service, then reloads, as iOS ServiceManager.importServicePackage. */
+    suspend fun importServicePackage(payload: ServicePackagePayload, replacing: Boolean) {
+        val source = payload.files.firstOrNull { it.path == payload.sourcePrefix + ACTIONS }?.data?.toString(Charsets.UTF_8)
+            ?: throw ServicePackageCodec.ServicePackageError("This service package has missing or invalid source files.")
+        val problems = check(payload.manifest, source)
+        if (problems.isNotEmpty()) throw Repository.Failure(problems.joinToString("; "))
+        repository.lock.withLock { repository.importLocalService(payload, replacing) }
+        repository.monoRepository()
+    }
 
     val repositoryCatalog: Repository get() = repository
 

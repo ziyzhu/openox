@@ -16,7 +16,17 @@ import ai.openox.ox.client.OxLinks
 import ai.openox.ox.client.ProvidersState
 import ai.openox.ox.client.features.providers.ModelSheet
 import ai.openox.ox.client.features.providers.ProvidersSheet
+import ai.openox.ox.client.features.profile.ProfileCreationSheet
 import ai.openox.ox.client.ui.ChipButton
+import ai.openox.ox.client.ui.RowDivider
+import ai.openox.ox.platform.Device
+import ai.openox.ox.runtime.agent.connection.RemoteAgentDirectory
+import ai.openox.ox.runtime.profile.Profile
+import ai.openox.ox.runtime.profile.ProfileStore
+import ai.openox.ox.runtime.storage.AppStoragePaths
+import androidx.compose.material.icons.outlined.Folder
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import ai.openox.ox.client.ui.ChipStyle
 import ai.openox.ox.client.ui.LoadingRow
 import ai.openox.ox.client.ui.LocalOxColors
@@ -156,6 +166,9 @@ data class SettingsEnvironment(
     val onProvidersChanged: () -> Unit,
     val onOpen: (SettingsPage) -> Unit,
     val onClose: () -> Unit,
+    val localProfileID: String? = null,
+    val onOpenProfile: (String) -> Unit = {},
+    val onSwitchProfile: suspend (String) -> Unit = {},
 )
 
 sealed interface SettingsPage {
@@ -190,7 +203,8 @@ fun SettingsScreen(model: SettingsViewModel, environment: SettingsEnvironment, p
     }
     LaunchedEffect(model) { model.messages.collect { platform.toast(it) } }
     SettingsScaffold(stringResource(R.string.settings), "settings", onClose = environment.onClose) {
-        if (model.supports("profile.inspect")) SettingsGroup(stringResource(R.string.profile)) {
+        if (environment.localProfileID != null) ProfilesSection(environment.localProfileID, environment.onOpenProfile, environment.onSwitchProfile)
+        else if (model.supports("profile.inspect")) SettingsGroup(stringResource(R.string.profiles)) {
             when (val state = profile) {
                 Loadable.Loading -> LoadingRow()
                 is Loadable.Failed -> MessageRow(state.message)
@@ -305,6 +319,38 @@ fun SettingsScreen(model: SettingsViewModel, environment: SettingsEnvironment, p
             }
         }
     }
+}
+
+@Composable
+private fun ProfilesSection(activeID: String, onOpen: (String) -> Unit, switchProfile: suspend (String) -> Unit) {
+    val context = LocalContext.current
+    var creatingProfile by remember { mutableStateOf(false) }
+    var profiles by remember { mutableStateOf<List<Profile>>(emptyList()) }
+    var agentNames by remember { mutableStateOf<Map<String, String?>>(emptyMap()) }
+    LaunchedEffect(activeID, creatingProfile) {
+        withContext(Dispatchers.IO) {
+            profiles = ProfileStore.profiles(AppStoragePaths(context))
+            agentNames = profiles.associate { it.id to RemoteAgentDirectory.defaultAgentName(it.stateRoot) }
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(OxSpacing.sm)) {
+        SettingsGroup(stringResource(R.string.profiles)) {
+            profiles.forEachIndexed { index, profile ->
+                if (index > 0) RowDivider()
+                SettingsRow(
+                    icon = if (profile.location == Profile.Location.Local) Icons.Outlined.PhoneIphone else Icons.Outlined.Folder,
+                    title = profile.name,
+                    subtitle = agentNames[profile.id] ?: Device.localAgentName,
+                    tag = if (profile.id == activeID) "settings.activeProfile" else "settings.profile.${profile.id}",
+                    trailing = if (profile.id == activeID) ({ Icon(Icons.Filled.Check, stringResource(R.string.option_selected), tint = MaterialTheme.colorScheme.primary) }) else null,
+                ) { onOpen(profile.id) }
+            }
+            if (profiles.isNotEmpty()) RowDivider()
+            SettingsRow(Icons.Outlined.Add, stringResource(R.string.profile_add), tag = "settings.profileAdd", tint = MaterialTheme.colorScheme.primary, chevron = false) { creatingProfile = true }
+        }
+        Text(stringResource(R.string.profiles_footer), style = MaterialTheme.typography.bodySmall, color = LocalOxColors.current.secondary, modifier = Modifier.padding(horizontal = 20.dp))
+    }
+    if (creatingProfile) ProfileCreationSheet(switchProfile) { creatingProfile = false }
 }
 
 @Composable

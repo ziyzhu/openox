@@ -7,7 +7,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 data class Profile(val id: String, val name: String, val location: Location, val root: File, val createdAt: Instant, val version: String) {
-    enum class Location(val label: String) { Local("local") }
+    enum class Location(val label: String) { Local("local"), External("external") }
 
     val stateRoot: File get() = File(root, AppStoragePaths.PROFILE_STATE)
 }
@@ -37,7 +37,9 @@ object ProfileIO {
 
     fun profile(folder: File): Profile? {
         val config = readConfig(folder) ?: return null
-        return Profile(config.id, folder.name, Profile.Location.Local, folder, Instant.parse(config.createdAt), config.version)
+        val root = config.contentDirectory?.let(::File) ?: folder
+        if (!root.isDirectory) return null
+        return Profile(config.id, folder.name, if (config.contentDirectory == null) Profile.Location.Local else Profile.Location.External, root, Instant.parse(config.createdAt), config.version)
     }
 
     fun create(paths: AppStoragePaths, id: String, name: String = DEFAULT_NAME): Profile {
@@ -50,6 +52,12 @@ object ProfileIO {
         val clean = cleanName(name)
         if (clean == profile.name) return profile
         val destination = File(paths.profiles, clean)
+        if (profile.location == Profile.Location.External) {
+            val marker = paths.profiles.listFiles().orEmpty().firstOrNull { readConfig(it)?.id == profile.id } ?: error("Could not rename the Profile")
+            if (destination.exists()) throw IllegalArgumentException("A Profile named “$clean” already exists. Choose a different name.")
+            if (!marker.renameTo(destination)) error("Could not rename the Profile")
+            return profile.copy(name = clean)
+        }
         if (destination.exists()) throw IllegalArgumentException("A Profile named “$clean” already exists. Choose a different name.")
         if (!profile.root.renameTo(destination)) throw IllegalStateException("Could not rename the Profile")
         return profile.copy(name = clean, root = destination)

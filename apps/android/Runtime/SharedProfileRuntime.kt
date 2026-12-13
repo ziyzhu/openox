@@ -23,6 +23,8 @@ import ai.openox.ox.runtime.conversations.approves
 import ai.openox.ox.runtime.files.importAttachment
 import ai.openox.ox.runtime.conversations.exportFile
 import ai.openox.ox.runtime.files.fileMedia
+import ai.openox.ox.runtime.files.serviceFileBackend
+import ai.openox.ox.runtime.files.hasServiceFiles
 import ai.openox.ox.runtime.skills.shareSkillToLocal
 import ai.openox.ox.runtime.conversations.providerCredential
 import ai.openox.ox.runtime.conversations.requireApproval
@@ -58,6 +60,7 @@ import ai.openox.ox.runtime.services.web.BrowserPages
 import ai.openox.ox.runtime.services.web.WebSearch
 import ai.openox.ox.runtime.services.web.publicweb.WebFetch
 import ai.openox.ox.runtime.skills.SkillsMount
+import ai.openox.ox.runtime.skills.commitSkillFiles
 import ai.openox.ox.runtime.services.ActionApproval
 import ai.openox.ox.runtime.services.repository.MountedRepositoryStore
 import ai.openox.ox.runtime.services.repository.OxRepositories
@@ -86,6 +89,7 @@ import ai.openox.ox.runtime.storage.ProfileMigrator
 import ai.openox.ox.runtime.storage.StorageMigrator
 import ai.openox.ox.runtime.vm.ToolCatalog
 import ai.openox.ox.runtime.canvas.HTMLView
+import androidx.core.content.edit
 import android.content.Context
 import java.io.File
 import java.time.Instant
@@ -177,7 +181,7 @@ class LocalHost private constructor(context: Context) : HostLink {
     internal val application = context.applicationContext.also {
         ai.openox.ox.runtime.services.web.ModelServiceContract.install(it.assets.open("agent/standard-service-actions.json").bufferedReader().use { reader -> reader.readText() })
     }
-    internal val preferences = application.getSharedPreferences("agent", Context.MODE_PRIVATE)
+    private val legacyPreferences = application.getSharedPreferences("agent", Context.MODE_PRIVATE)
     internal val serial = Dispatchers.Default.limitedParallelism(1)
     internal val scope = CoroutineScope(SupervisorJob() + serial)
     internal val sessions = mutableMapOf<Int, Session>()
@@ -188,11 +192,22 @@ class LocalHost private constructor(context: Context) : HostLink {
     internal val paths = AppStoragePaths(application).also {
         LogFile.activate(it.logs)
         L10n.install(context)
-        StorageMigrator.migrateApp(it, preferences)
+        StorageMigrator.migrateApp(it, legacyPreferences)
     }
     internal val appState = AppStateStore.get(paths)
     internal val profileId: String = appState.value.activeProfileID ?: UUID.randomUUID().toString().uppercase().also { id ->
         appState.update { it.copy(activeProfileID = id) }
+    }
+    internal val preferences = application.getSharedPreferences("agent-$profileId", Context.MODE_PRIVATE).also { scoped ->
+        if (!legacyPreferences.getBoolean("profilePreferencesMigrated", false)) {
+            scoped.edit(commit = true) {
+                legacyPreferences.all.forEach { (key, value) ->
+                    if (key.startsWith("model.") && value is String) putString(key, value)
+                    if (key.startsWith("services.") && value is Set<*>) putStringSet(key, value.filterIsInstance<String>().toSet())
+                }
+            }
+            legacyPreferences.edit(commit = true) { putBoolean("profilePreferencesMigrated", true) }
+        }
     }
     internal val connectionAccess = ConnectionAccess(paths, profileId)
     internal val activeProfile: Profile = ai.openox.ox.runtime.profile.ProfileStore.profiles(paths).firstOrNull { it.id == profileId } ?: ProfileIO.create(paths, profileId)
@@ -239,6 +254,8 @@ class LocalHost private constructor(context: Context) : HostLink {
             profileRoot, File(application.cacheDir, "agent-tmp"),
             bundle, File(profileRoot, AppStoragePaths.LOCAL_REPOSITORY), { repository.fileRoots }, File(profileRoot, "skills"), folders, profileId,
         ).also { files ->
+            files.hasServiceFiles = { conversation -> hasServiceFiles(conversation) }
+            files.serviceFiles = { conversation, operation, path, arguments, requested -> serviceFileBackend(conversation, operation, path, arguments, requested) }
             val app = ai.openox.ox.runtime.files.AppFiles(this)
             files.appFiles = { conversation, operation, path, params, requestedOperation, requestedPath ->
                 try {
@@ -333,7 +350,7 @@ class LocalHost private constructor(context: Context) : HostLink {
                     put("capability", capability)
                     put("operation", operation)
                     put("arguments", arguments)
-                    put("fileMounts", files.mounts)
+                    put("fileMounts", files.mounts(capability))
                 })
             },
             validateFiles = { conversation, operation, arguments ->
@@ -352,20 +369,7 @@ class LocalHost private constructor(context: Context) : HostLink {
             services = services,
             skills = SkillsMount(
                 skills = skills,
-                commit = { writes, removes ->
-                    runtime.command(buildJsonObject {
-                        put("action", "fileBatch")
-                        putJsonArray("writes") {
-                            writes.toSortedMap().forEach { (path, text) ->
-                                addJsonObject {
-                                    put("path", path)
-                                    put("text", text)
-                                }
-                            }
-                        }
-                        putJsonArray("removes") { removes.distinct().sorted().forEach { add(it) } }
-                    })
-                },
+                commit = { writes, removes -> commitSkillFiles(writes, removes) },
             ),
             secrets = SecretFunctions(
                 secrets = secrets,
@@ -427,9 +431,9 @@ class LocalHost private constructor(context: Context) : HostLink {
         OxLog.info("localHost.detached")
     }
 
-    internal fun shutdown() {
+    internal fun shutdown(): Job {
         server.close()
-        scope.launch {
+        return scope.launch {
             sessions.values.forEach { detachForTermination(it) }
             if (profile.isCompleted && !profile.isCancelled) runCatching { runtime.command(buildJsonObject { put("action", "close") }) }
             runtime.close()
@@ -449,6 +453,18 @@ class LocalHost private constructor(context: Context) : HostLink {
             instance ?: LocalHost(context.applicationContext.also(Device::attach)).also { instance = it }
         }
 
+        suspend fun switchProfile(context: Context, id: String): LocalHost {
+            val paths = AppStoragePaths(context)
+            require(ai.openox.ox.runtime.profile.ProfileStore.profiles(paths).any { it.id == id })
+            instance?.shutdown()?.join()
+            synchronized(this) {
+                AppStateStore.get(paths).update { it.copy(activeProfileID = id) }
+                instance = null
+            }
+            OxLog.info("StorageRoot.switchProfile", "profile" to id)
+            return get(context)
+        }
+
         fun shared(context: Context): LocalHost? {
             val endpoint = context.getSharedPreferences("host", Context.MODE_PRIVATE).getString("endpoint", null)
             return if (endpoint == "ox-local://device") get(context) else null
@@ -460,7 +476,7 @@ class LocalHost private constructor(context: Context) : HostLink {
         const val MOCK_TOKENS = 32_768
         const val TITLE_LENGTH = 60
         const val FAILURE_LENGTH = 200
-        val FILE_ROOTS = ai.openox.ox.runtime.files.VirtualFileSystem.hostRoots + listOf("mounts", "app")
+        val FILE_ROOTS = ai.openox.ox.runtime.files.VirtualFileSystem.hostRoots + listOf("mounts", "app", "services")
         const val MAX_ANSWER = 2_000
         const val CANCELLED = "Cancelled"
         const val METHOD_NOT_FOUND = -32601

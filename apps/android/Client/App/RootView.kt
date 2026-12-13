@@ -1,6 +1,15 @@
 package ai.openox.ox.client.app
 
 import ai.openox.ox.R
+import ai.openox.ox.client.features.conversation.ConversationImportView
+import ai.openox.ox.client.features.skills.SkillImportView
+import ai.openox.ox.client.ui.ErrorAlert
+import ai.openox.ox.diagnostics.OxLog
+import ai.openox.ox.runtime.LocalHost
+import ai.openox.ox.runtime.profile.ConversationImportCoordinator
+import ai.openox.ox.runtime.skills.Skill
+import ai.openox.ox.runtime.skills.SkillImportCoordinator
+import androidx.compose.ui.res.stringResource
 import ai.openox.ox.android.Platform
 import ai.openox.ox.android.SharedContent
 import ai.openox.ox.client.ConversationListState
@@ -15,6 +24,7 @@ import ai.openox.ox.client.features.conversation.SidebarScreen
 import ai.openox.ox.client.features.files.FilesPage
 import ai.openox.ox.client.features.onboarding.HostUnavailable
 import ai.openox.ox.client.features.profile.MemoryPage
+import ai.openox.ox.client.features.profile.LocalProfileActions
 import ai.openox.ox.client.features.profile.ProfilePage
 import ai.openox.ox.client.features.credentials.SecretSettingsView
 import ai.openox.ox.client.features.services.ActionSettingsView
@@ -199,7 +209,7 @@ internal fun androidx.navigation.NavGraphBuilder.settingsGraph(
                         onOpen = { page ->
                             navigation.navigate(
                                 when (page) {
-                                    SettingsPage.Profile -> ProfileRoute
+                                    SettingsPage.Profile -> ProfileRoute()
                                     SettingsPage.Memory -> MemoryRoute
                                     SettingsPage.Files -> FilesRoute
                                     SettingsPage.Skills -> SkillsRoute
@@ -213,6 +223,9 @@ internal fun androidx.navigation.NavGraphBuilder.settingsGraph(
                             )
                         },
                         onClose = { navigation.popBackStack(SettingsGraph, inclusive = true) },
+                        localProfileID = hostModel.localHost?.profileId,
+                        onOpenProfile = { id -> navigation.navigate(ProfileRoute(id)) },
+                        onSwitchProfile = { id -> hostModel.switchProfile(id) },
                     ),
                     platform,
                 )
@@ -220,7 +233,12 @@ internal fun androidx.navigation.NavGraphBuilder.settingsGraph(
         }
         composable<ProfileRoute> { entry ->
             SettingsHost(navigation, entry, hostModel) { model ->
-                ProfilePage(model, local = hostModel.localHost != null, onOpen = { page ->
+                val route = entry.toRoute<ProfileRoute>()
+                val local = hostModel.localHost?.let { host ->
+                    val id = route.profileID ?: host.profileId
+                    LocalProfileActions(id, id == host.profileId) { selected -> hostModel.switchProfile(selected) }
+                }
+                ProfilePage(model, local, onOpen = { page ->
                     navigation.navigate(
                         when (page) {
                             SettingsPage.Memory -> MemoryRoute
@@ -265,5 +283,28 @@ private fun SettingsHost(navigation: NavHostController, entry: NavBackStackEntry
     val host by hostModel.host.collectAsStateWithLifecycle()
     val client = (host as? HostState.Connected)?.client ?: return
     val parent = remember(entry) { navigation.getBackStackEntry(SettingsGraph) }
-    content(viewModel(parent, key = client.endpoint.url) { SettingsViewModel(client) })
+    content(viewModel(parent, key = "${client.endpoint.url}#${hostModel.localHost?.profileId}") { SettingsViewModel(client) })
+}
+
+@Composable
+internal fun SkillImportModifier(coordinator: SkillImportCoordinator, host: LocalHost, onImportedSkill: (Skill) -> Unit) {
+    coordinator.proposal?.let { SkillImportView(it, coordinator, host) }
+    ErrorAlert(stringResource(R.string.skill_import_failed), coordinator.errorMessage, dismiss = coordinator::dismissError)
+    LaunchedEffect(coordinator.importedSkill) {
+        val skill = coordinator.importedSkill ?: return@LaunchedEffect
+        onImportedSkill(skill)
+        coordinator.consumeImportedSkill()
+    }
+}
+
+@Composable
+internal fun ConversationImportModifier(coordinator: ConversationImportCoordinator, onImportedConversation: (String) -> Unit) {
+    coordinator.proposal?.let { ConversationImportView(it, coordinator) }
+    ErrorAlert(stringResource(R.string.conversation_import_failed), coordinator.errorMessage, dismiss = coordinator::dismissError)
+    LaunchedEffect(coordinator.importedConversationID) {
+        val id = coordinator.importedConversationID ?: return@LaunchedEffect
+        OxLog.info("RootView.importedConversation", "id" to id)
+        onImportedConversation(id)
+        coordinator.consumeImportedConversation()
+    }
 }
