@@ -387,8 +387,9 @@ struct ConversationPage: View {
                 .onChange(of: dockedPrompt?.id) { _, id in
                     scroller.promptWillChange(to: id)
                 }
-                .animation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0), value: dockedPrompt?.id)
-                .animation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0), value: mountsComposer)
+                .task(id: sendHandoff.submissionID) { await expireSendHandoff() }
+                .animation(reduceMotion ? nil : Theme.Animation.dock, value: dockedPrompt?.id)
+                .animation(reduceMotion ? nil : Theme.Animation.dock, value: mountsComposer)
                 .transaction(value: dockedPrompt?.id) { transaction in
                     transaction.addAnimationCompletion(criteria: .logicallyComplete) {
                         scroller.promptDidChange(to: dockedPrompt?.id)
@@ -1230,6 +1231,11 @@ struct ConversationPage: View {
             .onAppear {
                 guard !hasOpenedTranscript else { return }
                 openTranscriptAtBottom(total: totalBlockCount)
+                if let receipt = conversation.takeOpeningSubmission() {
+                    holdForSend(receipt, readingHistory: true)
+                    onInitialTranscriptPresented()
+                    Log.ui.info("ConversationUX.lifecycle conversation=\(conversation.id) phase=openingSubmission submission=\(receipt.id)")
+                }
             }
             .onChange(of: historyOpenRequestID) { _, _ in
                 navigationFile = nil
@@ -1724,15 +1730,32 @@ struct ConversationPage: View {
         resetSendHandoff()
     }
 
+    private func expireSendHandoff() async {
+        guard let submissionID = sendHandoff.submissionID else { return }
+        do {
+            try await Task.sleep(for: ConversationSendHandoff.deadline)
+        } catch {
+            return
+        }
+        switch sendHandoff {
+        case .waitingForAnchor(let capture) where capture.submissionID == submissionID,
+             .positioned(let capture, _, _) where capture.submissionID == submissionID:
+            Log.ui.warning("ConversationUX.sendHandoff conversation=\(conversation.id) phase=timeout submission=\(submissionID) state=\(sendHandoff.label)")
+            resetSendHandoff()
+        case .idle, .waitingForAnchor, .positioned, .animating:
+            break
+        }
+    }
+
     private func resetSendHandoff() {
         sendHandoff = .idle
         scroller.cancelSendHandoff()
     }
 
-    private func holdForSend(_ receipt: Conversation.SubmissionReceipt) {
+    private func holdForSend(_ receipt: Conversation.SubmissionReceipt, readingHistory: Bool? = nil) {
         releaseAnchorFloor(reason: "send")
         latestSubmissionID = receipt.id
-        sendHandoff = .waitingForAnchor(.init(submissionID: receipt.id, origin: composerInputFrame.origin, readingHistory: scroller.showsJumpButton))
+        sendHandoff = .waitingForAnchor(.init(submissionID: receipt.id, origin: composerInputFrame.origin, readingHistory: readingHistory ?? scroller.showsJumpButton))
         scroller.holdForSend(receipt.id)
     }
 

@@ -61,6 +61,7 @@ final class Conversation: Identifiable {
     @ObservationIgnored private var modelPreparationIntent = false
     @ObservationIgnored private var memorySnapshot: String?
     @ObservationIgnored private var pendingContextCompactions: [ContextCompaction] = []
+    @ObservationIgnored private var openingSubmission: SubmissionReceipt?
 
     private(set) var client: any ProviderClient
     private(set) var model: ProviderModel
@@ -1355,7 +1356,14 @@ final class Conversation: Identifiable {
             skillInvocation: cut.turn.skillInvocation
         )
         guard let replacement = conversationManager?.replaceForRerun(from: self, snapshot: snapshot) else { return nil }
-        return replacement.enqueue(newText, attachments: cut.turn.attachments)
+        let receipt = replacement.enqueue(newText, attachments: cut.turn.attachments)
+        replacement.openingSubmission = receipt
+        return receipt
+    }
+
+    func takeOpeningSubmission() -> SubmissionReceipt? {
+        defer { openingSubmission = nil }
+        return openingSubmission
     }
 
     func branchSnapshot(at blockId: UUID) async -> ConversationContinuation? {
