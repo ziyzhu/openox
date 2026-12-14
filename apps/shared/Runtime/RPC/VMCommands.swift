@@ -18,7 +18,7 @@ extension ProfileProtocol {
         reply: ProfileRPC.Reply
     ) async {
         let session: Conversation?
-        switch resolveSession(conversationManager, command.sessionId) {
+        switch vmSession(conversationManager, command.sessionId) {
         case .error(let error):
             reply.failure(error)
             return
@@ -137,7 +137,7 @@ extension ProfileProtocol {
         reply: ProfileRPC.Reply
     ) {
         let session: Conversation
-        switch resolveSession(conversationManager, sessionID) {
+        switch vmSession(conversationManager, sessionID) {
         case .error(let error):
             reply.failure(error)
             return
@@ -164,4 +164,9 @@ extension ProfileProtocol {
         }
     }
 
+    @MainActor
+    private static func vmSession(_ manager: ConversationManager, _ sessionID: String?) -> ConversationLookup {
+        guard let sessionID, !sessionID.isEmpty else { return .found(manager.vmScratchConversation()) }
+        return resolveSession(manager, sessionID)
+    }
 }

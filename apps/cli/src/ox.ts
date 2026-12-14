@@ -23,7 +23,7 @@ const groups: Record<string, CommandGroup> = {
   files: group("files", "Manage the Profile's folder access or download conversation files (--profile <ws-url>).", FILE_COMMANDS),
   service: group("service", "Exercise live services in the Profile (--profile <ws-url>).", SERVICE_COMMANDS),
   conversation: group("conversation", "Drive and inspect the Profile's conversations (--conversation <conversation-id>).", conversationCommands),
-  vm: group("vm", "Use a conversation-bound VM in the Profile (--conversation <conversation-id>).", vmCommands),
+  vm: group("vm", "Use a conversation-bound VM in the Profile (--conversation <conversation-id>; default: a hidden temporary conversation).", vmCommands),
   agent: group("agent", "Serve pi on this machine to Ox, or inspect an agent endpoint.", AGENT_COMMANDS),
   update: { desc: "Install the latest Ox CLI release", fn: args => update(args, packageMetadata.version) },
 };
