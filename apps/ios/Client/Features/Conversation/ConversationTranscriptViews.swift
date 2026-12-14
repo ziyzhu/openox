@@ -556,11 +556,11 @@ struct QueuedBubble: View {
             }
             .font(Theme.Fonts.caption)
             .foregroundStyle(Theme.Colors.onSurfaceMuted)
-            .padding(.trailing, 4)
             .opacity(showsControls ? 1 : 0)
             .allowsHitTesting(showsControls)
             .animation(.easeOut(duration: 0.2), value: showsControls)
         }
+        .padding(.trailing, 4)
         .accessibilityElement(children: .contain)
     }
 
@@ -668,6 +668,7 @@ struct BlockView: View, Equatable {
                     Spacer(minLength: 40)
                     InteractionResponseBubble(response: response)
                 }
+                .padding(.trailing, 4)
             } else {
                 userTextBubble(s, attachments: atts, createdAt: block.createdAt)
             }
@@ -738,6 +739,7 @@ struct BlockView: View, Equatable {
                     )
                 }
         }
+        .padding(.trailing, 4)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier(A11yID.ConversationControls.Message.user)
     }
@@ -773,6 +775,7 @@ struct BlockView: View, Equatable {
                 )
             }
         }
+        .padding(.trailing, 4)
         .accessibilityElement(children: .contain)
     }
 
