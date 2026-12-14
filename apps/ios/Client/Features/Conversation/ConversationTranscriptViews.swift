@@ -551,7 +551,7 @@ struct QueuedBubble: View {
             }
             .accessibilityElement(children: message.skillInvocation == nil ? .combine : .contain)
             .accessibilityIdentifier(A11yID.ConversationControls.Message.user)
-            HStack(spacing: 12) {
+            HStack(spacing: Theme.Spacing.sm) {
                 deliveryControls
             }
             .font(Theme.Fonts.caption)
@@ -594,13 +594,9 @@ struct QueuedBubble: View {
                 editButton
             }
             Button(action: onCancel) {
-                HStack(spacing: 3) {
-                    Image(systemName: "clock")
-                    Text("Queued", comment: "Tag on a conversation message the user sent while the agent was still working; it is delivered when the current turn finishes. Tapping cancels it.")
-                    Image(systemName: "xmark.circle.fill")
-                }
+                Text("Cancel")
             }
-            .buttonStyle(OxPressedSurfaceButtonStyle())
+            .buttonStyle(OxChipButton(filled: false))
             .accessibilityLabel(L10n.string("Cancel queued message", comment: "Accessibility label for the button that cancels a message queued while the agent is working."))
             .accessibilityIdentifier(A11yID.ConversationControls.Message.cancelQueued)
         case .steering:
@@ -615,9 +611,8 @@ struct QueuedBubble: View {
     private var editButton: some View {
         Button(action: onEdit) {
             Text("Edit", comment: "Context menu action on a sent message that loads its text back into the composer to edit and regenerate the reply.")
-                .frame(minHeight: 24)
         }
-        .buttonStyle(OxPressedSurfaceButtonStyle())
+        .buttonStyle(OxChipButton(filled: false))
         .accessibilityLabel(L10n.string("Edit queued messages", comment: "Action on a message sent while the agent was working; takes back every waiting message and joins them into the composer to edit."))
         .accessibilityIdentifier(A11yID.ConversationControls.Message.editQueued)
     }

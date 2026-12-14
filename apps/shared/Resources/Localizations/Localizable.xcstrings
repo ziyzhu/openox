@@ -10632,18 +10632,6 @@
         }
       }
     },
-    "Queued" : {
-      "comment" : "Tag on a conversation message the user sent while the agent was still working; it is delivered when the current turn finishes. Tapping cancels it.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "排队中"
-          }
-        }
-      }
-    },
     "Qwen 3.5 4B is free after identity verification. Other SiliconFlow models may charge your account. Fixed rate limits apply." : {
       "extractionState" : "manual",
       "localizations" : {
