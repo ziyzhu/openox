@@ -62,7 +62,7 @@ Related:
 ```
 
 After you push a change:
-1. monitor CI, if failed, fix it and push again.
+1. monitor CI in the background, if failed, fix it and push again.
 
 ## Repository Rules
 
