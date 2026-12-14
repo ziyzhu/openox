@@ -295,7 +295,6 @@ nonisolated struct AnthropicMessagesTransport: ProviderClient {
             case .system(let system):
                 if !system.text.isEmpty { pendingSystem.append(["type": "text", "text": system.text]) }
             case .user(let user):
-                flushSystem()
                 append(role: "user", content: try userContent(user))
             case .assistant(let assistant):
                 flushSystem()
