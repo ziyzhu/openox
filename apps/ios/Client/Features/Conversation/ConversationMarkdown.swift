@@ -106,6 +106,9 @@ struct StreamingMarkdownText: View {
                                     generation: generation, fadeKey: fadeKey)
                 return
             }
+            if !input.isStreaming, snapshot.input.isStreaming, snapshot.generation == generation {
+                revealPendingTail(input)
+            }
             pending = (input, generation, fadeKey)
             scheduleIfNeeded()
         }
@@ -136,6 +139,15 @@ struct StreamingMarkdownText: View {
                 }
                 scheduleIfNeeded()
             }
+        }
+
+        private func revealPendingTail(_ input: Input) {
+            scheduled?.cancel()
+            scheduled = nil
+            let open = String(decoding: input.source.utf8.dropFirst(settled.utf8Count), as: UTF8.self)
+            snapshot = Snapshot(input: input, blocks: settled.blocks + MarkdownBlock.parse(open),
+                                generation: generation, fadeKey: fadeKey)
+            Log.ui.debug("StreamingMarkdown.revealTail generation=\(generation) openBytes=\(open.utf8.count)")
         }
 
         func prose(at index: Int) -> SelectableText.StreamingProse {
@@ -532,7 +544,7 @@ private struct MarkdownRenderBlockView: View {
     @ViewBuilder
     private func prose(_ attributed: NSAttributedString) -> some View {
         if let fadeKey {
-            StreamingFadeSelectableText(attributed: attributed, resetKey: fadeKey)
+            StreamingFadeSelectableText(attributed: attributed, resetKey: fadeKey, paced: isStreaming)
         } else {
             SelectableText(attributed)
         }

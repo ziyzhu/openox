@@ -141,6 +141,17 @@ extension Scenario {
         .stop(.stop)
     ]).pacing(betweenDeltas: .milliseconds(80)).characterStreaming()
 
+    static let toolHandoff = Scenario(name: "toolhandoff") { ctx in
+        if ctx.turn == 0 {
+            return [
+                .say("Let me check the latest numbers before answering your question"),
+                .wait(.seconds(1)),
+                execute("await new Promise(resolve => setTimeout(resolve, 3000)); console.log({ items: 7 });"),
+            ]
+        }
+        return [.say("The numbers are in: seven items."), .stop(.stop)]
+    }.pacing(betweenDeltas: .milliseconds(120))
+
     static let focusedStream = Scenario(name: "focusstream") { _ in
         let prefix = (1...20).map { "Focus setup line \($0)." }.joined(separator: "\n")
         let continuation = (1...18).map { "Focus continuation line \($0)." }.joined(separator: "\n")

@@ -330,6 +330,7 @@ extension Scenario {
             Entry("12", "thinking — reason, then answer", .thinkingOnly),
             Entry("13", "thinkslow — live thinking row (~8s)", .slowThinking),
             Entry("14", "interleave — alternating think/say", .interleaved),
+            Entry("15", "toolhandoff — text ends mid-word, then a tool call", .toolHandoff),
             Entry("17", "faststream — CI-speed fade demo", .fastStream),
             Entry("18", "selectcode — selectable code while streaming", .selectableCodeStream),
             Entry("19", "background — stream after the reader scrolls away", .backgroundStream),
