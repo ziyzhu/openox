@@ -179,7 +179,7 @@ struct ConversationSidebar: View {
                 }
                 Color.clear.frame(height: Theme.Spacing.md)
             }
-            .animation(.smooth(duration: 0.35), value: lastDeletedID)
+            .animation(Theme.Animation.dock, value: lastDeletedID)
             .padding(.top, Theme.Spacing.xs)
             .background(ImmediateScrollTouches())
         }
@@ -245,7 +245,7 @@ struct ConversationSidebar: View {
             } preview: {
                 ConversationContextMenuPreview(meta: meta)
             }
-            .transition(.asymmetric(insertion: .identity, removal: .opacity.animation(.easeOut(duration: 0.15))))
+            .transition(.asymmetric(insertion: .identity, removal: .opacity.animation(Theme.Animation.quick)))
             .id(meta.id.uuidString)
     }
 

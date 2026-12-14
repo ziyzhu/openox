@@ -558,7 +558,7 @@ struct QueuedBubble: View {
             .foregroundStyle(Theme.Colors.onSurfaceMuted)
             .opacity(showsControls ? 1 : 0)
             .allowsHitTesting(showsControls)
-            .animation(.easeOut(duration: 0.2), value: showsControls)
+            .animation(Theme.Animation.standard, value: showsControls)
         }
         .padding(.trailing, 4)
         .accessibilityElement(children: .contain)

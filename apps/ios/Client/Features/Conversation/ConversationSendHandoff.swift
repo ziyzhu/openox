@@ -2,8 +2,9 @@ import SwiftUI
 
 enum ConversationSendHandoff: Equatable {
     static let rise = Spring(duration: 0.25, bounce: 0)
-    static let reveal = Animation.linear(duration: 0.12)
+    static let reveal = Theme.Animation.press
     static let revealStartOpacity = 0.2
+    static let deadline = Duration.seconds(2)
 
     struct Capture: Equatable {
         let submissionID: UUID
@@ -22,6 +23,15 @@ enum ConversationSendHandoff: Equatable {
         case .idle: nil
         case .waitingForAnchor(let capture), .positioned(let capture, _, _): capture.submissionID
         case .animating(let id): id
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .idle: "idle"
+        case .waitingForAnchor: "waitingForAnchor"
+        case .positioned: "positioned"
+        case .animating: "animating"
         }
     }
 

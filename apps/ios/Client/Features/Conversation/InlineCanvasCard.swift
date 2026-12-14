@@ -217,7 +217,7 @@ private struct InlineCanvasPageCard: View {
             InlineCanvasFileLink(file: file, open: session.isReady ? expand : nil)
             CanvasInteractionView(canvas: canvas)
         }
-        .animation(.spring(duration: 0.3, bounce: 0), value: session.contentHeight)
+        .animation(Theme.Animation.reflow, value: session.contentHeight)
         .task(id: mount != nil) {
             guard mount != nil else { return }
             await session.trackContentHeight()

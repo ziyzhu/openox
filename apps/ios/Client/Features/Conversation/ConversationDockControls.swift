@@ -32,7 +32,7 @@ struct ScrollToBottomButton: View {
             width: max(composerButtonSize, Theme.Size.minimumTouchTarget),
             height: max(composerButtonSize, Theme.Size.minimumTouchTarget)
         )
-        .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: isPresented)
+        .animation(reduceMotion ? nil : Theme.Animation.reflow, value: isPresented)
         .padding(.trailing, Theme.Spacing.xl - Self.touchTargetInset(composerButtonSize))
     }
 }

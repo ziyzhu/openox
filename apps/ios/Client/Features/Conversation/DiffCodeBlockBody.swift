@@ -40,7 +40,7 @@ private struct DiffFileSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
             Button {
-                withAnimation(.spring(duration: 0.22, bounce: 0)) { expanded.toggle() }
+                withAnimation(Theme.Animation.disclosure) { expanded.toggle() }
                 Log.ui.info("Diff.fileDisclosure file=\(file.id) expanded=\(expanded)")
             } label: {
                 HStack(alignment: .center, spacing: Theme.Spacing.sm) {

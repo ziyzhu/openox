@@ -140,7 +140,7 @@ struct ConversationUsageSheet: View {
         let parts = entry.parts ?? []
         Button {
             guard !parts.isEmpty else { return }
-            withAnimation(.snappy) {
+            withAnimation(Theme.Animation.disclosure) {
                 if expanded.contains(entry.id) { expanded.remove(entry.id) } else { expanded.insert(entry.id) }
             }
         } label: {

@@ -372,11 +372,11 @@ struct RequestCardOptions: View {
                     selection: selection,
                     isConfirmed: options.contains(selection) || resolution == nil
                 )
-                .transition(.opacity.animation(Theme.Animation.quick))
+                .transition(.opacity)
             } else {
                 optionButtons
                     .disabled(submittedSelection != nil)
-                    .transition(.opacity.animation(Theme.Animation.quick))
+                    .transition(.opacity)
             }
         }
         .animation(reduceMotion ? nil : Theme.Animation.standard, value: selection)

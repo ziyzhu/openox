@@ -430,7 +430,7 @@ private struct GitCommitRow: View {
     }
 
     private func toggle() {
-        withAnimation(.spring(duration: 0.22, bounce: 0)) {
+        withAnimation(Theme.Animation.disclosure) {
             files = files == .collapsed ? .loading : .collapsed
         }
         Log.ui.info("GitRepositorySheet.commitDisclosure expanded=\(files != .collapsed)")
@@ -577,7 +577,7 @@ private struct GitChangeRow: View {
     }
 
     private func toggle() {
-        withAnimation(.spring(duration: 0.22, bounce: 0)) {
+        withAnimation(Theme.Animation.disclosure) {
             diff = diff == .collapsed ? .loading : .collapsed
         }
         Log.ui.info("GitRepositorySheet.fileDisclosure expanded=\(diff != .collapsed)")
