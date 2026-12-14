@@ -44,9 +44,13 @@ async function serve(args: string[], context: CliContext): Promise<void> {
   try { server = serveHTTP({ host, hostname: listen.slice(0, separator).replace(/^\[|\]$/g, ""), port, token, timeoutMs }); }
   catch (error) { fail((error as Error).message); }
   await new Promise<void>(resolve => {
-    const stop = () => { server.stop(true); resolve(); };
-    process.once("SIGINT", stop);
-    process.once("SIGTERM", stop);
+    const stop = async () => {
+      await host.drain(timeoutMs);
+      await server.stop();
+      resolve();
+    };
+    process.once("SIGINT", () => void stop());
+    process.once("SIGTERM", () => void stop());
   });
 }
 

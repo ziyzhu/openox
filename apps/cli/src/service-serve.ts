@@ -6,7 +6,7 @@ const MAX_BODY_BYTES = 1_000_000;
 
 const STATUS: Record<HeadlessErrorCode, number> = {
   INVALID_INPUT: 400, UNKNOWN_SERVICE: 404, UNKNOWN_ACTION: 404, AUTH_REQUIRED: 403, APPROVAL_REQUIRED: 403,
-  BUSY: 429, TIMEOUT: 504, ACTION_FAILED: 502, INVALID_OUTPUT: 502,
+  BUSY: 429, DRAINING: 503, TIMEOUT: 504, ACTION_FAILED: 502, INVALID_OUTPUT: 502,
 };
 
 export type HTTPOptions = { host: HeadlessHost; hostname: string; port: number; token?: string; timeoutMs: number };
@@ -34,6 +34,7 @@ async function body(request: Request): Promise<unknown> {
 async function route(request: Request, options: HTTPOptions, requestId: string): Promise<Response> {
   const { pathname } = new URL(request.url);
   if (request.method === "GET" && pathname === "/health") return json(200, options.host.status(), requestId);
+  if (request.method === "GET" && pathname === "/ready") return json(options.host.ready ? 200 : 503, options.host.status(), requestId);
   if (request.method === "GET" && pathname === "/services") {
     return json(200, { services: options.host.services().map(service => ({ id: service.id, manifest: service.manifest })) }, requestId);
   }

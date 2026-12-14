@@ -8,7 +8,7 @@ import { validateServiceManifest, type JSONSchema, type ServiceManifest } from "
 import { withRepository } from "./repositories.ts";
 
 export type HeadlessErrorCode = "INVALID_INPUT" | "UNKNOWN_SERVICE" | "UNKNOWN_ACTION" | "AUTH_REQUIRED" | "APPROVAL_REQUIRED"
-  | "BUSY" | "TIMEOUT" | "ACTION_FAILED" | "INVALID_OUTPUT";
+  | "BUSY" | "DRAINING" | "TIMEOUT" | "ACTION_FAILED" | "INVALID_OUTPUT";
 
 export class HeadlessError extends Error {
   readonly code: HeadlessErrorCode;
@@ -135,10 +135,15 @@ async function loadServices(root: string, ids: string[]): Promise<Map<string, Sl
   return slots;
 }
 
+export type HostPhase = "serving" | "draining";
+
 export class HeadlessHost {
   readonly origin: string;
   private slots: Map<string, Slot>;
   private loadedAt: Date;
+  private phase: HostPhase = "serving";
+  private active = 0;
+  private idle: (() => void) | undefined;
 
   private constructor(origin: string, slots: Map<string, Slot>, loadedAt: Date) {
     this.origin = origin;
@@ -162,7 +167,25 @@ export class HeadlessHost {
   }
 
   status() {
-    return { repository: this.origin, loadedAt: this.loadedAt.toISOString(), services: [...this.slots.values()].map(slot => slot.service.id) };
+    return { phase: this.phase, active: this.active, repository: this.origin, loadedAt: this.loadedAt.toISOString(),
+      services: [...this.slots.values()].map(slot => slot.service.id) };
+  }
+
+  get ready(): boolean {
+    return this.phase === "serving";
+  }
+
+  async drain(timeoutMs: number): Promise<void> {
+    this.phase = "draining";
+    const started = Date.now();
+    log("drain", { status: "started", active: this.active });
+    if (this.active > 0) {
+      await Promise.race([
+        new Promise<void>(resolve => { this.idle = resolve; }),
+        new Promise<void>(resolve => setTimeout(resolve, timeoutMs).unref()),
+      ]);
+    }
+    log("drain", { status: this.active ? "timed_out" : "completed", active: this.active, durationMs: Date.now() - started });
   }
 
   services(): HeadlessService[] {
@@ -170,6 +193,16 @@ export class HeadlessHost {
   }
 
   async invoke(request: HeadlessInvocation): Promise<unknown> {
+    if (this.phase === "draining") throw new HeadlessError("DRAINING", "server is shutting down; retry on another instance");
+    this.active += 1;
+    try { return await this.run(request); }
+    finally {
+      this.active -= 1;
+      if (this.active === 0) this.idle?.();
+    }
+  }
+
+  private async run(request: HeadlessInvocation): Promise<unknown> {
     const slot = this.slots.get(request.domain.replace(/^web:/, ""));
     if (!slot) throw new HeadlessError("UNKNOWN_SERVICE", `repository has no web service ${request.domain}`);
     const { manifest, id } = slot.service;
