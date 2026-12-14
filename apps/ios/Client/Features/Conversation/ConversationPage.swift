@@ -1040,7 +1040,8 @@ struct ConversationPage: View {
         guard isModelConfigured else { return nil }
         return {
             Log.ui.info("ConversationPage.resumeStopped conversation=\(conversation.id)")
-            anchorSubmission(conversation.enqueue(L10n.string("Continue", comment: "Message sent when the user resumes a stopped conversation reply.")).id)
+            sendTranscriptTail = scroller.transcriptTail
+            holdForSend(conversation.enqueue(L10n.string("Continue", comment: "Message sent when the user resumes a stopped conversation reply.")))
         }
     }
 
@@ -1057,9 +1058,11 @@ struct ConversationPage: View {
         return {
             guard !conversation.isBusy, case .failed = conversation.turnEnding else { return }
             Log.ui.info("ConversationPage.retryFailed conversation=\(conversation.id)")
+            let transcriptTail = scroller.transcriptTail
             guard let receipt = conversation.retryFailedTurn() else { return }
             if conversation.anchor(forSubmissionID: receipt.id) != nil {
-                anchorSubmission(receipt.id)
+                sendTranscriptTail = transcriptTail
+                holdForSend(receipt)
             }
         }
     }

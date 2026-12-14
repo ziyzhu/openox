@@ -273,7 +273,7 @@ struct ThinkingRow: View {
                 }
                 return
             }
-            animation.pending.append(next)
+            animation.pending = [next]
             animationPhase = .live(animation)
             scheduleAnimation()
         }
@@ -293,7 +293,10 @@ struct ThinkingRow: View {
             ))
         case .live(var animation):
             animation.sourceLive = live
-            if !live { animation.pending.removeAll() }
+            if !live {
+                let settled = settledTargetLabel
+                animation.pending = settled == animation.label ? [] : [settled]
+            }
             animationPhase = .live(animation)
             scheduleAnimation()
         }
@@ -325,7 +328,7 @@ struct ThinkingRow: View {
                 guard !Task.isCancelled, case .live(let current) = animationPhase else { return }
                 guard !current.sourceLive, current.pending.isEmpty else { continue }
                 withAnimation(Theme.Animation.standard) {
-                    animationPhase = .settled(settledTargetLabel)
+                    animationPhase = .settled(current.label)
                 }
                 return
             }
