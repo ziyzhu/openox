@@ -222,7 +222,8 @@ final class OxDemoPlayback {
             } else {
                 definition = try! ServiceDefinition(manifest: .object([
                     "domain": .string(domain), "name": .string(name),
-                    "baseUrl": .string("https://\(domain)"), "actions": .array([]),
+                    "baseUrl": .string("https://\(domain)"), "faviconUrl": .string("https://\(domain)/favicon.ico"),
+                    "actions": .array([]),
                 ]))
             }
             let service = Service(definition: definition, manager: manager)
