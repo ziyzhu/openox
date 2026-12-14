@@ -3,8 +3,6 @@ import { homedir, hostname } from "node:os";
 import { join } from "node:path";
 import { run } from "../../../lib.ts";
 
-// Shared pool leases: ~/.cache/sim-leases/<UDID>/ (see the global ios-simulator skill, scripts/lease.sh).
-// A runner holding the caller's lease reuses it; otherwise it takes and releases its own.
 const LEASES = Bun.env.SIM_LEASE_DIR ?? join(homedir(), ".cache", "sim-leases");
 const STALE_MS = 120 * 60_000;
 
