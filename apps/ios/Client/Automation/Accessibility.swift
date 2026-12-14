@@ -411,7 +411,7 @@ enum A11yLabel {
     static var resizeSidebar: String { L10n.string("Resize conversation history", comment: "") }
     static var widenSidebar: String { L10n.string("Widen conversation history", comment: "") }
     static var narrowSidebar: String { L10n.string("Narrow conversation history", comment: "") }
-    static var searchConversations: String { L10n.string("Search conversations", comment: "") }
+    static var search: String { L10n.string("Search", comment: "") }
     static var scrollToBottom: String { L10n.string("Scroll to bottom", comment: "") }
     static var copyMessage: String { L10n.string("Copy message", comment: "") }
     static var shareMessage: String { L10n.string("Share message", comment: "") }
