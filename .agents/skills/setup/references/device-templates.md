@@ -1,8 +1,8 @@
 # Device templates
 
-`bun run sim:launch --device ox-N --template <json>` builds, installs, and launches
+`bun run sim:launch --device sim-N --template <json>` builds, installs, and launches
 with declarative on-device data. `--app <Ox.app>` reuses a matching Debug Simulator
-artifact; `bun run sim:bootstrap --device ox-N --template <json>` applies to the
+artifact; `bun run sim:bootstrap --device sim-N --template <json>` applies to the
 installed artifact and relaunches it. Reserve the target first. Setup uses a local
 startup file, not Allow Connections or a model call; Release and physical builds cannot
 apply templates. `--loopback` only opts into Debug localhost ingress and does not
@@ -38,7 +38,7 @@ Raw OAuth/Secret accounts and
 explicit bindings support exact credential state. Never put credentials in tracked
 JSON or pass their values as arguments.
 
-`bun run sim:website-export --device ox-N --output /private/path/session.snapshot`
+`bun run sim:website-export --device sim-N --output /private/path/session.snapshot`
 captures cookies/local storage from an already reachable authorized Profile. A template
 can restore `websiteState: { "restoreFrom": "/private/path/session.snapshot" }`.
 Restoration replaces those app-wide data types, leaves IndexedDB unchanged, and does
@@ -66,4 +66,4 @@ manifest after failure. No automatic cleanup/rollback is provided yet: leave run
 Profiles for review, remove them through Profile Settings, and restore changed
 preferences deliberately using `preferences-before.plist`. Keychain and website-state
 changes are not automatically undone. The launcher leaves the target running and
-releases its runner claim; coordinate continued interactive ownership.
+releases its runner lease (unless it reused yours via SIM_LEASE_UDID); coordinate continued interactive ownership.
