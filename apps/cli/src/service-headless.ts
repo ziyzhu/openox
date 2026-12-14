@@ -6,6 +6,7 @@ import runtimeSource from "../../shared/Runtime/Services/Web/ServiceActionRuntim
 import { inspectInstaller } from "@openox/protocol/installer";
 import { validateServiceManifest, type JSONSchema, type ServiceManifest } from "@openox/protocol/manifest";
 import { withRepository } from "./repositories.ts";
+import packageMetadata from "../package.json";
 
 export type HeadlessErrorCode = "INVALID_INPUT" | "UNKNOWN_SERVICE" | "UNKNOWN_ACTION" | "AUTH_REQUIRED" | "APPROVAL_REQUIRED"
   | "BUSY" | "DRAINING" | "TIMEOUT" | "ACTION_FAILED" | "INVALID_OUTPUT";
@@ -42,6 +43,7 @@ type Slot = { service: HeadlessService; source: string; instance: Instance | und
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const RECYCLE_AFTER = 100;
+export const DEFAULT_USER_AGENT = `ox/${packageMetadata.version}`;
 const MAX_ACTIVE_PER_SERVICE = 4;
 
 export const log = (event: string, fields: Record<string, string | number | undefined>) =>
@@ -64,7 +66,7 @@ function frozenLocation(baseUrl: string) {
   });
 }
 
-function guardedFetch(domain: string, instance: () => Instance): typeof fetch {
+function guardedFetch(domain: string, userAgent: string, instance: () => Instance): typeof fetch {
   return (async (input: RequestInfo | URL, init: RequestInit = {}) => {
     const url = new URL(input instanceof Request ? input.url : String(input));
     if (url.protocol !== "https:" && !(url.protocol === "http:" && LOOPBACK_HOSTS.has(url.hostname))) {
@@ -74,10 +76,13 @@ function guardedFetch(domain: string, instance: () => Instance): typeof fetch {
     current.fetches += 1;
     const started = Date.now();
     const { credentials: _credentials, signal, ...rest } = init;
-    const method = rest.method ?? "GET";
+    const method = rest.method ?? (input instanceof Request ? input.method : "GET");
+    const headers = new Headers(input instanceof Request ? input.headers : undefined);
+    new Headers(rest.headers).forEach((value, name) => headers.set(name, value));
+    if (!headers.has("user-agent")) headers.set("user-agent", userAgent);
     try {
       const response = await fetch(input instanceof Request ? input : url,
-        { ...rest, signal: AbortSignal.any(signal ? [current.controller.signal, signal] : [current.controller.signal]) });
+        { ...rest, headers, signal: AbortSignal.any(signal ? [current.controller.signal, signal] : [current.controller.signal]) });
       log("fetch", { service: domain, host: url.host, method, status: response.status, durationMs: Date.now() - started });
       return response;
     } catch (error) {
@@ -87,14 +92,14 @@ function guardedFetch(domain: string, instance: () => Instance): typeof fetch {
   }) as typeof fetch;
 }
 
-function createInstance(manifest: ServiceManifest, source: string): Instance {
+function createInstance(manifest: ServiceManifest, source: string, userAgent: string): Instance {
   const instance = { controller: new AbortController(), timers: new Set(), invocations: 0, fetches: 0, active: 0, retired: false } as unknown as Instance;
   const track = (handle: ReturnType<typeof setTimeout>) => (instance.timers.add(handle), handle);
   const consoleLog = (level: string) => (...values: unknown[]) =>
     log("console", { service: manifest.domain, level, message: JSON.stringify(values.map(value => typeof value === "string" ? value : message(value)).join(" ")) });
   instance.context = vm.createContext({
     location: frozenLocation(manifest.baseUrl),
-    fetch: guardedFetch(manifest.domain, () => instance),
+    fetch: guardedFetch(manifest.domain, userAgent, () => instance),
     console: { log: consoleLog("log"), info: consoleLog("info"), warn: consoleLog("warn"), error: consoleLog("error"), debug: consoleLog("debug") },
     webkit: { messageHandlers: { oxConsole: { postMessage: (entry: { level?: string; msg?: string }) => consoleLog(entry?.level ?? "log")(entry?.msg ?? "") } } },
     setTimeout: (handler: () => void, delay?: number) => track(setTimeout(handler, delay)),
@@ -145,16 +150,19 @@ export class HeadlessHost {
   private active = 0;
   private idle: (() => void) | undefined;
 
-  private constructor(origin: string, slots: Map<string, Slot>, loadedAt: Date) {
+  private readonly userAgent: string;
+
+  private constructor(origin: string, slots: Map<string, Slot>, loadedAt: Date, userAgent: string) {
     this.origin = origin;
     this.slots = slots;
     this.loadedAt = loadedAt;
+    this.userAgent = userAgent;
   }
 
-  static async load(origin: string): Promise<HeadlessHost> {
+  static async load(origin: string, userAgent = DEFAULT_USER_AGENT): Promise<HeadlessHost> {
     const slots = await withRepository(origin, (root, repository) => loadServices(root, repository.services));
-    log("load", { repository: origin, services: slots.size });
-    return new HeadlessHost(origin, slots, new Date());
+    log("load", { repository: origin, services: slots.size, userAgent: JSON.stringify(userAgent) });
+    return new HeadlessHost(origin, slots, new Date(), userAgent);
   }
 
   async reload(): Promise<void> {
@@ -221,7 +229,7 @@ export class HeadlessHost {
     let deadline: ReturnType<typeof setTimeout> | undefined;
     let outcome: "succeeded" | "failed" | "timeout" = "failed";
     try {
-      instance = slot.instance ??= createInstance(manifest, slot.source);
+      instance = slot.instance ??= createInstance(manifest, slot.source, this.userAgent);
       instance.invocations += 1;
       instance.active += 1;
       fetchesBefore = instance.fetches;
@@ -251,7 +259,7 @@ export class HeadlessHost {
   }
 }
 
-export async function invokeHeadless(repository: string, request: HeadlessInvocation): Promise<Record<string, unknown>> {
-  const host = await HeadlessHost.load(repository);
+export async function invokeHeadless(repository: string, request: HeadlessInvocation, userAgent?: string): Promise<Record<string, unknown>> {
+  const host = await HeadlessHost.load(repository, userAgent);
   return { value: await host.invoke(request) };
 }

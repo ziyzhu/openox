@@ -18,9 +18,16 @@ export const SERVICE_COMMANDS: Record<string, SubCommand> = {
   sync: { desc: "Refresh service definitions and invalidate changed live services", fn: syncServices },
 };
 
+function userAgentOption(values: Record<string, string | boolean | undefined>): string | undefined {
+  if (values["user-agent"] === undefined) return undefined;
+  const value = String(values["user-agent"]).trim();
+  if (!value || /[\r\n]/.test(value)) fail("--user-agent requires a non-empty single-line value");
+  return value;
+}
+
 async function serve(args: string[], context: CliContext): Promise<void> {
-  const parsed = options(args, "service serve (--http [--listen 127.0.0.1:8787] [--token <secret>] | --mcp)", {
-    http: { type: "boolean" }, mcp: { type: "boolean" }, listen: { type: "string" }, token: { type: "string" },
+  const parsed = options(args, "service serve (--http [--listen 127.0.0.1:8787] [--token <secret>] | --mcp) [--user-agent <value>]", {
+    http: { type: "boolean" }, mcp: { type: "boolean" }, listen: { type: "string" }, token: { type: "string" }, "user-agent": { type: "string" },
   });
   if (!parsed) return;
   const { values, timeoutMs } = parsed;
@@ -28,7 +35,7 @@ async function serve(args: string[], context: CliContext): Promise<void> {
   if (values.mcp && (values.listen !== undefined || values.token !== undefined)) fail("--listen and --token apply only to --http");
   if (values.mcp && values.json) fail("--json cannot be used with --mcp; stdout carries MCP messages");
   if (context.endpoint) fail("service serve runs without a Profile; use --repository <path-or-url> instead of --profile");
-  const host = await HeadlessHost.load(requireRepository(context)).catch((error: Error) => fail(error.message));
+  const host = await HeadlessHost.load(requireRepository(context), userAgentOption(values)).catch((error: Error) => fail(error.message));
   const reload = () => void host.reload().catch(error => process.stderr.write(`[headless] reload status=failed error=${JSON.stringify((error as Error).message)}\n`));
   process.on("SIGHUP", reload);
   if (values.mcp) {
@@ -81,8 +88,8 @@ async function inputText(path: string): Promise<string> {
 }
 
 async function invoke(args: string[], context: CliContext): Promise<void> {
-  const parsed = options(args, "service invoke <domain>:<action> [--args '{}'] [--args-file <path|->] [--session '<descriptor>' | --session-file <path|->] [--page-url <https-url>] [--approve] [--headless]", {
-    args: { type: "string" }, "args-file": { type: "string" }, approve: { type: "boolean" }, headless: { type: "boolean" },
+  const parsed = options(args, "service invoke <domain>:<action> [--args '{}'] [--args-file <path|->] [--session '<descriptor>' | --session-file <path|->] [--page-url <https-url>] [--approve] [--headless [--user-agent <value>]]", {
+    args: { type: "string" }, "args-file": { type: "string" }, approve: { type: "boolean" }, headless: { type: "boolean" }, "user-agent": { type: "string" },
     session: { type: "string" }, "session-file": { type: "string" }, "page-url": { type: "string" },
   }, 1);
   if (!parsed) return;
@@ -100,6 +107,7 @@ async function invoke(args: string[], context: CliContext): Promise<void> {
     fail("--headless runs without sessions or pages; drop --session, --session-file, and --page-url");
   }
   if (headless && context.endpoint) fail("--headless runs without a Profile; use --repository <path-or-url> instead of --profile");
+  if (!headless && values["user-agent"] !== undefined) fail("--user-agent applies only with --headless");
   let session: { id: string; label: string; url: string } | undefined;
   if (values.session !== undefined || values["session-file"] !== undefined) {
     const text = values["session-file"] !== undefined ? await inputText(String(values["session-file"])) : String(values.session);
@@ -126,7 +134,7 @@ async function invoke(args: string[], context: CliContext): Promise<void> {
   catch (error) { fail(`invalid action arguments JSON: ${(error as Error).message}`); }
   if (headless) {
     const result = await invokeHeadless(requireRepository(context), { domain: target.slice(0, separator), action: target.slice(separator + 1),
-      args: actionArgs, approved: values.approve === true, timeoutMs }).catch((error: Error) => fail(error.message));
+      args: actionArgs, approved: values.approve === true, timeoutMs }, userAgentOption(values)).catch((error: Error) => fail(error.message));
     printResult(result);
     return;
   }
