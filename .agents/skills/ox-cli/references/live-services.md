@@ -30,6 +30,18 @@ and browser.showPage with the exact pageId. Explain the user's step before calli
 await the result in the same execution, stop dependent work on cancelled, and verify fresh
 state after completed. Never select a page engine or replay an action to recover its page.
 
+## Run web services headless
+
+```sh
+ox --repository <path-or-url> service invoke <domain>:<action> --headless --args '<json>' [--approve] [--timeout 30000]
+ox --repository <path-or-url> service serve --http [--listen 127.0.0.1:8787] [--token <secret>] [--timeout 30000]
+ox --repository <path-or-url> service serve --mcp [--timeout 30000]
+```
+
+Runs the repository's web service `actions.js` in-process without a Profile or browser, for servers and CI. Actions get `fetch` without cookies, `location` from the service `baseUrl`, and no `document` or storage. Actions with `requireAuth` are rejected; DOM-dependent actions fail with the underlying error. Input and output are checked against the action schemas, and structured `[headless]` lines go to stderr.
+
+`service serve` loads the repository once and keeps one warm context per service, recycled after 100 calls or a timeout. HTTP routes: `GET /health`, `GET /services`, `POST /reload`, and `POST /services/<domain>/actions/<action>` with the action input as the JSON body, returning `{ value }` or `{ error: { code, message } }`. Listening beyond loopback requires `--token` or `OX_SERVICE_TOKEN`, sent as `Authorization: Bearer`. `x-request-id` is echoed and logged. `SIGHUP` reloads the repository. MCP mode lists only actions that need neither sign-in nor approval, without session or pageUrl routing.
+
 ## Browser pages and attachments
 
 Do not select or infer a web-page engine. Ox owns service adapters and rendering.

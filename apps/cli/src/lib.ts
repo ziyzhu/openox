@@ -177,7 +177,8 @@ function validateContext(command: string, subcommand: string | undefined, contex
     throw new Error(`--conversation does not apply to ox conversation ${subcommand}`);
   }
   if (context.profile && command !== "profile") throw new Error("--profile <path> applies only to ox profile; use --profile <ws-url> for a Profile open in Ox");
-  if (context.repository && command !== "repository") throw new Error("--repository applies only to ox repository");
+  const headlessService = command === "service" && (subcommand === "invoke" || subcommand === "serve");
+  if (context.repository && command !== "repository" && !headlessService) throw new Error("--repository applies only to ox repository, ox service invoke --headless, and ox service serve");
   const profileRepositoryAction = command === "repository" && ["list", "connect", "disconnect"].includes(subcommand ?? "");
   const repositoryTest = command === "repository" && subcommand === "test";
   if (context.repository && profileRepositoryAction) throw new Error(`--repository does not apply to ox repository ${subcommand}; use --profile <ws-url>`);
