@@ -4,9 +4,11 @@
   "license": "Apache-2.0",
   "workspaces": ["apps/cli", "packages/protocol", "packages/services", "packages/agent"],
   "scripts": {
-    "postinstall": "[ ! -f .agents/skills/setup/scripts/git-merge-drivers.ts ] || bun .agents/skills/setup/scripts/git-merge-drivers.ts",
+    "postinstall": "[ ! -f .agents/skills/setup/scripts/git-config.ts ] || bun .agents/skills/setup/scripts/git-config.ts",
     "ci": "./.agents/skills/build/scripts/ci.sh",
     "lint": "bun .agents/skills/build/scripts/lint.ts",
+    "lint:isolated": ".agents/skills/build/scripts/isolated.sh bun --no-env-file run lint",
+    "audit": "bun audit --audit-level=moderate",
     "build": "bun .agents/skills/build/scripts/build.ts",
     "generate:ios": "xcodegen generate --spec apps/ios/project.yml",
     "generate:macos": "xcodegen generate --spec apps/macos/project.yml",
@@ -29,6 +31,6 @@
   },
   "devDependencies": {
     "@types/bun": "1.4.5",
-    "typescript": "^6.0.3"
+    "typescript": "6.0.3"
   }
 }

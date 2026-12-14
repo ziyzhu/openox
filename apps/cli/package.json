@@ -35,7 +35,7 @@
   },
   "dependencies": {
     "@earendil-works/pi-coding-agent": "1.10.0",
-    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@silvia-odwyer/photon-node": "0.3.4",
     "typebox": "1.4.7"
   },

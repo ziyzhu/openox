@@ -13,7 +13,9 @@ live in `scripts/`; shared subprocess and generated-file helpers live in
 
 | Command | Purpose |
 | --- | --- |
-| `bun run lint` | Repository source policies, resource validation, and five TypeScript projects. |
+| `bun run lint` | Repository source policies, resource validation, exact dependency pins, and five TypeScript projects. |
+| `bun run lint:isolated` | Run `lint` with an empty environment and a throwaway home; the pre-commit hook uses it. |
+| `bun run audit` | Report dependency advisories at moderate severity or higher; CI runs it weekly and on dependency changes. |
 | `bun run build` | Verify generated schemas, generate agent/service resources, and build/verify portable packages and CLI consumers. |
 | `bun run ci` | Run lint and build with frozen dependencies, no `.env` loading and generated-resource drift checks; see [portable checks](portable.md). |
 | `bun run ci --native` | Run portable checks, current-platform standalone CLI checks, and unsigned iOS/macOS builds on macOS. |
@@ -35,6 +37,8 @@ only `PASS` or the unique compiler errors with the log path; read the log only w
 is not enough. Append xcodebuild arguments such as `-derivedDataPath <dir>` to either command.
 For changes confined to `apps/shared`, `build:macos` compiles the same shared sources without
 a Simulator; use it as the first compile check, then `build:ios` before iOS verification.
+
+`postinstall` sets `core.hooksPath` to `.agents/hooks`. The pre-commit hook blocks staged lockfiles unless `OX_ALLOW_LOCKFILE_CHANGE=1` and runs `lint:isolated`. Bun runs dependency lifecycle scripts only for `trustedDependencies`; keep that list empty unless a script is reviewed.
 
 `lint` rejects code comments and unit tests in Swift, TypeScript, and JavaScript.
 Keep existing build and integration checks; do not add to the comment baseline
