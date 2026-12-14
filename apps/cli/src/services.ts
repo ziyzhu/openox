@@ -2,17 +2,57 @@ import { readFile } from "node:fs/promises";
 import { parseArgs, type ParseArgsOptionsConfig } from "node:util";
 import { C, fail, printResult, terminalText, type CliContext, type SubCommand } from "./lib.ts";
 import { createProfileServiceRuntime } from "./service-runtime.ts";
-import { serveServiceMCP } from "./service-mcp.ts";
+import { headlessBackend, serveServiceMCP } from "./service-mcp.ts";
+import { HeadlessHost, invokeHeadless } from "./service-headless.ts";
+import { serveHTTP } from "./service-serve.ts";
+import { requireRepository } from "./repositories.ts";
 
 export const SERVICE_COMMANDS: Record<string, SubCommand> = {
   list: { desc: "Show the Profile's services and their live page state", fn: serviceStatus },
   mcp: { desc: "Expose available service actions as MCP tools over stdio", fn: mcp },
-  invoke: { desc: "Invoke a service action in the Profile", fn: invoke },
+  invoke: { desc: "Invoke a service action in the Profile, or headless from --repository", fn: invoke },
+  serve: { desc: "Serve a repository's web service actions headless over HTTP or stdio MCP (--repository, --http, --mcp)", fn: serve },
   eval: { desc: "Run a JS script on an Ox-managed service page", fn: evaluate },
   reload: { desc: "Reload a service page after active actions finish", fn: reload },
   "refresh-auth": { desc: "Recheck a service's authentication state", fn: refreshAuth },
   sync: { desc: "Refresh service definitions and invalidate changed live services", fn: syncServices },
 };
+
+async function serve(args: string[], context: CliContext): Promise<void> {
+  const parsed = options(args, "service serve (--http [--listen 127.0.0.1:8787] [--token <secret>] | --mcp)", {
+    http: { type: "boolean" }, mcp: { type: "boolean" }, listen: { type: "string" }, token: { type: "string" },
+  });
+  if (!parsed) return;
+  const { values, timeoutMs } = parsed;
+  if ((values.http === true) === (values.mcp === true)) fail("choose exactly one of --http or --mcp");
+  if (values.mcp && (values.listen !== undefined || values.token !== undefined)) fail("--listen and --token apply only to --http");
+  if (values.mcp && values.json) fail("--json cannot be used with --mcp; stdout carries MCP messages");
+  if (context.endpoint) fail("service serve runs without a Profile; use --repository <path-or-url> instead of --profile");
+  const host = await HeadlessHost.load(requireRepository(context)).catch((error: Error) => fail(error.message));
+  const reload = () => void host.reload().catch(error => process.stderr.write(`[headless] reload status=failed error=${JSON.stringify((error as Error).message)}\n`));
+  process.on("SIGHUP", reload);
+  if (values.mcp) {
+    await serveServiceMCP(undefined, timeoutMs, headlessBackend(host, timeoutMs));
+    return;
+  }
+  const listen = String(values.listen ?? "127.0.0.1:8787");
+  const separator = listen.lastIndexOf(":");
+  const port = Number(listen.slice(separator + 1));
+  if (separator <= 0 || !Number.isInteger(port) || port < 0 || port > 65535) fail("--listen requires <host>:<port>");
+  const token = values.token === undefined ? process.env.OX_SERVICE_TOKEN : String(values.token);
+  let server: ReturnType<typeof serveHTTP>;
+  try { server = serveHTTP({ host, hostname: listen.slice(0, separator).replace(/^\[|\]$/g, ""), port, token, timeoutMs }); }
+  catch (error) { fail((error as Error).message); }
+  await new Promise<void>(resolve => {
+    const stop = async () => {
+      await host.drain(timeoutMs);
+      await server.stop();
+      resolve();
+    };
+    process.once("SIGINT", () => void stop());
+    process.once("SIGTERM", () => void stop());
+  });
+}
 
 async function mcp(args: string[], context: CliContext): Promise<void> {
   const parsed = options(args, "service mcp");
@@ -41,8 +81,8 @@ async function inputText(path: string): Promise<string> {
 }
 
 async function invoke(args: string[], context: CliContext): Promise<void> {
-  const parsed = options(args, "service invoke <domain>:<action> [--args '{}'] [--args-file <path|->] [--session '<descriptor>' | --session-file <path|->] [--page-url <https-url>] [--approve]", {
-    args: { type: "string" }, "args-file": { type: "string" }, approve: { type: "boolean" },
+  const parsed = options(args, "service invoke <domain>:<action> [--args '{}'] [--args-file <path|->] [--session '<descriptor>' | --session-file <path|->] [--page-url <https-url>] [--approve] [--headless]", {
+    args: { type: "string" }, "args-file": { type: "string" }, approve: { type: "boolean" }, headless: { type: "boolean" },
     session: { type: "string" }, "session-file": { type: "string" }, "page-url": { type: "string" },
   }, 1);
   if (!parsed) return;
@@ -55,6 +95,11 @@ async function invoke(args: string[], context: CliContext): Promise<void> {
     fail("use either --session or --session-file, not both");
   }
   if (values["args-file"] === "-" && values["session-file"] === "-") fail("stdin can supply only one input file");
+  const headless = values.headless === true;
+  if (headless && (values.session !== undefined || values["session-file"] !== undefined || values["page-url"] !== undefined)) {
+    fail("--headless runs without sessions or pages; drop --session, --session-file, and --page-url");
+  }
+  if (headless && context.endpoint) fail("--headless runs without a Profile; use --repository <path-or-url> instead of --profile");
   let session: { id: string; label: string; url: string } | undefined;
   if (values.session !== undefined || values["session-file"] !== undefined) {
     const text = values["session-file"] !== undefined ? await inputText(String(values["session-file"])) : String(values.session);
@@ -79,6 +124,12 @@ async function invoke(args: string[], context: CliContext): Promise<void> {
   let actionArgs: unknown;
   try { actionArgs = JSON.parse(raw); }
   catch (error) { fail(`invalid action arguments JSON: ${(error as Error).message}`); }
+  if (headless) {
+    const result = await invokeHeadless(requireRepository(context), { domain: target.slice(0, separator), action: target.slice(separator + 1),
+      args: actionArgs, approved: values.approve === true, timeoutMs }).catch((error: Error) => fail(error.message));
+    printResult(result);
+    return;
+  }
   const profile = createProfileServiceRuntime(context.endpoint);
   printResult(await profile.invoke({ domain: target.slice(0, separator), action: target.slice(separator + 1),
     args: actionArgs, session, pageUrl, approved: values.approve === true ? true : undefined, timeoutMs }));

@@ -138,7 +138,7 @@ final class ConversationViewportController {
     }
 
     private static let jumpThreshold: CGFloat = 24
-    private static let keyboardAnimation = Animation.spring(duration: 0.26, bounce: 0)
+    private static let keyboardAnimation = Theme.Animation.reflow
 
     private(set) var showsJumpButton = false
     private(set) var sizeChangeAnchor: UnitPoint?

@@ -97,7 +97,7 @@ launchctl kickstart -k gui/$(id -u)/dev.openox.agent-serve
 
 The second command restarts the agent, for example after you update the CLI.
 
-On macOS, pi runs in a sandbox that denies Desktop, Documents, Downloads, Movies, Music, Pictures, iCloud Drive and cloud storage folders, unless the conversation's folder is inside one of them. Commands there fail at once instead of waiting on a privacy prompt that a background agent can't show, so the agent needs no Full Disk Access.
+On macOS, give the `ox` binary Full Disk Access in System Settings > Privacy & Security. A background agent can't answer privacy prompts, so without it, commands that touch Desktop, Documents, Downloads, iCloud Drive and similar folders wait on a prompt nobody sees. Grant it to a standalone `ox` (from the release archive) rather than to `bun` or `node`, which would give every script they run the same access.
 
 ## Check and troubleshoot
 
@@ -126,6 +126,6 @@ tail -f ~/Library/Logs/ox-agent-serve.log | jq -c 'select(.event=="tool.call" or
 | Tailscale MagicDNS is unavailable | Turn on MagicDNS in the Tailscale admin console. |
 | Tailscale Serve already has a route on HTTPS port 9878 | Stop the other server, or pass `--port`. |
 | pi has no signed-in model provider yet | Run `ox agent login <provider>`. |
-| pi was not found | Reinstall the CLI with npm, or set `OX_AGENT_PI` to a pi executable. |
+| the bundled pi is missing | Reinstall the CLI, or set `OX_AGENT_PI` to a pi executable. |
 | Ox can't connect | Check that both devices are online in Tailscale and that `ox agent serve` is still running. |
 | A conversation stays busy with no progress | Look for a tool command sleeping at 0% CPU under the pi process (`pgrep -P <pi pid>`, then `lsof -p <pid>` for its folder). Tap Stop or kill that command. |

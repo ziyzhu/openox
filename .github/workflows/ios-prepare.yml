@@ -102,8 +102,11 @@ jobs:
           set -euo pipefail
           build="$BUILD_INPUT"
           if [ -z "$build" ]; then
-            latest="$(asc builds list --app "$OX_BUNDLE_IDENTIFIER" --sort -uploadedDate --limit 200 --output json | jq '[.data[].attributes.version | tonumber] | max // 0')"
-            build=$((latest + 1))
+            processed="$(asc builds list --app "$OX_BUNDLE_IDENTIFIER" --sort -uploadedDate --limit 200 --output json | jq '[.data[].attributes.version | tonumber] | max // 0')"
+            app_id="$(asc apps list --bundle-id "$OX_BUNDLE_IDENTIFIER" --output json | jq -er '.data[0].id')"
+            uploaded="$(asc builds uploads list --app "$app_id" --platform IOS --sort -uploadedDate --limit 200 --output json | jq '[.data[].attributes.cfBundleVersion | tonumber] | max // 0')"
+            build=$(( (processed > uploaded ? processed : uploaded) + 1 ))
+            echo "processed=$processed uploaded=$uploaded build=$build"
           fi
           echo "build=$build" >> "$GITHUB_OUTPUT"
           echo "### Ox build $build ($MODE) from \`$GITHUB_SHA\`" >> "$GITHUB_STEP_SUMMARY"

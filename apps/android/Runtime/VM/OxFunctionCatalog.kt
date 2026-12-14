@@ -164,7 +164,7 @@ class ToolCatalog private constructor(
               return JSON.stringify({
                 description: OxPrompts.executeGuidance({
                   catalog, timeoutSeconds: facts.timeoutSeconds, maxOutputTokens: facts.maxOutputTokens,
-                  maxFetches: facts.maxFetches, maxTransientAttachments: 0, canCancelLoops: true, functions: names,
+                  maxFetches: facts.maxFetches, maxTransientAttachments: 0, canCancelLoops: true, canRunInBackground: false, functions: names,
                 }),
                 help,
                 guidance: Object.fromEntries(['tool.read', 'tool.write', 'tool.edit'].map(key => [key, OxPrompts.guidanceText(key)])),

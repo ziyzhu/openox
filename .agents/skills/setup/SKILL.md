@@ -17,7 +17,7 @@ Follow the repository's [SETUP.md](../../../SETUP.md) for the steps. This skill 
 
 ## Simulator
 
-Use the fixed `ox-1`–`ox-5` pool and reserve a device before booting, installing or launching. Follow [simulator provisioning and QA](references/simulator.md) for claims, signing checks, loopback endpoints and cleanup. Release your claim and shut down any simulator you booted when done.
+Lease a shared `sim-1`–`sim-10` pool simulator before booting, installing or launching. Follow [simulator provisioning and QA](references/simulator.md) for leases, signing checks, loopback endpoints and cleanup. Release the lease when done.
 
 For seeded QA, use [device templates](references/device-templates.md). [ChatGPT login transfer](references/chatgpt-login.md) is a separate, opt-in workflow.
 

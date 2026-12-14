@@ -42,7 +42,7 @@ struct CodeBlockSurface<Header: View, Content: View>: View {
                         .padding(.horizontal, Theme.Spacing.lg)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .excludesCompactPageSwitch()
+                .excludesCompactPageSwitchWhenScrolled()
                 .defaultScrollAnchor(nil, for: .sizeChanges)
             } else {
                 content()

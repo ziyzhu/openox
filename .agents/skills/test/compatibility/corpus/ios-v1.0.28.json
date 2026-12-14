@@ -1,0 +1,104 @@
+{
+  "tag": "ios-v1.0.28",
+  "commit": "5bd54b9708e20ea9f7e40e3ed0f10ccd574e7c3b",
+  "build": {
+    "version": "1.0.1",
+    "build": "1"
+  },
+  "milestone": "2026-10-22-profile-repositories",
+  "toolchain": {
+    "xcode": "Xcode 27.1",
+    "macOS": "27.0.1"
+  },
+  "archive": {
+    "sha256": "d0535bc4176ae09d8728e28b73deda78215bea0677d054983beb499ee310d13f",
+    "bytes": 34731
+  },
+  "conversationId": "1150D456-A6F3-4B05-0000-000000000007",
+  "title": "compat marker ios-v1.0.28",
+  "memory": "Compat memory ios-v1.0.28\n",
+  "file": {
+    "path": "artifacts/agent-image.svg",
+    "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"120\" height=\"40\"><text x=\"8\" y=\"26\">Hello, Ox!</text></svg>"
+  },
+  "transcript": [
+    {
+      "type": "user",
+      "parts": [
+        {
+          "type": "text",
+          "text": "compat marker ios-v1.0.28"
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "parts": [
+        {
+          "type": "text",
+          "text": "(mock) Type a number to run a scenario:\n\n**Core & edges**\n- `0` empty — instant stop, no content\n- `1` long — one very long message\n- `2` slow — 3s before the first token\n- `3` truncated — stops at the token ceiling\n- `4` error — fails mid-stream\n\n**Text & streaming**\n- `10` markdown — full markdown\n- `11` cjk — CJK + emoji + tables\n- `12` thinking — reason, then answer\n- `13` thinkslow — live thinking row (~8s)\n- `14` interleave — alternating think/say\n- `17` faststream — CI-speed fade demo\n- `18` selectcode — selectable code while streaming\n- `19` background — stream after the reader scrolls away\n- `21` focusstream — stream while the composer is focused\n- `96` burststream — 8-word deltas every 150 ms\n- `97` characterstream — partial words near a line break\n- `98` longprose — ~120 KB of headings, paragraphs, and lists\n- `99` longmixed — longprose with a code block every 10 sections\n\n**Tool loops & interaction**\n- `22` parallel — two reads, synthesize\n- `23` model selection — stage a switch (23 error fails)\n- `24` choice — yes/no gate (branches)\n- `25` choice — pick-one gate (branches)\n- `26` virtual machine cancel — stop pending JavaScript\n- `27` truncated tool — reject incomplete arguments\n- `28` pending stop — reject missing terminal reason\n- `29` compaction — estimate, isolate, and summarize\n\n**Files & handoffs**\n- `30` chart — inline JavaScript\n- `31` diagrams — Mermaid block and SVG file\n- `50` login — auth card → resume after login\n- `53` recover — tool error, then fall back\n- `58` files — write, edit, rename, and display\n- `69` showPage — human verification\n- `74` progress — report, continue thinking, then answer\n- `75` embeds — file and remote image\n- `76` video — embed inline file video\n- `77` payment — user-controlled checkout\n\n**Context & diagnostics**\n- `66` final context — defer compaction until another request\n- `67` overflow recovery — compact and retry once\n- `68` overflow failure — stop after one retry\n- `71` rate limit — normalize provider quota errors\n- `72` prompt context — unified skills and current service and file state\n- `73` memory — freeze prompt context and read updates on demand\n- `80` app information — read app identity and current model\n- `90` app logs — approve or deny diagnostic access\n"
+        }
+      ]
+    },
+    {
+      "type": "user",
+      "parts": [
+        {
+          "type": "text",
+          "text": "12"
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "parts": [
+        {
+          "type": "thinking",
+          "text": "**Weighing the request**\n\nLong internal reasoning that should collapse in the UI by default. Step one, step two, step three.\n\n**Settling on an answer**\n\nThe sections above mirror how reasoning summaries arrive: each part opens with a bold headline."
+        },
+        {
+          "type": "text",
+          "text": "Done."
+        }
+      ]
+    },
+    {
+      "type": "user",
+      "parts": [
+        {
+          "type": "text",
+          "text": "58"
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "parts": [
+        {
+          "type": "toolCall",
+          "name": "execute"
+        }
+      ]
+    },
+    {
+      "type": "toolResult",
+      "tool": "execute",
+      "error": false,
+      "parts": [
+        {
+          "type": "text",
+          "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"120\" height=\"40\"><text x=\"8\" y=\"26\">Hello, Ox!</text></svg>"
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "parts": [
+        {
+          "type": "text",
+          "text": "The finished file contains **Hello, Ox!** in agent-image.svg."
+        }
+      ]
+    }
+  ]
+}

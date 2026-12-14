@@ -61,6 +61,7 @@ final class Conversation: Identifiable {
     @ObservationIgnored private var modelPreparationIntent = false
     @ObservationIgnored private var memorySnapshot: String?
     @ObservationIgnored private var pendingContextCompactions: [ContextCompaction] = []
+    @ObservationIgnored private var openingSubmission: SubmissionReceipt?
 
     private(set) var client: any ProviderClient
     private(set) var model: ProviderModel
@@ -253,6 +254,7 @@ final class Conversation: Identifiable {
         Log.session.info("Conversation.selection id=\(id) selected=true busy=\(isBusy)")
         stream.setVisible(true)
         scheduleModelPreparation()
+        backgroundExecutions.refresh()
     }
 
     func setTranscriptVisible(_ visible: Bool) {
@@ -752,8 +754,38 @@ final class Conversation: Identifiable {
         conversation: self,
         responseText: { [unowned self] submissionID in document.responseText(forSubmissionID: submissionID) }
     )
+    @ObservationIgnored lazy var backgroundExecutions = BackgroundExecutions(conversation: self)
     var isBusy: Bool { activeRun != nil }
     var isStreamingText: Bool { activeRun?.phase == .streaming }
+    var isReviewingBackgroundResult: Bool {
+        if case .background = activeRun?.activeSubmission?.kind { true } else { false }
+    }
+
+    private func dropSilentBackgroundTurn() {
+        guard case .agent(let turn, _) = document.turns.last else { return }
+        let visible = turn.steps.contains { step in
+            switch step.kind {
+            case .text(let text): !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            case .execute, .confirm, .choice: true
+            case .reasoning, .contextCompaction, .wire: false
+            }
+        }
+        guard !visible else { return }
+        document.apply(.truncate(beforeTurn: document.turns.count - 1))
+        Log.session.info("Conversation.backgroundFollowUp silent id=\(id)")
+    }
+
+    func admitBackgroundFollowUps() {
+        guard !isBusy, !submissions.hasBackground, submissions.isEmpty,
+              let job = backgroundExecutions.pendingDeliveries.first else { return }
+        let submissionID = SubmissionID()
+        let latency = TurnLatencyTrace(submissionID: submissionID.rawValue, conversationID: id, kind: "background")
+        latency.mark(.posted)
+        submissions.append(Submission(id: submissionID, kind: .background(jobID: job.id), text: "", attachments: [],
+                                      skillInvocation: nil, latency: latency, state: .posted))
+        Log.session.info("Conversation.backgroundFollowUp admitted id=\(id) job=\(job.id)")
+        startWorker()
+    }
 
     func waitForRun() async {
         while let run = activeRun { await run.task.value }
@@ -996,7 +1028,7 @@ final class Conversation: Identifiable {
         switch activeRun?.activeSubmission?.kind {
         case let .system(.some(target)), let .retry(target):
             document.apply(.resumeAgentTurn(id: target))
-        case .user, .browse, .system, nil:
+        case .user, .browse, .system, .background, nil:
             document.apply(.beginAgentTurn(at: Date()))
         }
     }
@@ -1327,7 +1359,14 @@ final class Conversation: Identifiable {
             skillInvocation: cut.turn.skillInvocation
         )
         guard let replacement = conversationManager?.replaceForRerun(from: self, snapshot: snapshot) else { return nil }
-        return (replacement.enqueue(newText, attachments: cut.turn.attachments), replacement)
+        let receipt = replacement.enqueue(newText, attachments: cut.turn.attachments)
+        replacement.openingSubmission = receipt
+        return (receipt, replacement)
+    }
+
+    func takeOpeningSubmission() -> SubmissionReceipt? {
+        defer { openingSubmission = nil }
+        return openingSubmission
     }
 
     func branchSnapshot(at blockId: UUID) async -> ConversationContinuation? {
@@ -1859,7 +1898,7 @@ final class Conversation: Identifiable {
     private func finishWorker(_ runID: RunID) {
         guard let run = activeRun, run.id == runID else { return }
         defer { execution.backgroundLease.leave(runID: runID) }
-        defer { if !submissions.isEmpty { startWorker() } }
+        defer { if !submissions.isEmpty { startWorker() } else { backgroundExecutions.refresh() } }
         let conversationFailed = notice.errorMessage != nil
         let conversationStopped = submissionPresentation.isCancelled || run.task.isCancelled
         let conversationSucceeded = !conversationStopped && !conversationFailed
@@ -2008,6 +2047,7 @@ final class Conversation: Identifiable {
             Log.session.info("Conversation.runOne service=\(definition.domain) actions=[\(actions)]")
         }
         let continuing = if case .retry = submission.kind { true } else { false }
+        let backgroundJob = if case .background(let jobID) = submission.kind { jobID } else { String?.none }
         let turnID = if case .user = submission.kind { transcript.last(where: { $0.isUserInitiated })?.id } else { submission.id.rawValue }
         submission.latency.bindTurn(turnID)
         submission.latency.mark(.agentSubmitted)
@@ -2025,7 +2065,7 @@ final class Conversation: Identifiable {
                             text: submission.text,
                             attachments: submission.attachments,
                             turnState: turnState
-                        ), submissionID: submission.id, configuration: configuration, continuing: continuing)
+                        ), submissionID: submission.id, configuration: configuration, continuing: continuing, backgroundJob: backgroundJob)
                     }
                 }
             }
@@ -2040,6 +2080,7 @@ final class Conversation: Identifiable {
             return
         }
         submissionResult = result
+        if backgroundJob != nil { dropSilentBackgroundTurn() }
         let sealedAt = Date()
         let err = result.errorMessage
         let failureKind = result.failureKind

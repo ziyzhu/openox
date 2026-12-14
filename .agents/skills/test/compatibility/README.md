@@ -1,12 +1,27 @@
-# Storage upgrade cases
+# Storage upgrade corpus
 
-No automated upgrade case is currently established; portable checks and conversation
-smoke do not count. Run cases with [the upgrade procedure](../references/storage-compatibility.md).
+`corpus/` holds one entry per App Store release (`ios-v*` tag): a sanitized container
+written by that release's own macOS build, and the user-visible data it must keep.
 
-Each case records the source release, exact source revision/build, target
-revision/build, affected storage owners, immutable milestone identities, snapshot
-hashes, expected preserved data, allowed transformations and private evidence path.
-Choose supported historical source versions explicitly; do not infer support for
-every release from one predecessor. Validate templates with
-`bun run sim:launch --template <path> --validate`. Add concrete cases only after
-the predecessor artifacts and expected data are available.
+```sh
+bun run compat record --tag ios-vX.Y.Z
+bun run compat verify [--app <Ox.app>] [--keep]
+```
+
+`record` builds the tag in a temporary worktree, launches it with an isolated home,
+bundle identifier and Keychain service, drives Mock through that tag's own CLI
+(memory, a titled conversation, thinking, a file written by a tool), then stops it,
+removes logs and replaces the host name. It refuses to overwrite an entry and fails if
+the archive still contains the user name, host name or temporary paths.
+
+`verify` replays every entry through the current macOS build twice. It requires the
+current milestone, the same memory, conversation, transcript and file, a completed
+ordinary write, the write retained on relaunch, no second migration and no error logs.
+It fails if any `ios-v*` tag has no entry. `bun run ci --macos-only` runs it.
+
+Record each release right after its tag is created. Entries are immutable: never
+re-record, edit or delete one to make verification pass.
+
+The corpus covers macOS containers produced by Mock. It does not cover iOS-only
+paths, iCloud, Keychain credentials, real providers, interrupted migrations, large
+Profiles, or downgrades; use the before/after template matrix for those.

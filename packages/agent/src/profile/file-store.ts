@@ -168,7 +168,8 @@ export class ProfileFileStore {
   private async reconcile(clearPending = false, prefix = "") {
     const state = await this.state();
     if (!state.initialized) return;
-    const snapshot = await this.backend.snapshot(Object.values(state.files).filter(file => !file.hidden), prefix);
+    const scoped = prefix.toLowerCase();
+    const snapshot = await this.backend.snapshot(Object.values(state.files).filter(file => !file.hidden && (!scoped || beneath(file.path.toLowerCase(), scoped))), prefix);
     const active = (path: string) => !state.deletedConversations.some(id => beneath(path, `conversations/${id}`));
     const accepted = (path: string) => {
       try { publicDocument(path) ? documentPath(path) : workingFilePath(path); return active(path); }

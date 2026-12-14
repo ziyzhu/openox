@@ -35,7 +35,17 @@ nonisolated final class ConversationTool: AgentTool, @unchecked Sendable {
                 "description": .string("JavaScript snippet body. Use `await`; emit text with `console.log` or `return`, and images with `await image(block)`."),
                 "minLength": .int(1),
                 "maxLength": .int(100_000),
-            ])
+            ]),
+            "background": .object([
+                "type": .string("boolean"),
+                "description": .string("Run in the background instead of waiting; returns a job ID and reports back in a later turn."),
+            ]),
+            "delayMs": .object([
+                "type": .string("integer"),
+                "description": .string("With background, milliseconds to wait before the run starts."),
+                "minimum": .int(0),
+                "maximum": .int(BackgroundExecutions.maxDelayMs),
+            ]),
         ]),
         "required": .array([.string("purpose"), .string("source")]),
         "additionalProperties": .bool(false),
@@ -60,8 +70,53 @@ nonisolated final class ConversationTool: AgentTool, @unchecked Sendable {
             Log.session.warning("tool.execute rejected: missing 'source' (id=\(toolCallId))")
             return ToolResult(text: "missing 'source'", isError: true)
         }
-        Log.session.info("tool.execute id=\(toolCallId) purpose=\(LogPrivacy.text(args.objectValue?["purpose"]?.stringValue ?? "", limit: 80)) source=\(LogPrivacy.text(source, limit: 4_096))")
-        return try await execute(source: source, failureNote: failureNote)
+        let fields = args.objectValue ?? [:]
+        let purpose = fields["purpose"]?.stringValue ?? ""
+        let mode: ExecutionMode
+        switch (fields["background"]?.boolValue ?? false, fields["delayMs"]) {
+        case (true, nil): mode = .background(delayMs: 0)
+        case (true, let delay?):
+            guard let delayMs = delay.intValue, (0...BackgroundExecutions.maxDelayMs).contains(delayMs) else {
+                return ToolResult(text: "delayMs must be an integer from 0 to \(BackgroundExecutions.maxDelayMs)", isError: true)
+            }
+            mode = .background(delayMs: delayMs)
+        case (false, nil): mode = .foreground
+        case (false, _?): return ToolResult(text: "delayMs requires background: true", isError: true)
+        }
+        Log.session.info("tool.execute id=\(toolCallId) mode=\(mode) purpose=\(LogPrivacy.text(purpose, limit: 80)) source=\(LogPrivacy.text(source, limit: 4_096))")
+        switch mode {
+        case .foreground: return try await execute(source: source, failureNote: failureNote)
+        case .background(let delayMs): return await schedule(purpose: purpose, source: source, delayMs: delayMs)
+        }
+    }
+
+    private enum ExecutionMode: CustomStringConvertible {
+        case foreground
+        case background(delayMs: Int)
+
+        var description: String {
+            switch self {
+            case .foreground: "foreground"
+            case .background(let delayMs): "background delayMs=\(delayMs)"
+            }
+        }
+    }
+
+    @MainActor
+    private func schedule(purpose: String, source: String, delayMs: Int) async -> ToolResult {
+        guard let session = conversation else { return ToolResult(text: "Conversation is no longer available", isError: true) }
+        let execution = session.beginExecution(source: source)
+        do {
+            let jobID = try await session.backgroundExecutions.schedule(purpose: purpose, source: source, delayMs: delayMs)
+            let text = "Background execution \(jobID) scheduled. Its outcome arrives in a later turn of this conversation; do not wait or poll for it."
+            session.finishExecution(execution, output: text, isError: false)
+            return ToolResult(text: text, isError: false)
+        } catch {
+            let failure = OxFunctionError.from(error)
+            let text = "\(failure.message)\n\(failure.recovery)"
+            session.finishExecution(execution, output: text, isError: true)
+            return ToolResult(text: text, isError: true)
+        }
     }
 
     @MainActor

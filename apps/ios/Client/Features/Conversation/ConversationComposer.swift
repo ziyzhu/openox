@@ -206,6 +206,7 @@ struct ConversationComposer: View, Equatable {
     var onOpenRepository: (String) -> Void = { _ in }
     var onOpenChild: (UUID) -> Void = { _ in }
     var onDeleteChild: (UUID) -> Void = { _ in }
+    var backgroundExecutions: BackgroundExecutions?
     let fieldFocused: FocusState<Bool>.Binding
     let isFieldFocused: Bool
     let sessionID: UUID
@@ -425,7 +426,7 @@ struct ConversationComposer: View, Equatable {
         VStack(alignment: .leading, spacing: Self.topStripSpacing) {
             if showsTopStrip && !floatsTopStrip {
                 composerTopStrip
-                    .transition(.opacity.animation(Theme.Animation.quick))
+                    .transition(.opacity)
             }
 
             VStack(alignment: .leading, spacing: 0) {
@@ -453,18 +454,18 @@ struct ConversationComposer: View, Equatable {
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { speech.composerFrame = $0 }
         }
         .animation(
-            reduceMotion ? nil : .spring(duration: 0.28, bounce: 0),
+            reduceMotion ? nil : Theme.Animation.reflow,
             value: speech.isPresented
         )
         .animation(
-            reduceMotion ? nil : .spring(duration: 0.28, bounce: 0),
+            reduceMotion ? nil : Theme.Animation.reflow,
             value: showsSpeechTranscript
         )
         .overlay(alignment: .topLeading) {
             if showsTopStrip && floatsTopStrip {
                 composerTopStrip
                     .offset(y: -Self.floatingTopStripClearance)
-                    .transition(.opacity.animation(Theme.Animation.quick))
+                    .transition(.opacity)
             }
         }
         .overlay(alignment: .top) {
@@ -492,6 +493,7 @@ struct ConversationComposer: View, Equatable {
 
     private var showsTopStrip: Bool {
         isEditingMessage || !conversationFiles.isEmpty || !attachedServices.isEmpty || !children.isEmpty || !repositories.isEmpty
+            || backgroundExecutions?.activeJobs.isEmpty == false
     }
 
     private var showsDefaultIntents: Bool {
@@ -607,6 +609,9 @@ struct ConversationComposer: View, Equatable {
                     }
                     if !children.isEmpty {
                         ConversationChildrenChip(children: children, onOpen: onOpenChild, onDelete: onDeleteChild)
+                    }
+                    if let backgroundExecutions, !backgroundExecutions.activeJobs.isEmpty {
+                        BackgroundExecutionsChip(executions: backgroundExecutions)
                     }
                     let labels = GitRepositoryLabel.labels(for: repositories)
                     ForEach(repositories, id: \.root) { repository in
@@ -746,12 +751,12 @@ struct ConversationComposer: View, Equatable {
             HStack(spacing: 0) {
                 if showsSpeechControl {
                     speechControl
-                        .transition(.opacity.animation(Theme.Animation.quick))
+                        .transition(.opacity)
                 }
                 ZStack {
                     trailingControl
                         .id(trailingControlState)
-                        .transition(.opacity.animation(Theme.Animation.quick))
+                        .transition(.opacity)
                 }
                 .opacity(hidesTrailingControl ? 0 : 1)
                 .allowsHitTesting(!hidesTrailingControl)

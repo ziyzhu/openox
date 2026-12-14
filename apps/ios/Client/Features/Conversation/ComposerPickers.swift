@@ -24,7 +24,7 @@ struct ComposerServicePicker: View {
                     .padding(.bottom, composerHeight + Theme.Spacing.xs)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 }
-                .transition(.opacity.animation(Theme.Animation.quick))
+                .transition(.opacity)
             }
         }
         .animation(reduceMotion ? nil : Theme.Animation.quick, value: isMentioning)
@@ -58,7 +58,7 @@ struct ComposerSlashPicker: View {
                     .padding(.bottom, composerHeight + Theme.Spacing.xs)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 }
-                .transition(.opacity.animation(Theme.Animation.quick))
+                .transition(.opacity)
             }
         }
         .animation(reduceMotion ? nil : Theme.Animation.quick, value: suggestions.isEmpty)
@@ -83,7 +83,7 @@ struct ComposerWebsitePicker: View {
                     .padding(.horizontal, Theme.Spacing.md)
                     .padding(.bottom, composerHeight + Theme.Spacing.xs)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                    .transition(.opacity.animation(Theme.Animation.quick))
+                    .transition(.opacity)
             }
         }
         .animation(reduceMotion ? nil : Theme.Animation.quick, value: suggestions.isEmpty)

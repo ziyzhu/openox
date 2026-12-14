@@ -11,7 +11,9 @@ to `build`; exploratory UI verification belongs to Gym.
 ## Backward compatibility
 
 For persisted-storage changes, follow [storage compatibility](references/storage-compatibility.md)
-and the canonical [storage map](references/storage.md). Case records live in `compatibility/`.
+and the canonical [storage map](references/storage.md). `bun run compat verify` replays the
+[release corpus](compatibility/README.md) through the current macOS build; record each new
+App Store release with `bun run compat record --tag ios-vX.Y.Z`.
 
 ## Targeted agent verification
 

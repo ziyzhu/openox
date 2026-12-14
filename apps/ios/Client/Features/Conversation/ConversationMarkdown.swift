@@ -82,12 +82,13 @@ struct StreamingMarkdownText: View {
             input: Input(source: "", isStreaming: false), blocks: [], generation: 0, fadeKey: nil
         )
         @ObservationIgnored private var latest: Input?
-        @ObservationIgnored private var pending: (input: Input, generation: Int, fadeKey: Int?)?
+        @ObservationIgnored private var pending: (input: Input, generation: Int, fadeKey: Int?, holdsPartialWord: Bool)?
         @ObservationIgnored private var generation = 0
         @ObservationIgnored private var fadeKey: Int?
         @ObservationIgnored private var settled = Settled()
         @ObservationIgnored private var prose: [SelectableText.StreamingProse] = []
         @ObservationIgnored private var scheduled: Task<Void, Never>?
+        @ObservationIgnored private var idleReveal: Task<Void, Never>?
         @ObservationIgnored private var parsedAt: ContinuousClock.Instant?
 
         func update(_ input: Input) {
@@ -106,8 +107,20 @@ struct StreamingMarkdownText: View {
                                     generation: generation, fadeKey: fadeKey)
                 return
             }
-            pending = (input, generation, fadeKey)
+            pending = (input, generation, fadeKey, true)
             scheduleIfNeeded()
+            idleReveal?.cancel()
+            if input.isStreaming { scheduleIdleReveal() }
+        }
+
+        private func scheduleIdleReveal() {
+            idleReveal = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .milliseconds(250))
+                guard let self, !Task.isCancelled, let latest, latest.isStreaming else { return }
+                Log.ui.debug("StreamingMarkdown.idleReveal generation=\(generation) bytes=\(latest.source.utf8.count)")
+                pending = (latest, generation, fadeKey, false)
+                scheduleIfNeeded()
+            }
         }
 
         private func scheduleIfNeeded() {
@@ -121,7 +134,8 @@ struct StreamingMarkdownText: View {
                 self.pending = nil
                 parsedAt = .now
                 let parsed = try? await MarkdownParser.shared.snapshot(
-                    source: request.input.source, isStreaming: request.input.isStreaming, settled: settled
+                    source: request.input.source, isStreaming: request.input.isStreaming,
+                    holdsPartialWord: request.holdsPartialWord, settled: settled
                 )
                 guard !Task.isCancelled else { return }
                 scheduled = nil
@@ -146,11 +160,16 @@ struct StreamingMarkdownText: View {
         func cancel() {
             scheduled?.cancel()
             scheduled = nil
+            idleReveal?.cancel()
+            idleReveal = nil
             pending = nil
             latest = nil
         }
 
-        deinit { scheduled?.cancel() }
+        deinit {
+            scheduled?.cancel()
+            idleReveal?.cancel()
+        }
     }
 
     nonisolated static func split(_ source: String) -> (settled: String, tail: String, inFence: Bool) {
@@ -502,7 +521,7 @@ private struct MarkdownRenderBlockView: View {
                 .fixedSize(horizontal: false, vertical: true)
             }
             .defaultScrollAnchor(.leading)
-            .excludesCompactPageSwitch()
+            .excludesCompactPageSwitchWhenScrolled()
             .accessibilityIdentifier("\(accessibilityIdentifier).embeds")
         case .images(let blocks):
             images(blocks.compactMap { block in
@@ -618,7 +637,7 @@ private struct MarkdownBlockView: View {
                 }
                 .fixedSize(horizontal: true, vertical: false)
             }
-            .excludesCompactPageSwitch()
+            .excludesCompactPageSwitchWhenScrolled()
             .defaultScrollAnchor(nil, for: .sizeChanges)
             .environment(\.openURL, openURL)
         case .rule:
@@ -775,6 +794,7 @@ private actor MarkdownParser {
     func snapshot(
         source: String,
         isStreaming: Bool,
+        holdsPartialWord: Bool,
         settled: StreamingMarkdownText.Settled
     ) throws -> (blocks: [MarkdownBlock], settled: StreamingMarkdownText.Settled, inFence: Bool) {
         guard isStreaming else { return (try parse(source), settled, false) }
@@ -789,7 +809,7 @@ private actor MarkdownParser {
         }
         let lastLine = split.tail.split(separator: "\n", omittingEmptySubsequences: false).last ?? ""
         let endsInEmbed = MarkdownBlock.embed(lastLine.trimmingCharacters(in: .whitespaces)) != nil
-        let tail = split.inFence || endsInEmbed ? split.tail : StreamingMarkdownText.stableWords(split.tail)
+        let tail = split.inFence || endsInEmbed || !holdsPartialWord ? split.tail : StreamingMarkdownText.stableWords(split.tail)
         return (settled.blocks + MarkdownBlock.parse(StreamingMarkdownTail.gate(tail)), settled, split.inFence)
     }
 

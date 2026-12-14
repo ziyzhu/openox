@@ -36,23 +36,54 @@ extension EnvironmentValues {
 
 private struct PageSwitchExclusionModifier: ViewModifier {
     let includesAreaBelow: Bool
+    var isActive = true
     @Environment(\.sidebarInteraction) private var sidebarInteraction
     @State private var owner = UUID()
+    @State private var bounds: CGRect?
 
     func body(content: Content) -> some View {
         content
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { bounds in
-                sidebarInteraction.setPageSwitchExclusion(owner: owner, bounds: bounds, includesAreaBelow: includesAreaBelow)
+                self.bounds = bounds
+                register()
             }
+            .onChange(of: isActive) { register() }
             .onDisappear {
                 sidebarInteraction.clearPageSwitchExclusion(owner: owner)
             }
+    }
+
+    private func register() {
+        guard isActive, let bounds else {
+            sidebarInteraction.clearPageSwitchExclusion(owner: owner)
+            return
+        }
+        sidebarInteraction.setPageSwitchExclusion(owner: owner, bounds: bounds, includesAreaBelow: includesAreaBelow)
+    }
+}
+
+private struct HorizontalScrollPageSwitchExclusionModifier: ViewModifier {
+    @State private var scrolledPastLeadingEdge = false
+
+    func body(content: Content) -> some View {
+        content
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.contentOffset.x + geometry.contentInsets.leading > 1
+            } action: { _, scrolled in
+                scrolledPastLeadingEdge = scrolled
+            }
+            .modifier(PageSwitchExclusionModifier(includesAreaBelow: false, isActive: scrolledPastLeadingEdge))
     }
 }
 
 extension View {
     func excludesCompactPageSwitch(includingAreaBelow: Bool = false) -> some View {
         modifier(PageSwitchExclusionModifier(includesAreaBelow: includingAreaBelow))
+    }
+
+    func excludesCompactPageSwitchWhenScrolled() -> some View {
+        modifier(HorizontalScrollPageSwitchExclusionModifier())
     }
 }
 

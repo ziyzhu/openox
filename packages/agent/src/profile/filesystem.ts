@@ -77,8 +77,10 @@ export function profileEnv(files: ProfileFiles, conversations?: OxConversations,
     if (isConversation(name)) {
       if (name === "conversations" && conversations) return { name, path: "/conversations", kind: "directory", size: 0, mtimeMs: 0 };
       const projection = await conversation(name);
-      return { name: name.split("/").at(-1)!, path: "/" + name, kind: projection.file ? "file" : "directory",
-        size: projection.file ? new TextEncoder().encode(await text(name)).length : 0, mtimeMs: 0 };
+      const size = projection.file === "turns.jsonl" ? await conversations!.transcriptBytes(projection.reference)
+        : projection.file ? new TextEncoder().encode(await text(name)).length : 0;
+      if (size > 32 * 1024 * 1024) throw new FileError("invalid", "Transcript exceeds read safety limit; use paginated conversation history", path);
+      return { name: name.split("/").at(-1)!, path: "/" + name, kind: projection.file ? "file" : "directory", size, mtimeMs: 0 };
     }
     if (files.physical) return content.info(name);
     const index = await files.index();

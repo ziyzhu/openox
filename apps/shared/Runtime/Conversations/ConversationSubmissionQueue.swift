@@ -10,6 +10,7 @@ final class ConversationSubmissionQueue {
             case browse(URL)
             case system(resume: TurnID?)
             case retry(resume: TurnID)
+            case background(jobID: String)
         }
 
         enum Steer {
@@ -38,6 +39,10 @@ final class ConversationSubmissionQueue {
             if case .steering = state { true } else { false }
         }
 
+        var isBackground: Bool {
+            if case .background = kind { true } else { false }
+        }
+
         var isEditable: Bool {
             kind == .user && skillInvocation == nil && UserInteractionResponse.parse(text) == nil
         }
@@ -45,7 +50,7 @@ final class ConversationSubmissionQueue {
         var needsPosting: Bool {
             switch kind {
             case .user, .browse: state == .queued
-            case .system, .retry: false
+            case .system, .retry, .background: false
             }
         }
 
@@ -86,7 +91,11 @@ final class ConversationSubmissionQueue {
 
     var isEmpty: Bool { submissions.isEmpty }
     var count: Int { submissions.count }
-    var next: Submission? { submissions.first { !$0.isSteering } }
+    var next: Submission? {
+        submissions.first { !$0.isSteering && !$0.isBackground } ?? submissions.first { !$0.isSteering }
+    }
+    var hasBackground: Bool { submissions.contains(where: \.isBackground) }
+    func hasBackground(_ jobID: String) -> Bool { submissions.contains { $0.kind == .background(jobID: jobID) } }
     var isSteering: Bool { submissions.contains(where: \.isSteering) }
     var queuedMessages: [Conversation.QueuedMessage] { submissions.compactMap(\.queuedMessage) }
 

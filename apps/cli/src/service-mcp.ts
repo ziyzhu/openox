@@ -4,6 +4,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { CallToolRequestSchema, ListToolsRequestSchema, type Tool } from "@modelcontextprotocol/sdk/types.js";
 import packageMetadata from "../package.json";
 import { createProfileServiceRuntime } from "./service-runtime.ts";
+import type { HeadlessHost } from "./service-headless.ts";
 
 function object(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -11,11 +12,44 @@ function object(value: unknown): value is Record<string, unknown> {
 
 type ServiceTool = { tool: Tool; domain: string; action: string };
 
-export async function serveServiceMCP(endpoint: string | undefined, timeoutMs: number): Promise<void> {
+type Session = { id: string; label: string; url: string };
+
+type MCPBackend = {
+  routing: boolean;
+  policy: string;
+  instructions: string;
+  status: () => Promise<Record<string, unknown>[]>;
+  invoke: (request: { domain: string; action: string; args: unknown; session?: Session; pageUrl?: string }) => Promise<unknown>;
+};
+
+function profileBackend(endpoint: string | undefined, timeoutMs: number): MCPBackend {
   const runtime = createProfileServiceRuntime(endpoint);
+  return {
+    routing: true,
+    policy: "Profile approval policies apply.",
+    instructions: "Ox service actions run in the open Profile under its approval policies. Tool input is wrapped in input; session and pageUrl optionally route website actions. Approval-required actions are not automatically approved. Complete login and other human interactions in Ox. Failed or timed-out calls may have effects; inspect state before retrying writes. Remote MCP actions appear after the Host discovers them.",
+    status: async () => (await runtime.status(timeoutMs)).services as Record<string, unknown>[],
+    invoke: async request => (await runtime.invoke({ ...request, timeoutMs })).value ?? null,
+  };
+}
+
+export function headlessBackend(host: HeadlessHost, timeoutMs: number): MCPBackend {
+  return {
+    routing: false,
+    policy: "Runs headless without a Profile; approval-required actions are rejected.",
+    instructions: "Ox service actions run headless from a repository without a Profile, browser, cookies, or sessions. Tool input is wrapped in input. Actions that require sign-in or approval are not listed. Failed or timed-out calls may have effects; inspect state before retrying writes.",
+    status: async () => host.services().map(({ manifest }) => ({
+      domain: manifest.domain, title: manifest.name, manifest,
+      actions: manifest.actions.filter(action => !action.requireAuth && !action.requireApproval),
+    })),
+    invoke: request => host.invoke({ domain: request.domain, action: request.action, args: request.args, approved: false, timeoutMs }),
+  };
+}
+
+export async function serveServiceMCP(endpoint: string | undefined, timeoutMs: number, backend = profileBackend(endpoint, timeoutMs)): Promise<void> {
   const server = new Server({ name: "ox", version: packageMetadata.version }, {
     capabilities: { tools: { listChanged: true } },
-    instructions: "Ox service actions run in the open Profile under its approval policies. Tool input is wrapped in input; session and pageUrl optionally route website actions. Approval-required actions are not automatically approved. Complete login and other human interactions in Ox. Failed or timed-out calls may have effects; inspect state before retrying writes. Remote MCP actions appear after the Host discovers them.",
+    instructions: backend.instructions,
   });
   let tools = new Map<string, ServiceTool>();
   let signature = "";
@@ -24,9 +58,8 @@ export async function serveServiceMCP(endpoint: string | undefined, timeoutMs: n
   async function refresh(): Promise<void> {
     if (refreshing) return refreshing;
     refreshing = (async () => {
-      const result = await runtime.status(timeoutMs);
       const next = new Map<string, ServiceTool>();
-      for (const service of result.services as Record<string, unknown>[]) {
+      for (const service of await backend.status()) {
         if (!Array.isArray(service.actions)) throw new Error("Ox does not expose service action metadata; update Ox to use service MCP.");
         const domain = String(service.domain);
         const definitions = object(service.manifest) && object(service.manifest.$defs) ? service.manifest.$defs : {};
@@ -42,19 +75,21 @@ export async function serveServiceMCP(endpoint: string | undefined, timeoutMs: n
           const tool: Tool = {
             name,
             title: `${String(service.title)}: ${String(action.label ?? action.id)}`,
-            description: `${target}${typeof action.description === "string" ? ` — ${action.description}` : ""}. Profile approval policies apply.`,
+            description: `${target}${typeof action.description === "string" ? ` — ${action.description}` : ""}. ${backend.policy}`,
             inputSchema: {
               type: "object",
               properties: {
                 input: action.inputSchema,
-                session: {
-                  type: "object",
-                  description: "Exact descriptor returned by listSessions; never fabricate a session.",
-                  properties: { id: { type: "string", minLength: 1 }, label: { type: "string", minLength: 1 }, url: { type: "string", minLength: 1 } },
-                  required: ["id", "label", "url"],
-                  additionalProperties: false,
-                },
-                pageUrl: { type: "string", description: "Initial public HTTPS target within the website service domain." },
+                ...(backend.routing ? {
+                  session: {
+                    type: "object",
+                    description: "Exact descriptor returned by listSessions; never fabricate a session.",
+                    properties: { id: { type: "string", minLength: 1 }, label: { type: "string", minLength: 1 }, url: { type: "string", minLength: 1 } },
+                    required: ["id", "label", "url"],
+                    additionalProperties: false,
+                  },
+                  pageUrl: { type: "string", description: "Initial public HTTPS target within the website service domain." },
+                } : {}),
               },
               required: ["input"],
               additionalProperties: false,
@@ -93,10 +128,11 @@ export async function serveServiceMCP(endpoint: string | undefined, timeoutMs: n
       const entry = tools.get(request.params.name);
       if (!entry) throw new Error(`Unknown or unavailable service tool: ${request.params.name}`);
       const args = request.params.arguments ?? {};
-      if (!Object.hasOwn(args, "input") || Object.keys(args).some(key => !["input", "session", "pageUrl"].includes(key))) {
-        throw new Error("Provide input matching the action schema, with optional session and pageUrl only");
+      const allowed = backend.routing ? ["input", "session", "pageUrl"] : ["input"];
+      if (!Object.hasOwn(args, "input") || Object.keys(args).some(key => !allowed.includes(key))) {
+        throw new Error(backend.routing ? "Provide input matching the action schema, with optional session and pageUrl only" : "Provide input matching the action schema only");
       }
-      let session: { id: string; label: string; url: string } | undefined;
+      let session: Session | undefined;
       if (args.session !== undefined) {
         if (!object(args.session) || Object.keys(args.session).sort().join(",") !== "id,label,url"
           || !Object.values(args.session).every(value => typeof value === "string" && value.trim())) {
@@ -109,9 +145,9 @@ export async function serveServiceMCP(endpoint: string | undefined, timeoutMs: n
         const url = new URL(args.pageUrl);
         if (url.protocol !== "https:" || url.username || url.password) throw new Error("pageUrl must be a public HTTPS URL without credentials");
       }
-      const result = await runtime.invoke({ domain: entry.domain, action: entry.action, args: args.input,
-        session, pageUrl: args.pageUrl as string | undefined, timeoutMs });
-      const structuredContent = { value: result.value ?? null };
+      const value = await backend.invoke({ domain: entry.domain, action: entry.action, args: args.input,
+        session, pageUrl: args.pageUrl as string | undefined });
+      const structuredContent = { value: value ?? null };
       return { structuredContent, content: [{ type: "text", text: JSON.stringify(structuredContent) }] };
     } catch (error) {
       return { isError: true, content: [{ type: "text", text: (error as Error).message }] };

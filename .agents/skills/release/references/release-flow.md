@@ -65,3 +65,7 @@ The operator also performs final release of versions pending developer release; 
 ## Publish in-app What's New
 
 The App Store Announcement workflow's `whats-new` job republishes every released version's notes to `https://openox.ai/api/ios/versions` daily and on manual dispatch, so no manual step is required after release. To publish sooner, dispatch the workflow or run `bun .agents/skills/release/scripts/appstore-versions.ts` locally with AWS credentials for the service assets bucket; `--out <dir>` writes the files without uploading. It publishes released versions only, so unreleased notes never reach the public endpoint. Verify `https://openox.ai/api/ios/versions/<version>` returns the new notes; CloudFront caches for up to 5 minutes. Users who open the app before publication see the notes on a later launch.
+
+## Record the storage corpus
+
+After the announcement creates `ios-v<version>`, run `bun run compat record --tag ios-v<version>` on macOS with the CI Xcode and commit the new `corpus/` entry. Until then, `bun run ci --macos-only` fails with the missing tag, so the next release cannot ship without its predecessor's data replaying.

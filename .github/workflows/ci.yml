@@ -82,7 +82,7 @@ jobs:
 
   apps:
     runs-on: xcode-27
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -101,6 +101,8 @@ jobs:
           echo "DEVELOPER_DIR=/Applications/Xcode_$version.app/Contents/Developer" >> "$GITHUB_ENV"
       - run: brew install xcodegen
       - run: git config --global lfs.fetchexclude 'prebuilt/**'
+      - if: matrix.target == 'macos'
+        run: git fetch --no-tags --depth=1 origin '+refs/tags/ios-v*:refs/tags/ios-v*'
       - run: bun run ci --${{ matrix.target }}-only
 
   android:

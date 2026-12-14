@@ -123,6 +123,7 @@ final class ConversationManager {
     @ObservationIgnored private var isTranscriptVisible = false
     @ObservationIgnored private var recoveryPreparation: (scope: ProfileScope, task: Task<Void, Error>)?
     @ObservationIgnored private var backgroundPreload: Task<Void, Never>?
+    @ObservationIgnored private var vmScratch: Conversation?
     @ObservationIgnored private let repository: ProfileRepository
     @ObservationIgnored private let storage: StorageRoot
     @ObservationIgnored private let providerRegistry: ProviderRegistry
@@ -400,6 +401,7 @@ final class ConversationManager {
             guard let self else { throw CancellationError() }
             let plan = try await DurableProfileStore.shared.command(scope: scope, value: .object(["action": .string("recoveryPlan")]))
             let pending = (plan.objectValue?["tasks"]?.arrayValue ?? []) + (plan.objectValue?["submissions"]?.arrayValue ?? [])
+                + (plan.objectValue?["background"]?.arrayValue ?? [])
             var conversations: [Int: Conversation] = [:]
             for item in pending {
                 guard let value = item.objectValue?["reference"] else { throw RuntimeError.bridge("Missing recovery conversation scope") }
@@ -971,11 +973,22 @@ final class ConversationManager {
             if case .loading(_, let task, _) = record.hydration { task.cancel() }
         }
         records.removeAll()
+        vmScratch?.release()
+        vmScratch = nil
         summaryListing = .pending
         recentlyUsed.removeAll()
         selection = .empty
         ensureRepositoryScope()
         Log.session.info("ConversationManager.reset generation=\(repositoryScope.generation)")
+    }
+
+    func vmScratchConversation() -> Conversation {
+        ensureRepositoryScope()
+        if let vmScratch, vmScratch.scope == repositoryScope { return vmScratch }
+        vmScratch?.release()
+        let conversation = makeConversation(retention: .temporary)
+        vmScratch = conversation
+        return conversation
     }
 
     func debugSession(matching needle: String) -> Conversation? {

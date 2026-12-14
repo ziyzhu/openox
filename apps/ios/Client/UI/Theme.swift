@@ -116,6 +116,9 @@ enum Theme {
         static let handoff = SwiftUI.Animation.smooth(duration: 0.24)
         static let page = SwiftUI.Animation.interpolatingSpring(duration: 0.22, bounce: 0, initialVelocity: 10)
         static let ride = SwiftUI.Animation.smooth(duration: 0.5)
+        static let disclosure = SwiftUI.Animation.spring(duration: 0.22, bounce: 0)
+        static let reflow = SwiftUI.Animation.spring(duration: 0.28, bounce: 0)
+        static let dock = SwiftUI.Animation.spring(duration: 0.35, bounce: 0)
         static let streamFade: Double = 0.2
         static let thinkingHold: Double = 1.2
         static let sequenceHold: Double = 1.5

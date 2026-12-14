@@ -38,6 +38,10 @@ nonisolated enum DurableConversationProjection {
                 throw RuntimeError.bridge("Pi presentation entry identity is missing or duplicated")
             }
             let namespace = "pi:\(scope.profileID?.uuidString ?? "scope"):\(fields["conversationId"]?.intValue ?? 0):\(id)"
+            if kind == BackgroundExecutions.followUpEntryKind {
+                builder.finishAgent()
+                continue
+            }
             let data = fields["data"]?.objectValue
             let turnID = data?["turn"]?.objectValue?["id"]?.stringValue.flatMap(UUID.init(uuidString:)).map { TurnID($0) }
             for (index, value) in models.enumerated() where value.objectValue?["role"]?.stringValue != "system" {

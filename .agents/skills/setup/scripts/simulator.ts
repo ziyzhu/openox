@@ -1,37 +1,35 @@
-import { closeSync, mkdirSync, openSync, readFileSync, statSync, unlinkSync, writeSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { homedir, hostname } from "node:os";
 import { join } from "node:path";
 import { run } from "../../../lib.ts";
 
-export function claimSimulator(device: string): () => void {
-  const directory = join(tmpdir(), "ox-qa-tests");
-  mkdirSync(directory, { recursive: true });
-  const path = join(directory, `${device}.lock`);
-  for (;;) {
-    try {
-      const descriptor = openSync(path, "wx", 0o600);
-      writeSync(descriptor, `${process.pid}\n`);
-      return () => {
-        closeSync(descriptor);
-        try { unlinkSync(path); } catch {}
-      };
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-      if (!staleClaim(path)) throw new Error(`${device} is already claimed by another QA run`);
-      try { unlinkSync(path); } catch {}
-    }
-  }
-}
+const LEASES = Bun.env.SIM_LEASE_DIR ?? join(homedir(), ".cache", "sim-leases");
+const STALE_MS = 120 * 60_000;
 
-function staleClaim(path: string): boolean {
-  try {
-    const pid = Number(readFileSync(path, "utf8").trim());
-    if (Number.isInteger(pid) && pid > 0) {
-      try { process.kill(pid, 0); return false; }
-      catch (error) { return (error as NodeJS.ErrnoException).code === "ESRCH"; }
+export async function claimSimulator(device: string, task = "openox-qa"): Promise<() => void> {
+  const { udid } = await resolveSimulator(device);
+  const path = join(LEASES, udid);
+  const owner = join(path, "owner");
+  if (Bun.env.SIM_LEASE_UDID === udid && existsSync(owner)) {
+    const timer = setInterval(() => { try { utimesSync(path, new Date(), new Date()); } catch {} }, 60_000).unref();
+    return () => clearInterval(timer);
+  }
+  mkdirSync(join(LEASES, "last"), { recursive: true });
+  try { mkdirSync(path); } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    if (Date.now() - statSync(path).mtimeMs < STALE_MS) {
+      const holder = (() => { try { return readFileSync(owner, "utf8").trim(); } catch { return "unknown"; } })();
+      throw new Error(`${device} is leased (${holder}); lease another pool simulator, or set SIM_LEASE_UDID to reuse your own lease`);
     }
-    return Date.now() - statSync(path).mtimeMs > 60_000;
-  } catch { return true; }
+    rmSync(path, { recursive: true, force: true });
+    mkdirSync(path);
+  }
+  writeFileSync(owner, `project=openox task=${task} host=${hostname().split(".")[0]} since=${new Date().toISOString()}\n`);
+  const timer = setInterval(() => { try { utimesSync(path, new Date(), new Date()); } catch {} }, 60_000).unref();
+  return () => {
+    clearInterval(timer);
+    try { writeFileSync(join(LEASES, "last", udid), "openox\n"); rmSync(path, { recursive: true, force: true }); } catch {}
+  };
 }
 
 export async function resolveSimulator(device: string) {
@@ -48,8 +46,6 @@ export async function resolveSimulator(device: string) {
 
 export async function requireSimulator(device: string): Promise<boolean> {
   const target = await resolveSimulator(device);
-  const version = Number(device.slice(-1)) <= 3 ? 26 : 27;
-  if (!target.runtime.includes(`.iOS-${version}-`)) throw new Error(`${device} must run iOS ${version}`);
   if (target.state !== "Booted" && target.state !== "Shutdown") throw new Error(`${device} is ${target.state}; wait before running QA`);
   return target.state === "Booted";
 }

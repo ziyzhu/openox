@@ -8,7 +8,7 @@ import { qaConfig } from "./qa-config.ts";
 import { claimSimulator, requireSimulator } from "./simulator.ts";
 import { DeviceTemplateSchema, parseTemplate, prepareTemplate, relativeStoragePath } from "./template-schema.ts";
 
-const usage = `Usage: bun run sim:launch --device ox-N --template <json> [options]
+const usage = `Usage: bun run sim:launch --device sim-N --template <json> [options]
   --app <Ox.app>             Reuse a Debug Simulator artifact instead of building
   --bundle <id>              Expected bundle identifier (otherwise Local.xcconfig)
   --output <directory>       Evidence parent outside the repository
@@ -110,7 +110,7 @@ export async function launchTemplate(args = Bun.argv.slice(2), build = true): Pr
     }
   }
   if (values.validate) { console.log("VALID template and external inputs"); return; }
-  if (!values.device) throw new Error("Pass --device ox-N explicitly after reserving the simulator");
+  if (!values.device) throw new Error("Pass --device sim-N explicitly after reserving the simulator");
   if (prepared.keychain && !values["allow-keychain"]) throw new Error("Credential writes require --allow-keychain");
   const rawPreferences = ["storage.activeProfile", "secret.index"].some(key => key in (template.userDefaults?.app?.set ?? {}) || template.userDefaults?.app?.remove?.includes(key));
   if ((storage.length || rawPreferences) && !values["allow-storage-replay"]) throw new Error("Raw storage or identity/credential metadata replacement requires --allow-storage-replay");
@@ -120,7 +120,7 @@ export async function launchTemplate(args = Bun.argv.slice(2), build = true): Pr
   const localConfig = await Bun.file(join(ROOT, "apps/ios/Local.xcconfig")).text().catch(() => "");
   const bundle = values.bundle ?? Bun.env.OX_BUNDLE_ID ?? /^OX_BUNDLE_IDENTIFIER\s*=\s*([^\s/]+)/m.exec(localConfig)?.[1];
   if (!bundle) throw new Error("Configure Local.xcconfig or pass --bundle");
-  const release = claimSimulator(config.device);
+  const release = await claimSimulator(config.device);
   let interrupted: NodeJS.Signals | undefined;
   const interrupt = (signal: NodeJS.Signals) => { interrupted = signal; killChildren(signal); };
   process.on("SIGINT", interrupt);

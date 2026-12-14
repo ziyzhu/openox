@@ -18,7 +18,8 @@ export async function buildStandalone(platform: string, output: string): Promise
     await run([
       process.execPath, "build", "--compile", `--target=${target}`, "--minify", "--keep-names", "--sourcemap",
       "--no-compile-autoload-dotenv", "--no-compile-autoload-bunfig",
-      join(import.meta.dir, "src/ox.ts"), "--outfile", join(staging, "ox"),
+      "--asset-naming=[name].[ext]",
+      join(import.meta.dir, "src/ox.ts"), join(import.meta.dir, "src/agent-pi-entry.ts"), "--outfile", join(staging, "ox"),
     ]);
     await copyFile(join(import.meta.dir, "LICENSE"), join(staging, "LICENSE"));
     const archiveName = `ox-cli-${platform}.tar.gz`;

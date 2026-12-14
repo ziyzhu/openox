@@ -120,6 +120,41 @@
         }
       }
     },
+    "%lld executions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld execution"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld executions"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld 个执行"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld failed" : {
       "comment" : "Failed model calls count.",
       "localizations" : {
@@ -5979,6 +6014,18 @@
         }
       }
     },
+    "Executions" : {
+      "comment" : "Composer chip and sheet title listing this conversation's scheduled one-shot background JavaScript runs.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "执行"
+          }
+        }
+      }
+    },
     "Expand canvas" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -7142,6 +7189,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已查看工具"
+          }
+        }
+      }
+    },
+    "Interrupted; not retried" : {
+      "comment" : "Status of a background execution that stopped before finishing and was not run again.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已中断，未重试"
           }
         }
       }
@@ -9594,6 +9653,18 @@
         }
       }
     },
+    "Output truncated" : {
+      "comment" : "Note under background execution output that was shortened.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "输出已截断"
+          }
+        }
+      }
+    },
     "Ox" : {
       "comment" : "The name of the default branded app theme.",
       "localizations" : {
@@ -10557,18 +10628,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "问题"
-          }
-        }
-      }
-    },
-    "Queued" : {
-      "comment" : "Tag on a conversation message the user sent while the agent was still working; it is delivered when the current turn finishes. Tapping cancels it.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "排队中"
           }
         }
       }
@@ -11673,6 +11732,18 @@
         }
       }
     },
+    "Reviewing background result…" : {
+      "comment" : "Transient activity row shown while the agent reviews a finished background execution.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在查看后台结果…"
+          }
+        }
+      }
+    },
     "Revoke agent access" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11963,6 +12034,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已设置提醒"
+          }
+        }
+      }
+    },
+    "Scheduled for %@" : {
+      "comment" : "Status of a pending background execution with its scheduled time.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "计划于 %@"
           }
         }
       }
@@ -14733,6 +14816,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "等你回复"
+          }
+        }
+      }
+    },
+    "Waiting to report back" : {
+      "comment" : "Status of a finished background execution whose result has not been reviewed in the conversation yet.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "等待汇报结果"
           }
         }
       }

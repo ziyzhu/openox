@@ -110,12 +110,18 @@ extension Conversation {
         let attachment = try await session.runtime.command(.object(["action": .string("attach"), "config": config, "conversationID": .int(conversationID)]))
         guard attachment.objectValue?["reference"] == route.runtimeReference else { throw RuntimeError.bridge("Native attachment returned another conversation identity") }
         let reference = route.runtimeReference
+        let firstAttachment = preparedConfiguration == nil
         preparedConfiguration = configuration
+        if firstAttachment { backgroundExecutions.refresh() }
         return reference
     }
 
-    func submit(_ input: ConversationInput, submissionID: SubmissionID, configuration: AgentConfiguration, continuing: Bool = false) async throws -> ConversationRunResult {
-        if case .remote(let binding) = agentRoute { return try await submitRemote(input, configuration: configuration, binding: binding, resending: continuing) }
+    func submit(_ input: ConversationInput, submissionID: SubmissionID, configuration: AgentConfiguration, continuing: Bool = false,
+                backgroundJob: String? = nil) async throws -> ConversationRunResult {
+        if case .remote(let binding) = agentRoute {
+            guard backgroundJob == nil else { throw RuntimeError.bridge("Background follow-ups require the on-device agent") }
+            return try await submitRemote(input, configuration: configuration, binding: binding, resending: continuing)
+        }
         let content = input.messages.flatMap { message -> [JSONValue] in
             if case .user = message {
                 return DurableMessageCodec.message(message, provider: configuration.client.id, profileID: scope.profileID).objectValue?["content"]?.arrayValue ?? []
@@ -124,6 +130,7 @@ extension Conversation {
         }
         var fields: [String: JSONValue] = ["content": .array(content), "requestID": .string(submissionID.rawValue.uuidString)]
         if let turnState = input.turnState { fields["turnState"] = turnState }
+        if let backgroundJob { fields["backgroundJob"] = .string(backgroundJob) }
         return try await executeSubmission(action: continuing ? "continue" : "run", fields: fields, configuration: configuration)
     }
 

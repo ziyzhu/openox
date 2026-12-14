@@ -1,8 +1,8 @@
 import { parseArgs, type ParseArgsOptionsConfig } from "node:util";
 
 export function qaConfig(device: string) {
-  const index = Number(/^ox-([1-5])$/.exec(device)?.[1]);
-  if (!index) throw new Error(`QA device must be ox-N for N from 1 to 5, got ${device}`);
+  const index = Number(/^sim-([1-9]|10)$/.exec(device)?.[1]);
+  if (!index) throw new Error(`QA device must be a shared pool simulator sim-1 through sim-10, got ${device}`);
   return {
     device,
     registryPort: 8100 + index,
@@ -35,6 +35,6 @@ export function qaCommand<T extends ParseArgsOptionsConfig>(command: QaCommand<T
     process.exit(0);
   }
   if (positionals.length > (command.positionals ?? 0)) throw new Error(`Unexpected argument ${positionals.at(-1)}\n${command.usage}`);
-  if (!device) throw new Error("Pass --device ox-N or set OX_QA_DEVICE");
+  if (!device) throw new Error("Pass --device sim-N or set OX_QA_DEVICE");
   return { ...qaConfig(device), values, positionals };
 }

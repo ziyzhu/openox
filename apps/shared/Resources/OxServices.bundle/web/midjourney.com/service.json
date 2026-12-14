@@ -1,0 +1,1142 @@
+{
+  "domain": "midjourney.com",
+  "name": "Midjourney",
+  "description": "Generate, edit, upscale, vary, rerun, and animate Midjourney images, with image and style references; track and cancel jobs; browse and search Explore; like images; and read your creations, likes, and credits. Sign-in required.",
+  "baseUrl": "https://www.midjourney.com/imagine",
+  "faviconUrl": "https://openox.ai/assets/services/midjourney.com/favicon.png",
+  "$defs": {
+    "job": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "prompt",
+        "status",
+        "jobType",
+        "width",
+        "height",
+        "batchSize",
+        "enqueueTime",
+        "imageUrls",
+        "url",
+        "videoUrls"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "prompt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "status": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "jobType": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "width": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "height": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "batchSize": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "enqueueTime": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "imageUrls": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "url": {
+          "type": "string"
+        },
+        "videoUrls": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "feedItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "type",
+        "prompt",
+        "author",
+        "width",
+        "height",
+        "imageUrls",
+        "videoUrl",
+        "url"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "type": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "prompt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "author": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "width": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "height": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "imageUrls": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "videoUrl": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "url": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "actions": [
+    {
+      "id": "listSessions",
+      "label": "List Midjourney sessions",
+      "description": "Discover the signed-in Midjourney account.",
+      "requireAuth": false,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "label",
+            "url"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "id": "login",
+      "label": "Prepare Midjourney sign-in",
+      "description": "Open Midjourney's sign-in page for the user to complete.",
+      "requireAuth": false,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "null"
+      }
+    },
+    {
+      "id": "getAccount",
+      "label": "Get account",
+      "description": "Read plan status, remaining fast credits, relax/stealth abilities, and default speed and visibility. Read-only.",
+      "requireAuth": true,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "status",
+          "speed",
+          "visibility",
+          "canRelax",
+          "canPrivate",
+          "creditsRemaining",
+          "creditsTotal"
+        ],
+        "properties": {
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "speed": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "visibility": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "canRelax": {
+            "type": "boolean"
+          },
+          "canPrivate": {
+            "type": "boolean"
+          },
+          "creditsRemaining": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "creditsTotal": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "listJobs",
+      "label": "List recent creations",
+      "description": "List your most recent Midjourney jobs with prompts and image URLs, newest first. Read-only.",
+      "requireAuth": true,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 10
+          },
+          "cursor": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/job"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "getJobs",
+      "label": "Get job status",
+      "description": "Read the current status and image URLs of one or more jobs by ID. Read-only.",
+      "requireAuth": true,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "jobIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "jobIds"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/job"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "imagine",
+      "label": "Generate images",
+      "description": "Create a 4-image grid from a text prompt, with optional image prompts, style references (--sref), or an omni reference (--oref). Prompt parameters like --ar 16:9 work. Requires approval; spends credits. Waits up to 15s; use getJobs to follow longer jobs.",
+      "requireAuth": true,
+      "requireApproval": true,
+      "blocking": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "prompt": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 6000
+          },
+          "speed": {
+            "type": "string",
+            "enum": [
+              "fast",
+              "relax",
+              "turbo"
+            ]
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "public",
+              "stealth"
+            ]
+          },
+          "waitSeconds": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 15,
+            "default": 15
+          },
+          "imageUrls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Image prompts: public image URLs that guide content and composition. Non-Midjourney URLs are uploaded to your Midjourney uploads first."
+          },
+          "styleRefs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Style references (--sref): image URLs or numeric style codes."
+          },
+          "omniRef": {
+            "type": "string",
+            "description": "Omni/character reference image URL (--oref). Midjourney runs this on v7."
+          }
+        },
+        "required": [
+          "prompt"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "jobs",
+          "completed"
+        ],
+        "properties": {
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/job"
+            }
+          },
+          "completed": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "id": "upscale",
+      "label": "Upscale image (4K)",
+      "description": "Upscale one image from a v8/v9 grid to 4K. Requires approval; spends credits. Waits up to 15s; use getJobs to follow longer jobs.",
+      "requireAuth": true,
+      "requireApproval": true,
+      "blocking": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "index": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 3
+          },
+          "speed": {
+            "type": "string",
+            "enum": [
+              "fast",
+              "relax",
+              "turbo"
+            ]
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "public",
+              "stealth"
+            ]
+          },
+          "waitSeconds": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 15,
+            "default": 15
+          }
+        },
+        "required": [
+          "jobId",
+          "index"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "jobs",
+          "completed"
+        ],
+        "properties": {
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/job"
+            }
+          },
+          "completed": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "id": "vary",
+      "label": "Vary image",
+      "description": "Create four variations of one grid image, subtle (default) or strong. Requires approval; spends credits. Waits up to 15s; use getJobs to follow longer jobs.",
+      "requireAuth": true,
+      "requireApproval": true,
+      "blocking": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "index": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 3
+          },
+          "strong": {
+            "type": "boolean",
+            "default": false
+          },
+          "speed": {
+            "type": "string",
+            "enum": [
+              "fast",
+              "relax",
+              "turbo"
+            ]
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "public",
+              "stealth"
+            ]
+          },
+          "waitSeconds": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 15,
+            "default": 15
+          }
+        },
+        "required": [
+          "jobId",
+          "index"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "jobs",
+          "completed"
+        ],
+        "properties": {
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/job"
+            }
+          },
+          "completed": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "id": "rerun",
+      "label": "Rerun job",
+      "description": "Run a job's prompt again to get a fresh grid. Requires approval; spends credits. Waits up to 15s; use getJobs to follow longer jobs.",
+      "requireAuth": true,
+      "requireApproval": true,
+      "blocking": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "speed": {
+            "type": "string",
+            "enum": [
+              "fast",
+              "relax",
+              "turbo"
+            ]
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "public",
+              "stealth"
+            ]
+          },
+          "waitSeconds": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 15,
+            "default": 15
+          }
+        },
+        "required": [
+          "jobId"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "jobs",
+          "completed"
+        ],
+        "properties": {
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/job"
+            }
+          },
+          "completed": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "id": "cancelJob",
+      "label": "Cancel job",
+      "description": "Cancel a queued or running job. Requires approval.",
+      "requireAuth": true,
+      "requireApproval": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "jobId"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "jobId",
+          "cancelled"
+        ],
+        "properties": {
+          "jobId": {
+            "type": "string"
+          },
+          "cancelled": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "id": "likeImage",
+      "label": "Like or unlike image",
+      "description": "Like (or unlike) one image in a job by grid index. Requires approval.",
+      "requireAuth": true,
+      "requireApproval": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "index": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 3
+          },
+          "liked": {
+            "type": "boolean",
+            "default": true
+          }
+        },
+        "required": [
+          "jobId",
+          "index"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "jobId",
+          "index",
+          "liked"
+        ],
+        "properties": {
+          "jobId": {
+            "type": "string"
+          },
+          "index": {
+            "type": "integer"
+          },
+          "liked": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "id": "getQueue",
+      "label": "Get queue",
+      "description": "Show your running and waiting jobs. Read-only.",
+      "requireAuth": true,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "running",
+          "waiting"
+        ],
+        "properties": {
+          "running": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "waiting": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "listLikes",
+      "label": "List liked images",
+      "description": "List jobs you've liked, newest first. Read-only.",
+      "requireAuth": true,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cursor": {
+            "type": "string",
+            "minLength": 1
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 20
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/feedItem"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "listExplore",
+      "label": "Browse Explore",
+      "description": "Browse Midjourney's community Explore feed: top, hot, random, or top/hot videos. Read-only.",
+      "requireAuth": true,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "feed": {
+            "type": "string",
+            "enum": [
+              "top",
+              "hot",
+              "random",
+              "video_top",
+              "video_hot"
+            ],
+            "default": "top"
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 20
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/feedItem"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "search",
+      "label": "Search Explore",
+      "description": "Semantic search of public community images in Midjourney Explore by prompt or idea. Results are similarity-ranked, never empty, and not exhaustive. Read-only.",
+      "requireAuth": true,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 10
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "nextCursor",
+          "scope",
+          "coverage"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "title",
+                "url",
+                "snippet"
+              ],
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "snippet": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "id": {
+                  "type": "string"
+                },
+                "data": {
+                  "$ref": "#/$defs/feedItem"
+                }
+              }
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scope": {
+            "type": "string"
+          },
+          "coverage": {
+            "type": "string",
+            "enum": [
+              "complete",
+              "partial",
+              "unknown"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "uploadImage",
+      "label": "Upload image",
+      "description": "Copy a public image URL into your Midjourney uploads and return a Midjourney URL usable as a reference or edit source. Requires approval.",
+      "requireAuth": true,
+      "requireApproval": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "id": "editImage",
+      "label": "Edit image",
+      "description": "Edit an image with a text instruction (Midjourney Editor, v8.2 HD): pick one of your grid images by jobId and index, or pass any image URL. Requires approval; spends credits. Waits up to 15s; use getJobs to follow longer jobs.",
+      "requireAuth": true,
+      "requireApproval": true,
+      "blocking": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "prompt": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 6000
+          },
+          "jobId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "index": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 3
+          },
+          "imageUrl": {
+            "type": "string",
+            "minLength": 1
+          },
+          "aspectRatio": {
+            "type": "string",
+            "description": "Optional W:H, e.g. 16:9. Defaults to the source image's ratio when known."
+          },
+          "speed": {
+            "type": "string",
+            "enum": [
+              "fast",
+              "relax",
+              "turbo"
+            ]
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "public",
+              "stealth"
+            ]
+          },
+          "waitSeconds": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 15,
+            "default": 15
+          }
+        },
+        "required": [
+          "prompt"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "jobs",
+          "completed"
+        ],
+        "properties": {
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/job"
+            }
+          },
+          "completed": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "id": "animateImage",
+      "label": "Animate image",
+      "description": "Turn one grid image into four short videos, automatically or guided by a motion prompt. Not available on trial plans. Requires approval; spends credits. Waits up to 15s; use getJobs to follow longer jobs.",
+      "requireAuth": true,
+      "requireApproval": true,
+      "blocking": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "index": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 3
+          },
+          "prompt": {
+            "type": "string",
+            "maxLength": 6000,
+            "description": "Motion prompt; omit for automatic animation."
+          },
+          "motion": {
+            "type": "string",
+            "enum": [
+              "low",
+              "high"
+            ],
+            "default": "low"
+          },
+          "resolution": {
+            "type": "string",
+            "enum": [
+              "480p",
+              "720p"
+            ],
+            "default": "480p"
+          },
+          "speed": {
+            "type": "string",
+            "enum": [
+              "fast",
+              "relax",
+              "turbo"
+            ]
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "public",
+              "stealth"
+            ]
+          },
+          "waitSeconds": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 15,
+            "default": 15
+          }
+        },
+        "required": [
+          "jobId",
+          "index"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "jobs",
+          "completed"
+        ],
+        "properties": {
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/job"
+            }
+          },
+          "completed": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  ]
+}

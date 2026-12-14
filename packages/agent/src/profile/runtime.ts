@@ -16,6 +16,8 @@ import { profileTools } from "./tools";
 import { AgentFileSystem } from "../core/filesystem";
 import { type ProfileFileBackend, type ProfileFileRecord } from "./file-store";
 import type { FileRecord } from "./file-record";
+import { BackgroundExecutions, backgroundExecutionTask, type BackgroundExecutor } from "./background-executions";
+import { defineExtension } from "@earendil-works/pi-durable";
 
 const context = BACKGROUND_CONTEXT;
 export type ConversationUpdate = Extract<WatchCall<ConversationView>, { kind: "value" }>;
@@ -33,6 +35,7 @@ export interface ProfileRuntimeOptions {
   beforeProgress?(reference: ConversationReference): Promise<void>;
   onView?(conversationId: ConversationId, update: ConversationUpdate): Promise<void>;
   onReport?(error: unknown): void;
+  backgroundExecutor?(): BackgroundExecutor | undefined;
 }
 interface Projection {
   stream: ConversationWatch;
@@ -81,6 +84,7 @@ export class ProfileRuntime {
   private closing?: Promise<void>;
   readonly harness: Harness;
   readonly registry: Registry;
+  readonly background: BackgroundExecutions;
   private options: ProfileRuntimeOptions;
 
   private constructor(harness: Harness, registry: Registry, options: ProfileRuntimeOptions) {
@@ -94,6 +98,9 @@ export class ProfileRuntime {
     this.search = new ConversationSearch(harness, options.database, this.conversations, error => options.onReport?.(error));
     const mounts = profileMounts(this.files, this.conversations);
     this.env = mountedFileSystem(options.profileID, [...mounts, ...options.mounts ?? []]);
+    const task = backgroundExecutionTask(() => options.backgroundExecutor?.());
+    registry.install(defineExtension({ name: "ox-background-executions", tasks: [task] }));
+    this.background = new BackgroundExecutions(harness, task);
   }
 
   static async open(options: ProfileRuntimeOptions) {

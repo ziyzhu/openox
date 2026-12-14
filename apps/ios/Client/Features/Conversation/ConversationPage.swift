@@ -387,8 +387,9 @@ struct ConversationPage: View {
                 .onChange(of: dockedPrompt?.id) { _, id in
                     scroller.promptWillChange(to: id)
                 }
-                .animation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0), value: dockedPrompt?.id)
-                .animation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0), value: mountsComposer)
+                .task(id: sendHandoff.submissionID) { await expireSendHandoff() }
+                .animation(reduceMotion ? nil : Theme.Animation.dock, value: dockedPrompt?.id)
+                .animation(reduceMotion ? nil : Theme.Animation.dock, value: mountsComposer)
                 .transaction(value: dockedPrompt?.id) { transaction in
                     transaction.addAnimationCompletion(criteria: .logicallyComplete) {
                         scroller.promptDidChange(to: dockedPrompt?.id)
@@ -918,6 +919,7 @@ struct ConversationPage: View {
             browserPageMount: browserPageMount,
             isThinkingTail: block.isLiveThinking,
             remoteLinkLabel: block.isLiveThinking ? conversation.remoteLinkLabel : nil,
+            activityLabel: block.isLiveThinking && conversation.isReviewingBackgroundResult ? String(localized: "Reviewing background result…") : nil,
             allowsLoader: sendHandoff == .idle,
             controls: messageControls(
                 sourceBlockID: block.sourceBlockID,
@@ -1039,7 +1041,8 @@ struct ConversationPage: View {
         guard isModelConfigured else { return nil }
         return {
             Log.ui.info("ConversationPage.resumeStopped conversation=\(conversation.id)")
-            anchorSubmission(conversation.enqueue(L10n.string("Continue", comment: "Message sent when the user resumes a stopped conversation reply.")).id)
+            sendTranscriptTail = scroller.transcriptTail
+            holdForSend(conversation.enqueue(L10n.string("Continue", comment: "Message sent when the user resumes a stopped conversation reply.")))
         }
     }
 
@@ -1056,9 +1059,11 @@ struct ConversationPage: View {
         return {
             guard !conversation.isBusy, case .failed = conversation.turnEnding else { return }
             Log.ui.info("ConversationPage.retryFailed conversation=\(conversation.id)")
+            let transcriptTail = scroller.transcriptTail
             guard let receipt = conversation.retryFailedTurn() else { return }
             if conversation.anchor(forSubmissionID: receipt.id) != nil {
-                anchorSubmission(receipt.id)
+                sendTranscriptTail = transcriptTail
+                holdForSend(receipt)
             }
         }
     }
@@ -1067,6 +1072,7 @@ struct ConversationPage: View {
     private func queuedRow(_ queued: Conversation.QueuedMessage, identified: Bool = true) -> some View {
         let row = QueuedBubble(
             message: queued,
+            showsControls: sendHandoff.submissionID != queued.id,
             onOpenAttachment: { openAttachment($0) },
             onOpenSkill: { openSkill($0) },
             onEdit: { editQueued() }
@@ -1225,6 +1231,11 @@ struct ConversationPage: View {
             .onAppear {
                 guard !hasOpenedTranscript else { return }
                 openTranscriptAtBottom(total: totalBlockCount)
+                if let receipt = conversation.takeOpeningSubmission() {
+                    holdForSend(receipt, readingHistory: true)
+                    onInitialTranscriptPresented()
+                    Log.ui.info("ConversationUX.lifecycle conversation=\(conversation.id) phase=openingSubmission submission=\(receipt.id)")
+                }
             }
             .onChange(of: historyOpenRequestID) { _, _ in
                 navigationFile = nil
@@ -1461,6 +1472,7 @@ struct ConversationPage: View {
             onOpenRepository: presentRepository,
             onOpenChild: onOpenConversation,
             onDeleteChild: deleteChild,
+            backgroundExecutions: conversation.backgroundExecutions,
             fieldFocused: $composerFocused,
             isFieldFocused: composerFocused,
             sessionID: conversation.id,
@@ -1718,15 +1730,32 @@ struct ConversationPage: View {
         resetSendHandoff()
     }
 
+    private func expireSendHandoff() async {
+        guard let submissionID = sendHandoff.submissionID else { return }
+        do {
+            try await Task.sleep(for: ConversationSendHandoff.deadline)
+        } catch {
+            return
+        }
+        switch sendHandoff {
+        case .waitingForAnchor(let capture) where capture.submissionID == submissionID,
+             .positioned(let capture, _, _) where capture.submissionID == submissionID:
+            Log.ui.warning("ConversationUX.sendHandoff conversation=\(conversation.id) phase=timeout submission=\(submissionID) state=\(sendHandoff.label)")
+            resetSendHandoff()
+        case .idle, .waitingForAnchor, .positioned, .animating:
+            break
+        }
+    }
+
     private func resetSendHandoff() {
         sendHandoff = .idle
         scroller.cancelSendHandoff()
     }
 
-    private func holdForSend(_ receipt: Conversation.SubmissionReceipt) {
+    private func holdForSend(_ receipt: Conversation.SubmissionReceipt, readingHistory: Bool? = nil) {
         releaseAnchorFloor(reason: "send")
         latestSubmissionID = receipt.id
-        sendHandoff = .waitingForAnchor(.init(submissionID: receipt.id, origin: composerInputFrame.origin, readingHistory: scroller.showsJumpButton))
+        sendHandoff = .waitingForAnchor(.init(submissionID: receipt.id, origin: composerInputFrame.origin, readingHistory: readingHistory ?? scroller.showsJumpButton))
         scroller.holdForSend(receipt.id)
     }
 

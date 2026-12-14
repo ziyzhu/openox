@@ -237,6 +237,14 @@ nonisolated enum A11yID {
             static func delete(_ id: UUID) -> String { "conversation.children.delete.\(id.uuidString)" }
         }
 
+        enum BackgroundExecutions {
+            static let chip = "conversation.backgroundExecutions"
+            static let sheet = "conversation.backgroundExecutions.sheet"
+            static let reviewing = "conversation.backgroundExecutions.reviewing"
+            static func item(_ id: String) -> String { "conversation.backgroundExecutions.item.\(id)" }
+            static func cancel(_ id: String) -> String { "conversation.backgroundExecutions.cancel.\(id)" }
+        }
+
         enum Usage {
             static let open = "conversation.usage.open"
             static let sheet = "conversation.usage.sheet"
@@ -403,7 +411,7 @@ enum A11yLabel {
     static var resizeSidebar: String { L10n.string("Resize conversation history", comment: "") }
     static var widenSidebar: String { L10n.string("Widen conversation history", comment: "") }
     static var narrowSidebar: String { L10n.string("Narrow conversation history", comment: "") }
-    static var searchConversations: String { L10n.string("Search conversations", comment: "") }
+    static var search: String { L10n.string("Search", comment: "") }
     static var scrollToBottom: String { L10n.string("Scroll to bottom", comment: "") }
     static var copyMessage: String { L10n.string("Copy message", comment: "") }
     static var shareMessage: String { L10n.string("Share message", comment: "") }

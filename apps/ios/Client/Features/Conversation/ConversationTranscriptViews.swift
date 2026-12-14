@@ -528,6 +528,7 @@ private struct InteractionResponseBubble: View {
 
 struct QueuedBubble: View {
     let message: Conversation.QueuedMessage
+    var showsControls = true
     let onOpenAttachment: (FileItem) -> Void
     let onOpenSkill: (Skill) -> Void
     let onEdit: () -> Void
@@ -550,13 +551,16 @@ struct QueuedBubble: View {
             }
             .accessibilityElement(children: message.skillInvocation == nil ? .combine : .contain)
             .accessibilityIdentifier(A11yID.ConversationControls.Message.user)
-            HStack(spacing: 12) {
+            HStack(spacing: Theme.Spacing.sm) {
                 deliveryControls
             }
             .font(Theme.Fonts.caption)
             .foregroundStyle(Theme.Colors.onSurfaceMuted)
-            .padding(.trailing, 4)
+            .opacity(showsControls ? 1 : 0)
+            .allowsHitTesting(showsControls)
+            .animation(Theme.Animation.standard, value: showsControls)
         }
+        .padding(.trailing, 4)
         .accessibilityElement(children: .contain)
     }
 
@@ -590,13 +594,9 @@ struct QueuedBubble: View {
                 editButton
             }
             Button(action: onCancel) {
-                HStack(spacing: 3) {
-                    Image(systemName: "clock")
-                    Text("Queued", comment: "Tag on a conversation message the user sent while the agent was still working; it is delivered when the current turn finishes. Tapping cancels it.")
-                    Image(systemName: "xmark.circle.fill")
-                }
+                Text("Cancel")
             }
-            .buttonStyle(OxPressedSurfaceButtonStyle())
+            .buttonStyle(OxChipButton(filled: false))
             .accessibilityLabel(L10n.string("Cancel queued message", comment: "Accessibility label for the button that cancels a message queued while the agent is working."))
             .accessibilityIdentifier(A11yID.ConversationControls.Message.cancelQueued)
         case .steering:
@@ -611,9 +611,8 @@ struct QueuedBubble: View {
     private var editButton: some View {
         Button(action: onEdit) {
             Text("Edit", comment: "Context menu action on a sent message that loads its text back into the composer to edit and regenerate the reply.")
-                .frame(minHeight: 24)
         }
-        .buttonStyle(OxPressedSurfaceButtonStyle())
+        .buttonStyle(OxChipButton(filled: false))
         .accessibilityLabel(L10n.string("Edit queued messages", comment: "Action on a message sent while the agent was working; takes back every waiting message and joins them into the composer to edit."))
         .accessibilityIdentifier(A11yID.ConversationControls.Message.editQueued)
     }
@@ -627,6 +626,7 @@ struct BlockView: View, Equatable {
     let browserPageMount: WebPageMountCoordinator
     let isThinkingTail: Bool
     let remoteLinkLabel: String?
+    var activityLabel: String? = nil
     var allowsLoader = true
     let controls: MessageControls
     let fileControls: FileControls
@@ -641,6 +641,7 @@ struct BlockView: View, Equatable {
             && lhs.isStreamingTail == rhs.isStreamingTail
             && lhs.isThinkingTail == rhs.isThinkingTail
             && lhs.remoteLinkLabel == rhs.remoteLinkLabel
+            && lhs.activityLabel == rhs.activityLabel
             && lhs.allowsLoader == rhs.allowsLoader
             && lhs.controls.isCopied == rhs.controls.isCopied
             && lhs.editMenuCanMutate == rhs.editMenuCanMutate
@@ -662,6 +663,7 @@ struct BlockView: View, Equatable {
                     Spacer(minLength: 40)
                     InteractionResponseBubble(response: response)
                 }
+                .padding(.trailing, 4)
             } else {
                 userTextBubble(s, attachments: atts, createdAt: block.createdAt)
             }
@@ -680,6 +682,7 @@ struct BlockView: View, Equatable {
                 startedAt: block.createdAt,
                 isLive: isThinkingTail,
                 linkLabel: remoteLinkLabel,
+                idleLabel: activityLabel,
                 allowsLoader: allowsLoader
             )
             .padding(.horizontal, 4)
@@ -731,6 +734,7 @@ struct BlockView: View, Equatable {
                     )
                 }
         }
+        .padding(.trailing, 4)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier(A11yID.ConversationControls.Message.user)
     }
@@ -766,6 +770,7 @@ struct BlockView: View, Equatable {
                 )
             }
         }
+        .padding(.trailing, 4)
         .accessibilityElement(children: .contain)
     }
 
