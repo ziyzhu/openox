@@ -8,7 +8,7 @@
 
 ## TestFlight
 
-CI assigns the uploaded build to `gamma` and does not submit Beta App Review. If App Store Connect marks an external build **Ready to Submit**, submit it manually from **TestFlight → gamma**. A build waiting for review is already submitted. Internal testers do not need Beta App Review.
+Internal testers in `beta` get every build automatically, with no review. CI adds each uploaded build to the external `gamma` group and submits it for Beta App Review. Apple allows one build per version in review at a time; while one is in review, CI only adds the new build to `gamma` and the next push submits. To submit a specific build sooner, run `asc builds add-groups --build-id <id> --group gamma --submit --confirm`.
 
 ## Signing and credentials
 
