@@ -17,11 +17,17 @@ export default async function oxExtension(pi) {
   const registered = new Map();
   let applied = [];
 
-  async function sync() {
+  async function sync(activate = false) {
     const response = await fetch(bridge + "/context");
     if (!response.ok) throw new Error("Ox context request failed with status " + response.status);
     const context = await response.json();
     for (const tool of context.tools) register(tool);
+    if (activate) {
+      const previous = pi.getActiveTools();
+      const offered = new Set(context.tools.map(tool => tool.name));
+      const next = [...new Set([...previous.filter(name => !registered.has(name) || offered.has(name)), ...offered])];
+      if (next.length !== previous.length || next.some((name, index) => name !== previous[index])) pi.setActiveTools(next);
+    }
     return context;
   }
 
@@ -49,7 +55,7 @@ export default async function oxExtension(pi) {
   if (origin) pi.on("session_start", () => pi.appendEntry(${JSON.stringify(ORIGIN_ENTRY)}, { origin }));
 
   pi.on("before_agent_start", async (event) => {
-    const { sections } = await sync();
+    const { sections } = await sync(true);
     const options = event.systemPromptOptions;
     options.sections = options.sections || {};
     for (const key of applied) if (!Object.hasOwn(sections, key)) delete options.sections[key];
