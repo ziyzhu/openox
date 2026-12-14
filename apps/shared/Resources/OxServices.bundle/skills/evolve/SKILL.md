@@ -1,6 +1,6 @@
 ---
 name: evolve
-description: "Use to create, connect, extend, repair, audit, or verify services and reusable skills; configure or troubleshoot model providers and models; or restore a missing or confirmed broken capability. Includes validation failures after app updates. Ordinary use of working services or configured models does not require this skill."
+description: "Use to create, connect, extend, repair, audit, or verify services and reusable skills; configure or troubleshoot model providers and models (read references/providers.md in the same step as this file); or restore a missing or confirmed broken capability. Includes validation failures after app updates. Ordinary use of working services or configured models does not require this skill."
 ---
 
 # Evolve

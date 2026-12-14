@@ -1,4 +1,5 @@
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
+import type { JsonValue } from "@earendil-works/chord/json";
 import { defineDoc, type Harness, type ConversationId, type EntryDraft } from "@earendil-works/pi-durable";
 import { FileError, type FileInfo } from "@earendil-works/pi-durable/env";
 import { canonical } from "../core/file-paths";
@@ -8,16 +9,18 @@ import { ConversationReadState } from "./conversations";
 
 export type FileMutation =
   | { op: "mkdir"; path: string }
-  | { op: "replace"; path: string; source: string; size: number; sha256: string; previous: { size: number; sha256: string } | null }
+  | { op: "replace"; path: string; source: string; size: number; sha256: string; previous: { size: number; sha256: string } | null; exclusive?: true }
   | { op: "move"; path: string; source: string; size: number; sha256: string }
   | { op: "remove"; path: string; directory: boolean }
   | { op: "trash"; path: string; directory: boolean; recursive: boolean };
 export interface ProfileFileBackend {
   stage(bytes: Uint8Array): Promise<FileRecord>;
   duplicate(record: FileRecord): Promise<FileRecord>;
-  apply(operations: FileMutation[]): Promise<void | { conflict: boolean }>;
-  snapshot(files: ProfileFileRecord[], prefix?: string): Promise<{ files: FileObservation[]; directories: string[] }>;
+  apply(operations: FileMutation[], resume?: boolean): Promise<void | { conflict: boolean }>;
+  snapshot(files: ProfileFileRecord[], prefix?: string, options?: { signal?: AbortSignal; reportUnavailable?: boolean }):
+    Promise<{ files: FileObservation[]; directories: string[]; unavailable?: InventoryProblem[] }>;
   validate(operations: FileMutation[]): Promise<void>;
+  validateTransferSource?(path: string, entries: ReadonlySet<string>): Promise<void>;
   read(record: FileRecord): Promise<Uint8Array>;
   readRange(record: FileRecord, offset: number, length: number): Promise<string>;
   close(): Promise<void>;
@@ -40,13 +43,15 @@ export type ProfileFileRecord = {
   stamp?: string;
 }
 export type FileObservation = FileRecord & { binary: boolean; mtime: number; stamp: string };
+export type InventoryProblem = { path: string; code: "not_found" | "permission_denied" | "unknown"; message: string };
+type FilePublication = { conversationId: ConversationId; entry: Pick<EntryDraft, "kind" | "data"> & { model?: JsonValue[] } };
 type ProfileFileStateValue = {
   initialized: boolean;
   files: Record<string, ProfileFileRecord>;
   directories: string[];
   deletedConversations: number[];
   pending: FileMutation[];
-  pendingIndex?: { files: Record<string, ProfileFileRecord | null>; directories: string[] } | null;
+  pendingIndex?: { files: Record<string, ProfileFileRecord | null>; directories: string[]; publication?: FilePublication } | null;
 };
 export const ProfileFileState = defineDoc<ProfileFileStateValue>({
   kind: "ox.workspace", version: 2, scope: "session",
@@ -98,6 +103,7 @@ export const conversationRecordPath = (path: string) => /^conversations\/(0|[1-9
 export function workingFilePath(input: string) {
   const path = canonical(input);
   if (path.startsWith("skills/")) return documentPath(path);
+  if (conversationRecordPath(path.toLowerCase())) throw new FileError("permission_denied", "Conversation records are read-only", input);
   const parts = path.split("/");
   if (!path || reserved.has(parts[0]!.toLowerCase()) || parts[0]!.toLowerCase().startsWith("state.sqlite-") || parts.some(part => new TextEncoder().encode(part).length > 240 || /[\x00-\x1f\x7f]/u.test(part)) || new TextEncoder().encode(path).length > 4096 || parts.length > 64) {
     throw new FileError("permission_denied", "Path is not writable Profile content", input);
@@ -124,14 +130,14 @@ export class ProfileFileStore {
       await this.recover();
       signal?.throwIfAborted();
       if (this.external) {
-        if (paths === undefined) await this.reconcile();
+        if (paths === undefined) await this.reconcile(false, "", signal);
         else {
           const state = references ? await this.state() : undefined;
           const prefixes = new Set(paths.map(input => {
             const path = (state && this.resolve(state, input))?.path;
             return path ? (references === "folders" && parent(path)) || path : canonical(input);
           }));
-          for (const prefix of prefixes) await this.reconcile(false, prefix);
+          for (const prefix of prefixes) await this.reconcile(false, prefix, signal);
         }
       }
       signal?.throwIfAborted();
@@ -141,13 +147,13 @@ export class ProfileFileStore {
     return next;
   }
   async state() { return (await this.harness.snapshot(ProfileFileState, context)) ?? { initialized: false, files: {}, directories: [], deletedConversations: [], pending: [], pendingIndex: null }; }
-  private async recover() {
+  private async recover(resume = true) {
     const state = await this.state();
     if (!state.pending.length) return true;
-    const result = await this.backend.apply(state.pending);
+    const result = await this.backend.apply(state.pending, resume);
     if (result?.conflict) {
       if (!this.external && !state.pending.every(operation => operation.op === "trash")) throw new FileError("invalid", "Profile file recovery requires storage preparation");
-      await this.reconcile(true);
+      await this.reconcile(true, "", undefined, true);
       return false;
     }
     await this.harness.commit(async tx => {
@@ -155,6 +161,10 @@ export class ProfileFileStore {
       if (current.pendingIndex) {
         applyFileChanges(current.files, current.pendingIndex.files);
         replaceDirectories(current.directories, current.pendingIndex.directories);
+        const publication = current.pendingIndex.publication;
+        if (publication && !current.deletedConversations.includes(publication.conversationId)) {
+          await tx.appendEntry(publication.conversationId, publication.entry as EntryDraft);
+        }
       }
       current.pending = []; current.pendingIndex = null;
     }, context);
@@ -165,17 +175,27 @@ export class ProfileFileStore {
     const extension = new TextEncoder().encode(suffix).length <= 32 ? suffix : "";
     return `file-${await this.backend.identifier()}${extension ? "." + extension : ""}`;
   }
-  private async reconcile(clearPending = false, prefix = "") {
+  private async reconcile(clearPending = false, prefix = "", signal?: AbortSignal, reportUnavailable = false) {
     const state = await this.state();
-    if (!state.initialized) return;
+    if (!state.initialized) return [];
     const scoped = prefix.toLowerCase();
-    const snapshot = await this.backend.snapshot(Object.values(state.files).filter(file => !file.hidden && (!scoped || beneath(file.path.toLowerCase(), scoped))), prefix);
+    const snapshot = await this.backend.snapshot(Object.values(state.files).filter(file => !file.hidden && (!scoped || beneath(file.path.toLowerCase(), scoped))), prefix, { signal, reportUnavailable });
+    signal?.throwIfAborted();
+    const unavailable = snapshot.unavailable ?? [];
+    if (clearPending && unavailable.length) {
+      const pendingPaths = state.pending.flatMap(operation => operation.op === "move" ? [operation.path, operation.source] : [operation.path]);
+      const problem = unavailable.find(item => pendingPaths.some(path =>
+        beneath(path.toLowerCase(), item.path.toLowerCase()) || beneath(item.path.toLowerCase(), path.toLowerCase())));
+      if (problem) throw new FileError(problem.code, "This Profile item must be available to recover the file operation", problem.path);
+    }
+    const retain = (path: string) => Boolean(scoped && !beneath(path.toLowerCase(), scoped)) ||
+      unavailable.some(item => beneath(path.toLowerCase(), item.path.toLowerCase()));
     const active = (path: string) => !state.deletedConversations.some(id => beneath(path, `conversations/${id}`));
     const accepted = (path: string) => {
       try { publicDocument(path) ? documentPath(path) : workingFilePath(path); return active(path); }
       catch { return false; }
     };
-    const files = Object.fromEntries(Object.entries(state.files).filter(([, file]) => file.hidden || prefix && !beneath(file.path.toLowerCase(), prefix.toLowerCase())));
+    const files = Object.fromEntries(Object.entries(state.files).filter(([, file]) => file.hidden || retain(file.path)));
     const paths = new Set(Object.values(files).map(file => file.path));
     const previous = new Map(Object.values(state.files).filter(file => !file.hidden).map(file => [file.path, file]));
     for (const observed of snapshot.files.filter(file => accepted(file.path))) {
@@ -185,15 +205,17 @@ export class ProfileFileStore {
       files[id] = { ...observed, id, aliases: existing?.aliases ?? [], saved: existing?.saved ?? false, owner: owner(observed.path) };
       paths.add(observed.path);
     }
-    const retained = prefix ? state.directories.filter(path => !beneath(path.toLowerCase(), prefix.toLowerCase()) && !beneath(prefix.toLowerCase(), path.toLowerCase())) : [];
+    const retained = state.directories.filter(retain);
     const directories = [...new Set([...retained, ...snapshot.directories.filter(path => active(path) && (path === "conversations" || path === "skills" || accepted(path)))])].sort();
     const changes = fileChanges(state.files, files);
     const changed = clearPending || Object.keys(changes).length > 0 || JSON.stringify(directories) !== JSON.stringify(state.directories);
     if (changed) await this.harness.commit(async tx => {
+      signal?.throwIfAborted();
       const current = await tx.doc(ProfileFileState);
       applyFileChanges(current.files, changes); replaceDirectories(current.directories, directories);
       if (clearPending) { current.pending = []; current.pendingIndex = null; }
     }, context);
+    return unavailable;
   }
   async activatePublicFiles() {
     await this.flush(); this.external = true;
@@ -230,18 +252,19 @@ export class ProfileFileStore {
       await this.recover();
     });
   }
-  private async commit(files: Record<string, ProfileFileRecord>, directories: string[], operations: FileMutation[]) {
+  private async commit(files: Record<string, ProfileFileRecord>, directories: string[], operations: FileMutation[], publication?: FilePublication, check?: () => void) {
     if (Object.keys(files).length + directories.length > 10_000) throw new FileError("invalid", "Profile file entry limit reached");
     const previous = await this.state();
     const changes = fileChanges(previous.files, files);
     await this.backend.validate(operations);
     await this.harness.commit(async tx => {
       const state = await tx.doc(ProfileFileState);
-      if (operations.length) state.pendingIndex = { files: changes, directories };
+      check?.();
+      if (operations.length) state.pendingIndex = { files: changes, directories, ...(publication ? { publication } : {}) };
       else { applyFileChanges(state.files, changes); replaceDirectories(state.directories, directories); state.pendingIndex = null; }
       state.pending = operations;
     }, context);
-    if (!(await this.recover())) throw new FileError("invalid", operations.every(operation => operation.op === "trash")
+    if (!(await this.recover(false))) throw new FileError("invalid", operations.every(operation => operation.op === "trash")
       ? "Native trash failed or the source changed; no permanent-delete fallback was used. Inspect the current files and storage provider."
       : "External changes interrupted the operation; inspect current files before continuing");
   }
@@ -308,16 +331,28 @@ export class ProfileFileStore {
       name: file.path.split("/").at(-1)!, kind: "file", size: file.size, mtimeMs: file.mtime }));
     return [...directories, ...entries].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
   }
-  snapshot(signal?: AbortSignal, prefix = "") {
+  snapshot(signal?: AbortSignal, prefix = "", reportUnavailable = false) {
     return this.serialize(async () => {
       signal?.throwIfAborted();
+      const unavailable = reportUnavailable && this.external ? await this.reconcile(false, prefix, signal, true) : [];
       const state = await this.state();
+      const check = (path: string) => {
+        signal?.throwIfAborted();
+        const problem = unavailable.find(item => beneath(path.toLowerCase(), item.path.toLowerCase()));
+        if (problem) throw new FileError(problem.code, problem.message, path);
+      };
       return {
-        info: async (path: string) => { signal?.throwIfAborted(); return this.fileInfo(state, path); },
-        list: async (path: string) => { signal?.throwIfAborted(); return this.directoryEntries(state, path); },
-        record: async (path: string, reference = true) => { signal?.throwIfAborted(); return this.resolve(state, path, reference); },
+        unavailable,
+        info: async (path: string) => {
+          check(path);
+          const info = this.fileInfo(state, path);
+          const record = info.kind === "file" ? this.resolve(state, path, false) : undefined;
+          return record ? { ...info, revision: record.sha256 } : info;
+        },
+        list: async (path: string) => { check(path); return this.directoryEntries(state, path); },
+        record: async (path: string, reference = true) => { check(path); return this.resolve(state, path, reference); },
         read: async (path: string) => {
-          signal?.throwIfAborted();
+          check(path);
           const file = this.resolve(state, path, false);
           if (!file || file.hidden) throw new FileError("not_found", "File unavailable", path);
           this.assertActive(await this.state(), file.path);
@@ -326,7 +361,7 @@ export class ProfileFileStore {
           return file.binary ? bytes : new TextDecoder("utf-8", { fatal: true }).decode(bytes);
         },
       };
-    }, signal, [prefix]);
+    }, signal, reportUnavailable ? [] : [prefix]);
   }
   private readWhole(file: ProfileFileRecord) {
     if (file.size > wholeFileBytes) throw new FileError("not_supported", "File is larger than 32 MiB and can only be read in ranges", file.path);
@@ -349,7 +384,8 @@ export class ProfileFileStore {
       return this.backend.readRange(file, offset, length);
     }, undefined, [input], true);
   }
-  private async writeLocked(path: string, content: string | Uint8Array, expected?: string) {
+  private async writeLocked(path: string, content: string | Uint8Array, expected?: string, publication?: (file: ProfileFileRecord) => FilePublication, check?: () => void) {
+    check?.();
     const state = await this.state();
     this.assertActive(state, path);
     const existingPath = this.findPath(state, path);
@@ -364,41 +400,89 @@ export class ProfileFileStore {
     if (Object.keys(state.files).length + state.directories.length + directories.length + (existing ? 0 : 1) > 10_000) throw new FileError("invalid", "Profile file entry limit reached");
     const id = existing?.id ?? await this.identifier(path);
     const staged = await this.backend.stage(bytes);
-    return this.publishLocked(path, staged, typeof content !== "string", state, existing, directories, id);
+    return this.publishLocked(path, staged, typeof content !== "string", state, existing, directories, id, publication, undefined, check);
   }
-  private async publishLocked(path: string, staged: FileRecord, binary: boolean, state: Awaited<ReturnType<ProfileFileStore["state"]>>, existing: ProfileFileRecord | undefined, directories: string[], id: string) {
+  private async publishLocked(path: string, staged: FileRecord, binary: boolean, state: Awaited<ReturnType<ProfileFileStore["state"]>>, existing: ProfileFileRecord | undefined, directories: string[], id: string,
+    publication?: (file: ProfileFileRecord) => FilePublication, exclusive = !existing, check?: () => void) {
     const file: ProfileFileRecord = { ...staged, id, path, aliases: existing?.aliases ?? [], binary, saved: existing?.saved ?? false, mtime: Date.now(), owner: owner(path) };
     await this.commit({ ...state.files, [id]: file }, [...state.directories, ...directories], [
       ...directories.map(path => ({ op: "mkdir" as const, path })),
       { op: "replace", path, source: staged.path, size: staged.size, sha256: staged.sha256,
-        previous: existing ? { size: existing.size, sha256: existing.sha256 } : null },
-    ]);
+        previous: existing ? { size: existing.size, sha256: existing.sha256 } : null, ...(exclusive ? { exclusive: true as const } : {}) },
+    ], publication?.(file), check);
     return file;
   }
-  write(input: string, content: string | Uint8Array, expected?: string) {
+  write(input: string, content: string | Uint8Array, expected?: string, check?: () => void) {
     const path = workingFilePath(input);
     if (managed(path)) throw new FileError("permission_denied", "Conversation directories are managed", path);
     const frozen = typeof content === "string" ? content : content.slice();
-    return this.serialize(() => this.writeLocked(path, frozen, expected), undefined, [path]);
+    return this.serialize(() => this.writeLocked(path, frozen, expected, undefined, check), undefined, [path]);
   }
-  writeStaged(input: string, staged: FileRecord) {
+  importBinary(input: string, content: Uint8Array, publication: (file: ProfileFileRecord) => FilePublication, signal?: AbortSignal) {
+    const path = workingFilePath(input);
+    if (managed(path)) throw new FileError("permission_denied", "Conversation directories are managed", path);
+    const frozen = content.slice();
+    const split = path.lastIndexOf(".");
+    const stem = split > path.lastIndexOf("/") ? path.slice(0, split) : path;
+    const extension = path.slice(stem.length);
+    return this.serialize(async () => {
+      const state = await this.state();
+      const occupied = new Set([...Object.values(state.files).map(file => file.path), ...state.directories].map(value => value.toLowerCase()));
+      let candidate = path;
+      for (let suffix = 2; occupied.has(candidate.toLowerCase()); suffix++) candidate = stem + "-" + suffix + extension;
+      signal?.throwIfAborted();
+      return this.writeLocked(candidate, frozen, undefined, publication);
+    }, signal, [parent(path)]);
+  }
+  importConversationFiles(conversationId: ConversationId, inputs: readonly { name: string; bytes: Uint8Array }[],
+    entry: (files: ProfileFileRecord[]) => Pick<EntryDraft, "kind" | "data" | "model">, signal?: AbortSignal) {
+    const directory = `conversations/${conversationId}`;
+    const files = inputs.map(({ name, bytes }) => {
+      const path = workingFilePath(`${directory}/${name}`);
+      if (parent(path) !== directory || bytes.length > wholeFileBytes) throw new FileError("invalid", "Invalid conversation file", path);
+      return { path, bytes: bytes.slice() };
+    });
+    if (!files.length || new Set(files.map(file => file.path.toLowerCase())).size !== files.length) throw new Error("Choose distinct conversation files");
+    return this.serialize(async () => {
+      const state = await this.state();
+      this.assertActive(state, `${directory}/file`);
+      const records: ProfileFileRecord[] = [];
+      const operations: FileMutation[] = [];
+      for (const { path, bytes } of files) {
+        signal?.throwIfAborted();
+        if (this.findPath(state, path)) throw new FileError("invalid", "Conversation file already exists", path);
+        const id = await this.identifier(path);
+        const staged = await this.backend.stage(bytes);
+        records.push({ ...staged, id, path, aliases: [], binary: true, saved: false, mtime: Date.now(), owner: conversationId });
+        operations.push({ op: "replace", path, source: staged.path, size: staged.size, sha256: staged.sha256, previous: null, exclusive: true });
+      }
+      signal?.throwIfAborted();
+      await this.commit({ ...state.files, ...Object.fromEntries(records.map(file => [file.id, file])) }, state.directories,
+        operations, { conversationId, entry: JSON.parse(JSON.stringify(entry(records))) as FilePublication["entry"] });
+      return records;
+    }, signal, [directory]);
+  }
+  writeStaged(input: string, staged: FileRecord, options?: { signal?: AbortSignal; exclusive?: boolean }) {
     const path = workingFilePath(input), frozen = { ...staged };
     if (managed(path)) throw new FileError("permission_denied", "Conversation directories are managed", path);
-    if (!/^(staging|\.files)\/\.stage-[0-9a-f-]{36}$/i.test(frozen.path) || !Number.isSafeInteger(frozen.size) || frozen.size < 0 || frozen.size > storedFileBytes || !/^[a-f0-9]{64}$/.test(frozen.sha256)) throw new FileError("invalid", "Invalid staged file", path);
+    if (!/^(?:(?:staging|\.files)\/\.stage-|\.ox\/staging\/)[0-9a-f-]{36}$/i.test(frozen.path) || !Number.isSafeInteger(frozen.size) || frozen.size < 0 || frozen.size > storedFileBytes || !/^[a-f0-9]{64}$/.test(frozen.sha256)) throw new FileError("invalid", "Invalid staged file", path);
     return this.serialize(async () => {
       const state = await this.state();
       this.assertActive(state, path);
       const existingPath = this.findPath(state, path);
       if (existingPath && (existingPath !== path || state.directories.includes(path))) throw new FileError("invalid", "Destination collides with an existing entry", path);
+      if (existingPath && options?.exclusive) throw new FileError("invalid", "Destination already exists", path);
       const existing = Object.values(state.files).find(file => file.path === path);
       if (existing?.hidden) throw new FileError("permission_denied", "Private blobs are not editable", path);
       const directories = this.parents(state, path, true);
-      return this.publishLocked(path, frozen, true, state, existing, directories, existing?.id ?? await this.identifier(path));
-    }, undefined, [path]);
+      const id = existing?.id ?? await this.identifier(path);
+      options?.signal?.throwIfAborted();
+      return this.publishLocked(path, frozen, true, state, existing, directories, id, undefined, options?.exclusive);
+    }, options?.signal, [path]);
   }
-  writeDocument(input: string, content: string, expected?: string) {
+  writeDocument(input: string, content: string, expected?: string, check?: () => void) {
     const path = documentPath(input);
-    return this.serialize(() => this.writeLocked(path, content, expected), undefined, [path]);
+    return this.serialize(() => this.writeLocked(path, content, expected, undefined, check), undefined, [path]);
   }
   seedDocument(input: string, text: string) {
     const path = documentPath(input);
@@ -452,9 +536,10 @@ export class ProfileFileStore {
       console.warn(`ProfileFiles.pruneEmptySkillDirectories skipped paths=${[...empty].join(",")} error=${error instanceof Error ? error.message : String(error)}`);
     }
   }
-  edit(input: string, edits: { oldText: string; newText: string }[], document = false) {
+  edit(input: string, edits: { oldText: string; newText: string }[], document = false, check?: () => void) {
     const path = document ? documentPath(input) : workingFilePath(input);
     return this.serialize(async () => {
+      check?.();
       const file = this.resolve(await this.state(), path, false);
       if (!file || file.hidden || file.binary) throw new FileError("invalid", "Edit requires an existing text file", path);
       const source = new TextDecoder("utf-8", { fatal: true }).decode(await this.readWhole(file));
@@ -466,26 +551,28 @@ export class ProfileFileStore {
       if (ranges.some((range, index) => index > 0 && ranges[index - 1]!.end > range.start)) throw new FileError("invalid", "Edits overlap", path);
       let text = source;
       for (const range of ranges.reverse()) text = text.slice(0, range.start) + range.newText + text.slice(range.end);
-      await this.writeLocked(path, text, source);
+      await this.writeLocked(path, text, source, undefined, check);
     }, undefined, [path]);
   }
-  mkdir(input: string, recursive = false) {
+  mkdir(input: string, recursive = false, check?: () => void) {
     const path = workingFilePath(input);
     if (managed(path)) throw new FileError("permission_denied", "Conversation directories are managed", path);
     return this.serialize(async () => {
+      check?.();
       const state = await this.state(); this.assertActive(state, path);
       if (this.findPath(state, path)) {
         if (recursive && state.directories.includes(path)) return;
         throw new FileError("invalid", "Destination already exists", path);
       }
       const directories = [...this.parents(state, path, recursive), path];
-      await this.commit(state.files, [...state.directories, ...directories], directories.map(path => ({ op: "mkdir", path })));
+      await this.commit(state.files, [...state.directories, ...directories], directories.map(path => ({ op: "mkdir", path })), undefined, check);
     }, undefined, [path]);
   }
-  remove(input: string, directory = false, recursive = false) {
+  remove(input: string, directory = false, recursive = false, check?: () => void) {
     const path = workingFilePath(input);
     if (managed(path)) throw new FileError("permission_denied", "Use conversation deletion for managed directories", path);
     return this.serialize(async () => {
+      check?.();
       const state = await this.state(); this.assertActive(state, path);
       if (Object.values(state.files).some(file => file.hidden && beneath(file.path, path))) throw new FileError("permission_denied", "Private blobs cannot be removed through ox.fs", path);
       const isDirectory = state.directories.includes(path);
@@ -495,7 +582,7 @@ export class ProfileFileStore {
       const files = Object.fromEntries(Object.entries(state.files).filter(([, file]) => !beneath(file.path, path)));
       await this.commit(files, state.directories.filter(directory => !beneath(directory, path)), [
         { op: "trash", path, directory, recursive },
-      ]);
+      ], undefined, check);
     }, undefined, [path]);
   }
   discard(reference: string, conversation: number) {
@@ -514,10 +601,11 @@ export class ProfileFileStore {
       ...directories.map(path => ({ op: "remove" as const, path, directory: true })),
     ]);
   }
-  move(input: string, destination: string) {
+  move(input: string, destination: string, check?: () => void) {
     const source = workingFilePath(input), target = workingFilePath(destination);
     if (managed(source) || managed(target) || beneath(target, source)) throw new FileError("invalid", "Cannot move managed directories or into the source tree", source);
     return this.serialize(async () => {
+      check?.();
       const state = await this.state(); this.assertActive(state, source); this.assertActive(state, target);
       if (Object.values(state.files).some(file => file.hidden && beneath(file.path, source))) throw new FileError("permission_denied", "Private blobs cannot be moved", source);
       if (!this.findPath(state, source)) throw new FileError("not_found", "Source not found", source);
@@ -535,33 +623,37 @@ export class ProfileFileStore {
         files[id] = { ...metadata, id, path, owner: owner(path) };
       }
       operations.push(...state.directories.filter(path => beneath(path, source)).sort((a, b) => b.length - a.length).map(path => ({ op: "remove" as const, path, directory: true })));
-      await this.commit(files, [...state.directories.filter(path => !beneath(path, source)), ...added, ...renamedDirectories], operations);
+      await this.commit(files, [...state.directories.filter(path => !beneath(path, source)), ...added, ...renamedDirectories], operations, undefined, check);
     }, undefined, [source, target]);
   }
-  copy(input: string, destination: string) {
+  copy(input: string, destination: string, check?: () => void) {
     const source = workingFilePath(input), target = workingFilePath(destination);
     if (managed(source) || managed(target) || beneath(target, source)) throw new FileError("invalid", "Cannot copy managed directories or into the source tree", source);
     return this.serialize(async () => {
+      check?.();
       const state = await this.state(); this.assertActive(state, source); this.assertActive(state, target);
       if (this.findPath(state, target)) throw new FileError("invalid", "Destination already exists", target);
       const file = Object.values(state.files).find(file => file.path === source);
       if (file && !file.hidden) {
         const directories = this.parents(state, target, true);
         if (Object.keys(state.files).length + state.directories.length + directories.length + 1 > 10_000) throw new FileError("invalid", "Profile file entry limit reached");
-        return this.publishLocked(target, await this.backend.duplicate(file), file.binary, state, undefined, directories, await this.identifier(target));
+        const staged = await this.backend.duplicate(file);
+        return this.publishLocked(target, staged, file.binary, state, undefined, directories, await this.identifier(target), undefined, true, check);
       }
       if (!state.directories.includes(source)) throw new FileError("not_found", "Source not found", source);
       const copied = Object.values(state.files).filter(file => beneath(file.path, source));
       if (copied.some(file => file.hidden)) throw new FileError("permission_denied", "Private blobs cannot be copied", source);
+      await this.backend.validateTransferSource?.(source, new Set([...state.directories, ...copied.map(file => file.path)]));
       const directories = [...this.parents(state, target, true),
         ...state.directories.filter(path => beneath(path, source)).map(path => target + path.slice(source.length)).sort((a, b) => a.length - b.length)];
       const files = { ...state.files }, operations: FileMutation[] = directories.map(path => ({ op: "mkdir", path }));
       for (const file of copied) {
+        check?.();
         const path = target + file.path.slice(source.length), staged = await this.backend.duplicate(file), id = await this.identifier(path);
         files[id] = { ...staged, id, path, binary: file.binary, saved: false, mtime: Date.now(), owner: owner(path) };
-        operations.push({ op: "replace", path, source: staged.path, size: staged.size, sha256: staged.sha256, previous: null });
+        operations.push({ op: "replace", path, source: staged.path, size: staged.size, sha256: staged.sha256, previous: null, exclusive: true });
       }
-      await this.commit(files, [...state.directories, ...directories], operations);
+      await this.commit(files, [...state.directories, ...directories], operations, undefined, check);
     }, undefined, [source, target]);
   }
   saved(input: string, saved: boolean) {

@@ -1,3 +1,4 @@
+export { prepareProfileExport } from "./profile/portability";
 export { openProfileRuntime, ProfileRuntime, type ProfileRuntimeOptions, type ConversationUpdate } from "./profile/runtime";
 export { ProfileFiles, ProfileFile, ProfileIndex, LegacyProfileFile, canonical } from "./profile/files";
 export { profileEnv, profileMounts } from "./profile/filesystem";
@@ -11,7 +12,7 @@ export { executeGuidance, type ExecuteGuidanceInput } from "./core/tool-prompts"
 export { runtimeEvent, failureReceipt, outputTruncation, imageReadGuidance, type RuntimeEvent } from "./core/runtime-prompts";
 export { guidanceText } from "./core/guidance-texts";
 export { bundledSkills, type BundledSkill } from "./core/bundled-skills";
-export { OxConversations, ConversationPresentation, ConversationFavorite, ConversationReadState,
+export { OxConversations, ConversationPresentation, ConversationFavorite, ConversationReadState, compatibilityConversationID, parseCompatibilityConversationID,
   type ConversationReference, type ConversationListCursor, type ConversationHistoryCursor, type PresentationChange } from "./profile/conversations";
 export { ConversationIndex, type ConversationIndexCursor } from "./profile/conversation-index";
 export { ConversationSearch, entryText, type ConversationSearchQuery, type EntryText, type MessageRole } from "./profile/conversation-search";
