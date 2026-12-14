@@ -31,7 +31,10 @@ extension ProfileProtocol {
                 agent: summary.agent.map { binding in
                     ConversationAgent(name: RemoteAgentDirectory.shared.displayName(for: binding.endpoint), endpoint: binding.endpoint.absoluteString,
                                       conversationId: binding.conversationID, model: binding.model.map { "\($0.provider)/\($0.id)" })
-                }
+                },
+                pinned: summary.pinned,
+                status: summary.status,
+                parentId: summary.parentID?.uuidString
             )
         }
     }
@@ -45,6 +48,9 @@ extension ProfileProtocol {
         let active: Bool
         let state: String
         let agent: ConversationAgent?
+        let pinned: Bool
+        let status: String
+        let parentId: String?
     }
 
     struct ConversationAgent: Encodable {
@@ -90,6 +96,12 @@ extension ProfileProtocol {
     struct ListProvidersResult: Encodable {
         let region: String
         let providers: [ProviderRow]
+        let defaultModel: DefaultModel?
+    }
+
+    struct DefaultModel: Encodable {
+        let providerId: String
+        let modelId: String
     }
 
     struct DebugLogRow: Encodable {

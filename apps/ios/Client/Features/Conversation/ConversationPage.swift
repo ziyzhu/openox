@@ -1808,7 +1808,7 @@ struct ConversationPage: View {
         withAnimation(reduceMotion ? nil : Theme.Animation.handoff, completionCriteria: .logicallyComplete) {
             messageEditing = .inactive
         } completion: {
-            Task { anchorSubmission(await conversation.editAndRerun(at: blockID, newText: trimmed)?.id) }
+            Task { anchorSubmission(await conversation.editAndRerun(at: blockID, newText: trimmed)?.receipt.id) }
         }
     }
 

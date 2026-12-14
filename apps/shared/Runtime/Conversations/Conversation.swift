@@ -259,9 +259,13 @@ final class Conversation: Identifiable {
 
     func setTranscriptVisible(_ visible: Bool) {
         isTranscriptVisible = visible
-        guard visible, hasUnreadResponse else { return }
+        if visible { markResponseRead(source: "transcript") }
+    }
+
+    func markResponseRead(source: String) {
+        guard hasUnreadResponse else { return }
         hasUnreadResponse = false
-        Log.session.info("Conversation.read id=\(id)")
+        Log.session.info("Conversation.read id=\(id) source=\(source)")
         onPersistableChange?()
     }
 
@@ -1339,8 +1343,7 @@ final class Conversation: Identifiable {
         try await interactions.requireApproval(action: action, defaultPolicy: defaultPolicy, args: args, purpose: purpose, prompt: prompt)
     }
 
-    @discardableResult
-    func editAndRerun(at blockId: UUID, newText: String) async -> SubmissionReceipt? {
+    func editAndRerun(at blockId: UUID, newText: String) async -> (receipt: SubmissionReceipt, replacement: Conversation)? {
         guard (try? await loadCompleteHistory()) != nil,
               let target = document.turnIndex(containingBlock: blockId),
               let cut = document.lastUserTurn(through: target) else {
@@ -1358,7 +1361,7 @@ final class Conversation: Identifiable {
         guard let replacement = conversationManager?.replaceForRerun(from: self, snapshot: snapshot) else { return nil }
         let receipt = replacement.enqueue(newText, attachments: cut.turn.attachments)
         replacement.openingSubmission = receipt
-        return receipt
+        return (receipt, replacement)
     }
 
     func takeOpeningSubmission() -> SubmissionReceipt? {

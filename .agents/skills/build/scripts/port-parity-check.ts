@@ -34,8 +34,9 @@ async function checkPort(name: string, port: Port, swift: Set<string>, failures:
     }
     ported.set(prefix, ported.get(prefix)! + 1);
   }
+  const skipped = new Set(Object.keys((JSON.parse(readFileSync(join(ROOT, ".agents/skills/rewrite/not-applicable.json"), "utf8")) as Record<string, Record<string, string>>)[name] ?? {}));
   const totals = mirroredRoots.map(prefix => {
-    const total = [...swift].filter(path => swiftRoots.some(base => path.startsWith(base + prefix))).length;
+    const total = [...swift].filter(path => !skipped.has(path) && swiftRoots.some(base => path.startsWith(base + prefix))).length;
     return `${prefix.slice(0, -1)} ${ported.get(prefix)}/${total}`;
   });
   return `${name} ${totals.join(", ")}`;

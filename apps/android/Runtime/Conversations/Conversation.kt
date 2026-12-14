@@ -1,0 +1,123 @@
+package ai.openox.ox.runtime.conversations
+
+import ai.openox.ox.android.remote.HostError
+import ai.openox.ox.diagnostics.OxLog
+import ai.openox.ox.runtime.LocalHost
+import ai.openox.ox.runtime.LocalHost.Companion.INVALID_PARAMS
+import ai.openox.ox.runtime.LocalHost.Companion.TITLE_LENGTH
+import ai.openox.ox.runtime.LocalHost.Ending
+import ai.openox.ox.runtime.LocalHost.Run
+import ai.openox.ox.runtime.LocalHost.Session
+import ai.openox.ox.runtime.durable.prepareDurableConversation
+import ai.openox.ox.runtime.durable.submit
+import ai.openox.ox.runtime.files.importAttachment
+import android.content.Context
+import java.util.UUID
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+
+internal suspend fun LocalHost.send(session: Session, params: JsonObject): JsonElement {
+    val argument = params.text("text").orEmpty()
+    val uploads = (params["attachments"] as? JsonArray).orEmpty().map { it as? JsonObject ?: throw HostError.Rpc(INVALID_PARAMS, "invalid attachment") }
+    if (uploads.size > MAX_ATTACHMENTS) throw HostError.Rpc(INVALID_PARAMS, "Attach at most $MAX_ATTACHMENTS files")
+    val skill = params.text("skill")?.let { name -> skills.all.firstOrNull { it.name == name } ?: throw HostError.Rpc(INVALID_PARAMS, "unknown skill: $name") }
+    val text = skill?.let { if (argument.isEmpty()) it.instructions else "${it.instructions}\n\n$argument" } ?: argument
+    if (text.isBlank() && uploads.isEmpty()) throw ai.openox.ox.runtime.ConversationControlError.MissingText.rpc()
+    load(session)
+    val attached = uploads.map { upload ->
+        val name = upload.text("name")?.takeIf { it.isNotBlank() && it.length <= 240 } ?: throw HostError.Rpc(INVALID_PARAMS, "invalid attachment name")
+        val bytes = runCatching { java.util.Base64.getDecoder().decode(upload.text("data").orEmpty()) }.getOrElse { throw HostError.Rpc(INVALID_PARAMS, "invalid attachment data") }
+        if (bytes.size > MAX_ATTACHMENT_BYTES) throw HostError.Rpc(INVALID_PARAMS, "Attachments must be 32 MiB or smaller")
+        importAttachment(session, name, bytes)
+    }
+    if (session.running) {
+        session.queue.append(ConversationSubmissionQueue.Submission(SubmissionID(), text, attached))
+    } else {
+        start(session, text, attached)
+    }
+    OxLog.info("localHost.send", "conversation" to session.number, "chars" to text.length, "attachments" to attached.size, "skill" to skill?.name, "queued" to session.queue.count)
+    return buildJsonObject {
+        put("conversationId", identifier(session.number))
+        put("outcome", "queued")
+    }
+}
+
+internal suspend fun LocalHost.start(session: Session, text: String?, attachments: List<String> = emptyList()) {
+    loadCompleteHistory(session)
+    session.historyMessageCount = session.messages.size
+    session.ending = null
+    session.followIntents = emptyList()
+    session.interrupted = null
+    session.streamed = null
+    val title = text?.lineSequence()?.firstOrNull()?.takeIf { it.isNotBlank() } ?: attachments.firstOrNull()?.substringAfterLast('/')
+    if (session.messages.isEmpty() && !session.titled && title != null) save(session) { put("title", title.take(TITLE_LENGTH)) }
+    session.run = Run.Active(scope.launch { run(session, text, attachments) })
+}
+
+internal suspend fun LocalHost.run(session: Session, text: String?, attachments: List<String> = emptyList()) =
+    ai.openox.ox.diagnostics.LogContext.withConversation(identifier(session.number)) {
+        ai.openox.ox.diagnostics.LogContext.withTurn(java.util.UUID.randomUUID().toString()) { runTurn(session, text, attachments) }
+    }
+
+private suspend fun LocalHost.runTurn(session: Session, text: String?, attachments: List<String>) {
+    if (session.agentRoute is AgentRoute.Remote) return runRemote(session, text, attachments)
+    val started = System.nanoTime()
+    var outcome = "failed"
+    try {
+        prepareDurableConversation(session)
+        val result = submit(session, text, attachments)
+        val receipt = result["receipt"] as? JsonObject
+        session.messages = conversational(result["messages"])
+        outcome = receipt?.text("status") ?: "unknown"
+        session.ending = when (val run = ConversationRunOutcome.of(receipt, session.messages)) {
+            ConversationRunOutcome.Completed -> null
+            ConversationRunOutcome.Aborted -> Ending.Stopped
+            is ConversationRunOutcome.Failed -> Ending.Failed(run.message, run.kind)
+        }
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        OxLog.error("localHost.run.failed", error, "conversation" to session.number)
+        session.ending = Ending.Failed(error.message?.lineSequence()?.firstOrNull() ?: "The reply failed")
+    } finally {
+        session.interrupted = (session.live ?: session.streamed)?.takeIf { session.ending is Ending.Stopped && it.text().isNotEmpty() }
+        session.live = null
+        session.run = Run.Idle
+        withContext(NonCancellable) { refreshHistoryAfterRun(session) }
+        settleModelSelectionChange(session, succeeded = session.ending == null)
+        OxLog.info("localHost.run.finished", "conversation" to session.number, "outcome" to outcome, "durationMs" to (System.nanoTime() - started) / 1_000_000)
+    }
+    val next = session.queue.next ?: return
+    if (session.ending != null) return
+    session.queue.take(next.id)
+    start(session, next.text, next.attachments)
+}
+
+private const val MAX_ATTACHMENTS = 10
+private const val MAX_ATTACHMENT_BYTES = 32 * 1024 * 1024
+
+/** Saves [bytes] as a conversation file when [filename] is set, otherwise sends the image or PDF to the running execution's result. */
+internal suspend fun LocalHost.exportFile(conversation: Int, filename: String?, mimeType: String, bytes: ByteArray): String? {
+    if (filename != null) {
+        if ('/' in filename || '\\' in filename || filename.startsWith(".")) throw ai.openox.ox.runtime.vm.OxFunctionError("invalid_arguments", "filename must be a basename, never a path")
+        return importAttachment(sessions.getOrPut(conversation) { Session(conversation) }, filename, bytes).substringAfterLast('/')
+    }
+    val data = if (mimeType == "application/pdf") ai.openox.ox.runtime.files.PDFPreparer.prepareFile(bytes).data else bytes
+    tools.await().attachImage(conversation, mimeType, data)
+    return null
+}
+

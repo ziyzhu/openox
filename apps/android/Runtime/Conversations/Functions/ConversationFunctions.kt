@@ -1,0 +1,184 @@
+package ai.openox.ox.runtime.conversations
+
+import ai.openox.ox.diagnostics.OxLog
+import ai.openox.ox.runtime.conversations.functions.appModel
+import ai.openox.ox.runtime.conversations.functions.setAppModel
+import ai.openox.ox.runtime.LocalHost
+import ai.openox.ox.runtime.LocalHost.Companion.MOCK
+import ai.openox.ox.runtime.agent.llm.providers.MockModel
+import ai.openox.ox.runtime.LocalHost.Session
+import ai.openox.ox.runtime.vm.Actions
+import ai.openox.ox.runtime.vm.OxFunctionError
+import java.time.Instant
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import ai.openox.ox.runtime.stopConversation
+
+internal suspend fun LocalHost.conversationFunction(conversation: Int, name: String, arguments: JsonObject): JsonElement = when (name) {
+    "ox.conversation.start" -> {
+        val prompt = arguments.text("prompt")?.trim().orEmpty().ifEmpty { throw OxFunctionError("invalid_arguments", "ox.conversation.start: prompt must not be empty.") }
+        if (arguments.text("agent") != null || arguments["folder"] != null) throw OxFunctionError("unavailable", "Remote agents are not available on this device yet; omit agent to run on this device.")
+        val child = startChild(
+            prompt = prompt,
+            title = arguments.text("title")?.trim()?.takeIf { it.isNotEmpty() },
+            domains = (arguments["services"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
+            model = arguments["model"] as? JsonObject,
+            parent = parent(conversation),
+        )
+        childValue(child)
+    }
+    "ox.conversation.send" -> {
+        val text = arguments.text("text")?.trim().orEmpty().ifEmpty { throw OxFunctionError("invalid_arguments", "ox.conversation.send: text must not be empty.") }
+        val child = child(arguments.text("id"), parent(conversation))
+        withContext(serial) { send(child, buildJsonObject { put("text", text) }) }
+        OxLog.info("delegation.send", "parent" to conversation, "child" to child.number, "chars" to text.length)
+        childValue(child)
+    }
+    "ox.conversation.wait" -> {
+        val child = child(arguments.text("id"), parent(conversation))
+        val timeout = ((arguments["timeoutSeconds"] as? JsonPrimitive)?.intOrNull ?: DEFAULT_WAIT_SECONDS).coerceIn(1, MAX_WAIT_SECONDS)
+        val deadline = System.currentTimeMillis() + timeout * 1000L
+        while (ChildConversationState.of(child) == ChildConversationState.Running && System.currentTimeMillis() < deadline) delay(POLL_MS)
+        val state = ChildConversationState.of(child)
+        OxLog.info("delegation.wait", "parent" to conversation, "child" to child.number, "state" to state.label, "timeout" to timeout)
+        val value = childValue(child)
+        if (state != ChildConversationState.Running) latestReply(child)?.let { JsonObject(value + ("reply" to JsonPrimitive(it))) } ?: value else value
+    }
+    "ox.conversation.search" -> searchConversations(conversation, arguments)
+    "ox.conversation.stop" -> {
+        val child = child(arguments.text("id"), parent(conversation))
+        val result = withContext(serial) { stopConversation(child) }
+        OxLog.info("delegation.stop", "parent" to conversation, "child" to child.number, "wasRunning" to result.wasRunning)
+        buildJsonObject {
+            put("id", result.conversationID)
+            put("wasRunning", result.wasRunning)
+        }
+    }
+    "ox.conversation.children" -> buildJsonObject {
+        putJsonArray("children") { children(parent(conversation)).forEach { add(it.value) } }
+    }
+    "ox.conversation.model", "ox.conversation.setModel", "ox.conversation.delete" -> conversationModelFunction(conversation, name, arguments)
+    else -> throw OxFunctionError("unavailable", "$name is not available on this device yet")
+}
+
+private suspend fun LocalHost.parent(conversation: Int): Session =
+    withContext(serial) { sessions.getOrPut(conversation) { Session(conversation) }.also { load(it) } }
+
+private suspend fun LocalHost.childValue(child: Session): JsonObject =
+    childSnapshot(child)?.value ?: ChildConversationSnapshot(identifier(child.number), "", ChildConversationState.of(child), Instant.now()).value
+
+private fun replyTexts(child: Session): List<String> =
+    child.messages.reversed().takeWhile { message ->
+        message.text("role") != "user" || (message["content"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().all { it.text("text").isNullOrBlank() }
+    }.reversed().mapNotNull { message ->
+        if (message.text("role") != "assistant") return@mapNotNull null
+        (message["content"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+            .filter { it.text("type") == "text" }.mapNotNull { it.text("text") }.joinToString("\n").trim()
+            .takeIf { it.isNotEmpty() }?.take(MAX_MESSAGE_CHARACTERS)
+    }
+
+private fun latestReply(child: Session): String? =
+    replyTexts(child).joinToString("\n\n").takeIf { it.isNotEmpty() }?.take(MAX_MESSAGE_CHARACTERS)
+
+private suspend fun LocalHost.searchConversations(caller: Int, arguments: JsonObject): JsonElement {
+    val query = arguments.text("query")?.trim().orEmpty()
+    if (query.isEmpty()) throw OxFunctionError("invalid_arguments", "ox.conversation.search: query must not be empty. Pass the words to look for.")
+    val request = buildJsonObject {
+        put("action", "conversationSearch")
+        put("query", query)
+        arguments.text("conversation")?.let { id ->
+            val reference = storedConversation(id)
+            val visible = (runtime.command(buildJsonObject {
+                put("action", "conversationVisible")
+                put("reference", reference(reference))
+            }) as? JsonObject)?.get("visible") as? JsonPrimitive
+            if (visible?.booleanOrNull != true) throw unknownConversation(id)
+            put("conversation", reference)
+        }
+        listOf("role", "limit", "context").forEach { key -> arguments[key]?.let { put(key, it) } }
+        listOf("after", "before").forEach { key ->
+            val text = arguments.text(key) ?: return@forEach
+            val at = runCatching { Instant.parse(text) }.getOrNull()
+                ?: runCatching { java.time.OffsetDateTime.parse(text).toInstant() }.getOrNull()
+                ?: throw OxFunctionError("invalid_arguments", "ox.conversation.search: $key must be an ISO 8601 time. Use a time such as 2026-01-31T00:00:00Z.")
+            put(key, at.toEpochMilli().toDouble())
+        }
+    }
+    val started = System.nanoTime()
+    val found = ((runtime.command(request) as? JsonObject)?.get("results") as? JsonArray).orEmpty()
+    val titles = mutableMapOf<Int, String>()
+    val results = found.mapNotNull { item ->
+        val fields = (item as? JsonObject)?.toMutableMap() ?: return@mapNotNull null
+        val number = (fields.remove("conversationID") as? JsonPrimitive)?.intOrNull ?: return@mapNotNull null
+        val title = titles.getOrPut(number) { (fields["title"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotEmpty() } ?: conversationTitle(number) }
+        fields["id"] = JsonPrimitive(identifier(number))
+        fields["path"] = JsonPrimitive("conversations/$number")
+        fields["title"] = JsonPrimitive(title)
+        JsonObject(fields)
+    }
+    OxLog.info("conversation.search", "caller" to caller, "results" to results.size, "scoped" to (request["conversation"] != null), "durationMs" to (System.nanoTime() - started) / 1_000_000)
+    return buildJsonObject { put("results", JsonArray(results)) }
+}
+
+private fun LocalHost.storedConversation(id: String): Int =
+    id.toLongOrNull()?.takeIf { it in 0..Int.MAX_VALUE }?.toInt() ?: number(id) ?: throw unknownConversation(id)
+
+private suspend fun LocalHost.conversationTitle(number: Int): String =
+    (((runtime.command(buildJsonObject {
+        put("action", "applicationSummary")
+        put("reference", reference(number))
+    }) as? JsonObject)?.get("item") as? JsonObject)?.get("presentation") as? JsonObject)?.text("title").orEmpty()
+
+private fun unknownConversation(id: String) = OxFunctionError(
+    "not_found",
+    "ox.conversation.search: $id is not a saved conversation in this Profile. Use an id from ox.conversation.search or ox.conversation.children, or a number listed under conversations/.",
+)
+
+private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+
+private const val DEFAULT_WAIT_SECONDS = 120
+private const val MAX_WAIT_SECONDS = 600
+private const val MAX_MESSAGE_CHARACTERS = 4_000
+private const val POLL_MS = 100L
+
+internal suspend fun LocalHost.conversationModelFunction(conversation: Int, name: String, arguments: JsonObject): JsonElement {
+    val session = withContext(serial) { sessions.getOrPut(conversation) { Session(conversation) }.also { load(it) } }
+    return when (name) {
+        "ox.conversation.model" -> appModel(session)
+        "ox.conversation.setModel" -> setAppModel(session, arguments)
+        "ox.conversation.delete" -> {
+            val target = arguments.text("id")?.let(::number) ?: throw OxFunctionError("invalid_arguments", "ox.conversation.delete: a valid conversation ID and active Profile are required.")
+            if (target == conversation) throw OxFunctionError("invalid_arguments", "ox.conversation.delete: choose another existing conversation in the active Profile.")
+            val victim = withContext(serial) { sessions.getOrPut(target) { Session(target) }.also { runCatching { load(it) } } }
+            val title = ((runtime.command(buildJsonObject {
+                put("action", "applicationSummary")
+                put("reference", reference(target))
+            }) as? JsonObject)?.get("item") as? JsonObject)?.let { (it["presentation"] as? JsonObject)?.text("title") }
+                ?: throw OxFunctionError("invalid_arguments", "ox.conversation.delete: choose another existing conversation in the active Profile.")
+            if (!approves(conversation, Actions.conversationDelete, "Delete the conversation “${title.ifEmpty { "Untitled" }}”? This removes the conversation from your history. This can't be undone.")) {
+                throw OxFunctionError("permission_denied", "The user did not allow deleting this conversation. Stop and do not retry unless the user asks")
+            }
+            withContext(serial) {
+                delete(victim)
+                victim.parent?.let { parent -> forgetDeletedChild(target, parent) }
+            }
+            OxLog.info("conversation.delete", "caller" to conversation, "target" to target)
+            buildJsonObject {
+                put("id", identifier(target))
+                put("deleted", true)
+            }
+        }
+        else -> throw OxFunctionError("unavailable", "$name is not available on this device yet")
+    }
+}
+

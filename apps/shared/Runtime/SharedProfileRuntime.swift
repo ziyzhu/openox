@@ -109,7 +109,10 @@ final class SharedProfileRuntime {
                 lastActivity: summary.lastActivity,
                 active: summary.id == conversations.currentId,
                 state: (activities[summary.id] ?? .idle(.read)).label,
-                agent: summary.remoteAgent
+                agent: summary.remoteAgent,
+                pinned: summary.isFavorite,
+                status: activities[summary.id].map(ProfileProtocol.statusName) ?? (summary.hasUnreadResponse ? "unread" : "read"),
+                parentID: summary.parentID
             )
         }
     }

@@ -9,6 +9,9 @@ nonisolated struct ConversationSummary: Sendable {
     let active: Bool
     let state: String
     let agent: RemoteAgentBinding?
+    let pinned: Bool
+    let status: String
+    let parentID: UUID?
 }
 
 @MainActor

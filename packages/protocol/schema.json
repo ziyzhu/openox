@@ -475,6 +475,25 @@
       },
       "additionalProperties": true
     },
+    "AttachmentInput": {
+      "type": "object",
+      "required": [
+        "name",
+        "data"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "data": {
+          "type": "string",
+          "contentEncoding": "base64"
+        }
+      },
+      "additionalProperties": true
+    },
     "SendConversationRequest": {
       "type": "object",
       "required": [
@@ -503,6 +522,223 @@
               "type": "null"
             }
           ]
+        },
+        "attachments": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/AttachmentInput"
+              },
+              "maxItems": 10
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "skill": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": true
+    },
+    "ConversationIDRequest": {
+      "type": "object",
+      "required": [
+        "conversationId"
+      ],
+      "properties": {
+        "conversationId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        }
+      },
+      "additionalProperties": true
+    },
+    "RenameConversationRequest": {
+      "type": "object",
+      "required": [
+        "conversationId",
+        "title"
+      ],
+      "properties": {
+        "conversationId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "additionalProperties": true
+    },
+    "PinConversationRequest": {
+      "type": "object",
+      "required": [
+        "conversationId",
+        "pinned"
+      ],
+      "properties": {
+        "conversationId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        },
+        "pinned": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": true
+    },
+    "ConversationBlockRequest": {
+      "type": "object",
+      "required": [
+        "conversationId",
+        "blockId"
+      ],
+      "properties": {
+        "conversationId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        },
+        "blockId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        }
+      },
+      "additionalProperties": true
+    },
+    "EditConversationRequest": {
+      "type": "object",
+      "required": [
+        "conversationId",
+        "blockId",
+        "text"
+      ],
+      "properties": {
+        "conversationId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        },
+        "blockId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": true
+    },
+    "ConversationRepositoryRequest": {
+      "type": "object",
+      "required": [
+        "conversationId",
+        "root"
+      ],
+      "properties": {
+        "conversationId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        },
+        "root": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "description": "A root listed in the conversation's repositories."
+        }
+      },
+      "additionalProperties": true
+    },
+    "ConversationRepositoryDiffRequest": {
+      "type": "object",
+      "required": [
+        "conversationId",
+        "root",
+        "path"
+      ],
+      "properties": {
+        "conversationId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        },
+        "root": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        }
+      },
+      "additionalProperties": true
+    },
+    "ConversationRepositorySwitchRequest": {
+      "type": "object",
+      "required": [
+        "conversationId",
+        "root",
+        "branch"
+      ],
+      "properties": {
+        "conversationId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        },
+        "root": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "branch": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        }
+      },
+      "additionalProperties": true
+    },
+    "ConversationServicesRequest": {
+      "type": "object",
+      "required": [
+        "conversationId",
+        "domains"
+      ],
+      "properties": {
+        "conversationId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        },
+        "domains": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       },
       "additionalProperties": true
@@ -1121,6 +1357,15 @@
         },
         "agent": {
           "$ref": "#/definitions/ConversationAgent"
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "status": {
+          "type": "string"
+        },
+        "parentId": {
+          "type": "string"
         }
       },
       "additionalProperties": true
@@ -1440,6 +1685,533 @@
         },
         "label": {
           "type": "string"
+        }
+      },
+      "additionalProperties": true
+    },
+    "TurnEnding": {
+      "type": "object",
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "stopped"
+            },
+            {
+              "type": "string",
+              "const": "failed"
+            }
+          ]
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    },
+    "FollowIntent": {
+      "type": "object",
+      "required": [
+        "label",
+        "message"
+      ],
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    },
+    "QueuedConversationMessage": {
+      "type": "object",
+      "required": [
+        "id",
+        "text",
+        "attachments"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "attachments": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "ConversationView": {
+      "type": "object",
+      "required": [
+        "id",
+        "title",
+        "providerId",
+        "model",
+        "temporary",
+        "blocks",
+        "isBusy",
+        "status",
+        "followIntents",
+        "queued",
+        "services"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "providerId": {
+          "type": "string"
+        },
+        "model": {
+          "$ref": "#/definitions/ProviderModel"
+        },
+        "temporary": {
+          "type": "boolean"
+        },
+        "blocks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Block"
+          }
+        },
+        "isBusy": {
+          "type": "boolean"
+        },
+        "status": {
+          "type": "string"
+        },
+        "pendingPrompt": {
+          "$ref": "#/definitions/PendingConversationPrompt"
+        },
+        "turnEnding": {
+          "$ref": "#/definitions/TurnEnding"
+        },
+        "followIntents": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/FollowIntent"
+          }
+        },
+        "queued": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/QueuedConversationMessage"
+          }
+        },
+        "services": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "parentId": {
+          "type": "string"
+        },
+        "parentTitle": {
+          "type": "string"
+        },
+        "contextFill": {
+          "$ref": "#/definitions/ContextFill"
+        },
+        "agentName": {
+          "type": "string"
+        },
+        "repositories": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/GitRepositoryRow"
+          },
+          "description": "Git repositories a remote agent ran git in during this conversation."
+        },
+        "workingDirectory": {
+          "type": "string",
+          "description": "The remote agent's working directory, for matching git commands to repositories."
+        }
+      },
+      "additionalProperties": true
+    },
+    "GitRepositoryRow": {
+      "type": "object",
+      "required": [
+        "root",
+        "name"
+      ],
+      "properties": {
+        "root": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "remote": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "object",
+          "required": [
+            "ahead",
+            "behind",
+            "changes",
+            "checkedAt"
+          ],
+          "properties": {
+            "branch": {
+              "type": "string"
+            },
+            "ahead": {
+              "type": "integer"
+            },
+            "behind": {
+              "type": "integer"
+            },
+            "changes": {
+              "type": "integer"
+            },
+            "checkedAt": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "GitStatusResult": {
+      "type": "object",
+      "required": [
+        "ahead",
+        "behind",
+        "changes",
+        "commits",
+        "files",
+        "truncated",
+        "checkedAt"
+      ],
+      "properties": {
+        "branch": {
+          "type": "string"
+        },
+        "upstream": {
+          "type": "string"
+        },
+        "ahead": {
+          "type": "integer"
+        },
+        "behind": {
+          "type": "integer"
+        },
+        "changes": {
+          "type": "integer"
+        },
+        "commits": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "sha",
+              "subject"
+            ],
+            "properties": {
+              "sha": {
+                "type": "string"
+              },
+              "subject": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "path",
+              "status"
+            ],
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "added": {
+                "type": "integer"
+              },
+              "deleted": {
+                "type": "integer"
+              }
+            }
+          }
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "checkedAt": {
+          "type": "string"
+        },
+        "branches": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "GitDiffResult": {
+      "type": "object",
+      "required": [
+        "diff",
+        "binary",
+        "truncated"
+      ],
+      "properties": {
+        "diff": {
+          "type": "string"
+        },
+        "binary": {
+          "type": "boolean"
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": true
+    },
+    "ConversationViewResult": {
+      "type": "object",
+      "required": [
+        "data"
+      ],
+      "properties": {
+        "data": {
+          "$ref": "#/definitions/ConversationView"
+        }
+      },
+      "additionalProperties": true
+    },
+    "UsageTally": {
+      "type": "object",
+      "required": [
+        "calls",
+        "unreported",
+        "failed",
+        "input",
+        "cachedInput",
+        "output",
+        "costTotal",
+        "costedCalls"
+      ],
+      "properties": {
+        "calls": {
+          "type": "integer"
+        },
+        "unreported": {
+          "type": "integer"
+        },
+        "failed": {
+          "type": "integer"
+        },
+        "input": {
+          "type": "integer"
+        },
+        "cachedInput": {
+          "type": "integer"
+        },
+        "cacheWriteInput": {
+          "type": "integer"
+        },
+        "output": {
+          "type": "integer"
+        },
+        "cost": {
+          "type": "string",
+          "enum": [
+            "billed",
+            "estimated"
+          ]
+        },
+        "costTotal": {
+          "type": "number"
+        },
+        "costedCalls": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": true
+    },
+    "ModelUsage": {
+      "type": "object",
+      "required": [
+        "model",
+        "tally"
+      ],
+      "properties": {
+        "model": {
+          "type": "string"
+        },
+        "tally": {
+          "$ref": "#/definitions/UsageTally"
+        }
+      },
+      "additionalProperties": true
+    },
+    "ContextFill": {
+      "type": "object",
+      "required": [
+        "used",
+        "limit"
+      ],
+      "properties": {
+        "used": {
+          "type": "integer"
+        },
+        "limit": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": true
+    },
+    "ContextLayoutPart": {
+      "type": "object",
+      "required": [
+        "label",
+        "tokens"
+      ],
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "tokens": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": true
+    },
+    "ContextLayoutEntry": {
+      "type": "object",
+      "required": [
+        "id",
+        "tokens"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "tokens": {
+          "type": "integer"
+        },
+        "parts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ContextLayoutPart"
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "ConversationUsageResult": {
+      "type": "object",
+      "required": [
+        "complete",
+        "agentName",
+        "total",
+        "models",
+        "compactions"
+      ],
+      "properties": {
+        "complete": {
+          "type": "boolean"
+        },
+        "agentName": {
+          "type": "string"
+        },
+        "total": {
+          "$ref": "#/definitions/UsageTally"
+        },
+        "models": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ModelUsage"
+          }
+        },
+        "compactions": {
+          "type": "integer"
+        },
+        "contextFill": {
+          "$ref": "#/definitions/ContextFill"
+        },
+        "layout": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ContextLayoutEntry"
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "ConversationIDResult": {
+      "type": "object",
+      "required": [
+        "conversationId"
+      ],
+      "properties": {
+        "conversationId": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    },
+    "SkillRow": {
+      "type": "object",
+      "required": [
+        "name",
+        "description",
+        "services"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "services": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "ListSkillsResult": {
+      "type": "object",
+      "required": [
+        "skills"
+      ],
+      "properties": {
+        "skills": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/SkillRow"
+          }
         }
       },
       "additionalProperties": true
@@ -1823,6 +2595,22 @@
       },
       "additionalProperties": true
     },
+    "DefaultModel": {
+      "type": "object",
+      "required": [
+        "providerId",
+        "modelId"
+      ],
+      "properties": {
+        "providerId": {
+          "type": "string"
+        },
+        "modelId": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    },
     "ListProvidersResult": {
       "type": "object",
       "required": [
@@ -1838,6 +2626,9 @@
           "items": {
             "$ref": "#/definitions/ProviderRow"
           }
+        },
+        "defaultModel": {
+          "$ref": "#/definitions/DefaultModel"
         }
       },
       "additionalProperties": true
