@@ -690,7 +690,8 @@
     {
       "id": "getInlineImages",
       "label": "Read inline email images",
-      "description": "Download same-origin inline attachment images from the explicitly opened conversation. Excludes remote decorative images.",
+      "description": "Download same-origin inline attachment images from one conversation, opening it in the mailbox when needed. Excludes remote decorative images.",
+      "baseUrl": "https://mail.google.com/mail/u/?authuser={accountId}",
       "requireAuth": true,
       "requireApproval": false,
       "inputSchema": {

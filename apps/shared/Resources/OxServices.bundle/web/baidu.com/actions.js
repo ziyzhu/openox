@@ -171,10 +171,17 @@ window.ox.install(({ action }) => {
    if (next.origin !== 'https://www.baidu.com' || next.pathname !== '/s' || next.searchParams.get('wd') !== query) throw new Error('Cursor must be a Baidu search continuation for the same query.');
    url = next;
   }
-  const response = await fetch(url.href, {credentials:'include'});
+  const verification = 'Baidu security verification is required. Open the search page and complete verification manually.';
+  let response;
+  try {
+   response = await fetch(url.href, {credentials:'include', redirect:'manual'});
+  } catch {
+   throw new Error('Baidu search request failed before a response; check the connection and retry.');
+  }
+  if (response.type === 'opaqueredirect' || (response.status >= 300 && response.status < 400) || (response.url && new URL(response.url).hostname !== 'www.baidu.com')) throw new Error(verification);
   if (!response.ok) throw new Error('Baidu search HTTP ' + response.status);
   const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
-  if (new URL(response.url).hostname !== 'www.baidu.com' || /安全验证|security verification/i.test(doc.title)) throw new Error('Baidu security verification is required. Open the search page and complete verification manually.');
+  if (new URL(response.url).hostname !== 'www.baidu.com' || /安全验证|security verification/i.test(doc.title)) throw new Error(verification);
   const root = doc.querySelector('#content_left');
   if (!root) throw new Error('Baidu result markup unavailable; search may be blocked or unready.');
   const clean = value => String(value ?? '').replace(/\s+/g, ' ').trim();

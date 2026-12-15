@@ -1447,11 +1447,11 @@
           },
           "startDate": {
             "type": "string",
-            "pattern": "^[0-9]{8}$"
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
           },
           "endDate": {
             "type": "string",
-            "pattern": "^[0-9]{8}$"
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
           },
           "limit": {
             "type": "integer",
@@ -1522,6 +1522,10 @@
               "string",
               "null"
             ]
+          },
+          "totalMatches": {
+            "type": "integer",
+            "minimum": 0
           },
           "coverage": {
             "type": "string"

@@ -115,6 +115,10 @@ window.ox.install(({ action }) => {
         credentials:()=>{const d=chaseDoc(),username=d.getElementById('userId-input-field-input'),password=d.getElementById('password-input-field-input'),submit=d.getElementById('signin-button'),root=username?.closest('form');return usable(username)&&usable(password)&&usable(submit)&&root?.contains(password)&&root?.contains(submit)?{username,password,submit,root}:null;}
     });
     action('login',{async invoke(input,context){
+        if(!location.pathname.startsWith('/web/auth')){
+            location.assign('https://secure.chase.com/web/auth/dashboard');
+            return null;
+        }
         const step=await chaseLoginStep();
         if(step.kind==='unknown'){
             const data=await fetchBootstrap();
@@ -255,7 +259,8 @@ window.ox.install(({ action }) => {
             const needle = String(merchant ?? "").trim().toLowerCase();
             if (!needle)
                 throw new Error("listAccountTransactionsByMerchant requires merchant");
-            const count = Math.max(1, Math.min(Number(limit) || 100, 100));
+            const resultLimit = Math.max(1, Math.min(Number(limit) || 100, 100));
+            const count = 100;
             const endRaw = endDate ? String(endDate) : fmtDate(new Date());
             const start = startDate ? String(startDate) : (() => {
                 const d = new Date();
@@ -293,7 +298,8 @@ window.ox.install(({ action }) => {
                 cursor = data?.moreRecordsIndicator && data?.paginationContextualText ? String(data.paginationContextualText) : null;
                 if (!activities.length) break;
             } while (cursor && pagesRead < 60);
-            const items = [...matches.values()].sort((a, b) => String(b.date ?? "").localeCompare(String(a.date ?? "")));
+            const sorted = [...matches.values()].sort((a, b) => String(b.date ?? "").localeCompare(String(a.date ?? "")));
+            const items = sorted.slice(0, resultLimit);
             return {
                 merchant,
                 startDate: start,
@@ -302,7 +308,8 @@ window.ox.install(({ action }) => {
                 pagesRead,
                 pages: pages.slice(0, 12),
                 nextCursor: cursor,
-                coverage: cursor ? "Partial: older history remains beyond pagination limit" : "Complete for the requested date range",
+                totalMatches: sorted.length,
+                coverage: cursor ? "Partial: older history remains beyond pagination limit" : sorted.length > items.length ? "Complete for the requested date range; items truncated to limit" : "Complete for the requested date range",
             };
         },
     });
