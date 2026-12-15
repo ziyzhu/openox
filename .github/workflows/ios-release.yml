@@ -115,10 +115,12 @@ jobs:
           set -euo pipefail
           build=(--app "$OX_BUNDLE_IDENTIFIER" --build-number "$BUILD" --platform IOS)
           asc builds test-notes update "${build[@]}" --locale en-US --whats-new "$(git log -1 --format=%s)"
-          if result="$(asc builds add-groups "${build[@]}" --group gamma --submit --confirm 2>&1)"; then
-            echo "$result" | tee -a "$GITHUB_STEP_SUMMARY"
+          asc builds add-groups "${build[@]}" --group gamma | tee -a "$GITHUB_STEP_SUMMARY"
+          build_id="$(asc builds info "${build[@]}" --output json | jq -er .data.id)"
+          if result="$(asc testflight review submit --build-id "$build_id" --confirm 2>&1)"; then
+            echo "$result"
             echo "Submitted build $BUILD to gamma for Beta App Review." >> "$GITHUB_STEP_SUMMARY"
-          elif grep -q "already in beta review" <<< "$result"; then
+          elif grep -qE "already in beta review|already waiting for or in beta app review" <<< "$result"; then
             echo "$result"
             echo "::notice::Build $BUILD assigned to gamma; another build in this version is in Beta App Review, so a later push submits."
             echo "Assigned build $BUILD to gamma; another build in this version is in Beta App Review." >> "$GITHUB_STEP_SUMMARY"
