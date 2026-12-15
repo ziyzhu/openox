@@ -595,6 +595,8 @@ struct QueuedBubble: View {
             }
             Button(action: onCancel) {
                 Text("Cancel")
+                    .font(.system(.subheadline, design: .rounded))
+                    .foregroundStyle(Theme.Colors.onSurfaceMuted)
             }
             .buttonStyle(OxChipButton(filled: false))
             .accessibilityLabel(L10n.string("Cancel queued message", comment: "Accessibility label for the button that cancels a message queued while the agent is working."))
@@ -611,6 +613,8 @@ struct QueuedBubble: View {
     private var editButton: some View {
         Button(action: onEdit) {
             Text("Edit", comment: "Context menu action on a sent message that loads its text back into the composer to edit and regenerate the reply.")
+                .font(.system(.subheadline, design: .rounded))
+                .foregroundStyle(Theme.Colors.onSurfaceMuted)
         }
         .buttonStyle(OxChipButton(filled: false))
         .accessibilityLabel(L10n.string("Edit queued messages", comment: "Action on a message sent while the agent was working; takes back every waiting message and joins them into the composer to edit."))

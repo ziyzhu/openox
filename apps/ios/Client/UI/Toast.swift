@@ -16,6 +16,12 @@ struct Toast: Identifiable, Equatable {
             }
         }
 
+        var systemImage: String {
+            switch self {
+            case .openSettings: "gearshape"
+            }
+        }
+
         @MainActor func perform() {
             switch self {
             case .openSettings:
@@ -55,11 +61,15 @@ struct ToastPill: View {
                     action.perform()
                     onDismiss()
                 } label: {
-                    Text(action.label)
-                        .font(Theme.Fonts.labelMd)
-                        .foregroundStyle(Theme.Colors.primary)
+                    Image(systemName: action.systemImage)
+                        .font(.system(.subheadline, weight: .medium))
+                        .foregroundStyle(Theme.Colors.onSurface)
+                        .frame(width: Theme.Size.chipHeight, height: Theme.Size.chipHeight)
+                        .background(Theme.Colors.surfaceSunken, in: Circle())
+                        .minimumTouchTarget()
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(OxPressedSurfaceButtonStyle())
+                .accessibilityLabel(action.label)
             }
         }
         .alertGlassPill(in: toast.role.shape)
