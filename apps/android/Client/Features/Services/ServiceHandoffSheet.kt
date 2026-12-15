@@ -3,11 +3,11 @@ package ai.openox.ox.client.features.services
 import ai.openox.ox.R
 import ai.openox.ox.client.ui.HostedWebView
 import ai.openox.ox.client.ui.OxSpacing
+import ai.openox.ox.client.ui.SystemBarAppearance
 import ai.openox.ox.diagnostics.OxLog
 import ai.openox.ox.runtime.services.web.BrowserPages
 import ai.openox.ox.runtime.services.web.ServiceHandoffSession
 import ai.openox.ox.runtime.services.web.WebPagePopups
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,21 +23,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.DialogWindowProvider
-import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable
@@ -86,16 +82,3 @@ private fun WebPagePopupWindow(popup: WebPagePopups.Popup, close: () -> Unit) {
     }
 }
 
-@Composable
-internal fun SystemBarAppearance() {
-    val view = LocalView.current
-    val dark = isSystemInDarkTheme()
-    SideEffect {
-        (view.parent as? DialogWindowProvider)?.window?.let { window ->
-            WindowCompat.getInsetsController(window, view).apply {
-                isAppearanceLightStatusBars = !dark
-                isAppearanceLightNavigationBars = !dark
-            }
-        }
-    }
-}
