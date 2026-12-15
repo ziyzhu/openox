@@ -70,7 +70,11 @@ final class ProfileStore {
         let stored = (try? Data(contentsOf: fileURL)).flatMap { try? JSONDecoder().decode([ExternalRecord].self, from: $0) }
         var discovery = Discovery(records: stored ?? known, accessedURLs: accessedURLs)
         var profilesByID: [UUID: Profile] = [:]
-        for profile in ProfileIO.registeredProfiles() + managedProfiles(in: local, location: .local) + managedProfiles(in: ProfileIO.publicProfiles, location: .local) + managedProfiles(in: cloud, location: .iCloud) {
+        let candidates = timed("registered") { ProfileIO.registeredProfiles() }
+            + timed("local") { managedProfiles(in: local, location: .local) }
+            + timed("public") { managedProfiles(in: ProfileIO.publicProfiles, location: .local) }
+            + timed("iCloud") { managedProfiles(in: cloud, location: .iCloud) }
+        for profile in candidates {
             if let existing = profilesByID[profile.id] {
                 guard canonical(existing.url) != canonical(profile.url) else { continue }
                 Log.app.warning("ProfileStore.duplicate id=\(profile.id) first=\(existing.location.rawValue) second=\(profile.location.rawValue) firstFolder=\(existing.url.lastPathComponent) secondFolder=\(profile.url.lastPathComponent)")
@@ -163,6 +167,13 @@ final class ProfileStore {
             Log.app.warning("ProfileStore.bookmark unavailable id=\(record.id)", error: error)
             return nil
         }
+    }
+
+    nonisolated private static func timed(_ source: String, _ body: () -> [Profile]) -> [Profile] {
+        let started = Date()
+        let profiles = body()
+        Log.app.info("ProfileStore.discover source=\(source) profiles=\(profiles.count) ms=\(Int(Date().timeIntervalSince(started) * 1_000))")
+        return profiles
     }
 
     nonisolated private static func managedProfiles(in root: URL?, location: Profile.Location) -> [Profile] {
