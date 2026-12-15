@@ -367,10 +367,7 @@ struct ConversationPage: View {
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 ZStack(alignment: .bottom) {
                     if mountsComposer {
-                        composerDock(
-                            isConversationEmpty: conversation.canChangeRetention && blocks.isEmpty,
-                            floatsTopStrip: floatsTopStrip
-                        )
+                        composerDock(floatsTopStrip: floatsTopStrip)
                         .frame(height: webInputFocused ? 0 : nil, alignment: .bottom)
                         .opacity(webInputFocused ? 0 : 1)
                         .allowsHitTesting(!webInputFocused)
@@ -889,14 +886,8 @@ struct ConversationPage: View {
         return true
     }
 
-    private func composerBlock(
-        isConversationEmpty: Bool,
-        floatsTopStrip: Bool
-    ) -> some View {
-        inputBar(
-            isConversationEmpty: isConversationEmpty,
-            floatsTopStrip: floatsTopStrip
-        )
+    private func composerBlock(floatsTopStrip: Bool) -> some View {
+        inputBar(floatsTopStrip: floatsTopStrip)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
                 guard viewportLayout.measureComposerHeight(height) else { return }
                 scroller.viewportResized()
@@ -1456,10 +1447,7 @@ struct ConversationPage: View {
         Log.ui.info("ConversationUX.content conversation=\(conversation.id) reason=\(reason) range=\(range.lowerBound)..<\(range.upperBound) total=\(total) anchor=\(submissionAnchor?.id.uuidString ?? "none") busy=\(conversation.isBusy)")
     }
 
-    private func inputBar(
-        isConversationEmpty: Bool,
-        floatsTopStrip: Bool
-    ) -> some View {
+    private func inputBar(floatsTopStrip: Bool) -> some View {
         ConversationComposer(
             composer: composer,
             isEditingMessage: editedBlockID != nil,
@@ -1476,8 +1464,6 @@ struct ConversationPage: View {
             fieldFocused: $composerFocused,
             isFieldFocused: composerFocused,
             sessionID: conversation.id,
-            isConversationEmpty: isConversationEmpty,
-            isTemporary: conversation.isTemporary,
             isBusy: conversation.isBusy,
             floatsTopStrip: floatsTopStrip,
             isEmbedded: false,
@@ -1510,11 +1496,8 @@ struct ConversationPage: View {
         }
     }
 
-    private func composerDock(
-        isConversationEmpty: Bool,
-        floatsTopStrip: Bool
-    ) -> some View {
-        composerBlock(isConversationEmpty: isConversationEmpty, floatsTopStrip: floatsTopStrip)
+    private func composerDock(floatsTopStrip: Bool) -> some View {
+        composerBlock(floatsTopStrip: floatsTopStrip)
             .transition(.opacity.animation(Theme.Animation.quick))
             .overlay(alignment: .topTrailing) {
                 ScrollToBottomControl(

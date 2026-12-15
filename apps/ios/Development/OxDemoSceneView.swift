@@ -141,8 +141,6 @@ struct OxDemoSceneView: View {
             fieldFocused: $composerFocused,
             isFieldFocused: composerFocused,
             sessionID: playback.sessionID,
-            isConversationEmpty: false,
-            isTemporary: false,
             isBusy: playback.isStreaming,
             floatsTopStrip: playback.scene != .creative && !playback.attachedServices.isEmpty,
             isEmbedded: playback.scene == .creative,

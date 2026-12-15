@@ -74,8 +74,6 @@ struct ConversationOpeningShell: View {
             fieldFocused: $composerFocused,
             isFieldFocused: false,
             sessionID: meta.id,
-            isConversationEmpty: false,
-            isTemporary: false,
             isBusy: false,
             floatsTopStrip: false,
             isEmbedded: false,

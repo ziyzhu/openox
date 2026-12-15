@@ -190,11 +190,6 @@ struct ConversationComposer: View, Equatable {
         return Theme.Spacing.sm + restingOffset + surfaceTouchInset + floatingOffset
     }
 
-    private struct ImportMemoryOpportunity: Equatable {
-        let sessionID: UUID
-        let isEligible: Bool
-    }
-
     @Bindable var composer: ConversationComposerModel
     let isEditingMessage: Bool
     @Binding var editDraft: AttributedString
@@ -210,8 +205,6 @@ struct ConversationComposer: View, Equatable {
     let fieldFocused: FocusState<Bool>.Binding
     let isFieldFocused: Bool
     let sessionID: UUID
-    let isConversationEmpty: Bool
-    let isTemporary: Bool
     let isBusy: Bool
     let floatsTopStrip: Bool
     let isEmbedded: Bool
@@ -242,10 +235,7 @@ struct ConversationComposer: View, Equatable {
     @State private var composerSelection = AttributedTextSelection()
     @State private var textViewReference = ComposerTextViewReference()
     @State private var editorDraftID: UUID?
-    @State private var hasShownImportMemory = false
     @State private var speechLayout: SpeechLayout?
-    @State private var appState = AppStateStore.shared
-    private var importMemoryIntentDisplays: Int { appState.value.memoryIntentDisplays }
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -262,8 +252,6 @@ struct ConversationComposer: View, Equatable {
             && lhs.repositories == rhs.repositories
             && lhs.isFieldFocused == rhs.isFieldFocused
             && lhs.sessionID == rhs.sessionID
-            && lhs.isConversationEmpty == rhs.isConversationEmpty
-            && lhs.isTemporary == rhs.isTemporary
             && lhs.isBusy == rhs.isBusy
             && lhs.floatsTopStrip == rhs.floatsTopStrip
             && lhs.isEmbedded == rhs.isEmbedded
@@ -315,18 +303,9 @@ struct ConversationComposer: View, Equatable {
                 guard previous.first != "/", current.first == "/" else { return }
                 Skills.shared.refresh()
             }
-            .onChange(of: importMemoryOpportunity, initial: true) { previous, opportunity in
-                if previous.sessionID != opportunity.sessionID { hasShownImportMemory = false }
-                guard opportunity.isEligible, !hasShownImportMemory, importMemoryIntentDisplays < 3 else { return }
-                hasShownImportMemory = true
-                do { try appState.update { $0.memoryIntentDisplays = min(3, $0.memoryIntentDisplays + 1) } }
-                catch { Log.app.error("ConversationComposer.starterCount save failed", error: error) }
-                Log.ui.info("ConversationComposer.importMemoryIntent shown conversation=\(sessionID) display=\(importMemoryIntentDisplays)")
-            }
             .onChange(of: speech.isPresented) { _, isPresented in
                 if !isPresented { speechLayout = nil }
             }
-            .onDisappear { hasShownImportMemory = false }
     }
 
     @ViewBuilder
@@ -431,7 +410,6 @@ struct ConversationComposer: View, Equatable {
 
             VStack(alignment: .leading, spacing: 0) {
                 composerDraftStrip
-                importMemoryStrip
                 if showsSpeechTranscript {
                     HoldToTalkTranscript(
                         draft: composer.draft,
@@ -494,63 +472,6 @@ struct ConversationComposer: View, Equatable {
     private var showsTopStrip: Bool {
         isEditingMessage || !conversationFiles.isEmpty || !attachedServices.isEmpty || !children.isEmpty || !repositories.isEmpty
             || backgroundExecutions?.activeJobs.isEmpty == false
-    }
-
-    private var showsDefaultIntents: Bool {
-        !isEditingMessage
-            && composer.draft.isEmpty
-            && composer.draftAttachments.isEmpty
-            && isConversationEmpty
-            && !isBusy
-            && attachedServices.isEmpty
-            && conversationFiles.isEmpty
-    }
-
-    private var importMemoryOpportunity: ImportMemoryOpportunity {
-        ImportMemoryOpportunity(sessionID: sessionID, isEligible: showsDefaultIntents && !isTemporary)
-    }
-
-    private var showsImportMemoryIntent: Bool {
-        importMemoryOpportunity.isEligible
-            && (hasShownImportMemory || importMemoryIntentDisplays < 3)
-    }
-
-    @ViewBuilder
-    private var importMemoryStrip: some View {
-        if showsImportMemoryIntent {
-            importMemoryButton
-                .padding(.horizontal, Theme.Spacing.md)
-                .padding(.top, Theme.Spacing.xs)
-                .excludesCompactPageSwitch()
-        }
-    }
-
-    private var importMemoryButton: some View {
-        Button {
-            Task { @MainActor in
-                await Skills.shared.waitUntilCurrent()
-                guard let skill = Skills.shared.skill(named: "onboard"), skill.owner == .system else {
-                    Log.ui.error("ConversationComposer.importMemoryIntent unavailable conversation=\(sessionID)")
-                    return
-                }
-                Log.ui.info("ConversationComposer.importMemoryIntent send conversation=\(sessionID)")
-                onSubmitSkill(skill, String(localized: "Import memory to Ox"))
-            }
-        } label: {
-            Text("Import memory to Ox")
-                .font(Theme.Fonts.labelMd)
-                .foregroundStyle(Theme.Colors.onSurfaceMuted)
-                .lineLimit(1)
-                .padding(.horizontal, Theme.Spacing.md)
-                .frame(height: Theme.Size.chipHeight)
-                .overlay {
-                    Capsule().strokeBorder(Theme.Colors.onSurfaceMuted.opacity(0.4), lineWidth: 1)
-                }
-                .contentShape(Capsule())
-        }
-        .buttonStyle(OxPressedSurfaceButtonStyle())
-        .minimumTouchTarget()
-        .accessibilityIdentifier(A11yID.ConversationControls.importMemory)
     }
 
     private var filesAccessibilityLabel: String {

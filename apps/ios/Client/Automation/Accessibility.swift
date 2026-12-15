@@ -209,7 +209,6 @@ nonisolated enum A11yID {
         static let temporaryToggle = "conversation.temporaryToggle"
         static let temporaryEmpty = "conversation.temporaryEmpty"
         static let persistedEmpty = "conversation.persistedEmpty"
-        static let importMemory = "conversation.importMemory"
         static let followIntent = "conversation.followIntent"
         static func modelOption(_ modelId: String) -> String { "conversation.modelOption.\(modelId)" }
         static func modelThinkingLevelOption(_ effort: String) -> String { "conversation.modelThinkingLevelOption.\(effort)" }
