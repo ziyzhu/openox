@@ -3,11 +3,11 @@ import UIKit
 
 enum SelectableTextSelection {
     static var isActive: Bool {
-        SelectableTextView.activeSelection?.selectedRange.length ?? 0 > 0
+        SelectableTextView.visibleSelection != nil
     }
 
     static func dismiss() -> Bool {
-        guard let view = SelectableTextView.activeSelection, view.selectedRange.length > 0 else { return false }
+        guard let view = SelectableTextView.visibleSelection else { return false }
         view.dismissSelection()
         return true
     }
@@ -15,6 +15,16 @@ enum SelectableTextSelection {
 
 private final class SelectableTextView: UITextView {
     fileprivate static weak var activeSelection: SelectableTextView?
+
+    fileprivate static var visibleSelection: SelectableTextView? {
+        guard let view = activeSelection, view.selectedRange.length > 0 else { return nil }
+        guard view.window != nil, view.isFirstResponder else {
+            Log.ui.info("SelectableText.staleSelection chars=\(view.selectedRange.length) attached=\(view.window != nil) focused=\(view.isFirstResponder)")
+            activeSelection = nil
+            return nil
+        }
+        return view
+    }
 
     func dismissSelection() {
         let range = selectedRange
