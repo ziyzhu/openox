@@ -847,7 +847,6 @@ struct ConversationComposer: View, Equatable {
             .foregroundStyle(speech.isPresented ? Theme.Colors.onPrimary : Theme.Colors.onSurface)
             .frame(width: composerButtonSize, height: composerButtonSize)
             .background(speechControlFill, in: Circle())
-            .scaleEffect(!reduceMotion && speech.isRecording ? 1.12 : 1)
             .padding(.leading, 4)
             .padding(.trailing, 6)
             .padding(.vertical, 5)
