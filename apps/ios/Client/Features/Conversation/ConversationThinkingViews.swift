@@ -86,7 +86,8 @@ struct ThinkingRow: View {
     private func startedConversationChip(id: UUID, title: String) -> some View {
         Button { openConversation?(id) } label: {
             HStack(spacing: 6) {
-                Image(systemName: "bubble")
+                Image(systemName: "text.bubble")
+                    .font(Theme.Fonts.caption)
                     .foregroundStyle(Theme.Colors.onSurfaceMuted)
                     .frame(width: 16, height: 20)
                     .accessibilityHidden(true)
@@ -560,7 +561,8 @@ private struct SourceChip: View {
                     .foregroundStyle(Theme.Colors.onSurfaceMuted)
                     .frame(width: 16, height: 20)
             case .conversation:
-                Image(systemName: "bubble")
+                Image(systemName: "text.bubble")
+                    .font(Theme.Fonts.caption)
                     .foregroundStyle(Theme.Colors.onSurfaceMuted)
                     .frame(width: 16, height: 20)
             case .domain(let domain):
