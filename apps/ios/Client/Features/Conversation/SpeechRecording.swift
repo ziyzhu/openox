@@ -73,7 +73,7 @@ final class OnDeviceSpeechRecording {
         try Task.checkCancellation()
         switch await Self.transcriber(for: locale).value {
         case .speech(let supported):
-            let transcriber = SpeechTranscriber(locale: supported, preset: .progressiveTranscription)
+            let transcriber = SpeechTranscriber(locale: supported, transcriptionOptions: [], reportingOptions: [.volatileResults], attributeOptions: [])
             module = transcriber
             resultsTask = transcriptionTask(transcriber.results, onTranscript: onTranscript) { $0.text }
         case .dictation(let supported):
