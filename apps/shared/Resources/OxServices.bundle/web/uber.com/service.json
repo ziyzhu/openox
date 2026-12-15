@@ -1,5 +1,6 @@
 {
   "domain": "uber.com",
+  "auth": [{"type": "code"}, {"type": "provider", "service": "web:accounts.google.com"}],
   "faviconUrl": "https://openox.ai/assets/services/uber.com/favicon.png",
   "name": "Uber",
   "description": "Read Uber rides and prepare live ride options for user review. Never requests or cancels a ride.",

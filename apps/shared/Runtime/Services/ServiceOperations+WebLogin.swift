@@ -8,7 +8,7 @@ extension ServiceOperations {
         case unverified
     }
 
-    private static let automaticLoginSteps = 4
+    private static let automaticLoginSteps = 6
 
     func loginWebService(domain: String, pageID: String?, account: String?, purpose: String) async throws -> JSONValue? {
         let service = try await resolveService(domain)
@@ -37,26 +37,32 @@ extension ServiceOperations {
         return try serviceManager.browserSessions.requirePage(opened.objectValue?["pageId"]?.stringValue ?? "", scopeID: native.id)
     }
 
+    private struct LoginRoute {
+        let service: Service
+        let auth: JSONValue
+        let account: String
+    }
+
     private func runWebLogin(service: Service, page: BrowserSession, account: String?, purpose: String) async throws -> JSONValue {
         if let sessions = try await currentSessions(service: service, page: page, purpose: purpose), !sessions.isEmpty {
             return loginOutcome(.signedIn, service: service, page: page, sessions: sessions, steps: 0, reason: "alreadySignedIn")
         }
-        let saved = try savedAccount(service: service, requested: account)
+        let route = try loginRoute(service: service, requested: account)
         var steps = 0
         var lastScreen: String?
-        if let saved {
+        if let route {
             while steps < Self.automaticLoginSteps {
-                guard let frameID = try await serviceFrame(service: service, page: page) else { break }
-                let screen = try await screenSignature(service: service, page: page)
+                let (target, input) = try await automaticStep(service: service, route: route, page: page)
+                guard let target, let frameID = try await serviceFrame(service: target, page: page) else { break }
+                let screen = try await screenSignature(service: target, page: page)
                 if screen == lastScreen { break }
                 lastScreen = screen
                 do {
-                    _ = try await invokeAction(service: service, actionID: WebSessionContract.loginAction,
-                                               args: loginInput(service: service, account: saved), frameID: frameID, purpose: purpose)
+                    _ = try await invokeAction(service: target, actionID: WebSessionContract.loginAction, args: input, frameID: frameID, purpose: purpose)
                 } catch let error as OxFunctionError where error.code == "permission_denied" {
                     throw error
                 } catch {
-                    Log.service.info("Service.login automatic stopped domain=\(service.domain) step=\(steps)", error: error)
+                    Log.service.info("Service.login automatic stopped domain=\(service.domain) target=\(target.domain) step=\(steps)", error: error)
                     break
                 }
                 steps += 1
@@ -66,18 +72,53 @@ extension ServiceOperations {
                 }
             }
         }
-        Log.service.info("Service.login handoff domain=\(service.domain) page=\(page.logLabel) savedAccount=\(saved != nil) steps=\(steps)")
+        Log.service.info("Service.login handoff domain=\(service.domain) page=\(page.logLabel) route=\(route?.service.domain ?? "none") steps=\(steps)")
         if service.owns(page), page.lastInvocation?.actionID != WebSessionContract.loginAction || page.lastInvocation?.domain != service.domain {
             page.lastInvocation = (UUID(), service.domain, WebSessionContract.loginAction, Date())
         }
-        let presented = try await showBrowserPage(pageID: page.id.uuidString, purpose: purpose)
+        let (presented, captured) = try await presentBrowserPage(pageID: page.id.uuidString, purpose: purpose)
         guard presented.objectValue?["status"]?.stringValue == "completed" else {
             return loginOutcome(.cancelled, service: service, page: page, sessions: [], steps: steps, reason: "cancelled")
         }
         try await settle(page)
         let sessions = try await currentSessions(service: service, page: page, purpose: purpose) ?? []
-        return loginOutcome(sessions.isEmpty ? .unverified : .signedIn, service: service, page: page, sessions: sessions, steps: steps,
-                            reason: sessions.isEmpty ? "stillSignedOut" : "manual")
+        guard !sessions.isEmpty else {
+            return loginOutcome(.unverified, service: service, page: page, sessions: [], steps: steps, reason: "stillSignedOut")
+        }
+        var remember = RememberOutcome.unavailable
+        if let captured { remember = await offerToRemember(captured) }
+        return loginOutcome(.signedIn, service: service, page: page, sessions: sessions, steps: steps, reason: "manual", remember: remember)
+    }
+
+    private func loginRoute(service: Service, requested: String?) throws -> LoginRoute? {
+        let methods = service.definition.manifest.objectValue?["auth"]?.arrayValue ?? []
+        if let saved = try savedAccount(service: service, requested: requested) {
+            let auth = methods.first { $0.objectValue?["type"] == .string("password") } ?? methods.first ?? .null
+            return LoginRoute(service: service, auth: auth, account: saved)
+        }
+        for method in methods where method.objectValue?["type"] == .string("provider") {
+            guard let id = method.objectValue?["service"]?.stringValue,
+                  let provider = serviceManager.service(domain: Secret.domain(of: id)),
+                  WebSessionContract.isEnabled(provider.definition),
+                  let saved = try savedAccount(service: provider, requested: nil) else { continue }
+            Log.service.info("Service.login provider domain=\(service.domain) provider=\(provider.domain)")
+            return LoginRoute(service: provider, auth: method, account: saved)
+        }
+        return nil
+    }
+
+    private func automaticStep(service: Service, route: LoginRoute, page: BrowserSession) async throws -> (Service?, JSONValue) {
+        let host = page.page.url?.host?.lowercased() ?? ""
+        if !service.isServiceHost(host), let other = serviceManager.service(domain: host), other !== service,
+           other === route.service || ServiceWebsiteDataCoordinator.site(for: host) == ServiceWebsiteDataCoordinator.site(for: service.domain),
+           WebSessionContract.isEnabled(other.definition) {
+            return (other, loginInput(service: other, account: route.account, auth: nil))
+        }
+        if !service.isServiceHost(host), try await serviceFrame(service: service, page: page) == nil { return (nil, .null) }
+        if route.service === service {
+            return (service, loginInput(service: service, account: route.account, auth: route.auth))
+        }
+        return (service, .object(["auth": route.auth]))
     }
 
     private func savedAccount(service: Service, requested: String?) throws -> String? {
@@ -94,10 +135,11 @@ extension ServiceOperations {
         return (candidates.first { $0.serviceID == service.definition.actionNamespace } ?? candidates[0]).key
     }
 
-    private func loginInput(service: Service, account: String) -> JSONValue {
+    private func loginInput(service: Service, account: String, auth: JSONValue?) -> JSONValue {
         var input: [String: JSONValue] = ["account": .object([SecretReference.marker: .string(account)])]
-        if let password = service.definition.manifest.objectValue?["auth"]?.arrayValue?.first(where: { $0.objectValue?["type"] == .string("password") }) {
-            input["auth"] = password
+        let methods = service.definition.manifest.objectValue?["auth"]?.arrayValue ?? []
+        if let method = auth.flatMap({ $0 == .null ? nil : $0 }) ?? methods.first(where: { $0.objectValue?["type"] == .string("password") }) ?? methods.first {
+            input["auth"] = method
         }
         return .object(input)
     }
@@ -134,13 +176,15 @@ extension ServiceOperations {
     }
 
     private func loginOutcome(_ outcome: WebLoginOutcome, service: Service, page: BrowserSession, sessions: [JSONValue],
-                              steps: Int, reason: String) -> JSONValue {
-        Log.service.info("Service.login outcome domain=\(service.domain) page=\(page.logLabel) status=\(outcome.rawValue) reason=\(reason) steps=\(steps) sessions=\(sessions.count)")
-        return .object([
+                              steps: Int, reason: String, remember: RememberOutcome? = nil) -> JSONValue {
+        Log.service.info("Service.login outcome domain=\(service.domain) page=\(page.logLabel) status=\(outcome.rawValue) reason=\(reason) steps=\(steps) sessions=\(sessions.count) remember=\(remember?.rawValue ?? "none")")
+        var result: [String: JSONValue] = [
             "status": .string(outcome.rawValue),
             "reason": .string(reason),
             "pageId": .string(page.id.uuidString),
             "sessions": .array(sessions),
-        ])
+        ]
+        if let remember, remember != .unavailable { result["remember"] = .string(remember.rawValue) }
+        return .object(result)
     }
 }

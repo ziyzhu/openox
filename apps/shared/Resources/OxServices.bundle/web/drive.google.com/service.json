@@ -1,5 +1,6 @@
 {
   "domain": "drive.google.com",
+  "auth": [{"type": "provider", "service": "web:accounts.google.com"}],
   "name": "Google Drive",
   "faviconUrl": "https://openox.ai/assets/services/drive.google.com/favicon.png",
   "description": "Account-pinned folder snapshots, guarded folder and UTF-8 text-file creation; preserved rendered search and preview actions. No original-byte download, native export, or atomic filesystem semantics.",

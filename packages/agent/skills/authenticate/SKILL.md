@@ -59,14 +59,16 @@ After access is granted, verify the task's bounded read when one is available. R
 Explain the sign-in, then call `await ox.service.login({ purpose, domain, pageId? })` once, in the same script as the protected work that needs it. Pass an owned pageId to keep an existing tab, cart, or tenant; omit it to start on the service's page. Ox does the rest:
 
 1. Returns at once when listSessions already finds an account.
-2. Fills the saved login for that site when exactly one exists and keeps advancing until the screen stops changing. The user approves a saved login's first use.
-3. Otherwise presents the live page with a Sign in control so the user can finish MFA, captcha, passkeys, provider choices, or manual entry, then verifies with listSessions. After a manual sign-in, Ox may offer to remember the login for the whole site.
+2. Fills the saved login for that site when exactly one exists; otherwise, when the service's `auth` declares a provider such as `web:accounts.google.com` and that provider has a saved login, clicks the provider choice and signs in there. It keeps advancing until the screen stops changing. The user approves a saved login's first use.
+3. Otherwise presents the live page with a Sign in control so the user can finish MFA, captcha, passkeys, provider choices, or manual entry, then verifies with listSessions. After a verified manual sign-in on a password site without a saved login, Ox always offers to remember it for the whole site, prefilled with whatever it captured; the result's `remember` reports the outcome.
 
 | Result | Next step |
 | --- | --- |
 | `signedIn` | Pass the matching `sessions` item as `session` to protected actions and continue the original task. |
 | `cancelled` | Stop dependent work. Do not reopen sign-in unless the user asks. |
 | `unverified` | Report that the site still shows no signed-in account. Offer one more attempt; do not loop. |
+
+`remember: "authUnknown"` means the service declares no `auth` methods, so Ox could not tell whether to offer saving. After the task, repair the service: declare `auth` from the observed sign-in screen as described below. `noPassword` means the service uses only codes, passkeys, or a provider; nothing needed saving.
 
 When inspect lists several saved accounts of type account and the user has not named one, ask with ox.user.choose and pass its key as `account`. When the wrong account is signed in, ask before switching; never sign out or clear website data on your own. Never request passwords, codes, tokens, or API keys in chat, and never collect website credentials with ox.user.input.
 

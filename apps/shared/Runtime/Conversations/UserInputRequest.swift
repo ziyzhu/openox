@@ -131,19 +131,12 @@ final class UserInputRequest: Identifiable, Equatable {
     let body: String
     let fields: [UserInputField]
     let link: UserInputLink?
-    let refusal: String?
     @ObservationIgnored private(set) var submitted: [String: String]?
-    @ObservationIgnored private(set) var refused = false
 
-    init(body: String, fields: [UserInputField], link: UserInputLink? = nil, refusal: String? = nil) {
+    init(body: String, fields: [UserInputField], link: UserInputLink? = nil) {
         self.body = body
         self.fields = fields
         self.link = link
-        self.refusal = refusal
-    }
-
-    func refuse() {
-        refused = true
     }
 
     nonisolated static func == (lhs: UserInputRequest, rhs: UserInputRequest) -> Bool {

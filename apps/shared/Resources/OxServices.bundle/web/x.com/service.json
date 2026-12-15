@@ -1,5 +1,6 @@
 {
   "domain": "x.com",
+  "auth": [{"type": "password"}, {"type": "provider", "service": "web:accounts.google.com"}],
   "name": "X",
   "faviconUrl": "https://openox.ai/assets/services/x.com/favicon.png",
   "description": "The real-time public conversation network. Read accounts, posts, replies, media and video, timelines, Lists, Communities, Spaces, Highlights, Articles, search, trends, bookmarks, likes, followers, mentions, notifications, and private post/account analytics. Also reads your X Money balance and transaction activity. All actions are read-only; private account feeds require sign-in.",

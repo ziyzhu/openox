@@ -614,6 +614,14 @@ final class ServiceOperations {
     }
 
     func showBrowserPage(pageID: String, purpose: String) async throws -> JSONValue {
+        let (result, login) = try await presentBrowserPage(pageID: pageID, purpose: purpose)
+        if let login, login.values["password"] != nil, result.objectValue?["status"]?.stringValue == "completed" {
+            _ = await offerToRemember(login)
+        }
+        return result
+    }
+
+    func presentBrowserPage(pageID: String, purpose: String) async throws -> (JSONValue, LoginCapture.Captured?) {
         let page = try await native.livePage(pageID)
         let service = page.lastInvocation.flatMap { serviceManager.service(domain: $0.domain) } ?? serviceManager.browserService
         guard page.secretAttempt?.holdsValues != true,
@@ -655,13 +663,14 @@ final class ServiceOperations {
         }
         await capture?.remove()
         await browser.finishUserInteraction()
+        var captured: LoginCapture.Captured?
         if let capture {
             Log.service.info("Service.login trace domain=\(service.domain) page=\(page.logLabel) steps=\(capture.steps.count) truncated=\(capture.truncated) outcome=\(outcome.rawValue)")
             if outcome == .completed, lease.isActive, !Task.isCancelled {
                 for (index, step) in capture.steps.enumerated() {
                     Log.service.info("Service.login traceStep domain=\(service.domain) page=\(page.logLabel) index=\(index) step=\(step.jsonString())")
                 }
-                await offerToRemember(capture, service: service)
+                captured = capture.captured(service: service)
             }
         }
         await capture?.discard()
@@ -670,7 +679,7 @@ final class ServiceOperations {
             throw OxFunctionError(code: "page_unavailable", message: "The live page interaction could not be completed.", recovery: "Inspect the preserved page. Do not reopen automatically or repeat a mutation.")
         }
         Log.service.info("Browser.showPage interaction domain=\(service.domain) session=\(page.logLabel) outcome=\(outcome.rawValue)")
-        return .object(["status": .string(outcome.rawValue)])
+        return (.object(["status": .string(outcome.rawValue)]), captured)
     }
 
     func requirePresentablePage(service: Service, page: BrowserSession) async throws {

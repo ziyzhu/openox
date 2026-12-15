@@ -8757,16 +8757,6 @@
         }
       }
     },
-    "Never for This Site" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此网站永不保存"
-          }
-        }
-      }
-    },
     "New API key (optional)" : {
       "comment" : "A placeholder label for a text field where they can enter a custom LLM provider API key.",
       "extractionState" : "stale",

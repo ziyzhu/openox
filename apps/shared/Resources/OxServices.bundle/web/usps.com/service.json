@@ -1,5 +1,6 @@
 {
   "domain": "usps.com",
+  "auth": [{"type": "password"}],
   "name": "USPS Informed Delivery",
   "description": "Start secure Informed Delivery sign-in or enrollment on USPS.",
   "baseUrl": "https://reg.usps.com/informeddelivery/welcome",

@@ -17,6 +17,7 @@ final class LoginCapture: NSObject, WKScriptMessageHandler {
     private weak var owner: Service?
     private(set) var steps: [JSONValue] = []
     private(set) var truncated = false
+    private(set) var passwordHost: String?
     private var flowBytes = 0
 
     func install(on page: BrowserSession, owner: Service, credentials: Bool) async {
@@ -68,6 +69,7 @@ final class LoginCapture: NSObject, WKScriptMessageHandler {
         username = nil
         email = nil
         password = nil
+        passwordHost = nil
         steps = []
     }
 
@@ -101,8 +103,11 @@ final class LoginCapture: NSObject, WKScriptMessageHandler {
               ["page", "focus", "click", "submit"].contains(event),
               let route = body["route"] as? String, route.count <= 256,
               let controls = body["controls"] as? [[String: Any]], controls.count <= 16 else { return }
-        guard steps.count < 64 else { truncated = true; return }
         let origin = message.frameInfo.securityOrigin
+        if passwordHost == nil, controls.contains(where: { $0["kind"] as? String == "password" }) {
+            passwordHost = origin.host.lowercased()
+        }
+        guard steps.count < 64 else { truncated = true; return }
         var fields: [String: JSONValue] = [
             "event": .string(event),
             "origin": .string("https://\(origin.host)\(origin.port == 0 || origin.port == 443 ? "" : ":\(origin.port)")"),
@@ -133,12 +138,19 @@ final class LoginCapture: NSObject, WKScriptMessageHandler {
         return .object(result)
     }
 
-    func credential() -> (owner: String, values: [String: String])? {
-        guard let password else { return nil }
-        let owner = password.host
-        let named = [username, email].compactMap { $0 }.first { Self.sameSite($0.host, owner) }
-        guard let name = named?.text, !name.isEmpty else { return nil }
-        return (owner, ["username": name, "password": password.text])
+    struct Captured {
+        let service: Service
+        let host: String?
+        let values: [String: String]
+    }
+
+    func captured(service: Service) -> Captured {
+        let host = password?.host ?? passwordHost
+        let name = [username, email].compactMap { $0 }.first { value in host.map { Self.sameSite(value.host, $0) } ?? true }
+        var values: [String: String] = [:]
+        if let name, !name.text.isEmpty { values["username"] = name.text }
+        if let password { values["password"] = password.text }
+        return Captured(service: service, host: host, values: values)
     }
 
     private static func sameSite(_ lhs: String, _ rhs: String) -> Bool {
@@ -168,14 +180,15 @@ final class LoginCapture: NSObject, WKScriptMessageHandler {
         const label = (submitter instanceof HTMLInputElement ? submitter.value : submitter?.textContent ?? "")
           .trim().toLowerCase().replace(/\s+/g, " ");
         if (!["sign in", "log in", "login"].includes(label)) return;
-        const inputs = Array.from(form.elements).filter(element => element instanceof HTMLInputElement);
+        const shown = element => !element.matches(":disabled") && element.getClientRects().length && element.value;
+        const inputs = Array.from(form.elements).filter(element => element instanceof HTMLInputElement && shown(element));
         const passwords = inputs.filter(element => element.type === "password");
-        const usernames = inputs.filter(element => ["username", "email"].includes(kind(element)));
+        const tagged = inputs.filter(element => ["username", "email"].includes(kind(element)));
+        const usernames = tagged.length ? tagged : inputs.filter(element => ["text", "email", "tel"].includes(element.type));
         if (passwords.length !== 1 || usernames.length !== 1) return;
         const [password] = passwords;
         const [username] = usernames;
-        if (password.hasAttribute("autocomplete") || [username, password].some(element =>
-          element.matches(":disabled") || !element.getClientRects().length || !element.value)) return;
+        if ((password.getAttribute("autocomplete") || "").toLowerCase().includes("new-password")) return;
         try {
           window.webkit.messageHandlers.oxLoginCapture.postMessage({ kind: "password", value: password.value, username: username.value });
         } catch { stop(); }

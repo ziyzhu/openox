@@ -1,5 +1,6 @@
 {
   "domain": "youtube.com",
+  "auth": [{"type": "provider", "service": "web:accounts.google.com"}],
   "name": "YouTube",
   "description": "Search public videos and read timestamped transcripts from the video transcript panel. Transcript availability depends on the video.",
   "baseUrl": "https://www.youtube.com/",

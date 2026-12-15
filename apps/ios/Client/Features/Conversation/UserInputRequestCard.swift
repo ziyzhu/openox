@@ -71,15 +71,7 @@ struct UserInputForm: View {
             actionButton(link.label, isPrimary: false) { showsLink = true }
                 .accessibilityIdentifier("user-input-link")
         }
-        if let refusal = request.refusal {
-            actionButton(refusal, isPrimary: false) {
-                values.removeAll()
-                request.refuse()
-                onCancel()
-            }
-            .accessibilityIdentifier("user-input-refuse")
-        }
-        actionButton(request.refusal == nil ? String(localized: "Cancel") : String(localized: "Not Now"), isPrimary: false) {
+        actionButton(request.savesSecrets ? String(localized: "Not Now") : String(localized: "Cancel"), isPrimary: false) {
             values.removeAll()
             onCancel()
         }

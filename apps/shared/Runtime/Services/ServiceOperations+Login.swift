@@ -64,18 +64,26 @@ extension ServiceOperations {
         return .object(result)
     }
 
-    func offerToRemember(_ capture: LoginCapture, service: Service) async {
-        guard let rememberSecret else { return }
-        guard let captured = capture.credential() else {
-            Log.service.info("Service.login remember skipped domain=\(service.domain) reason=nothing-captured")
-            return
+    enum RememberOutcome: String {
+        case saved
+        case declined
+        case alreadySaved
+        case noPassword
+        case authUnknown
+        case unavailable
+    }
+
+    func offerToRemember(_ captured: LoginCapture.Captured) async -> RememberOutcome {
+        let service = captured.service
+        guard let rememberSecret else { return .unavailable }
+        let methods = Set((service.definition.manifest.objectValue?["auth"]?.arrayValue ?? []).compactMap { $0.objectValue?["type"]?.stringValue })
+        guard captured.host != nil || methods.contains("password") else {
+            let outcome: RememberOutcome = methods.isEmpty ? .authUnknown : .noPassword
+            Log.service.info("Service.login remember skipped domain=\(service.domain) reason=\(outcome.rawValue)")
+            return outcome
         }
-        let site = ServiceWebsiteDataCoordinator.site(for: captured.owner)
+        let site = ServiceWebsiteDataCoordinator.site(for: captured.host ?? service.domain)
         let owner = "web:\(site)"
-        guard !Secret.isNeverRemembered(owner) else {
-            Log.service.info("Service.login remember skipped domain=\(service.domain) reason=never")
-            return
-        }
         let siteEntries = ((try? Secret.entries()) ?? []).filter {
             $0.type == .account && $0.usePolicy == .reusable && $0.serviceID.map { Secret.sameWebSite($0, owner) } == true
         }
@@ -83,7 +91,11 @@ extension ServiceOperations {
         if let existing, (try? Secret.fields(key: existing.key)) == captured.values {
             try? Secret.setAccess(key: existing.key, consumer: owner, policy: .allow)
             Log.service.info("Service.login remember skipped domain=\(service.domain) reason=unchanged")
-            return
+            return .alreadySaved
+        }
+        if captured.values["password"] == nil, !siteEntries.isEmpty {
+            Log.service.info("Service.login remember skipped domain=\(service.domain) reason=saved site=\(site)")
+            return .alreadySaved
         }
         let key = existing?.key ?? "login.\(site).\(UUID().uuidString.prefix(8).lowercased())"
         let storageOwner = existing?.serviceID ?? owner
@@ -97,15 +109,12 @@ extension ServiceOperations {
                                contentType: .username, storage: .secret(key: key, serviceID: storageOwner)),
                 UserInputField(name: "password", label: String(localized: "Password"), kind: .secure, prefill: captured.values["password"],
                                contentType: .password, storage: .secret(key: key, serviceID: storageOwner)),
-            ],
-            refusal: String(localized: "Never for This Site")
+            ]
         )
+        Log.service.info("Service.login remember offered domain=\(service.domain) site=\(site) username=\(captured.values["username"] != nil) password=\(captured.values["password"] != nil)")
         guard await rememberSecret(request) else {
-            if request.refused {
-                do { try Secret.neverRemember(owner) } catch { Log.service.error("Service.login never-remember", error: error) }
-            }
-            Log.service.info("Service.login remember declined domain=\(service.domain) never=\(request.refused)")
-            return
+            Log.service.info("Service.login remember declined domain=\(service.domain) site=\(site)")
+            return .declined
         }
         do {
             try Secret.setAccess(key: key, consumer: owner, policy: .allow)
@@ -113,5 +122,6 @@ extension ServiceOperations {
         } catch {
             Log.service.error("Service.login remember access", error: error)
         }
+        return .saved
     }
 }

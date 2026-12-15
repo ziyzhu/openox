@@ -50,6 +50,7 @@ nonisolated enum OxServices {
             "reason": .object(["type": .string("string"), "enum": .array(["alreadySignedIn", "automatic", "manual", "cancelled", "stillSignedOut"].map(JSONValue.string))]),
             "pageId": .object(["type": .string("string")]),
             "sessions": .object(["type": .string("array"), "items": WebSessionContract.sessionSchema]),
+            "remember": .object(["type": .string("string"), "enum": .array(["saved", "declined", "alreadySaved", "noPassword", "authUnknown"].map(JSONValue.string))]),
         ]), "required": .array(["status", "reason", "pageId", "sessions"].map(JSONValue.string)), "additionalProperties": .bool(false),
     ])
 

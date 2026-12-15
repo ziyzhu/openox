@@ -1,5 +1,6 @@
 {
   "domain": "www.doordash.com",
+  "auth": [{"type": "password"}, {"type": "provider", "service": "web:accounts.google.com"}],
   "name": "DoorDash",
   "description": "A local delivery marketplace. Discover stores by name in the website-selected public directory, read restaurant menus and item options, read store and retail product details, inspect the active cart, review checkout on DoorDash, and read order history and receipts.",
   "baseUrl": "https://www.doordash.com/home",

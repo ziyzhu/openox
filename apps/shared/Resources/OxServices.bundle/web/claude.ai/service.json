@@ -1,5 +1,6 @@
 {
   "domain": "claude.ai",
+  "auth": [{"type": "code"}, {"type": "provider", "service": "web:accounts.google.com"}],
   "name": "Claude",
   "description": "Chat with Claude using your signed-in website account, read paginated conversation history including image and document metadata, and choose a model. Sending messages requires approval. Continuing chats requires a loaded sidebar entry.",
   "baseUrl": "https://claude.ai/robots.txt",

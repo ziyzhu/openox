@@ -1,5 +1,6 @@
 {
   "domain": "robinhood.com",
+  "auth": [{"type": "password"}],
   "name": "Robinhood Banking",
   "description": "Read-only balances for the brokerage account displayed on Robinhood’s website, with manual sign-in. Separate Robinhood Banking app balances are not supported. No transfers or trading.",
   "baseUrl": "https://robinhood.com/account/investing",
