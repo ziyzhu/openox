@@ -11470,6 +11470,18 @@
         }
       }
     },
+    "Repeats %@ · %@" : {
+      "comment" : "Status of a repeating background execution: its cron schedule, then the current run's status.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重复 %1$@ · %2$@"
+          }
+        }
+      }
+    },
     "Replace everywhere" : {
       "extractionState" : "stale",
       "localizations" : {

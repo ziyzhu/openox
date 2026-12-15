@@ -13,11 +13,15 @@ nonisolated struct BackgroundJob: Identifiable, Equatable, Sendable {
     let purpose: String
     let status: Status
     let runAt: Date
+    let repeatSchedule: String?
     let endedAt: Date?
     let output: String?
     let error: String?
     let truncated: Bool
     let awaitingDelivery: Bool
+    let requestID: String
+
+    var isCancellable: Bool { status.isPending || (repeatSchedule != nil && status == .delivering) }
 
     init?(_ value: JSONValue) {
         guard let fields = value.objectValue, let id = fields["jobId"]?.stringValue, let purpose = fields["purpose"]?.stringValue,
@@ -27,11 +31,13 @@ nonisolated struct BackgroundJob: Identifiable, Equatable, Sendable {
         self.purpose = purpose
         self.status = status
         self.runAt = Date(timeIntervalSince1970: runAt / 1_000)
+        repeatSchedule = fields["repeat"]?.stringValue
         endedAt = fields["endedAt"]?.doubleValue.map { Date(timeIntervalSince1970: $0 / 1_000) }
         output = fields["output"]?.stringValue
         error = fields["error"]?.stringValue
         truncated = fields["truncated"]?.boolValue ?? false
         awaitingDelivery = fields["awaitingDelivery"]?.boolValue ?? false
+        requestID = fields["requestId"]?.stringValue ?? id
     }
 }
 
@@ -41,9 +47,9 @@ final class BackgroundExecutions {
     nonisolated static let followUpEntryKind = "ox.background.followUp"
     nonisolated static let maxOutputBytes = 16 * 1_024
     nonisolated static let maxRunSeconds: TimeInterval = 30 * 60
-    nonisolated static let maxDelayMs = 7 * 24 * 60 * 60 * 1_000
 
     private(set) var jobs: [BackgroundJob] = []
+    @ObservationIgnored private var delivered: Set<String> = []
     @ObservationIgnored private unowned let conversation: Conversation
     @ObservationIgnored private var refreshing: Task<Void, Never>?
     @ObservationIgnored private var refreshAgain = false
@@ -53,16 +59,63 @@ final class BackgroundExecutions {
     }
 
     var activeJobs: [BackgroundJob] { jobs.filter { !$0.status.isTerminal } }
-    var pendingDeliveries: [BackgroundJob] { jobs.filter(\.awaitingDelivery).sorted { ($0.endedAt ?? .distantPast) < ($1.endedAt ?? .distantPast) } }
+    var pendingDeliveries: [BackgroundJob] { jobs.filter { $0.awaitingDelivery && !delivered.contains($0.requestID) }.sorted { ($0.endedAt ?? .distantPast) < ($1.endedAt ?? .distantPast) } }
 
-    func schedule(purpose: String, source: String, delayMs: Int) async throws -> String {
+    struct Scheduled {
+        let jobID: String
+        let runAt: Date
+        let repeatSchedule: String?
+        let until: Date?
+
+        var confirmation: String {
+            let time = { (date: Date) in date.formatted(Date.ISO8601FormatStyle(timeZoneSeparator: .colon, timeZone: .current).year().month().day().time(includingFractionalSeconds: false).timeZone(separator: .colon)) }
+            var text = "Background execution \(jobID) scheduled"
+            if let repeatSchedule {
+                text += " (cron \"\(repeatSchedule)\", next \(time(runAt))\(until.map { ", until \(time($0))" } ?? ""))."
+            } else {
+                text += " for \(time(runAt))."
+            }
+            return text + " Runs that return nothing stay quiet; other outcomes arrive in a later turn of this conversation. Do not wait or poll."
+        }
+    }
+
+    func schedule(purpose: String, source: String, schedule: String) async throws -> Scheduled {
         let route = try await conversation.backgroundRoute()
         let result = try await route.session.runtime.command(.object(["action": .string("backgroundSchedule"), "conversationID": .int(route.conversationID),
-            "purpose": .string(purpose), "source": .string(source), "delayMs": .int(delayMs)]))
-        guard let jobID = result.objectValue?["jobId"]?.stringValue else { throw RuntimeError.bridge("Background execution was not scheduled") }
-        Log.session.info("BackgroundExecutions.schedule conversation=\(conversation.id) job=\(jobID) delayMs=\(delayMs)")
+            "purpose": .string(purpose), "source": .string(source), "schedule": .string(schedule)]))
+        guard let fields = result.objectValue, let jobID = fields["jobId"]?.stringValue, let runAt = fields["runAt"]?.doubleValue else {
+            throw RuntimeError.bridge("Background execution was not scheduled")
+        }
+        let scheduled = Scheduled(jobID: jobID, runAt: Date(timeIntervalSince1970: runAt / 1_000), repeatSchedule: fields["repeat"]?.stringValue,
+            until: fields["until"]?.doubleValue.map { Date(timeIntervalSince1970: $0 / 1_000) })
+        Log.session.info("BackgroundExecutions.schedule conversation=\(conversation.id) job=\(jobID) repeat=\(scheduled.repeatSchedule ?? "none") runAt=\(runAt)")
         refresh()
-        return jobID
+        return scheduled
+    }
+
+    func markDelivered(_ jobID: String) {
+        guard let job = jobs.first(where: { $0.id == jobID }) else { return }
+        delivered.insert(job.requestID)
+    }
+
+    func followUpText(_ jobID: String) async throws -> String {
+        let route = try await conversation.backgroundRoute()
+        let result = try await route.session.runtime.command(.object(["action": .string("backgroundFollowUp"),
+            "conversationID": .int(route.conversationID), "jobId": .string(jobID)]))
+        guard let content = result.objectValue?["content"]?.stringValue else { throw RuntimeError.bridge("Background follow-up is unavailable") }
+        return content
+    }
+
+    func acknowledge(_ jobID: String) async {
+        do {
+            let route = try await conversation.backgroundRoute()
+            _ = try await route.session.runtime.command(.object(["action": .string("backgroundAcknowledge"),
+                "conversationID": .int(route.conversationID), "jobId": .string(jobID)]))
+            Log.session.info("BackgroundExecutions.acknowledge conversation=\(conversation.id) job=\(jobID)")
+        } catch {
+            Log.session.error("BackgroundExecutions.acknowledge failed conversation=\(conversation.id) job=\(jobID)", error: error)
+        }
+        refresh()
     }
 
     func cancel(_ job: BackgroundJob) {

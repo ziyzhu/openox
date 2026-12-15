@@ -119,8 +119,12 @@ extension Conversation {
     func submit(_ input: ConversationInput, submissionID: SubmissionID, configuration: AgentConfiguration, continuing: Bool = false,
                 backgroundJob: String? = nil) async throws -> ConversationRunResult {
         if case .remote(let binding) = agentRoute {
-            guard backgroundJob == nil else { throw RuntimeError.bridge("Background follow-ups require the on-device agent") }
-            return try await submitRemote(input, configuration: configuration, binding: binding, resending: continuing)
+            guard let backgroundJob else { return try await submitRemote(input, configuration: configuration, binding: binding, resending: continuing) }
+            let text = try await backgroundExecutions.followUpText(backgroundJob)
+            let result = try await submitRemote(ConversationInput(text: text, turnState: input.turnState), configuration: configuration,
+                binding: binding, resending: false, background: true)
+            if result.outcome != .aborted { await backgroundExecutions.acknowledge(backgroundJob) }
+            return result
         }
         let content = input.messages.flatMap { message -> [JSONValue] in
             if case .user = message {

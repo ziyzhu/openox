@@ -133,8 +133,9 @@ extension Conversation {
         return order[requested...].first(where: levels.contains) ?? order[..<requested].last(where: levels.contains)
     }
 
-    func submitRemote(_ input: ConversationInput, configuration: AgentConfiguration, binding: RemoteAgentBinding, resending: Bool) async throws -> ConversationRunResult {
-        if !resending { await recordRemoteTurns(.request) }
+    func submitRemote(_ input: ConversationInput, configuration: AgentConfiguration, binding: RemoteAgentBinding, resending: Bool,
+                      background: Bool = false) async throws -> ConversationRunResult {
+        if !resending, !background { await recordRemoteTurns(.request) }
         await receiveAgentEvent(.runStarted(turnID: nil))
         return await runRemote(binding, configuration: configuration, turnState: input.turnState, start: .send(input))
     }
@@ -238,7 +239,7 @@ extension Conversation {
     private func finishRemote(_ result: ConversationRunResult) async -> ConversationRunResult {
         Log.session.info("Conversation.remote finished id=\(id) outcome=\(result.errorMessage ?? "completed")")
         await receiveAgentEvent(.runFinished(result))
-        await recordRemoteTurns(.reply)
+        await recordRemoteTurns(isReviewingBackgroundResult ? .background : .reply)
         return result
     }
 
@@ -255,6 +256,7 @@ extension Conversation {
         let recorded = switch part {
         case .request: [turns[start]]
         case .reply: Array(turns[(start + 1)...])
+        case .background: hasSilentBackgroundTurn ? [] : Array(turns.suffix(1))
         }
         guard !recorded.isEmpty else { return }
         do {
@@ -960,6 +962,7 @@ extension Conversation {
 nonisolated enum RemoteTurnRecord: Sendable {
     case request
     case reply
+    case background
 }
 
 enum RemoteLink: Equatable {

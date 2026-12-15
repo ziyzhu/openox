@@ -6,10 +6,6 @@ extension Conversation {
             throw OxFunctionError(code: "profile_required", message: "execute: Temporary conversations can't schedule background executions.",
                 recovery: "Ask the user to continue in a Profile stored on this device.")
         }
-        if case .remote = agentRoute {
-            throw OxFunctionError(code: "not_supported", message: "execute: Background executions run only with the on-device agent.",
-                recovery: "Run the work in this turn instead.")
-        }
         try await durablePreparation?.value
         guard let route = durableRoute, route.reference != nil else { throw RuntimeError.bridge("Pi conversation is not attached") }
         return route

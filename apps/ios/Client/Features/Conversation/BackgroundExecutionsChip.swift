@@ -80,7 +80,7 @@ private struct BackgroundExecutionRow: View {
                     .foregroundStyle(Theme.Colors.onSurface)
                     .lineLimit(2)
                 Spacer(minLength: Theme.Spacing.sm)
-                if job.status.isPending {
+                if job.isCancellable {
                     Button(role: .destructive) {
                         Log.ui.info("BackgroundExecutions.cancel job=\(job.id) status=\(job.status.rawValue)")
                         onCancel(job)
@@ -122,8 +122,14 @@ private struct BackgroundExecutionRow: View {
     }
 
     private var statusText: String {
+        let status = phaseText
+        guard let schedule = job.repeatSchedule else { return status }
+        return String(localized: "Repeats \(schedule) · \(status)")
+    }
+
+    private var phaseText: String {
         switch job.status {
-        case .scheduled: String(localized: "Scheduled for \(job.runAt.formatted(date: .omitted, time: .shortened))")
+        case .scheduled: String(localized: "Scheduled for \(job.runAt.formatted(date: .abbreviated, time: .shortened))")
         case .running: String(localized: "Running…")
         case .delivering: String(localized: "Waiting to report back")
         case .succeeded: String(localized: "Done")

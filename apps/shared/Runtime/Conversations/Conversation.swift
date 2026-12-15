@@ -761,16 +761,19 @@ final class Conversation: Identifiable {
         if case .background = activeRun?.activeSubmission?.kind { true } else { false }
     }
 
-    private func dropSilentBackgroundTurn() {
-        guard case .agent(let turn, _) = document.turns.last else { return }
-        let visible = turn.steps.contains { step in
+    var hasSilentBackgroundTurn: Bool {
+        guard case .agent(let turn, _) = document.turns.last else { return false }
+        return !turn.steps.contains { step in
             switch step.kind {
             case .text(let text): !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             case .execute, .confirm, .choice: true
             case .reasoning, .contextCompaction, .wire: false
             }
         }
-        guard !visible else { return }
+    }
+
+    private func dropSilentBackgroundTurn() {
+        guard hasSilentBackgroundTurn else { return }
         document.apply(.truncate(beforeTurn: document.turns.count - 1))
         Log.session.info("Conversation.backgroundFollowUp silent id=\(id)")
     }
@@ -2080,7 +2083,10 @@ final class Conversation: Identifiable {
             return
         }
         submissionResult = result
-        if backgroundJob != nil { dropSilentBackgroundTurn() }
+        if let backgroundJob {
+            if result.outcome != .aborted { backgroundExecutions.markDelivered(backgroundJob) }
+            dropSilentBackgroundTurn()
+        }
         let sealedAt = Date()
         let err = result.errorMessage
         let failureKind = result.failureKind
