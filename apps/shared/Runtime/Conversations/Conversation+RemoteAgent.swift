@@ -273,10 +273,11 @@ extension Conversation {
             do {
                 let conversationID = try await openRemote(binding, session: session)
                 try await applyRemoteSelection(client: session.client, conversationID: conversationID)
+                session.reachedAgent()
                 return conversationID
             } catch RemoteAgentError.disconnected(let reason) where session.phase == .running {
                 Log.session.info("Conversation.remote prepare retry id=\(id) attempt=\(attempt) reason=\(LogPrivacy.text(reason, limit: 200))")
-                await session.awaitRetry()
+                guard await session.awaitRetry() else { throw RemoteAgentError.timedOut(reason) }
                 binding = remoteAgent ?? binding
             }
         }
@@ -651,6 +652,7 @@ extension Conversation {
                 if let since { request["since"] = .int(since) }
                 if let messageID = session.undelivered?.objectValue?["messageId"] { request["pendingMessageId"] = messageID }
                 let opened = try await session.client.call("conversations.open", .object(request), timeout: .seconds(15))
+                session.reachedAgent()
                 let fields = opened.objectValue ?? [:]
                 let replay = fields["replay"]?.stringValue ?? "none"
                 let seq = fields["seq"]?.intValue ?? 0
@@ -682,7 +684,10 @@ extension Conversation {
                 return delivered == false || (delivered == nil && verdict == .notDelivered) ? await deliverRemote(session) : nil
             } catch {
                 Log.session.info("Conversation.remote attach retry id=\(id) attempt=\(attempt)", error: error)
-                await session.awaitRetry()
+                guard await session.awaitRetry() else {
+                    setRemoteLink(nil)
+                    return remoteFailure(RemoteAgentError.timedOut(error.localizedDescription))
+                }
             }
         }
         setRemoteLink(nil)
@@ -1002,7 +1007,9 @@ final class RemoteSession {
 
     private(set) var phase = Phase.running
     var acceptsSteer: Bool { phase == .running && conversationID != nil }
+    private static let reconnectLimit: Duration = .seconds(300)
     private var sleeper: Task<Void, Never>?
+    private var unreachableSince: ContinuousClock.Instant?
     private var outcome: ConversationRunResult?
     private var outcomeWaiter: (@Sendable (sending ConversationRunResult) -> Void)?
 
@@ -1041,14 +1048,31 @@ final class RemoteSession {
         work?.cancel()
     }
 
-    func awaitRetry() async {
+    func reachedAgent() { unreachableSince = nil }
+
+    func awaitRetry() async -> Bool {
+        let since = unreachableSince ?? .now
+        unreachableSince = since
+        let remaining = since + Self.reconnectLimit - .now
+        guard remaining > .zero else {
+            Log.session.info("Conversation.remote reconnect gave up conversation=\(conversationID ?? "unsent")")
+            return false
+        }
         let client = client
         let task = Task<Void, Never> {
-            if client.isConnected { try? await Task.sleep(for: RemoteAgentClient.retryInterval) } else { await client.waitUntilOpen() }
+            await withTaskGroup(of: Void.self) { group in
+                group.addTask { @MainActor in
+                    if client.isConnected { try? await Task.sleep(for: RemoteAgentClient.retryInterval) } else { await client.waitUntilOpen() }
+                }
+                group.addTask { try? await Task.sleep(for: remaining) }
+                await group.next()
+                group.cancelAll()
+            }
         }
         sleeper = task
         await task.value
         sleeper = nil
+        return true
     }
 }
 
