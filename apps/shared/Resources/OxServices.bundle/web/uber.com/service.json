@@ -431,6 +431,38 @@
         ],
         "additionalProperties": false
       }
+    },
+    {
+      "id": "getActiveRideStatus",
+      "label": "Read active ride status",
+      "description": "Read the active ride screen, matching or driver information, and pickup instructions without changing or cancelling the ride.",
+      "requireAuth": true,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "statusText": {
+            "type": "string"
+          },
+          "cancelAvailable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "path",
+          "statusText",
+          "cancelAvailable"
+        ],
+        "additionalProperties": false
+      }
     }
   ]
 }

@@ -977,6 +977,273 @@
           }
         }
       }
+    },
+    {
+      "id": "getInboxCoverage",
+      "label": "Inspect inbox coverage",
+      "description": "Compare rendered private chat rows to loaded chat and group model counts without opening chats.",
+      "baseUrl": "https://www.xiaohongshu.com/chat?channel_id=&channel_type=web_engagement_notification_page",
+      "requireAuth": true,
+      "requireApproval": false,
+      "blocking": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "rendered": {
+            "type": "integer"
+          },
+          "modelDirect": {
+            "type": "integer"
+          },
+          "modelGroup": {
+            "type": "integer"
+          },
+          "renderedMatched": {
+            "type": "integer"
+          },
+          "nonRenderedStrangers": {
+            "type": "integer"
+          },
+          "scrollHeight": {
+            "type": "integer"
+          },
+          "clientHeight": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rendered",
+          "modelDirect",
+          "modelGroup",
+          "renderedMatched",
+          "nonRenderedStrangers",
+          "scrollHeight",
+          "clientHeight"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "listDirectedNotifications",
+      "label": "Read directed notifications",
+      "description": "Read comments, replies and mentions from the directed notifications tab; does not like or reply.",
+      "baseUrl": "https://www.xiaohongshu.com/notification",
+      "requireAuth": true,
+      "requireApproval": false,
+      "blocking": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 40
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "actor": {
+                  "type": "string"
+                },
+                "activity": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "timeUnix": {
+                  "type": "integer"
+                },
+                "url": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "actor",
+                "activity",
+                "text",
+                "timeUnix",
+                "url"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "nextCursor": {
+            "type": "null"
+          },
+          "loaded": {
+            "type": "integer"
+          },
+          "hasMore": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor",
+          "loaded",
+          "hasMore"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "listFollowingAccounts",
+      "label": "Read followed accounts",
+      "description": "Read the signed-in account’s Following panel and profile links without changing relationships.",
+      "baseUrl": "https://www.xiaohongshu.com/explore",
+      "requireAuth": true,
+      "requireApproval": false,
+      "blocking": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30,
+            "default": 20
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "relationship": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "relationship",
+                "url"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "nextCursor": {
+            "type": "null"
+          },
+          "profileCount": {
+            "type": "integer"
+          },
+          "loaded": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor",
+          "profileCount",
+          "loaded"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "listDatedProfileNotes",
+      "label": "Read dated profile notes",
+      "description": "Read bounded loaded notes on the exact profile, with publication timestamps when present.",
+      "baseUrl": "https://www.xiaohongshu.com/explore",
+      "requireAuth": true,
+      "requireApproval": false,
+      "blocking": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "profileId": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 15,
+            "default": 5
+          }
+        },
+        "required": [
+          "profileId"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "publishedMillis": {
+                  "type": "integer"
+                },
+                "url": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "title",
+                "publishedMillis",
+                "url"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "nextCursor": {
+            "type": "null"
+          },
+          "loaded": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor",
+          "loaded"
+        ],
+        "additionalProperties": false
+      }
     }
   ],
   "locales": {

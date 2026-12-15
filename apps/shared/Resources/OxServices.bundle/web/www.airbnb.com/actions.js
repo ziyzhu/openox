@@ -99,6 +99,29 @@ const numberFromItems = (items, label) => {
     return Number.isFinite(value) ? value : null;
 };
 window.ox.install(({ action }) => {
+    action('prepareGuestInviteLink', { async invoke() {
+      if (!location.pathname.endsWith('/cotravelers')) throw Error('Open reservation guest management first');
+      const visible = el => !!el.getClientRects().length && !el.closest('[aria-hidden="true"]') && getComputedStyle(el).visibility !== 'hidden';
+      const buttons = name => [...document.querySelectorAll('button')].filter(e => visible(e) && e.innerText.trim() === name);
+      const click = name => { const b=buttons(name); if(b.length!==1) throw Error(name+' unavailable or ambiguous'); b[0].click(); };
+      const wait = async name => { const end=Date.now()+6000; while(Date.now()<end&&!buttons(name).length) await new Promise(r=>setTimeout(r,100)); if(!buttons(name).length) throw Error(name+' did not appear; inspect state before continuing'); };
+      if (!buttons('Copy Link').length) {
+        if (!buttons('Invite').length) { click('Invite guests'); await wait('Invite'); }
+        click('Invite'); await wait('Copy Link');
+      }
+      const control=buttons('Copy Link')[0];
+      let fiber=control[Object.keys(control).find(k=>k.startsWith('__reactFiber'))];
+      for(let i=0;fiber&&i<20;i++,fiber=fiber.return){
+        const links=fiber.memoizedProps?.shareLinks;
+        if(Array.isArray(links)){
+          const sms=links.find(x=>x.channel_name==='sms');
+          if(!sms?.raw_url?.startsWith('https://')) throw Error('Secure SMS invitation link unavailable');
+          return {url:sms.raw_url,title:String(sms.title||''),text:String(sms.body_text||'')};
+        }
+      }
+      throw Error('Structured invitation share payload unavailable');
+    }});
+
     const requestGet = async (operationName, hash, variables) => {
         const params = new URLSearchParams({
             operationName,
@@ -202,8 +225,7 @@ window.ox.install(({ action }) => {
                     if (child && typeof child === 'object') walk(child, visit);
             };
             walk(niobe?.[1], x => { if (typeof x.hasLoggedIn === 'boolean') flags.push(x.hasLoggedIn); });
-            if (flags.length && flags.every(x => x === false)) return [];
-            if (!flags.includes(true)) throw Error('Airbnb login state unavailable');
+            if (flags.length && flags.every(x => x === false)) throw Error('Airbnb identity conflicts with authenticated trip response');
             const hydrated = bootstrap.root?.find(x => x?.[0] === 'JotaiDefaultStoreToken:HydratedState');
             walk(hydrated?.[1], x => { if (typeof x.userId === 'string' && /^\d+$/.test(x.userId)) ids.add(x.userId); });
             if (ids.size !== 1) throw Error('Airbnb current account identity unavailable');
@@ -475,6 +497,83 @@ window.ox.install(({ action }) => {
             if (location.href !== url.href)
                 location.assign(url.href);
             return null;
+        },
+    });
+    action("searchExperiences", {
+        async invoke({ location: place, query, date, cursor, limit = 20 } = {}) {
+            const where = scalarText(place);
+            if (!where)
+                throw new Error("location is required");
+            const slug = where.replace(/\s*,\s*/g, "--").replace(/\s+/g, "-");
+            const params = new URLSearchParams();
+            params.append("refinement_paths[]", "/experiences");
+            params.set("query", where);
+            if (date) {
+                const day = dateValue(date, "date");
+                params.set("checkin", day);
+                params.set("checkout", day);
+                params.set("date_picker_type", "calendar");
+            }
+            if (cursor)
+                params.set("cursor", cursor);
+            const response = await fetch(`${ORIGIN}/s/${encodeURIComponent(slug)}/experiences?${params}`, { credentials: "include" });
+            if (!response.ok)
+                throw new Error(`Airbnb experiences search failed: HTTP ${response.status}`);
+            const doc = new DOMParser().parseFromString(await response.text(), "text/html");
+            const stateNode = doc.querySelector("#data-deferred-state-0");
+            if (!stateNode)
+                throw new Error("Airbnb experiences search returned no data state.");
+            const state = JSON.parse(stateNode.textContent);
+            const search = (() => {
+                let hit = null;
+                const find = (value) => {
+                    if (hit || !value || typeof value !== "object") return;
+                    if (value.experiencesSearch) { hit = value.experiencesSearch; return; }
+                    Object.values(value).forEach(find);
+                };
+                find(state);
+                return hit;
+            })();
+            if (!search)
+                throw new Error("Airbnb experiences search results are unavailable.");
+            const found = [];
+            const seen = new Set();
+            const visit = (value) => {
+                if (!value || typeof value !== "object") return;
+                if (Array.isArray(value)) { value.forEach(visit); return; }
+                if (value.__typename === "ExperienceSearchResult" && value.id) {
+                    const id = String(value.id);
+                    if (!seen.has(id)) { seen.add(id); found.push(value); }
+                    return;
+                }
+                Object.values(value).forEach(visit);
+            };
+            visit(search.results);
+            const needle = scalarText(query).toLowerCase();
+            const words = needle.split(/\s+/).filter(Boolean);
+            const items = found.map((result) => {
+                const listing = result.listing ?? {};
+                const rating = listing.listingRatingStats?.overallRatingStats;
+                const duration = listing.offerings?.publishedOfferings?.edges?.[0]?.node?.durationMinutes;
+                return {
+                    id: String(result.id),
+                    url: `${ORIGIN}/experiences/${encodeURIComponent(String(result.id))}`,
+                    name: scalarText(listing.descriptions?.name?.localizedValue?.localizedStringWithTranslationPreference),
+                    description: scalarText(listing.descriptions?.byline?.localizedValue?.localizedStringWithTranslationPreference),
+                    priceText: scalarText(result.displayPrice?.primaryLine?.accessibilityLabel),
+                    times: result.contextualDateTime ? scalarText(result.contextualDateTime) : null,
+                    durationMinutes: Number.isFinite(Number(duration)) ? Number(duration) : null,
+                    rating: Number.isFinite(Number(rating?.ratingAverage)) ? Number(rating.ratingAverage) : null,
+                    reviewCount: Number.isFinite(Number(rating?.ratingCount)) ? Number(rating.ratingCount) : null,
+                    badges: (result.searchBadges ?? []).flatMap((badge) => badge?.texts ?? []).map(scalarText).filter(Boolean),
+                    imageUrl: result.picture?.poster ? String(result.picture.poster) : null,
+                };
+            }).filter((item) => {
+                const text = `${item.name} ${item.description}`.toLowerCase();
+                return words.every((word) => text.includes(word.replace(/ing$/, "")));
+            }).slice(0, limit);
+            console.log(JSON.stringify({ action: "searchExperiences", results: items.length, scanned: found.length }));
+            return { items, nextCursor: search.results?.paginationInfo?.nextPageCursor ?? null };
         },
     });
     action("searchServices", {

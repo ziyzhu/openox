@@ -3,6 +3,8 @@ async function gql(operationName,query,variables={},path='/graphql') { const r=a
 async function user(){ const d=await gql('CurrentUserRidersWeb','query CurrentUserRidersWeb { currentUser { uuid firstName lastName rating __typename } }',{},location.hostname==='m.uber.com'?'/go/graphql':'/graphql'); if(!d.currentUser||d.currentUser.__typename!=='RVWebCommonUser')throw new Error('Uber session unverified. Sign in to Uber; signed-out response classification is not yet verified.');return d.currentUser; }
 const mapActivity=x=>({title:String(x.title??''),subtitle:x.subtitle??null,description:x.description??null,url:x.cardURL??null});
 window.ox.install(({action})=>{
+action('getActiveRideStatus',{async invoke(){if(!location.pathname.startsWith('/go/'))throw Error('Open active Uber ride screen');const root=document.querySelector('main');if(!root)throw Error('Active ride content not ready');return {path:location.pathname,statusText:document.body.innerText.trim().slice(0,7000),cancelAvailable:[...document.querySelectorAll('button')].some(e=>e.innerText.trim()==='Cancel ride')};}});
+
 action('listSessions',{async invoke(){const u=await user();if(typeof u.uuid!=='string'||!u.uuid)throw new Error('Uber account identity unavailable');const label=[u.firstName,u.lastName].filter(Boolean).join(' ')||'Uber rider';return [{id:u.uuid,label,url:'https://riders.uber.com/trips'}];}});
 action('login',{async invoke(){location.assign('https://m.uber.com/go/login-redirect');return null;}});
 action('getProfile',{async invoke(){const u=await user();const n=u.rating==null?null:Number(u.rating);return {firstName:u.firstName??null,lastName:u.lastName??null,rating:Number.isFinite(n)?n:null};}});

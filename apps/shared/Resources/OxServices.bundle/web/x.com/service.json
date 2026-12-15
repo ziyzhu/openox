@@ -2,7 +2,7 @@
   "domain": "x.com",
   "name": "X",
   "faviconUrl": "https://openox.ai/assets/services/x.com/favicon.png",
-  "description": "The real-time public conversation network. Read accounts, posts, replies, media and video, timelines, Lists, Communities, Spaces, Highlights, Articles, search, trends, bookmarks, likes, followers, mentions, notifications, and private post/account analytics. All actions are read-only; private account feeds require sign-in.",
+  "description": "The real-time public conversation network. Read accounts, posts, replies, media and video, timelines, Lists, Communities, Spaces, Highlights, Articles, search, trends, bookmarks, likes, followers, mentions, notifications, and private post/account analytics. Also reads your X Money balance and transaction activity. All actions are read-only; private account feeds require sign-in.",
   "baseUrl": "https://x.com/home",
   "$defs": {
     "quotedTweet": {
@@ -2075,6 +2075,157 @@
       "defaultArgs": {},
       "requireApproval": false,
       "requireAuth": true
+    },
+    {
+      "id": "getMoneyBalance",
+      "label": "Get X Money balance",
+      "description": "Read the X Money cash balance and APY shown on the Money home screen. Read-only.",
+      "baseUrl": "https://x.com/i/money/balance",
+      "requireAuth": true,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "availableBalance": {
+            "type": "number"
+          },
+          "apyPercent": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "observedAt": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "currency",
+          "availableBalance",
+          "apyPercent",
+          "observedAt",
+          "scope"
+        ]
+      }
+    },
+    {
+      "id": "listMoneyTransactions",
+      "label": "List X Money activity",
+      "description": "List recent X Money transactions, newest first: date, merchant or counterparty, amount, direction, category or status, declined flag, and cashback. Read-only.",
+      "baseUrl": "https://x.com/i/money/transactions",
+      "requireAuth": true,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "default": 50
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "nextCursor",
+          "coverage",
+          "observedAt"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "date",
+                "description",
+                "detail",
+                "amount",
+                "direction",
+                "declined",
+                "cashback",
+                "url"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "date": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "description": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "detail": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "amount": {
+                  "type": "number"
+                },
+                "direction": {
+                  "type": "string",
+                  "enum": [
+                    "in",
+                    "out"
+                  ]
+                },
+                "declined": {
+                  "type": "boolean"
+                },
+                "cashback": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "url": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "coverage": {
+            "type": "string"
+          },
+          "observedAt": {
+            "type": "string"
+          }
+        }
+      }
     }
   ],
   "locales": {

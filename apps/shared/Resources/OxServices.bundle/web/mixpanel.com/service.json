@@ -1,6 +1,7 @@
 {
   "domain": "mixpanel.com",
   "name": "Mixpanel",
+  "auth": [{"type":"provider","service":"web:accounts.google.com"}],
   "description": "A product analytics platform. Browse projects, workspaces, dashboards, saved report results, event definitions, and recent events. Sign-in required. Read-only.",
   "baseUrl": "https://mixpanel.com/home/",
   "$defs": {
@@ -373,7 +374,7 @@
     {
       "id": "login",
       "label": "Log in",
-      "description": "Prepare website login for the user. Completion does not verify authentication.",
+      "description": "Prepare Mixpanel sign-in, including Google. Completion does not verify authentication.",
       "inputSchema": {
         "type": "object",
         "properties": {},

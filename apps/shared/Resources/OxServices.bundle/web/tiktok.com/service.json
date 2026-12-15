@@ -1,10 +1,157 @@
 {
   "domain": "tiktok.com",
   "name": "TikTok",
-  "description": "Read public profiles/videos, verify the current TikTok account, prepare manual sign-in, and read loaded web inbox notifications. Direct-message reading is not yet implemented.",
+  "description": "Search videos, read public profiles/videos, verify the current TikTok account, prepare manual sign-in, and read loaded web inbox notifications. Direct-message reading is not yet implemented.",
   "baseUrl": "https://www.tiktok.com/",
   "faviconUrl": "https://openox.ai/assets/services/tiktok.com/favicon.png",
   "actions": [
+    {
+      "id": "search",
+      "label": "Search",
+      "description": "Search TikTok videos by keyword (Top results). Returns videos with author, caption, plays, likes, comments, shares, saves, and duration; pass nextCursor for more.",
+      "baseUrl": "https://www.tiktok.com/",
+      "requireAuth": false,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 10
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "snippet": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "id": {
+                  "type": "string"
+                },
+                "data": {
+                  "type": "object",
+                  "properties": {
+                    "videoId": {
+                      "type": "string"
+                    },
+                    "author": {
+                      "type": "string"
+                    },
+                    "authorName": {
+                      "type": "string"
+                    },
+                    "verified": {
+                      "type": "boolean"
+                    },
+                    "createTime": {
+                      "type": "integer"
+                    },
+                    "duration": {
+                      "type": "integer"
+                    },
+                    "plays": {
+                      "type": "integer"
+                    },
+                    "likes": {
+                      "type": "integer"
+                    },
+                    "comments": {
+                      "type": "integer"
+                    },
+                    "shares": {
+                      "type": "integer"
+                    },
+                    "saves": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "videoId",
+                    "author",
+                    "authorName",
+                    "verified",
+                    "createTime",
+                    "duration",
+                    "plays",
+                    "likes",
+                    "comments",
+                    "shares",
+                    "saves"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "title",
+                "url",
+                "snippet"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scope": {
+            "type": "string"
+          },
+          "coverage": {
+            "type": "string",
+            "enum": [
+              "complete",
+              "partial",
+              "unknown"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor",
+          "scope",
+          "coverage"
+        ],
+        "additionalProperties": false
+      },
+      "defaultArgs": {
+        "query": "kettlebell swing"
+      }
+    },
     {
       "id": "getProfile",
       "label": "Read creator profile",

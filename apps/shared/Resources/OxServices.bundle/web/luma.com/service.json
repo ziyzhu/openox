@@ -619,8 +619,8 @@
     },
     {
       "id": "submitFreeForm",
-      "label": "Submit free event application",
-      "description": "Fill prepared free event registration fields, submit once, and verify fresh registration state. Requires a prepared dialog.",
+      "label": "Submit free event registration",
+      "description": "Fill prepared free event registration fields, check named agreement boxes, submit once (Register or Request to Join), and verify fresh registration state. Requires a prepared dialog.",
       "requireAuth": true,
       "requireApproval": true,
       "inputSchema": {
@@ -670,6 +670,12 @@
                   "type": "string"
                 }
               }
+            }
+          },
+          "agreements": {
+            "type": "array",
+            "items": {
+              "type": "string"
             }
           }
         }
@@ -852,6 +858,59 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    {
+      "id": "getGuestSummary",
+      "label": "Read event guest count",
+      "description": "Read public guest count and list visibility; hidden zero placeholders are not registrations.",
+      "requireAuth": false,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title",
+          "url",
+          "guestCount",
+          "guestListVisible",
+          "notice"
+        ],
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "guestCount": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "guestListVisible": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "notice": {
+            "type": "string"
           }
         }
       }

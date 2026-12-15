@@ -420,7 +420,7 @@
     {
       "id": "getH1bRankings",
       "label": "H-1B rankings",
-      "description": "Top H-1B sponsors ranked by filings, broken down by company, city, or job title, with filing counts and average salary.",
+      "description": "Top H-1B sponsors ranked by filings, broken down by company, city, or job title, with filing counts and average salary. Currently unavailable: 1Point3Acres retired the H-1B ranking tracker in Dec 2026.",
       "inputSchema": {
         "type": "object",
         "properties": {

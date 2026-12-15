@@ -686,6 +686,61 @@
       },
       "requireApproval": true,
       "requireAuth": true
+    },
+    {
+      "id": "getInlineImages",
+      "label": "Read inline email images",
+      "description": "Download same-origin inline attachment images from the explicitly opened conversation. Excludes remote decorative images.",
+      "requireAuth": true,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "accountId",
+          "id"
+        ],
+        "properties": {
+          "accountId": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "files"
+        ],
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "alt",
+                "mimeType",
+                "base64"
+              ],
+              "properties": {
+                "alt": {
+                  "type": "string"
+                },
+                "mimeType": {
+                  "type": "string"
+                },
+                "base64": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   ],
   "locales": {

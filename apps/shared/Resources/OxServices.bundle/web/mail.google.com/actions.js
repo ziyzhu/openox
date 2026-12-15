@@ -721,6 +721,7 @@ window.ox.install(({ action }) => {
             return listPage({ kind: "search", query: value, cursor }, account.accountId);
         },
     });
+    action("getInlineImages",{async invoke({accountId,id}){await resolveAccount(accountId);const value=normalizeGmailThreadId(id);await waitFor(()=>[...document.querySelectorAll('[data-legacy-thread-id]')].some(e=>e.getAttribute('data-legacy-thread-id')===value)&&document.querySelector('.a3s'),'Requested message body');const images=[...document.querySelectorAll('.a3s img')].filter(e=>{try{return new URL(e.src).origin===ORIGIN}catch{return false}});if(images.length>30)throw Error('Too many inline images');const files=[];for(const e of images){const r=await fetch(e.src,{credentials:'include'});if(!r.ok)throw Error('Inline image HTTP '+r.status);const blob=await r.blob();if(!blob.type.startsWith('image/')||blob.size>10000000)throw Error('Unexpected image response');const base64=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=()=>reject(Error('Image encoding failed'));reader.readAsDataURL(blob);});files.push({alt:e.alt,mimeType:blob.type,base64});}return {files};}});
     action("getThread", {
         async invoke({ accountId, id } = {}) {
             const value = normalizeGmailThreadId(cleanText(id));

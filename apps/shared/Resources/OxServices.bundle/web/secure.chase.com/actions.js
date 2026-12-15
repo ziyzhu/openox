@@ -248,6 +248,64 @@ window.ox.install(({ action }) => {
             };
         },
     });
+    action("listAccountTransactionsByMerchant", {
+        async invoke({ accountId, merchant, startDate, endDate, limit = 100 } = {}) {
+            if (!accountId)
+                throw new Error("listAccountTransactionsByMerchant requires accountId");
+            const needle = String(merchant ?? "").trim().toLowerCase();
+            if (!needle)
+                throw new Error("listAccountTransactionsByMerchant requires merchant");
+            const count = Math.max(1, Math.min(Number(limit) || 100, 100));
+            const endRaw = endDate ? String(endDate) : fmtDate(new Date());
+            const start = startDate ? String(startDate) : (() => {
+                const d = new Date();
+                d.setFullYear(d.getFullYear() - 2);
+                return fmtDate(d);
+            })();
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || !/^\d{4}-\d{2}-\d{2}$/.test(endRaw))
+                throw new Error("startDate and endDate must be YYYY-MM-DD");
+            const matches = new Map();
+            const pages = [];
+            let cursor = null;
+            let pagesRead = 0;
+            do {
+                const params = new URLSearchParams({
+                    "digital-account-identifier": String(accountId),
+                    "provide-available-statement-indicator": "true",
+                    "record-count": String(count),
+                    "sort-order-code": "D",
+                    "sort-key-code": "T",
+                    "account-activity-start-date": start,
+                    "account-activity-end-date": endRaw,
+                });
+                if (cursor)
+                    params.set("pagination-contextual-text", String(cursor));
+                const data = await getJson(`/svc/rr/accounts/secure/gateway/credit-card/transactions/inquiry-maintenance/etu-transactions/v4/accounts/transactions?${params}`);
+                const activities = Array.isArray(data?.activities) ? data.activities : [];
+                pagesRead += 1;
+                const dates = activities.map(a => mapTxn(a).date).filter(Boolean);
+                pages.push({ activities: activities.length, newest: dates[0] ?? null, oldest: dates[dates.length - 1] ?? null });
+                for (const activity of activities) {
+                    const row = mapTxn(activity);
+                    if (String(row.merchantName ?? "").toLowerCase().includes(needle))
+                        matches.set(String(row.id), row);
+                }
+                cursor = data?.moreRecordsIndicator && data?.paginationContextualText ? String(data.paginationContextualText) : null;
+                if (!activities.length) break;
+            } while (cursor && pagesRead < 60);
+            const items = [...matches.values()].sort((a, b) => String(b.date ?? "").localeCompare(String(a.date ?? "")));
+            return {
+                merchant,
+                startDate: start,
+                endDate: endRaw,
+                items,
+                pagesRead,
+                pages: pages.slice(0, 12),
+                nextCursor: cursor,
+                coverage: cursor ? "Partial: older history remains beyond pagination limit" : "Complete for the requested date range",
+            };
+        },
+    });
     action("getRewards", {
         async invoke() {
             const data = await postForm("/svc/rr/accounts/secure/card/rewards/v2/summary/list");

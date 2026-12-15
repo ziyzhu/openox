@@ -491,6 +491,73 @@
   },
   "actions": [
     {
+      "id": "listDeals",
+      "label": "List available deals",
+      "description": "Reads visible store offers and promotion banners on the signed-in Deals page. Bounded snapshot; eligibility and full terms are not checkout-verified.",
+      "baseUrl": "https://www.doordash.com/offers",
+      "requireAuth": true,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 25
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "details": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "name",
+                "details",
+                "url"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "nextCursor": {
+            "type": "null"
+          },
+          "limitations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor",
+          "limitations"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
       "id": "searchStores",
       "label": "Find restaurant stores",
       "description": "Filters the public restaurants-near-me directory by store name. Location context must be website-selected; no address is applied and results do not establish the user’s location. This is a bounded directory snapshot, not marketplace-wide search.",
@@ -586,6 +653,141 @@
       },
       "requireApproval": false,
       "requireAuth": false
+    },
+    {
+      "id": "searchNearbyStores",
+      "label": "Search stores near delivery address",
+      "description": "Searches DoorDash stores and dishes for the signed-in account's currently selected delivery address, like the website search page. Returns ranked first-page store results with rating, distance, ETA, fee, and promotion text. Sponsored placements are flagged. Fees and ETAs are not checkout quotes.",
+      "requireAuth": true,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "query"
+        ],
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 20
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "query",
+          "deliveryAddress",
+          "sourceUrl",
+          "items",
+          "complete",
+          "limitations"
+        ],
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "deliveryAddress": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sourceUrl": {
+            "type": "string"
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "limitations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "storeId",
+                "name",
+                "url",
+                "rating",
+                "ratingCount",
+                "distance",
+                "eta",
+                "deliveryFee",
+                "offers",
+                "sponsored",
+                "summary"
+              ],
+              "properties": {
+                "storeId": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                },
+                "rating": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "ratingCount": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "distance": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "eta": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "deliveryFee": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "offers": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "sponsored": {
+                  "type": "boolean"
+                },
+                "summary": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
     },
     {
       "id": "getRestaurantMenu",

@@ -1,7 +1,7 @@
 {
   "domain": "americanexpress.com",
   "name": "Amex Travel",
-  "description": "Read-only American Express card balances and membership fees, plus Amex Travel profiles, loyalty programs, trips, and flight searches. Sign-in required.",
+  "description": "American Express card balances, payment status and activity, approval-gated card payments, membership fees, plus Amex Travel profiles, loyalty programs, trips, and flight searches. Sign-in required.",
   "baseUrl": "https://www.americanexpress.com/en-us/travel",
   "$defs": {
     "loyalty": {
@@ -1308,6 +1308,75 @@
           "observedAt"
         ],
         "additionalProperties": false
+      }
+    },
+    {
+      "id": "payAmexCardBalance",
+      "label": "Pay card balance",
+      "description": "Pay the full current balance of one Amex card from a linked bank account on the requested date. Verifies the amount and bank on Amex's review screen before submitting and returns the confirmation number. Requires approval.",
+      "baseUrl": "https://global.americanexpress.com/payments/pay",
+      "blocking": true,
+      "requireAuth": true,
+      "requireApproval": true,
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "lastDigits": {
+            "type": "string",
+            "pattern": "^[0-9]{4,5}$"
+          },
+          "fundingLastDigits": {
+            "type": "string",
+            "pattern": "^[0-9]{4}$"
+          },
+          "expectedAmount": {
+            "type": "number",
+            "minimum": 0.01
+          },
+          "paymentDate": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          }
+        },
+        "required": [
+          "lastDigits",
+          "fundingLastDigits",
+          "expectedAmount",
+          "paymentDate"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "card": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "funding": {
+            "type": "string"
+          },
+          "paymentDate": {
+            "type": "string"
+          },
+          "submitted": {
+            "type": "boolean"
+          },
+          "confirmationNumber": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "card",
+          "amount",
+          "funding",
+          "paymentDate",
+          "submitted",
+          "confirmationNumber"
+        ]
       }
     }
   ],

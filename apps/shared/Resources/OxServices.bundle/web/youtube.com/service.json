@@ -5,6 +5,199 @@
   "baseUrl": "https://www.youtube.com/",
   "actions": [
     {
+      "id": "listSubscriptionVideos",
+      "label": "Read subscription videos",
+      "description": "Read recent videos shown on the signed-in YouTube subscriptions feed.",
+      "baseUrl": "https://www.youtube.com/feed/subscriptions",
+      "requireAuth": true,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 120
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                },
+                "channel": {
+                  "type": "string"
+                },
+                "published": {
+                  "type": "string"
+                },
+                "views": {
+                  "type": "string"
+                },
+                "duration": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "title",
+                "url",
+                "channel",
+                "published",
+                "views",
+                "duration"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "search",
+      "label": "Search",
+      "description": "Search YouTube videos by keyword from any YouTube page. Returns ranked videos with channel, views, age, duration, and description snippet; pass nextCursor for more.",
+      "baseUrl": "https://www.youtube.com/",
+      "requireAuth": false,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 10
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "snippet": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "id": {
+                  "type": "string"
+                },
+                "data": {
+                  "type": "object",
+                  "properties": {
+                    "videoId": {
+                      "type": "string"
+                    },
+                    "channel": {
+                      "type": "string"
+                    },
+                    "duration": {
+                      "type": "string"
+                    },
+                    "views": {
+                      "type": "string"
+                    },
+                    "published": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "videoId",
+                    "channel",
+                    "duration",
+                    "views",
+                    "published"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "title",
+                "url",
+                "snippet"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scope": {
+            "type": "string"
+          },
+          "coverage": {
+            "type": "string",
+            "enum": [
+              "complete",
+              "partial",
+              "unknown"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor",
+          "scope",
+          "coverage"
+        ],
+        "additionalProperties": false
+      },
+      "defaultArgs": {
+        "query": "kettlebell swing"
+      }
+    },
+    {
       "id": "searchVideos",
       "label": "Search videos",
       "description": "Search YouTube videos. Returns one source results page and a continuation cursor for more results.",
