@@ -4,7 +4,7 @@ enum class MarkdownListKind { Bullets, Ordered }
 
 data class MarkdownListItem(val text: String, val children: List<MarkdownList>)
 
-data class MarkdownList(val kind: MarkdownListKind, val items: List<MarkdownListItem>)
+data class MarkdownList(val kind: MarkdownListKind, val start: Int, val items: List<MarkdownListItem>)
 
 /** Ox's block-level Markdown model, as iOS MarkdownBlock: the transcript renders and logs these blocks. */
 sealed interface MarkdownBlock {
@@ -133,13 +133,13 @@ sealed interface MarkdownBlock {
 
         private val EMPHASIS_WRAPS = listOf("**", "__", "*", "_")
 
-        private class ListLine(val indentation: Int, val kind: MarkdownListKind, val body: String)
+        private class ListLine(val indentation: Int, val kind: MarkdownListKind, val number: Int, val body: String)
 
         private fun listLine(line: String): ListLine? {
             val indentation = line.takeWhile { it == ' ' || it == '\t' }.sumOf { if (it == '\t') 4 else 1 }
             val trimmed = line.trim(' ', '\t')
-            bulletBody(trimmed)?.let { return ListLine(indentation, MarkdownListKind.Bullets, it) }
-            orderedBody(trimmed)?.let { return ListLine(indentation, MarkdownListKind.Ordered, it) }
+            bulletBody(trimmed)?.let { return ListLine(indentation, MarkdownListKind.Bullets, 1, it) }
+            ordered(trimmed)?.let { (number, body) -> return ListLine(indentation, MarkdownListKind.Ordered, number, body) }
             return null
         }
 
@@ -147,6 +147,7 @@ sealed interface MarkdownBlock {
             val lists = mutableListOf<MarkdownList>()
             while (index[0] < lines.size && lines[index[0]].indentation == indentation) {
                 val kind = lines[index[0]].kind
+                val start = lines[index[0]].number
                 val items = mutableListOf<MarkdownListItem>()
                 while (index[0] < lines.size && lines[index[0]].indentation == indentation && lines[index[0]].kind == kind) {
                     val line = lines[index[0]++]
@@ -154,7 +155,7 @@ sealed interface MarkdownBlock {
                     while (index[0] < lines.size && lines[index[0]].indentation > indentation) children += parseLists(lines, index, lines[index[0]].indentation)
                     items += MarkdownListItem(line.body, children)
                 }
-                lists += MarkdownList(kind, items)
+                lists += MarkdownList(kind, start, items)
             }
             return lists
         }
@@ -177,20 +178,20 @@ sealed interface MarkdownBlock {
             return rest.drop(wrap.length + 1)
         }
 
-        private fun isOrdered(s: String) = orderedBody(s) != null
+        private fun isOrdered(s: String) = ordered(s) != null
 
-        private fun orderedBody(s: String): String? {
+        private fun ordered(s: String): Pair<Int, String>? {
             val wrap = EMPHASIS_WRAPS.firstOrNull { s.startsWith(it) }.orEmpty()
             var t = s.drop(wrap.length)
-            val digits = t.takeWhile { it.isDigit() }
-            if (digits.isEmpty()) return null
+            val digits = t.takeWhile { it in '0'..'9' }
+            if (digits.length !in 1..9) return null
             t = t.drop(digits.length)
             if (t.firstOrNull() != '.') return null
             t = t.drop(1)
             if (!t.startsWith(wrap)) return null
             t = t.drop(wrap.length)
             if (t.firstOrNull() != ' ') return null
-            return t.drop(1)
+            return digits.toInt() to t.drop(1)
         }
 
         /** Plain text for notifications and previews, as iOS MarkdownBlock.plainText. */
@@ -208,7 +209,7 @@ sealed interface MarkdownBlock {
         }
 
         private fun plainLines(list: MarkdownList): List<String> = list.items.flatMapIndexed { index, item ->
-            val marker = if (list.kind == MarkdownListKind.Ordered) "${index + 1}. " else ""
+            val marker = if (list.kind == MarkdownListKind.Ordered) "${list.start + index}. " else ""
             listOf(marker + plainInline(item.text)) + item.children.flatMap(::plainLines)
         }
 

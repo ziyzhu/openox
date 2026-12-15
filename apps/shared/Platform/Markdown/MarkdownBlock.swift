@@ -12,6 +12,7 @@ nonisolated struct MarkdownListItem: Equatable, Sendable {
 
 nonisolated struct MarkdownList: Equatable, Sendable {
     let kind: MarkdownListKind
+    let start: Int
     let items: [MarkdownListItem]
 }
 
@@ -176,6 +177,7 @@ nonisolated enum MarkdownBlock: Equatable, Sendable {
     private struct MarkdownListLine {
         let indentation: Int
         let kind: MarkdownListKind
+        let number: Int
         let body: String
     }
 
@@ -185,10 +187,10 @@ nonisolated enum MarkdownBlock: Equatable, Sendable {
         }
         let trimmed = line.trimmingCharacters(in: .whitespaces)
         if let body = bulletBody(trimmed) {
-            return MarkdownListLine(indentation: indentation, kind: .bullets, body: body)
+            return MarkdownListLine(indentation: indentation, kind: .bullets, number: 1, body: body)
         }
-        if let body = orderedBody(trimmed) {
-            return MarkdownListLine(indentation: indentation, kind: .ordered, body: body)
+        if let (number, body) = ordered(trimmed) {
+            return MarkdownListLine(indentation: indentation, kind: .ordered, number: number, body: body)
         }
         return nil
     }
@@ -201,6 +203,7 @@ nonisolated enum MarkdownBlock: Equatable, Sendable {
         var lists: [MarkdownList] = []
         while index < lines.count, lines[index].indentation == indentation {
             let kind = lines[index].kind
+            let start = lines[index].number
             var items: [MarkdownListItem] = []
             while index < lines.count,
                   lines[index].indentation == indentation,
@@ -213,7 +216,7 @@ nonisolated enum MarkdownBlock: Equatable, Sendable {
                 }
                 items.append(MarkdownListItem(text: line.body, children: children))
             }
-            lists.append(MarkdownList(kind: kind, items: items))
+            lists.append(MarkdownList(kind: kind, start: start, items: items))
         }
         return lists
     }
@@ -248,21 +251,21 @@ nonisolated enum MarkdownBlock: Equatable, Sendable {
         return String(t.dropFirst())
     }
 
-    private static func isOrdered(_ s: String) -> Bool { orderedBody(s) != nil }
+    private static func isOrdered(_ s: String) -> Bool { ordered(s) != nil }
 
-    private static func orderedBody(_ s: String) -> String? {
+    private static func ordered(_ s: String) -> (number: Int, body: String)? {
         var t = Substring(s)
         let wrap = emphasisWraps.first { t.hasPrefix($0) } ?? ""
         t = t.dropFirst(wrap.count)
-        let digits = t.prefix(while: \.isNumber)
-        guard !digits.isEmpty else { return nil }
+        let digits = t.prefix(while: \.isASCII).prefix(while: \.isNumber)
+        guard (1...9).contains(digits.count), let number = Int(digits) else { return nil }
         t = t.dropFirst(digits.count)
         guard t.first == "." else { return nil }
         t = t.dropFirst()
         guard t.hasPrefix(wrap) else { return nil }
         t = t.dropFirst(wrap.count)
         guard t.first == " " else { return nil }
-        return String(t.dropFirst())
+        return (number, String(t.dropFirst()))
     }
 }
 
@@ -304,7 +307,7 @@ nonisolated extension MarkdownBlock {
 
     private static func plainLines(_ list: MarkdownList) -> [String] {
         list.items.enumerated().flatMap { index, item in
-            let marker = list.kind == .ordered ? "\(index + 1). " : ""
+            let marker = list.kind == .ordered ? "\(list.start + index). " : ""
             return [marker + plainInline(item.text)] + item.children.flatMap(plainLines)
         }
     }
