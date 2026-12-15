@@ -1,6 +1,7 @@
 import Foundation
 import WebKit
 import Observation
+import os
 
 @MainActor
 @Observable
@@ -246,6 +247,7 @@ final class Conversation: Identifiable {
     private(set) var hasUnreadResponse = false
     func select() {
         guard !isSelected else { return }
+        Signpost.poi.emitEvent("Conversation open")
         isSelected = true
         serviceManager.setAttachedServices(serviceAttachments.loadedServices, for: id)
         for service in attachedServices {

@@ -1,5 +1,6 @@
 import SwiftUI
 import UserNotifications
+import os
 
 @main
 struct OxApp: App {
@@ -69,6 +70,7 @@ private struct OxApplicationView: View {
     @State private var profileServer: ProfileServer
 
     init() {
+        Signpost.poi.emitEvent("App init")
         let runtime = IOSProfileRuntime.shared
         let access = ConnectionAccess()
         _connectionAccess = State(initialValue: access)
