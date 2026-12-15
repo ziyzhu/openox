@@ -1,5 +1,6 @@
 @preconcurrency import BackgroundTasks
 import Foundation
+import UIKit
 
 protocol ContinuedProcessing: AnyObject {
     var progress: Progress { get }
@@ -18,21 +19,12 @@ final class IOSConversationBackgroundLease: ConversationBackgroundLease {
         let conversationID: UUID
         let title: @MainActor () -> String
         let onExpiration: @MainActor () -> Bool
-        var steps = 0
         var steppedAt: ContinuousClock.Instant?
 
-        static let budget: Int64 = 1_000_000
-        static let halfwaySteps: Int64 = 30
         static let stepInterval = Duration.seconds(1)
-
-        var completed: Int64 {
-            let steps = Int64(steps)
-            return Self.budget * steps / (steps + Self.halfwaySteps)
-        }
 
         mutating func step(at now: ContinuousClock.Instant) -> Bool {
             if let steppedAt, steppedAt.duration(to: now) < Self.stepInterval { return false }
-            steps += 1
             steppedAt = now
             return true
         }
@@ -43,17 +35,29 @@ final class IOSConversationBackgroundLease: ConversationBackgroundLease {
         var awaiting: [RunID: Member] = [:]
         var joined: Set<RunID>
         let submittedAt: Date
+        private(set) var completed: Int64 = 0
 
-        var completed: Int64 {
-            let finished = Int64(joined.count - members.count - awaiting.count) * Member.budget
-            return finished + (members.values.map(\.completed) + awaiting.values.map(\.completed)).reduce(0, +)
-        }
-        var total: Int64 { Int64(joined.count) * Member.budget }
+        static let total: Int64 = 1_000_000
+        static let remainingShare: Int64 = 2_000
+
+        var percent: Int64 { completed * 100 / Self.total }
 
         mutating func step(at now: ContinuousClock.Instant) -> Bool {
-            members.keys.reduce(false) { stepped, runID in members[runID]?.step(at: now) == true || stepped }
+            let stepped = members.keys.reduce(false) { stepped, runID in members[runID]?.step(at: now) == true || stepped }
+            if stepped { advance() }
+            return stepped
         }
-        var percent: Int64 { total == 0 ? 0 : completed * 100 / total }
+
+        mutating func step(runID: RunID, at now: ContinuousClock.Instant) -> Bool {
+            guard members[runID]?.step(at: now) == true else { return false }
+            advance()
+            return true
+        }
+
+        private mutating func advance() {
+            let remaining = Self.total - 1 - completed
+            completed += min(remaining, max(1, remaining / Self.remainingShare))
+        }
 
         var title: String {
             guard members.isEmpty, !awaiting.isEmpty else { return IOSConversationBackgroundLease.title }
@@ -80,7 +84,20 @@ final class IOSConversationBackgroundLease: ConversationBackgroundLease {
     private let identifier = "\(Bundle.main.bundleIdentifier ?? "ai.openox").conversation.lease"
     private let pauseGrace = Duration.seconds(10)
     private let heartbeatInterval = Duration.seconds(3)
+    private let backgroundReportInterval = Duration.seconds(15)
     private var state = State.unregistered
+    private var backgroundObservers: [NSObjectProtocol] = []
+
+    private var stateName: String {
+        switch state {
+        case .unregistered: "unregistered"
+        case .idle: "idle"
+        case .submitted: "submitted"
+        case .running: "running"
+        case .paused: "paused"
+        case .rejected: "rejected"
+        }
+    }
 
     var isHeld: Bool {
         switch state {
@@ -124,7 +141,7 @@ final class IOSConversationBackgroundLease: ConversationBackgroundLease {
 
     func advance(runID: RunID) {
         guard case .running(let task, var crew) = state,
-              crew.members[runID]?.step(at: .now) == true else { return }
+              crew.step(runID: runID, at: .now) else { return }
         state = .running(task, crew)
         present(task, crew)
     }
@@ -203,7 +220,7 @@ final class IOSConversationBackgroundLease: ConversationBackgroundLease {
     }
 
     private func finish(_ task: any ContinuedProcessing, _ crew: Crew) {
-        task.progress.completedUnitCount = crew.total
+        task.progress.completedUnitCount = Crew.total
         task.setTaskCompleted(success: true)
         state = .idle
         Log.session.info("ConversationBackground.finish task=\(identifier) runs=\(crew.joined.count) elapsedMs=\(Self.elapsedMs(since: crew.submittedAt))")
@@ -215,6 +232,34 @@ final class IOSConversationBackgroundLease: ConversationBackgroundLease {
         }
         state = registered ? .idle : .rejected
         if !registered { Log.session.error("ConversationBackground.register rejected task=\(identifier)") }
+        observeApplicationState()
+    }
+
+    private func observeApplicationState() {
+        let center = NotificationCenter.default
+        backgroundObservers = [
+            center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.reportApplicationState("background") }
+            },
+            center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.reportApplicationState("foreground") }
+            },
+        ]
+    }
+
+    private func reportApplicationState(_ transition: String) {
+        Log.session.info("ConversationBackground.app transition=\(transition) state=\(stateName) \(progressReport)")
+    }
+
+    private var progressReport: String {
+        let crew: Crew? = switch state {
+        case .submitted(let crew), .running(_, let crew), .paused(_, let crew, _): crew
+        case .unregistered, .idle, .rejected: nil
+        }
+        guard let crew else { return "members=0" }
+        let remaining = UIApplication.shared.backgroundTimeRemaining
+        let remainingText = remaining == .greatestFiniteMagnitude ? "unlimited" : String(Int(remaining))
+        return "members=\(crew.members.count) awaiting=\(crew.awaiting.count) completed=\(crew.completed) percent=\(crew.percent) elapsedMs=\(Self.elapsedMs(since: crew.submittedAt)) backgroundRemainingS=\(remainingText)"
     }
 
     private func submit(_ crew: Crew, runID: RunID, conversationID: UUID) {
@@ -251,7 +296,8 @@ final class IOSConversationBackgroundLease: ConversationBackgroundLease {
 
     private func start(_ task: any ContinuedProcessing, _ crew: Crew) {
         state = .running(task, crew)
-        task.expirationHandler = { [weak self] in
+        task.expirationHandler = { [weak self, identifier] in
+            Log.session.warning("ConversationBackground.expirationSignal task=\(identifier)")
             Task { @MainActor in self?.expire() }
         }
         present(task, crew)
@@ -260,9 +306,14 @@ final class IOSConversationBackgroundLease: ConversationBackgroundLease {
     }
 
     private func beat(_ task: any ContinuedProcessing) {
-        Task { @MainActor [weak self, heartbeatInterval] in
+        Task { @MainActor [weak self, heartbeatInterval, backgroundReportInterval] in
+            var reportedAt = ContinuousClock.now
             while (try? await Task.sleep(for: heartbeatInterval)) != nil {
                 guard let self else { return }
+                if UIApplication.shared.applicationState == .background, reportedAt.duration(to: .now) >= backgroundReportInterval {
+                    reportedAt = .now
+                    Log.session.info("ConversationBackground.heartbeat state=\(stateName) \(progressReport)")
+                }
                 switch state {
                 case .running(let current, var crew) where current === task:
                     guard crew.step(at: .now) else { continue }
@@ -291,7 +342,7 @@ final class IOSConversationBackgroundLease: ConversationBackgroundLease {
         let interrupted = crew.members.count - surviving
         Log.session.warning("ConversationBackground.expire task=\(identifier) members=\(crew.members.count) interrupted=\(interrupted) runs=\(crew.joined.count) percent=\(crew.percent) elapsedMs=\(Self.elapsedMs(since: crew.submittedAt))")
         guard interrupted > 0 else {
-            task.progress.completedUnitCount = crew.total
+            task.progress.completedUnitCount = Crew.total
             task.setTaskCompleted(success: true)
             return
         }
@@ -301,7 +352,7 @@ final class IOSConversationBackgroundLease: ConversationBackgroundLease {
 
     private func present(_ task: any ContinuedProcessing, _ crew: Crew) {
         task.updateTitle(crew.title, subtitle: crew.subtitle)
-        task.progress.totalUnitCount = crew.total
+        task.progress.totalUnitCount = Crew.total
         task.progress.completedUnitCount = crew.completed
         Log.session.debug("ConversationBackground.present title=\(crew.title) subtitle=\(crew.subtitle) percent=\(crew.percent) members=\(crew.members.count) awaiting=\(crew.awaiting.count)")
     }
