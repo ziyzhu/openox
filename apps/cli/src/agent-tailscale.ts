@@ -13,6 +13,8 @@ export type Publication = { endpoint: string; exited: Promise<number>; stop: () 
 export const HEALTH_NAME = "ox-agent";
 const READY_TIMEOUT_MS = 30_000;
 const COMMAND_TIMEOUT_MS = 5000;
+const TAILNET_WAIT_MS = 300_000;
+const TAILNET_POLL_MS = 1000;
 const LOOPBACK_HOSTS = ["127.0.0.1", "localhost", "[::1]"];
 
 export function admission(headers: Headers, port: number, tailnet: Tailnet | undefined): Admission {
@@ -43,6 +45,21 @@ export async function tailnetIdentity(binary: string): Promise<Tailnet> {
   const login = typeof user.LoginName === "string" ? user.LoginName : "";
   if (!login) throw new Error("Tailscale did not report the user that owns this machine");
   return { name, login };
+}
+
+export async function awaitTailnet(binary: string, limitMs = TAILNET_WAIT_MS): Promise<Tailnet> {
+  const deadline = Date.now() + limitMs;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const tailnet = await tailnetIdentity(binary);
+      if (attempt > 1) agentLog("tailscale.ready", { attempts: attempt });
+      return tailnet;
+    } catch (error) {
+      if (Date.now() >= deadline) throw error;
+      if (attempt === 1) agentLog("tailscale.waiting", { reason: (error as Error).message, limitMs });
+      await Bun.sleep(TAILNET_POLL_MS);
+    }
+  }
 }
 
 export function routesPort(status: JSONObject, port: number): boolean {
