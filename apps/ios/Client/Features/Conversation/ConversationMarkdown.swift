@@ -620,7 +620,7 @@ private struct MarkdownBlockView: View {
             let columns = max(header.count, rows.map(\.count).max() ?? 1)
             let cellWidth = Self.tableCellWidth(forColumns: columns, in: availableWidth)
             ScrollView(.horizontal, showsIndicators: true) {
-                Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: Theme.Spacing.md, verticalSpacing: Theme.Spacing.sm) {
+                Grid(alignment: .topLeading, horizontalSpacing: Theme.Spacing.md, verticalSpacing: Theme.Spacing.sm) {
                     GridRow {
                         ForEach(Array(header.enumerated()), id: \.offset) { _, col in
                             tableCell(col, width: cellWidth, header: true)
