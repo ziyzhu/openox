@@ -41,9 +41,17 @@ nonisolated enum AppAudioSession {
 
     private static func activate(owner: UUID, category: AVAudioSession.Category, mode: AVAudioSession.Mode, options: AVAudioSession.CategoryOptions) throws {
         let session = AVAudioSession.sharedInstance()
-        try session.setCategory(category, mode: mode, options: options)
-        try session.setAllowHapticsAndSystemSoundsDuringRecording(true)
+        let started = ContinuousClock.now
+        let reconfigured = session.category != category || session.mode != mode || session.categoryOptions != options
+        if reconfigured {
+            try session.setCategory(category, mode: mode, options: options)
+        }
+        if !session.allowHapticsAndSystemSoundsDuringRecording {
+            try session.setAllowHapticsAndSystemSoundsDuringRecording(true)
+        }
+        let configured = ContinuousClock.now
         try session.setActive(true)
         activeOwner.withLock { $0 = owner }
+        Log.ui.info("AudioSession.activated owner=\(owner) reconfigured=\(reconfigured) configure=\(started.duration(to: configured)) activate=\(configured.duration(to: .now))")
     }
 }

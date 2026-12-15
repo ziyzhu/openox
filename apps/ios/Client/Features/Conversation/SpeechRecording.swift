@@ -3,6 +3,7 @@ import Accelerate
 import Foundation
 import Speech
 import Synchronization
+import UIKit
 
 @MainActor
 final class OnDeviceSpeechRecording {
@@ -44,13 +45,11 @@ final class OnDeviceSpeechRecording {
         return nil
     }
 
-    private let audioSessionID = UUID()
+    private let id = UUID()
     private var analyzer: SpeechAnalyzer?
     private var module: (any SpeechModule)?
-    private var engine: AVAudioEngine?
     private var audioInput: SpeechAudioInput?
     private var resultsTask: Task<String, Error>?
-    private var audioSessionActive = false
 
     func prepare(
         locale: Locale,
@@ -122,39 +121,27 @@ final class OnDeviceSpeechRecording {
                   let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [module]) else {
                 throw SpeechInputError.unavailable
             }
+            mark("microphone")
+            async let prepared: Void = analyzer.prepareToAnalyze(in: format)
+            let microphone = try await SpeechMicrophone.shared.open(owner: id) { inputFormat in
+                let input = try SpeechAudioInput(format: inputFormat, outputFormat: format) { level in
+                    Task { @MainActor in onLevel(level) }
+                }
+                audioInput = input
+                return input.append
+            }
             mark("prepareToAnalyze")
-            audioSessionActive = true
-            async let audioSession: Void = AppAudioSession.activateRecording(owner: audioSessionID)
-            try await analyzer.prepareToAnalyze(in: format)
-            mark("audioSession")
-            try await audioSession
-            mark("engineSetup")
-            try Task.checkCancellation()
-            let engine = AVAudioEngine()
-            let inputFormat = engine.inputNode.outputFormat(forBus: 0)
-            guard inputFormat.sampleRate > 0, inputFormat.channelCount > 0 else {
-                throw SpeechInputError.microphoneUnavailable
-            }
-            let input = try SpeechAudioInput(format: inputFormat, outputFormat: format) { level in
-                Task { @MainActor in onLevel(level) }
-            }
-            audioInput = input
-            engine.inputNode.installTap(onBus: 0, bufferSize: 1024, format: inputFormat) { buffer, _ in
-                input.append(buffer)
-            }
-            self.engine = engine
+            try await prepared
             mark("analyzerStart")
-            try await analyzer.start(inputSequence: input.stream)
-            mark("engineStart")
             try Task.checkCancellation()
-            engine.prepare()
-            try engine.start()
+            guard let audioInput else { throw SpeechInputError.unavailable }
+            try await analyzer.start(inputSequence: audioInput.stream)
             mark("started")
-            Log.ui.info("SpeechInput.capture started sampleRate=\(inputFormat.sampleRate) channels=\(inputFormat.channelCount) \(phases.joined(separator: " "))")
+            Log.ui.info("SpeechInput.capture started microphone=\(microphone) \(phases.joined(separator: " "))")
         } catch where !(error is CancellationError) {
             let nsError = error as NSError
             Log.ui.error("SpeechInput.start failed step=\(step) domain=\(nsError.domain) code=\(nsError.code) \(phases.joined(separator: " "))", error: error)
-            guard !(error is SpeechInputError), ["audioSession", "engineSetup", "engineStart"].contains(step) else { throw error }
+            guard !(error is SpeechInputError), step == "microphone" else { throw error }
             throw SpeechInputError.microphoneUnavailable
         }
         if let resultsTask {
@@ -167,19 +154,9 @@ final class OnDeviceSpeechRecording {
     }
 
     func stopCapture() {
-        if let engine {
-            let started = ContinuousClock.now
-            engine.stop()
-            engine.inputNode.removeTap(onBus: 0)
-            self.engine = nil
-            Log.ui.info("SpeechInput.capture stopped duration=\(started.duration(to: .now))")
-        }
+        SpeechMicrophone.shared.close(owner: id)
         audioInput?.finish()
         audioInput = nil
-        if audioSessionActive {
-            audioSessionActive = false
-            AppAudioSession.deactivate(owner: audioSessionID, reason: "speechCaptureStopped")
-        }
     }
 
     func finish() async throws -> String {
@@ -217,6 +194,126 @@ final class OnDeviceSpeechRecording {
             }
             return transcript
         }
+    }
+}
+
+@MainActor
+final class SpeechMicrophone {
+    enum Readiness: String {
+        case cold
+        case warm
+    }
+
+    private enum State {
+        case off
+        case capturing(AVAudioEngine, owner: UUID)
+        case warm(AVAudioEngine, cooldown: Task<Void, Never>)
+    }
+
+    static let shared = SpeechMicrophone()
+    private static let warmDuration = Duration.seconds(15)
+
+    private let sessionOwner = UUID()
+    private var state = State.off
+
+    private init() {
+        let center = NotificationCenter.default
+        center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] notification in
+            guard let raw = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+                  AVAudioSession.InterruptionType(rawValue: raw) == .began else { return }
+            MainActor.assumeIsolated { self?.shutdown(reason: "audioInterruption") }
+        }
+        center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.shutdown(reason: "mediaServicesReset") }
+        }
+        center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] notification in
+            guard let raw = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
+                  let reason = AVAudioSession.RouteChangeReason(rawValue: raw),
+                  reason == .newDeviceAvailable || reason == .oldDeviceUnavailable else { return }
+            MainActor.assumeIsolated { self?.shutdown(reason: "routeChange") }
+        }
+        center.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.shutdown(reason: "engineConfigurationChange") }
+        }
+        center.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.shutdown(reason: "resignActive") }
+        }
+    }
+
+    func open(owner: UUID, sink makeSink: (AVAudioFormat) throws -> @Sendable (AVAudioPCMBuffer) -> Void) async throws -> Readiness {
+        let readiness: Readiness = if case .warm = state { .warm } else { .cold }
+        do {
+            try await start(owner: owner, makeSink: makeSink)
+            return readiness
+        } catch where readiness == .warm && !(error is CancellationError) {
+            Log.ui.error("SpeechMicrophone.warmStart failed, retrying cold", error: error)
+            try await start(owner: owner, makeSink: makeSink)
+            return .cold
+        }
+    }
+
+    private func start(owner: UUID, makeSink: (AVAudioFormat) throws -> @Sendable (AVAudioPCMBuffer) -> Void) async throws {
+        let started = ContinuousClock.now
+        let engine: AVAudioEngine
+        let cold: Bool
+        switch state {
+        case .capturing:
+            throw SpeechInputError.microphoneUnavailable
+        case .warm(let warmEngine, let cooldown):
+            cooldown.cancel()
+            engine = warmEngine
+            cold = false
+        case .off:
+            engine = AVAudioEngine()
+            cold = true
+        }
+        state = .capturing(engine, owner: owner)
+        do {
+            if cold {
+                try await AppAudioSession.activateRecording(owner: sessionOwner)
+                guard case .capturing(let current, owner) = state, current === engine else {
+                    try Task.checkCancellation()
+                    throw SpeechInputError.microphoneUnavailable
+                }
+            }
+            let activated = ContinuousClock.now
+            let format = engine.inputNode.outputFormat(forBus: 0)
+            guard format.sampleRate > 0, format.channelCount > 0 else { throw SpeechInputError.microphoneUnavailable }
+            let sink = try makeSink(format)
+            engine.inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in sink(buffer) }
+            if cold { engine.prepare() }
+            try engine.start()
+            Log.ui.info("SpeechMicrophone.opened cold=\(cold) sampleRate=\(format.sampleRate) channels=\(format.channelCount) session=\(started.duration(to: activated)) engine=\(activated.duration(to: .now))")
+        } catch {
+            if case .capturing(let current, owner) = state, current === engine { shutdown(reason: "startFailed") }
+            throw error
+        }
+    }
+
+    func close(owner: UUID) {
+        guard case .capturing(let engine, let current) = state, current == owner else { return }
+        engine.inputNode.removeTap(onBus: 0)
+        engine.pause()
+        state = .warm(engine, cooldown: Task { [weak self] in
+            do { try await Task.sleep(for: Self.warmDuration) } catch { return }
+            self?.shutdown(reason: "idle")
+        })
+    }
+
+    func shutdown(reason: String) {
+        switch state {
+        case .off:
+            return
+        case .capturing(let engine, _):
+            engine.inputNode.removeTap(onBus: 0)
+            engine.stop()
+        case .warm(let engine, let cooldown):
+            cooldown.cancel()
+            engine.stop()
+        }
+        state = .off
+        Log.ui.info("SpeechMicrophone.shutdown reason=\(reason)")
+        AppAudioSession.deactivate(owner: sessionOwner, reason: reason)
     }
 }
 
