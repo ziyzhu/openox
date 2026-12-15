@@ -111,6 +111,8 @@ jobs:
         run: gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/ios-build-$BUILD" -f sha="$GITHUB_SHA"
       - name: Submit to TestFlight gamma
         if: inputs.mode == 'upload'
+        env:
+          ASC_TIMEOUT: 90s
         run: |
           set -euo pipefail
           build=(--app "$OX_BUNDLE_IDENTIFIER" --build-number "$BUILD" --platform IOS)
