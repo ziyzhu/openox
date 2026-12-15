@@ -120,10 +120,10 @@ jobs:
           if result="$(asc testflight review submit --build-id "$build_id" --confirm 2>&1)"; then
             echo "$result"
             echo "Submitted build $BUILD to gamma for Beta App Review." >> "$GITHUB_STEP_SUMMARY"
-          elif grep -qE "already in beta review|already waiting for or in beta app review" <<< "$result"; then
+          elif grep -qE "already in beta review|closed for beta review submission" <<< "$result"; then
             echo "$result"
-            echo "::notice::Build $BUILD assigned to gamma; another build in this version is in Beta App Review, so a later push submits."
-            echo "Assigned build $BUILD to gamma; another build in this version is in Beta App Review." >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice::Build $BUILD assigned to gamma but not submitted: $(grep -m1 -oE 'Another build[^.]*|This version[^.]*' <<< "$result")."
+            echo "Assigned build $BUILD to gamma; Beta App Review not accepting this version now." >> "$GITHUB_STEP_SUMMARY"
           else
             echo "$result"
             exit 1
