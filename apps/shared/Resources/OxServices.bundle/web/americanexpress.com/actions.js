@@ -299,7 +299,7 @@ const loginStep = async () => waitForStep({challenge:()=>document.querySelector(
         const step=await loginStep();
         if(step.kind==='unknown') throw Error('Amex sign-in screen not recognized; automatic login stopped.');
         if(step.kind!=='credentials') return null;
-        if(!input?.account || input.account.serviceID!=='web:americanexpress.com') return null;
+        if(!input?.account) return null;
         if(pageError(step.match.form)) throw Error('Amex sign-in form reports an error; automatic login stopped without retrying.');
         const account=await context.secret(input.account);
         typeInto(step.match.username,account.username);

@@ -107,7 +107,7 @@ action('login', {async invoke(input,context){
 const step=await discordLoginStep();
 if(step.kind==='unknown'&&!input?.account)throw Error('Discord login controls did not become ready; automatic sign-in stopped.');
 if(step.kind!=='credentials')return null;
-if(!input?.account||input.account.serviceID!=='web:discord.com')return null;
+if(!input?.account)return null;
 if(pageError(step.match.form))throw Error('Discord sign-in form reports an error; automatic sign-in stopped without retrying.');
 const account=await context.secret(input.account);
 typeInto(step.match.username,account.username);

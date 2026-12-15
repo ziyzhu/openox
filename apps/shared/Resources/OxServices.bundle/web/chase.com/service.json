@@ -1686,5 +1686,10 @@
       }
     }
   },
-  "faviconUrl": "https://openox.ai/assets/services/chase.com/favicon.png"
+  "faviconUrl": "https://openox.ai/assets/services/chase.com/favicon.png",
+  "auth": [
+    {
+      "type": "password"
+    }
+  ]
 }

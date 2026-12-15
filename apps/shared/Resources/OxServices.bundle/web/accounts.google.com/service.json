@@ -1,6 +1,11 @@
 {
   "domain": "accounts.google.com",
   "faviconUrl": "https://openox.ai/assets/services/google.com/favicon.png",
+  "auth": [
+    {
+      "type": "password"
+    }
+  ],
   "name": "Google Account",
   "description": "Sign in to Google accounts used by Google services and by websites that offer Sign in with Google.",
   "baseUrl": "https://accounts.google.com/robots.txt",

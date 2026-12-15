@@ -1359,5 +1359,10 @@
       }
     }
   },
-  "faviconUrl": "https://openox.ai/assets/services/americanexpress.com/favicon.png"
+  "faviconUrl": "https://openox.ai/assets/services/americanexpress.com/favicon.png",
+  "auth": [
+    {
+      "type": "password"
+    }
+  ]
 }

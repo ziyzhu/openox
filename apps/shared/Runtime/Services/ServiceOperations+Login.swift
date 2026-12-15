@@ -64,51 +64,52 @@ extension ServiceOperations {
         return .object(result)
     }
 
-    private func webLoginService(containing host: String) -> Service? {
-        serviceManager.services.filter {
-            $0.isWebService && WebSessionContract.isEnabled($0.definition)
-                && SecretAttempt.host(host, isWithin: $0.definition.actionNamespace)
-        }.max { $0.domain.count < $1.domain.count }
-    }
-
     func offerToRemember(_ capture: LoginCapture, service: Service) async {
         guard let rememberSecret else { return }
         guard let captured = capture.credential() else {
             Log.service.info("Service.login remember skipped domain=\(service.domain) reason=nothing-captured")
             return
         }
-        let owner = webLoginService(containing: captured.owner)?.definition.actionNamespace ?? "web:\(captured.owner)"
+        let site = ServiceWebsiteDataCoordinator.site(for: captured.owner)
+        let owner = "web:\(site)"
         guard !Secret.isNeverRemembered(owner) else {
             Log.service.info("Service.login remember skipped domain=\(service.domain) reason=never")
             return
         }
-        let consumers = [service.definition.qualifiedActionName(WebSessionContract.loginAction)]
-        let existing = (try? Secret.entries())?.first {
-            $0.type == .account && $0.serviceID == owner && (try? Secret.fields(key: $0.key))?["username"] == captured.values["username"]
+        let siteEntries = ((try? Secret.entries()) ?? []).filter {
+            $0.type == .account && $0.usePolicy == .reusable && $0.serviceID.map { Secret.sameWebSite($0, owner) } == true
         }
+        let existing = siteEntries.first { (try? Secret.fields(key: $0.key))?["username"] == captured.values["username"] }
         if let existing, (try? Secret.fields(key: existing.key)) == captured.values {
-            consumers.forEach { try? Secret.setAccess(key: existing.key, consumer: $0, policy: .allow) }
+            try? Secret.setAccess(key: existing.key, consumer: owner, policy: .allow)
             Log.service.info("Service.login remember skipped domain=\(service.domain) reason=unchanged")
             return
         }
-        let key = existing?.key ?? "login.\(owner.split(separator: ":").last ?? "site").\(UUID().uuidString.prefix(8).lowercased())"
-        let target = Secret.domain(of: owner)
+        let key = existing?.key ?? "login.\(site).\(UUID().uuidString.prefix(8).lowercased())"
+        let storageOwner = existing?.serviceID ?? owner
+        let body = existing == nil
+            ? String(localized: "Remember this login for \(site)?")
+            : String(localized: "Update the saved password for \(captured.values["username"] ?? site) on \(site)?")
         let request = UserInputRequest(
-            body: String(localized: "Remember this login for \(target)? Ox uses it only to sign in there."),
+            body: body,
             fields: [
                 UserInputField(name: "username", label: String(localized: "Username"), kind: .text, prefill: captured.values["username"],
-                               contentType: .username, storage: .secret(key: key, serviceID: owner)),
+                               contentType: .username, storage: .secret(key: key, serviceID: storageOwner)),
                 UserInputField(name: "password", label: String(localized: "Password"), kind: .secure, prefill: captured.values["password"],
-                               contentType: .password, storage: .secret(key: key, serviceID: owner)),
-            ]
+                               contentType: .password, storage: .secret(key: key, serviceID: storageOwner)),
+            ],
+            refusal: String(localized: "Never for This Site")
         )
         guard await rememberSecret(request) else {
-            Log.service.info("Service.login remember declined domain=\(service.domain)")
+            if request.refused {
+                do { try Secret.neverRemember(owner) } catch { Log.service.error("Service.login never-remember", error: error) }
+            }
+            Log.service.info("Service.login remember declined domain=\(service.domain) never=\(request.refused)")
             return
         }
         do {
-            for consumer in consumers { try Secret.setAccess(key: key, consumer: consumer, policy: .allow) }
-            Log.service.info("Service.login remember saved domain=\(service.domain) owner=\(owner) updated=\(existing != nil)")
+            try Secret.setAccess(key: key, consumer: owner, policy: .allow)
+            Log.service.info("Service.login remember saved domain=\(service.domain) owner=\(storageOwner) site=\(site) updated=\(existing != nil)")
         } catch {
             Log.service.error("Service.login remember access", error: error)
         }

@@ -4,6 +4,11 @@
   "description": "Read-only Coinbase account connection. No trading or fund transfers.",
   "baseUrl": "https://www.coinbase.com/",
   "faviconUrl": "https://openox.ai/assets/services/coinbase.com/favicon.png",
+  "auth": [
+    {
+      "type": "password"
+    }
+  ],
   "actions": [
     {
       "id": "listSessions",

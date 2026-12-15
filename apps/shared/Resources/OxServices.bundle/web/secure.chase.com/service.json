@@ -1427,5 +1427,10 @@
       "baseUrl": "https://secure.chase.com/web/auth/dashboard#/dashboard/travel"
     }
   ],
-  "faviconUrl": "https://openox.ai/assets/services/secure.chase.com/favicon.png"
+  "faviconUrl": "https://openox.ai/assets/services/secure.chase.com/favicon.png",
+  "auth": [
+    {
+      "type": "password"
+    }
+  ]
 }

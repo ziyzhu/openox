@@ -973,5 +973,10 @@
       }
     }
   },
-  "faviconUrl": "https://openox.ai/assets/services/instagram.com/favicon.png"
+  "faviconUrl": "https://openox.ai/assets/services/instagram.com/favicon.png",
+  "auth": [
+    {
+      "type": "password"
+    }
+  ]
 }

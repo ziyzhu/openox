@@ -49,7 +49,7 @@ if(input.auth.type!=='password')throw Error('Unsupported USCIS authentication me
 const step=await uscisLoginStep();
 if(step.kind==='unknown')throw Error('USCIS sign-in controls are not ready or this screen needs manual review.');
 if(step.kind!=='credentials')return null;
-if(!input?.account||input.account.serviceID!=='web:uscis.gov')return null;
+if(!input?.account)return null;
 if(pageError(step.match.root))throw Error('USCIS sign-in reports an error; automatic login stopped without retrying.');
 const account=await context.secret(input.account);
 typeInto(step.match.username,account.username);

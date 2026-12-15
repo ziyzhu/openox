@@ -722,5 +722,10 @@
       }
     }
   },
-  "faviconUrl": "https://openox.ai/assets/services/linkedin.com/favicon.png"
+  "faviconUrl": "https://openox.ai/assets/services/linkedin.com/favicon.png",
+  "auth": [
+    {
+      "type": "password"
+    }
+  ]
 }

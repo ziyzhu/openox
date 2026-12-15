@@ -4,6 +4,11 @@
   "description": "Search public Reddit posts and read posts and a bounded comment snapshot. Includes sign-in setup; signed-in account discovery remains unverified.",
   "baseUrl": "https://www.reddit.com/",
   "faviconUrl": "https://openox.ai/assets/services/reddit.com/favicon.png",
+  "auth": [
+    {
+      "type": "password"
+    }
+  ],
   "actions": [
     {
       "id": "listSessions",

@@ -160,7 +160,7 @@ window.ox.install(({ action }) => {
                 step.match.click();
                 return null;
             }
-            if (!input.account || input.account.serviceID !== 'web:news.ycombinator.com') return null;
+            if (!input.account) return null;
             const { form, username, password, submit } = step.match;
             const error = pageError(form);
             if (error) throw new Error('Hacker News sign-in reported: ' + error);

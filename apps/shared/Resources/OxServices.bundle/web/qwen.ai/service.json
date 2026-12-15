@@ -974,5 +974,10 @@
       "additionalProperties": false
     }
   },
-  "faviconUrl": "https://openox.ai/assets/services/qwen.ai/favicon.png"
+  "faviconUrl": "https://openox.ai/assets/services/qwen.ai/favicon.png",
+  "auth": [
+    {
+      "type": "password"
+    }
+  ]
 }

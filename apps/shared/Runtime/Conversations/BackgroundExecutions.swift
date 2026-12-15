@@ -187,6 +187,6 @@ final class BackgroundExecutionBridge: OxFunctionBridge {
     func enableService(_ service: String, repository: String, enabled: Bool, purpose: String) async throws -> JSONValue? { throw unavailable("ox.repository.enable") }
     func disconnectRepository(repository: String, purpose: String) async throws -> JSONValue? { throw unavailable("ox.repository.disconnect") }
     func exportRepository(name: String, services: [String], skills: [String], purpose: String) async throws -> JSONValue? { throw unavailable("ox.repository.export") }
-    func loginService(domain: String, purpose: String) async throws -> JSONValue? { throw unavailable("ox.service.login") }
+    func loginService(domain: String, pageID: String?, account: String?, purpose: String) async throws -> JSONValue? { throw unavailable("ox.service.login") }
     func shareSkill(name: String, purpose: String) async throws -> JSONValue? { throw unavailable("ox.skill.share") }
 }

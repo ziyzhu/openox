@@ -34,6 +34,10 @@ function identifierProblems(schema: unknown, path: string, found: RepositoryProb
 export const baseRepositoryChecks: Record<string, RepositoryCheck> = {
   nonEmptyIdentifiers: ({ services }) => services.flatMap(({ id, manifest }) => manifest.actions.flatMap((action: Action, index: number) =>
     action.id === "listSessions" ? [] : identifierProblems(action.outputSchema, `actions[${index}].outputSchema`, [], id))),
+  webLoginDeclaresMethods: ({ services }) => services.flatMap(({ id, manifest }) =>
+    manifest.kind !== "api" && manifest.actions.some(action => action.id === "login") && !(Array.isArray(manifest.auth) && manifest.auth.length)
+      ? [{ service: id, path: "auth", message: "declare the observed sign-in methods (password, code, passkey, or provider) so ox.service.login can pick one", severity: "warning" as const }]
+      : []),
   authenticatedWritesRequireAuth: ({ services }) => services.flatMap(({ id, manifest }) => {
     if (manifest.kind === "api" || !manifest.actions.some(action => action.id === "listSessions")) return [];
     return manifest.actions.flatMap((action: Action, index: number) => action.requireApproval && !action.requireAuth

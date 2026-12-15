@@ -122,7 +122,7 @@ window.ox.install(({ action }) => {
             throw Error('Chase sign-in screen is not ready; no credentials submitted');
         }
         if(step.kind!=='credentials')return null;
-        if(!input?.account||input.account.serviceID!=='web:secure.chase.com')return null;
+        if(!input?.account)return null;
         if(pageError(step.match.root))throw Error('Chase sign-in form reports an error; stopped without retrying');
         const account=await context.secret(input.account);
         typeInto(step.match.username,account.username);

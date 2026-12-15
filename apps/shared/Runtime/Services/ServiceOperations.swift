@@ -744,19 +744,6 @@ final class ServiceOperations {
         return .object(["completed": .bool(true), "completion": .string(completion), "state": .string(state)])
     }
 
-    func loginService(domain: String, purpose: String) async throws -> JSONValue? {
-        guard !domain.isEmpty else {
-            throw RuntimeError.bridge("Access requests require a non-empty domain")
-        }
-        let service = try await resolveService(domain)
-        guard service.supportsAuthentication else {
-            throw RuntimeError.bridge("\(domain) declares no access handoff")
-        }
-        return try await tracked(Actions.serviceLogin, .object(["domain": .string(domain)]), purpose: purpose) {
-            try await self.requestServiceSetup(service)
-        }
-    }
-
     private func requestServiceSetup(_ service: Service) async throws -> JSONValue {
         await service.checkAccess(policy: .current, reason: .modelLogin)
         if service.auth == .notRequired || service.loginState.isAuthenticated {

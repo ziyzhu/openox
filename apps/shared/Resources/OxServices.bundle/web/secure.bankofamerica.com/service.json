@@ -913,5 +913,10 @@
       "requireApproval": false
     }
   ],
-  "faviconUrl": "https://openox.ai/assets/services/secure.bankofamerica.com/favicon.png"
+  "faviconUrl": "https://openox.ai/assets/services/secure.bankofamerica.com/favicon.png",
+  "auth": [
+    {
+      "type": "password"
+    }
+  ]
 }

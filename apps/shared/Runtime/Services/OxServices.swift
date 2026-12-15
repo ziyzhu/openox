@@ -44,6 +44,15 @@ nonisolated enum OxServices {
         ]), "required": .array(["service", "standardActions", "actions", "secrets"].map(JSONValue.string)), "additionalProperties": .bool(false),
     ])
 
+    static let loginOutputSchema: JSONValue = .object([
+        "type": .string("object"), "properties": .object([
+            "status": .object(["type": .string("string"), "enum": .array(["signedIn", "cancelled", "unverified"].map(JSONValue.string))]),
+            "reason": .object(["type": .string("string"), "enum": .array(["alreadySignedIn", "automatic", "manual", "cancelled", "stillSignedOut"].map(JSONValue.string))]),
+            "pageId": .object(["type": .string("string")]),
+            "sessions": .object(["type": .string("array"), "items": WebSessionContract.sessionSchema]),
+        ]), "required": .array(["status", "reason", "pageId", "sessions"].map(JSONValue.string)), "additionalProperties": .bool(false),
+    ])
+
     static var inventorySchema: JSONValue {
         var schema = snapshotSchema.objectValue!
         var properties = schema["properties"]!.objectValue!
@@ -69,6 +78,19 @@ nonisolated enum OxServices {
                     "description": .string(ModelGuidance.text("ox.service.listAttached")),
                     "inputSchema": .object(["type": .string("object"), "properties": .object([:]), "additionalProperties": .bool(false)]),
                     "outputSchema": .object(["type": .string("array"), "items": snapshotSchema]),
+                ])),
+                ("ox.service.login", .object([
+                    "description": .string(ModelGuidance.text("ox.service.login")),
+                    "inputSchema": .object([
+                        "type": .string("object"),
+                        "properties": .object([
+                            "domain": .object(["type": .string("string"), "minLength": .int(1), "maxLength": .int(500)]),
+                            "pageId": .object(["type": .string("string"), "minLength": .int(1), "maxLength": .int(100)]),
+                            "account": .object(["type": .string("string"), "minLength": .int(1), "maxLength": .int(128)]),
+                        ]),
+                        "required": .array([.string("domain")]), "additionalProperties": .bool(false),
+                    ]),
+                    "outputSchema": loginOutputSchema,
                 ])),
                 ("ox.service.attach", .object([
                     "description": .string(ModelGuidance.text("ox.service.attach")),
@@ -251,6 +273,15 @@ nonisolated enum OxServices {
             }
             ctx.setObject(inspectBlock as AnyObject, forKeyedSubscript: "__nativeServiceInspect" as NSString)
 
+            let loginBlock: @convention(block) (JSValue, JSValue) -> JSValue = { optionsValue, purposeValue in
+                let fields = jsValueToJSON(optionsValue)?.objectValue ?? [:]
+                return env.call(suspendingTimeout: true) {
+                    try await $0.loginService(domain: fields["domain"]?.stringValue ?? "", pageID: fields["pageId"]?.stringValue,
+                                              account: fields["account"]?.stringValue, purpose: purposeValue.toString()!)
+                }
+            }
+            ctx.setObject(loginBlock as AnyObject, forKeyedSubscript: "__nativeServiceLogin" as NSString)
+
             let validateBlock: @convention(block) (String, JSValue) -> JSValue = { domain, purposeValue in
                 env.call { try await $0.validateService(domain: domain, purpose: purposeValue.toString()!) }
             }
@@ -284,6 +315,7 @@ nonisolated enum OxServices {
           listAttached: (value) => { const options = __oxOptions(value, 'ox.service.listAttached'); return __nativeServiceListAttached(String(options.purpose)); },
           list: (value) => { const options = __oxOptions(value, 'ox.service.list'); return __nativeServiceList(options.kind == null ? null : String(options.kind), String(options.purpose)); },
           inspect: (value) => { const options = __oxOptions(value, 'ox.service.inspect'); return __nativeServiceInspect(String(options.domain), options.cursor ?? null, String(options.purpose)); },
+          login: (value) => { const options = __oxOptions(value, 'ox.service.login'); return __nativeServiceLogin(options, String(options.purpose)); },
           validate: (value) => { const options = __oxOptions(value, 'ox.service.validate'); return __nativeServiceValidate(String(options.domain), String(options.purpose)); },
           create: (value) => { const options = __oxOptions(value, 'ox.service.create'); return __nativeServiceCreate(options, String(options.purpose)); },
           update: (value) => { const options = __oxOptions(value, 'ox.service.update'); return __nativeServiceUpdate(options, String(options.purpose)); },

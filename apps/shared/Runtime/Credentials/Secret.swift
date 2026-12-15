@@ -58,7 +58,7 @@ nonisolated struct SecretEntry: Codable, Sendable {
     func isAssociated(with namespace: String) -> Bool {
         serviceID == namespace || (access ?? []).contains {
             $0.consumer == namespace || $0.consumer.hasPrefix("\(namespace):")
-        }
+        } || (type == .account && serviceID.map { Secret.sameWebSite($0, namespace) } == true)
     }
 }
 
@@ -227,6 +227,16 @@ nonisolated enum Secret {
 
     static func domain(of serviceID: String) -> String {
         serviceID.split(separator: ":", maxSplits: 1).last.map(String.init) ?? serviceID
+    }
+
+    static func webSite(of serviceID: String) -> String? {
+        guard serviceID.hasPrefix("web:") else { return nil }
+        return ServiceWebsiteDataCoordinator.site(for: domain(of: serviceID))
+    }
+
+    static func sameWebSite(_ lhs: String, _ rhs: String) -> Bool {
+        guard let site = webSite(of: lhs) else { return false }
+        return site == webSite(of: rhs)
     }
 
     static func displayName(type: SecretType, serviceID: String?, key: String, values: [String: String]) -> String {

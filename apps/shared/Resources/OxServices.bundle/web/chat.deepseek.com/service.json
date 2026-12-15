@@ -575,5 +575,10 @@
       "additionalProperties": false
     }
   },
-  "faviconUrl": "https://openox.ai/assets/services/chat.deepseek.com/favicon.png"
+  "faviconUrl": "https://openox.ai/assets/services/chat.deepseek.com/favicon.png",
+  "auth": [
+    {
+      "type": "password"
+    }
+  ]
 }

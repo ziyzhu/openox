@@ -2310,18 +2310,18 @@
         }
       }
     },
-    "Allow %@ to use the saved secret %@?\nOnly the service that owns it can read it, on its own domain. It never enters the conversation." : {
+    "Allow %@ to use the saved login %@?\nOx fills it in only on that website. It never enters the conversation." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Allow %1$@ to use the saved secret %2$@?\nOnly the service that owns it can read it, on its own domain. It never enters the conversation."
+            "value" : "Allow %1$@ to use the saved login %2$@?\nOx fills it in only on that website. It never enters the conversation."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "允许 %1$@ 使用已保存的凭据 %2$@ 吗？\n只有拥有此凭据的服务才能在其自身域名下读取它。凭据不会进入对话。"
+            "value" : "允许 %1$@ 使用已保存的登录信息 %2$@ 吗？\nOx 只会在该网站上自动填写。它不会进入对话。"
           }
         }
       }
@@ -8757,6 +8757,16 @@
         }
       }
     },
+    "Never for This Site" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此网站永不保存"
+          }
+        }
+      }
+    },
     "New API key (optional)" : {
       "comment" : "A placeholder label for a text field where they can enter a custom LLM provider API key.",
       "extractionState" : "stale",
@@ -11112,6 +11122,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "重新加载"
+          }
+        }
+      }
+    },
+    "Remember this login for %@?" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "记住 %@ 的登录信息？"
           }
         }
       }
@@ -14309,6 +14329,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "更新 Ox 以继续"
+          }
+        }
+      }
+    },
+    "Update the saved password for %@ on %@?" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更新 %@ 在 %@ 上保存的密码？"
           }
         }
       }

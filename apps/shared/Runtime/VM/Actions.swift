@@ -73,7 +73,8 @@ nonisolated enum Actions {
     static let repositoryExport = "ox.repository.export"
     static let serviceAttach = "ox.service.attach"
     static let serviceShowPage = "ox.service.showPage"
-    static let serviceLogin = "ox.service.signIn"
+    static let serviceLogin = "ox.service.login"
+    static let serviceSignIn = "ox.service.signIn"
     static let serviceSolve = "ox.service.solve"
     static let servicePayment = "ox.service.pay"
     static let serviceDetach = "ox.service.detach"
@@ -110,7 +111,7 @@ nonisolated enum Actions {
         memoryRead, memoryWrite, memoryReplaceText,
         userChoose, userInput, userFollow, userProgress,
     ]
-    static let retired = [widgetShoveler, widgetVideo, widgetImage, conversationRead, skillCreate, skillCopy, skillDelete]
+    static let retired = [widgetShoveler, widgetVideo, widgetImage, conversationRead, skillCreate, skillCopy, skillDelete, serviceSignIn]
 
     static func browserSite(_ site: String) -> String { "\(BrowserFunctionCatalog.publicNamespace):\(site)" }
 
