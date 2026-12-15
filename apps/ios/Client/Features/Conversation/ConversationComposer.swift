@@ -885,7 +885,7 @@ struct ConversationComposer: View, Equatable {
                 .padding(.vertical, 5)
                 .minimumTouchTarget()
         }
-        .buttonStyle(OxPressedSurfaceButtonStyle())
+        .buttonStyle(OxPressedSurfaceButtonStyle(preparesImpact: event != nil))
         .accessibilityLabel(label)
         .accessibilityIdentifier(id)
     }
