@@ -25,6 +25,37 @@ nonisolated enum AppAudioSession {
         }
     }
 
+    private static let prewarmed = Mutex(false)
+
+    static func prewarmOnce() {
+        guard prewarmed.withLock({ value in
+            defer { value = true }
+            return !value
+        }) else { return }
+        NotificationCenter.default.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: nil) { _ in
+            prewarm(reason: "mediaServicesReset")
+        }
+        prewarm(reason: "launch")
+    }
+
+    private static func prewarm(reason: String) {
+        queue.async {
+            guard AVAudioApplication.shared.recordPermission == .granted,
+                  activeOwner.withLock({ $0 == nil }) else { return }
+            let session = AVAudioSession.sharedInstance()
+            let started = ContinuousClock.now
+            do {
+                try session.setCategory(.playAndRecord, mode: .default, options: [.mixWithOthers])
+                try session.setActive(true)
+                let activated = ContinuousClock.now
+                try session.setActive(false)
+                Log.ui.info("AudioSession.prewarmed reason=\(reason) activate=\(started.duration(to: activated)) deactivate=\(activated.duration(to: .now))")
+            } catch {
+                Log.ui.error("AudioSession.prewarm failed reason=\(reason)", error: error)
+            }
+        }
+    }
+
     static func deactivate(owner: UUID, reason: String) {
         queue.async {
             guard activeOwner.withLock({ $0 == owner }) else { return }

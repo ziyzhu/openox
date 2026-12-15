@@ -15,6 +15,7 @@ final class OnDeviceSpeechRecording {
     private static var transcribers: [String: Task<Transcriber?, Never>] = [:]
 
     static func warmUp(locale: Locale) {
+        AppAudioSession.prewarmOnce()
         _ = transcriber(for: locale)
     }
 

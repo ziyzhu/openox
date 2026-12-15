@@ -25,7 +25,8 @@ extension ServiceOperations {
         return try await recorded(Actions.serviceLogin, args, purpose: purpose) {
             try await requireApproval(Actions.serviceLogin, nil, args.toAny(), purpose, nil)
             try await attachServiceIfNeeded(service, purpose: purpose)
-            let page = try await loginPage(pageID: pageID, baseURL: baseURL, purpose: purpose)
+            let startURL = service.definition.action(WebSessionContract.loginAction)?.baseURL ?? baseURL
+            let page = try await loginPage(pageID: pageID, baseURL: startURL, purpose: purpose)
             return try await runWebLogin(service: service, page: page, account: account, purpose: purpose)
         }
     }

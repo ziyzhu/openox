@@ -39,6 +39,7 @@ struct ThinkingRow: View {
     @State private var seenEntries = 0
     @State private var animationPhase = AnimationPhase.settled("")
     @State private var animationTask: Task<Void, Never>?
+    @State private var settledAt: Date?
 
     private var liveTargetLabel: String {
         if let linkLabel { return linkLabel }
@@ -51,10 +52,10 @@ struct ThinkingRow: View {
 
     private var settledTargetLabel: String {
         guard let last = trace.entries.last else {
-            return ThinkingFormat.thoughtFor(startedAt, trace.completedAt)
+            return ThinkingFormat.thoughtFor(startedAt, trace.completedAt ?? settledAt)
         }
         if case .reasoning = last {
-            return ThinkingFormat.thoughtFor(startedAt, trace.completedAt)
+            return ThinkingFormat.thoughtFor(startedAt, trace.completedAt ?? settledAt)
         }
         return previewLabel(last)
     }
@@ -184,6 +185,7 @@ struct ThinkingRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .onAppear {
             let now = Date()
+            if !isLive { settledAt = now }
             if isLive {
                 animationPhase = .live(LiveAnimation(
                     label: liveTargetLabel,
@@ -205,7 +207,10 @@ struct ThinkingRow: View {
             seenEntries = count
         }
         .onChange(of: targetLabel) { _, next in route(next) }
-        .onChange(of: isLive) { _, live in transitionSource(to: live) }
+        .onChange(of: isLive) { _, live in
+            settledAt = live ? nil : Date()
+            transitionSource(to: live)
+        }
         .onDisappear {
             animationTask?.cancel()
             animationTask = nil
