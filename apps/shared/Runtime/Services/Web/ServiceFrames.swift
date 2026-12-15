@@ -5,6 +5,7 @@ import WebKit
 extension BrowserSession {
     struct FrameTarget {
         let id: String
+        let documentID: String
         let info: WebPage.FrameInfo?
         let origin: String
         let parentID: String?
@@ -12,9 +13,29 @@ extension BrowserSession {
 
         func guarded(_ source: String) -> String {
             """
-            if (window.__oxDocumentID !== \(JSONValue.string(id).jsonString()) || location.origin !== \(JSONValue.string(origin).jsonString())) throw Error('Frame document changed; inspect the page again');
+            if (window.__oxDocumentID !== \(JSONValue.string(documentID).jsonString()) || location.origin !== \(JSONValue.string(origin).jsonString())) throw Error('Frame document changed; inspect the page again');
             \(source)
             """
+        }
+    }
+
+    static let mainFrameSuffix = ":main"
+
+    var mainFrameID: String { id.uuidString + Self.mainFrameSuffix }
+
+    static func pageID(ofMainFrame frameID: String) -> String? {
+        frameID.hasSuffix(mainFrameSuffix) ? String(frameID.dropLast(mainFrameSuffix.count)) : nil
+    }
+
+    func observe(_ target: FrameTarget) {
+        observedDocuments[target.id] = target.documentID
+    }
+
+    func requireObserved(_ target: FrameTarget) throws {
+        guard observedDocuments[target.id] == target.documentID else {
+            Log.webView.warning("BrowserSession.unobserved session=\(logLabel) frame=\(target.id) main=\(target.isMainFrame)")
+            throw OxFunctionError(code: "page_changed", message: "The page changed since it was last inspected. No action was executed.",
+                                  recovery: "Inspect the page again with frames or snapshot, then decide whether to invoke the action. Do not automatically repeat an action whose outcome is uncertain.")
         }
     }
 
@@ -64,23 +85,30 @@ extension BrowserSession {
             """
             guard let raw = try? await evalOnce(self, source, timeout: 1, frame: candidate),
                   let fields = JSONValue.from(raw).objectValue,
-                  let id = fields["id"]?.stringValue,
+                  let documentID = fields["id"]?.stringValue,
                   let origin = fields["origin"]?.stringValue else { continue }
             guard origin != "null", let url = URL(string: origin), BrowserNavigation.allowsServiceNavigation(url, userHost: userHost) else {
                 omittedFrames += 1
                 continue
             }
-            found[id] = FrameTarget(id: id, info: candidate, origin: origin,
+            let id = candidate == nil ? mainFrameID : documentID
+            found[id] = FrameTarget(id: id, documentID: documentID, info: candidate, origin: origin,
                                     parentID: fields["parentID"]?.stringValue, isMainFrame: candidate == nil)
         }
         guard isOpen, navigationGeneration == generation else { throw Service.EvalError.contextInvalidated }
+        let mainDocument = found[mainFrameID]?.documentID
+        found = found.mapValues { target in
+            guard target.parentID != nil, target.parentID == mainDocument else { return target }
+            return FrameTarget(id: target.id, documentID: target.documentID, info: target.info, origin: target.origin,
+                               parentID: mainFrameID, isMainFrame: target.isMainFrame)
+        }
         frameCandidates = found.values.compactMap(\.info)
         frameTargets = found
         return found.values.sorted { $0.id < $1.id }
     }
 
     func requireFrame(_ id: String) async throws -> FrameTarget {
-        guard frameTargets[id] != nil,
+        guard frameTargets[id] != nil || id == mainFrameID,
               let target = try await discoverFrames().first(where: { $0.id == id }) else {
             throw OxFunctionError(code: "frame_unavailable", message: "The selected frame document is no longer available. No action was executed.", recovery: "List the page's frames again. Do not automatically repeat an action whose outcome is uncertain.")
         }

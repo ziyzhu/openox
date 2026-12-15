@@ -12,14 +12,19 @@ extension NativeServiceOperations {
         case "frames":
             return try await listBrowserFrames(pageID: fields["pageId"]?.stringValue ?? "")
         case "close":
-            let page = try serviceManager.browserSessions.requirePage(fields["pageId"]?.stringValue ?? "", scopeID: id)
+            let pageID = fields["pageId"]?.stringValue ?? ""
+            if let dormant = serviceManager.browserSessions.dormantPage(pageID, scopeID: id) {
+                serviceManager.browserSessions.forget(dormant.id)
+                return .object(["closed": .bool(true)])
+            }
+            let page = try serviceManager.browserSessions.requirePage(pageID, scopeID: id)
             guard page.isIdle else {
                 throw OxFunctionError(code: "page_busy", message: "The selected page is busy.", recovery: "Wait for its active operation or user handoff to finish before closing it.")
             }
             serviceManager.browserActionSessions.closePage(page)
             return .object(["closed": .bool(true)])
         default:
-            let session = try browserSession(arguments: fields)
+            let session = try await browserSession(arguments: fields)
             guard let selectedPage = session.page else { throw Service.EvalError.notReady }
             let operationID = UUID()
             selectedPage.activeBrowserOperations.insert(operationID)

@@ -31,7 +31,7 @@ extension ServiceOperations {
     }
 
     private func loginPage(pageID: String?, baseURL: URL, purpose: String) async throws -> BrowserSession {
-        if let pageID { return try serviceManager.browserSessions.requirePage(pageID, scopeID: native.id) }
+        if let pageID { return try await native.livePage(pageID) }
         let opened = try await native.openBrowserPage(url: baseURL.absoluteString, networkContent: .omit)
         return try serviceManager.browserSessions.requirePage(opened.objectValue?["pageId"]?.stringValue ?? "", scopeID: native.id)
     }
@@ -103,6 +103,7 @@ extension ServiceOperations {
 
     private func serviceFrame(service: Service, page: BrowserSession) async throws -> String? {
         let frames = try await page.discoverFrames()
+        frames.forEach(page.observe)
         if let main = frames.first(where: \.isMainFrame), let host = URL(string: main.origin)?.host, service.isServiceHost(host) { return main.id }
         return frames.first { URL(string: $0.origin)?.host.map(service.isServiceHost) == true }?.id
     }

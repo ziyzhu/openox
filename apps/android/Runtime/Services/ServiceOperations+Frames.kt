@@ -5,6 +5,8 @@ import ai.openox.ox.runtime.conversations.attachServiceIfNeeded
 import ai.openox.ox.diagnostics.OxLog
 import ai.openox.ox.runtime.services.repository.Repository
 import ai.openox.ox.runtime.services.web.FrameTarget
+import ai.openox.ox.runtime.services.web.markObserved
+import ai.openox.ox.runtime.services.web.requireObserved
 import ai.openox.ox.runtime.services.web.WebConversationContract
 import ai.openox.ox.runtime.services.web.WebSessionContract
 import ai.openox.ox.runtime.vm.OxFunctionError
@@ -44,6 +46,7 @@ internal suspend fun ServiceTools.invokeFrameAction(
     if (!service.owns(frame.host)) {
         throw OxFunctionError("off_domain", "The frame is on ${frame.host}, outside ${service.domain}. Navigate the page to the action's baseUrl and use its fresh frameId")
     }
+    if (action.flag("requireApproval")) pages.requireObserved(conversation, frame)
     attachServiceIfNeeded(conversation, service.domain)
     if (service.repository == Repository.LOCAL_ID) authorize(conversation, frame.host, null)
     val approvalNeeded = actionID != WebConversationContract.ACTION_ID || WebConversationContract.requiresApproval(input)
@@ -65,6 +68,7 @@ internal suspend fun ServiceTools.invokeFrameAction(
     val started = System.nanoTime()
     try {
         return invokeAction(conversation, service, frame, actionID, input).also {
+            pages.markObserved(conversation, frame)
             if (actionID == WebSessionContract.LIST_ACTION) WebSessionContract.validateSessions(it, service.domain)
             OxLog.info("Service.frame.invoked", "service" to service.domain, "action" to actionID, "frame" to frame.id, "origin" to frame.origin, "value" to it.logShape)
         }

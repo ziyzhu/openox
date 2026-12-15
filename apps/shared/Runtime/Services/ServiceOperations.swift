@@ -614,11 +614,11 @@ final class ServiceOperations {
     }
 
     func showBrowserPage(pageID: String, purpose: String) async throws -> JSONValue {
-        let page = try serviceManager.browserSessions.requirePage(pageID, scopeID: native.id)
+        let page = try await native.livePage(pageID)
         let service = page.lastInvocation.flatMap { serviceManager.service(domain: $0.domain) } ?? serviceManager.browserService
         guard page.secretAttempt?.holdsValues != true,
               let action = await service.inspectionAction() else { throw Service.EvalError.notReady }
-        let browser = try native.browserSession(arguments: ["pageId": .string(pageID)])
+        let browser = try await native.browserSession(arguments: ["pageId": .string(pageID)])
         let invocationID = page.lastInvocation?.id
         guard let lease = try await serviceManager.actionScheduler.reserveForPresentation(action, on: page, allowUnready: true) else {
             throw Service.EvalError.notReady

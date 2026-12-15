@@ -102,6 +102,7 @@ suspend fun BrowserPages.snapshot(owner: Int, frameId: String, selector: String?
     val script = BrowserPageState.script(selector)
     val document = actionScheduler.schedule(page, "ox.web.browser.snapshot") { evalOnce(it, target.guarded(script), SNAPSHOT_MS) }
     if (!store.contains(page) || page.navigationGeneration != generation) throw EvalError.contextInvalidated()
+    page.observe(target)
     OxLog.info("Browser.state", "owner" to owner, "page" to page.logLabel, "generation" to generation, "frames" to page.frameTargets.size)
     buildJsonObject {
         put("pageID", page.id)

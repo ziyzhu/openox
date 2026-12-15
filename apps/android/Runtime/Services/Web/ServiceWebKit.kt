@@ -32,11 +32,11 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 
 @SuppressLint("SetJavaScriptEnabled")
-internal fun BrowserPages.makeSession(owner: Int, purpose: BrowserSessionStore.Purpose, networkContent: BrowserEventLog.NetworkContent): BrowserSession {
+internal fun BrowserPages.makeSession(owner: Int, purpose: BrowserSessionStore.Purpose, networkContent: BrowserEventLog.NetworkContent, reusing: String? = null): BrowserSession {
     val context = MutableContextWrapper(application)
     val view = WebView(context)
     websiteData.makePageConfiguration(view)
-    val page = BrowserSession(owner, purpose, context, view)
+    val page = reusing?.let { BrowserSession(owner, purpose, context, view, it) } ?: BrowserSession(owner, purpose, context, view)
     page.events.networkContent = networkContent
     page.events.enabled = true
     view.settings.apply {

@@ -1,7 +1,10 @@
 package ai.openox.ox.runtime.services.web
 
+import ai.openox.ox.diagnostics.OxLog
 import ai.openox.ox.runtime.services.ServiceDefinition
 import ai.openox.ox.runtime.vm.OxFunctionError
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -11,13 +14,19 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
-class FrameTarget(val id: String, val origin: String, val parentID: String?, val isMainFrame: Boolean) {
+class FrameTarget(val id: String, val documentID: String, val origin: String, val parentID: String?, val isMainFrame: Boolean) {
     val host: String get() = origin.toHttpUrlOrNull()?.host.orEmpty()
 
     fun guarded(source: String): String =
-        "if (window.__oxDocumentID !== ${JsonPrimitive(id)} || location.origin !== ${JsonPrimitive(origin)}) throw Error('Frame document changed; inspect the page again');\n$source"
+        "if (window.__oxDocumentID !== ${JsonPrimitive(documentID)} || location.origin !== ${JsonPrimitive(origin)}) throw Error('Frame document changed; inspect the page again');\n$source"
 
     companion object {
+        private const val MAIN_FRAME_SUFFIX = ":main"
+
+        fun mainFrameID(pageID: String): String = pageID + MAIN_FRAME_SUFFIX
+
+        fun pageID(frameID: String): String? = frameID.takeIf { it.endsWith(MAIN_FRAME_SUFFIX) }?.dropLast(MAIN_FRAME_SUFFIX.length)
+
         val frameIdentityScript = """
             (() => {
               if (!Object.hasOwn(window, '__oxDocumentID')) Object.defineProperty(window, '__oxDocumentID', { value: crypto.randomUUID() });
@@ -44,15 +53,28 @@ internal suspend fun BrowserPages.discoverFrames(page: BrowserSession): List<Fra
             page.omittedFrames += 1
             emptyList()
         }
-        else -> listOf(FrameTarget(id, origin, (fields["parentID"] as? JsonPrimitive)?.contentOrNull, isMainFrame = true))
+        else -> listOf(FrameTarget(FrameTarget.mainFrameID(page.id), id, origin, (fields["parentID"] as? JsonPrimitive)?.contentOrNull, isMainFrame = true))
     }
     page.frameTargets = found.associateBy { it.id }
     return found
 }
 
 internal suspend fun BrowserPages.requireFrame(page: BrowserSession, id: String): FrameTarget {
-    if (!page.frameTargets.containsKey(id)) throw frameUnavailable()
+    if (!page.frameTargets.containsKey(id) && id != FrameTarget.mainFrameID(page.id)) throw frameUnavailable()
     return discoverFrames(page).firstOrNull { it.id == id } ?: throw frameUnavailable()
+}
+
+internal fun BrowserSession.observe(target: FrameTarget) {
+    observedDocuments[target.id] = target.documentID
+}
+
+internal fun BrowserSession.requireObserved(target: FrameTarget) {
+    if (observedDocuments[target.id] == target.documentID) return
+    OxLog.warning("BrowserSession.unobserved", "session" to logLabel, "frame" to target.id, "main" to target.isMainFrame)
+    throw OxFunctionError(
+        "page_changed",
+        "The page changed since it was last inspected. No action was executed. Inspect the page again with frames or snapshot, then decide whether to invoke the action. Do not automatically repeat an action whose outcome is uncertain.",
+    )
 }
 
 fun frameMetadata(targets: List<FrameTarget>, services: List<ServiceDefinition>, attached: Set<String>): JsonArray = buildJsonArray {
@@ -75,3 +97,12 @@ private fun frameUnavailable() = OxFunctionError(
 )
 
 private const val DISCOVERY_MS = 3_000L
+
+internal suspend fun BrowserPages.requireObserved(owner: Int, target: FrameTarget) = withContext(Dispatchers.Main.immediate) {
+    store.requireFramePage(target.id, owner).requireObserved(target)
+}
+
+internal suspend fun BrowserPages.markObserved(owner: Int, target: FrameTarget) = withContext(Dispatchers.Main.immediate) {
+    val page = store.requireFramePage(target.id, owner)
+    if (page.frameTargets[target.id]?.documentID == target.documentID) page.observe(target)
+}

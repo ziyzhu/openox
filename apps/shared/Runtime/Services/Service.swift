@@ -560,9 +560,9 @@ final class Service: NSObject, Identifiable {
     }
 
     func openOwnedPage(for action: Action, owner: BrowserSessionStore.Purpose, events: BrowserEventLog.NetworkContent? = nil,
-                       userHost: String? = nil) async throws -> BrowserSession {
+                       userHost: String? = nil, reusing: UUID? = nil) async throws -> BrowserSession {
         guard invalidationTask == nil else { throw EvalError.contextInvalidated }
-        return try await manager.browserSessions.open(for: action, purpose: owner, events: events, userHost: userHost)
+        return try await manager.browserSessions.open(for: action, purpose: owner, events: events, userHost: userHost, reusing: reusing)
     }
 
     func openInspectionPage(browserSessionID: UUID? = nil) async throws -> InspectionPage {

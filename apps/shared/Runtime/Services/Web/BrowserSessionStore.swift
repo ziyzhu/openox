@@ -33,9 +33,28 @@ final class BrowserSessionStore {
         let owned: Registration
     }
 
+    struct DormantPage {
+        let id: UUID
+        let scopeID: UUID
+        let url: URL
+        let userHost: String?
+        let networkContent: BrowserEventLog.NetworkContent?
+        let lastActiveAt: Date
+    }
+
     private var entries: [ObjectIdentifier: Entry] = [:]
+    private(set) var dormantPages: [UUID: DormantPage] = [:]
+    private var expiryTask: Task<Void, Never>?
 
     static let maximumAgentPages = 8
+    static let idleLifetime: TimeInterval = {
+        #if targetEnvironment(simulator)
+        return SimEnv.browserPageIdleSeconds ?? 120
+        #else
+        return 120
+        #endif
+    }()
+    static let maximumDormantPages = 32
 
     var sessions: [BrowserSession] { entries.values.map { $0.owned.page } }
 
@@ -45,6 +64,10 @@ final class BrowserSessionStore {
         }
         page.lastActiveAt = Date()
         return page
+    }
+
+    func dormantPage(_ id: String, scopeID: UUID) -> DormantPage? {
+        UUID(uuidString: id).flatMap { dormantPages[$0] }.flatMap { $0.scopeID == scopeID ? $0 : nil }
     }
 
     func requireFramePage(_ id: String, scopeID: UUID) throws -> BrowserSession {
@@ -108,7 +131,7 @@ final class BrowserSessionStore {
     }
 
     func open(for action: Service.Action, purpose: Purpose, events: BrowserEventLog.NetworkContent? = nil,
-              userHost: String? = nil) async throws -> BrowserSession {
+              userHost: String? = nil, reusing: UUID? = nil) async throws -> BrowserSession {
         let page: BrowserSession
         if case .session = purpose, let existing = sessionPage(for: action) {
             if existing.openingTask == nil {
@@ -126,7 +149,7 @@ final class BrowserSessionStore {
                 Log.webView.info("BrowserSession.reclaim session=\(oldest.logLabel) scope=\(oldest.scopeID?.uuidString ?? "none") lastActiveAt=\(oldest.lastActiveAt.ISO8601Format())")
                 close(oldest)
             }
-            page = BrowserSession(manager: action.service.manager)
+            page = BrowserSession(manager: action.service.manager, id: reusing ?? UUID())
             page.scopeID = action.scopeID
             page.userHost = userHost
             if let events {
@@ -145,6 +168,7 @@ final class BrowserSessionStore {
                 return true
             }
             Log.webView.info("BrowserSession.open purpose=\(purpose.logLabel) service=\(action.service.domain) session=\(page.logLabel) resident=\(entries.count)")
+            if case .browser = purpose, action.scopeID != nil { scheduleExpiry() }
         }
         let loaded = await page.openingTask?.value ?? page.isReady
         page.openingTask = nil
@@ -197,6 +221,53 @@ final class BrowserSessionStore {
 
     func close(scopeID: UUID) {
         for page in sessions where page.scopeID == scopeID { close(page) }
+        dormantPages = dormantPages.filter { $0.value.scopeID != scopeID }
+    }
+
+    func forget(_ id: UUID) {
+        dormantPages.removeValue(forKey: id)
+    }
+
+    func scheduleExpiry() {
+        guard expiryTask == nil else { return }
+        expiryTask = Task { @MainActor [weak self] in
+            while let self, !Task.isCancelled {
+                let agentPages = self.expirablePages
+                guard !agentPages.isEmpty else { break }
+                let oldestIdle = agentPages.filter(\.isIdle).map(\.lastActiveAt).min()
+                let wait = oldestIdle.map { $0.timeIntervalSinceNow + Self.idleLifetime } ?? Self.idleLifetime
+                try? await Task.sleep(for: .seconds(max(1, wait)))
+                self.closeExpiredPages()
+            }
+            self?.expiryTask = nil
+        }
+    }
+
+    private var expirablePages: [BrowserSession] {
+        entries.values.filter {
+            guard case .browser = $0.owned.owner else { return false }
+            return $0.owned.page.scopeID != nil && $0.owned.page.isOpen
+        }.map(\.owned.page)
+    }
+
+    private func closeExpiredPages() {
+        let deadline = Date().addingTimeInterval(-Self.idleLifetime)
+        let expired = expirablePages.filter { $0.isIdle && $0.lastActiveAt <= deadline }
+        for page in expired {
+            let dormant = suspend(page)
+            Log.webView.info("BrowserSession.expire session=\(page.logLabel) scope=\(page.scopeID?.uuidString ?? "none") idleSeconds=\(Int(-page.lastActiveAt.timeIntervalSinceNow)) dormant=\(dormant)")
+            page.manager.browserActionSessions.closePage(page)
+        }
+    }
+
+    private func suspend(_ page: BrowserSession) -> Bool {
+        guard let scopeID = page.scopeID, let url = page.page.url else { return false }
+        dormantPages[page.id] = DormantPage(id: page.id, scopeID: scopeID, url: url, userHost: page.userHost,
+                                            networkContent: page.events.enabled ? page.events.networkContent : nil,
+                                            lastActiveAt: page.lastActiveAt)
+        let scoped = dormantPages.values.filter { $0.scopeID == scopeID }.sorted { $0.lastActiveAt < $1.lastActiveAt }
+        for stale in scoped.dropLast(Self.maximumDormantPages) { dormantPages.removeValue(forKey: stale.id) }
+        return true
     }
 
     func releaseIdlePages(reason: String) {

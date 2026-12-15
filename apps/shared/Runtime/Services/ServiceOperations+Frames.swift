@@ -8,16 +8,16 @@ extension ServiceOperations {
               let definition = service.definition.action(actionID, includingStandard: true) else {
             throw RuntimeError.bridge("Frame actions require a web service action.")
         }
-        let matches = serviceManager.browserSessions.sessions.filter {
-            $0.scopeID == native.id && $0.frameTargets[frameID] != nil
-        }
-        guard matches.count == 1, let page = matches.first else {
+        let page: BrowserSession
+        do { page = try await native.framePage(frameID) }
+        catch let error as OxFunctionError where error.code == "frame_unavailable" {
             throw OxFunctionError(code: "frame_unavailable", message: "The frame is unavailable or ambiguous. No action was executed.",
                                   recovery: "List the page's frames again and use a fresh frameId before invoking.")
         }
         let owner = serviceManager.services.first { $0.servicePages.contains { $0 === page } } ?? serviceManager.browserService
         guard page.secretAttempt?.holdsValues != true else { throw Service.EvalError.contextInvalidated }
         let frame = try await page.requireFrame(frameID)
+        if definition.requireApproval { try page.requireObserved(frame) }
         guard let host = URL(string: frame.origin)?.host, service.isServiceHost(host),
               let baseURL = page.page.url else { throw Service.EvalError.offDomain }
         let qualified = service.definition.qualifiedActionName(actionID)
@@ -43,7 +43,7 @@ extension ServiceOperations {
             }
             page.lastInvocation = (UUID(), service.domain, actionID, Date())
             page.secretAttempt = secrets
-            page.frameSecretContext = (service, frameID)
+            page.frameSecretContext = (service, current.documentID)
             defer {
                 page.secretAttempt = nil
                 page.frameSecretContext = nil
@@ -69,6 +69,7 @@ extension ServiceOperations {
             let violations = JSONSchemaValidator.validate(value, against: definition.outputSchema ?? .null, definitions: service.definition.definitions)
             guard violations.isEmpty else { throw Service.InvokeError.invalidOutput(qualified, violations) }
             Log.service.info("Service.frame invoked service=\(service.domain) owner=\(owner.domain) action=\(actionID) frame=\(frameID) origin=\(frame.origin)")
+            if page.navigationGeneration == binding.generation { page.observe(current) }
             return secrets?.redact(value) ?? value
         }
         guard actionID == WebSessionContract.loginAction else { return result }
