@@ -2,5 +2,5 @@
 <resources>
     <color name="ox_background">#F2F2F7</color>
     <color name="ic_launcher_background">#FFFDF7</color>
-    <color name="ic_launcher_accent">#FFA500</color>
+    <color name="ic_launcher_accent">#FFBB00</color>
 </resources>
