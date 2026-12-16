@@ -221,7 +221,7 @@ struct ThinkingRow: View {
     private var rowHeader: some View {
         HStack(alignment: .top, spacing: Theme.Spacing.sm) {
             if isLive {
-                CellularAutomatonLoader.small
+                NoseSnortIndicator()
                     .frame(height: singleLineHeight)
                     .opacity(allowsLoader ? 1 : 0)
                     .accessibilityHidden(!allowsLoader)

@@ -393,7 +393,7 @@ private struct ServiceInspectorRow: View {
 struct ActivityBubble: View {
     var body: some View {
         HStack(spacing: Theme.Spacing.sm) {
-            CellularAutomatonLoader.small
+            NoseSnortIndicator()
             OxWorkingText()
             Spacer(minLength: 0)
         }
