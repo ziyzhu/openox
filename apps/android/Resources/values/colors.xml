@@ -2,5 +2,6 @@
 <resources>
     <color name="ox_background">#F2F2F7</color>
     <color name="ic_launcher_background">#FFFDF7</color>
-    <color name="ic_launcher_accent">#FFBB00</color>
+    <color name="ic_launcher_accent_center">#EE9500</color>
+    <color name="ic_launcher_accent_edge">#FFDB66</color>
 </resources>

@@ -1,5 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-<g fill="#FFBB00">
+<defs><radialGradient id="cells" gradientUnits="userSpaceOnUse" cx="512" cy="512" r="560"><stop offset="0" stop-color="#EE9500"/><stop offset="1" stop-color="#FFDB66"/></radialGradient></defs>
+<g fill="url(#cells)">
   <rect x="112" y="112" width="168" height="168" rx="48" ry="48"/>
   <rect x="745" y="112" width="168" height="168" rx="48" ry="48"/>
   <rect x="112" y="323" width="168" height="168" rx="48" ry="48"/>
