@@ -6,10 +6,16 @@ enum ConversationSendHandoff: Equatable {
     static let revealStartOpacity = 0.2
     static let deadline = Duration.seconds(2)
 
+    enum Start: String {
+        case composer
+        case history
+        case opening
+    }
+
     struct Capture: Equatable {
         let submissionID: UUID
         let origin: CGPoint
-        let readingHistory: Bool
+        let start: Start
         var frame = CGRect.null
     }
 

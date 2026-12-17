@@ -57,7 +57,14 @@ struct ConversationPage: View {
     }
 
     private func risesFromComposer(_ capture: ConversationSendHandoff.Capture) -> Bool {
-        !reduceMotion && !capture.readingHistory
+        !reduceMotion && capture.start == .composer
+    }
+
+    private var hidesOpeningSend: Bool {
+        switch sendHandoff {
+        case .waitingForAnchor(let capture), .positioned(let capture, _, _): capture.start == .opening
+        case .idle, .animating: !hasOpenedTranscript && conversation.hasOpeningSubmission
+        }
     }
     @FocusState private var composerFocused: Bool
     @State private var webInputFocused = false
@@ -324,7 +331,7 @@ struct ConversationPage: View {
             sourceBlockIDs: requestedSourceIDs,
             dockClearance: dockClearance
         )
-            .opacity(hidesTranscript ? 0 : 1)
+            .opacity(hidesTranscript || hidesOpeningSend ? 0 : 1)
             .toast($toast, accessibilityIdentifier: A11yID.ConversationControls.toast)
             .task(id: MessageFilesKey(conversation: conversation.id, blocks: conversation.transcriptBlockCount,
                                       isBusy: conversation.isBusy, files: conversation.filesRevision)) {
@@ -1169,7 +1176,7 @@ struct ConversationPage: View {
                 scroller.blocksChanged(ids)
             }
             .onChange(of: conversation.isBusy) { _, busy in
-                if busy { scroller.endBottomPin(reason: "busy") }
+                if busy { scroller.endBottomPin(reason: "busy") } else { scroller.endTurnHold(reason: "settled") }
                 logTranscriptWindow(reason: busy ? "busy" : "settled", total: totalBlockCount)
             }
             .onChange(of: latestSubmissionID) { _, new in
@@ -1177,6 +1184,7 @@ struct ConversationPage: View {
                 transcriptWindow.reconcile(conversation.blockOrdinals)
             }
             .onChange(of: submissionAnchor) { old, new in
+                if new == nil { scroller.endTurnHold(reason: "anchorRemoved") }
                 guard old != new, let new else { return }
                 transcriptWindow.anchor(
                     on: new.id,
@@ -1210,7 +1218,7 @@ struct ConversationPage: View {
                 guard !hasOpenedTranscript else { return }
                 openTranscriptAtBottom(total: totalBlockCount)
                 if let receipt = conversation.takeOpeningSubmission() {
-                    holdForSend(receipt, readingHistory: true)
+                    holdForSend(receipt, start: .opening)
                     onInitialTranscriptPresented()
                     Log.ui.info("ConversationUX.lifecycle conversation=\(conversation.id) phase=openingSubmission submission=\(receipt.id)")
                 }
@@ -1367,7 +1375,7 @@ struct ConversationPage: View {
         sendHandoff = .positioned(capture, offset: offset, anchorTop: anchorTop)
         scroller.beginSendHandoff(anchorID)
         let blocks = conversation.blockOrdinals
-        if !capture.readingHistory,
+        if capture.start == .composer,
            transcriptWindow.trim(above: submissionAnchor.id, in: sourceBlockIDs, startingAt: blocks.lowerBound + sourceStart, blocks: blocks) {
             logTranscriptWindow(reason: "trim", total: total)
         }
@@ -1398,13 +1406,13 @@ struct ConversationPage: View {
     private func animateSendRise(_ submissionID: UUID) {
         guard case .positioned(let capture, let offset, _) = sendHandoff,
               capture.submissionID == submissionID else { return }
-        Log.ui.info("ConversationUX.sendHandoff conversation=\(conversation.id) phase=animating submission=\(submissionID) rise=\(Int(offset))")
+        Log.ui.info("ConversationUX.sendHandoff conversation=\(conversation.id) phase=animating submission=\(submissionID) start=\(capture.start.rawValue) rise=\(Int(offset))")
         withAnimation(reduceMotion ? nil : .spring(ConversationSendHandoff.rise), completionCriteria: .logicallyComplete) {
             sendHandoff = .animating(submissionID)
         } completion: {
             guard case .animating(let id) = sendHandoff, id == submissionID else { return }
             sendHandoff = .idle
-            scroller.endSendHandoff()
+            scroller.endSendHandoff(holdsTurn: anchoredQueuedMessage != nil)
             Log.ui.info("ConversationUX.sendHandoff conversation=\(conversation.id) phase=settled submission=\(submissionID)")
         }
         if anyInputFocused { prepareComposerSubmission() }
@@ -1766,11 +1774,13 @@ struct ConversationPage: View {
         scroller.cancelSendHandoff()
     }
 
-    private func holdForSend(_ receipt: Conversation.SubmissionReceipt, readingHistory: Bool? = nil) {
+    private func holdForSend(_ receipt: Conversation.SubmissionReceipt, start: ConversationSendHandoff.Start? = nil) {
         releaseAnchorFloor(reason: "send")
         sendTranscriptTail = viewportLayout.transcriptTail
         latestSubmissionID = receipt.id
-        sendHandoff = .waitingForAnchor(.init(submissionID: receipt.id, origin: composerInputFrame.origin, readingHistory: readingHistory ?? scroller.showsJumpButton))
+        let origin = composerInputFrame.origin
+        let start = start ?? (sendTranscriptTail <= origin.y ? .composer : .history)
+        sendHandoff = .waitingForAnchor(.init(submissionID: receipt.id, origin: origin, start: start))
         scroller.holdForSend(receipt.id)
     }
 

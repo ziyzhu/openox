@@ -131,6 +131,7 @@ final class ConversationViewportController {
         case pinnedToBottom
         case revealingEarlier(id: UUID, offset: CGFloat, windowStart: Int)
         case sending(UUID)
+        case holdingTurn(UUID)
         case reading
     }
 
@@ -226,8 +227,15 @@ final class ConversationViewportController {
         if case .sending = presentation { presentation = .reading }
     }
 
-    func endSendHandoff() {
+    func endSendHandoff(holdsTurn: Bool) {
         guard case .sending(let id) = presentation else { return }
+        if holdsTurn {
+            presentation = .holdingTurn(id)
+            motion = .stationary
+            if let frame = pendingFrame ?? frame { updateJumpButton(frame) }
+            Log.ui.info("ConversationUX.intent conversation=\(conversationID) kind=sendAnchored target=\(id) hold=turn \(logSnapshot)")
+            return
+        }
         presentation = .reading
         if let frame = pendingFrame ?? frame {
             position.scrollTo(y: frame.visualTop)
@@ -237,8 +245,20 @@ final class ConversationViewportController {
         Log.ui.info("ConversationUX.intent conversation=\(conversationID) kind=sendAnchored target=\(id) \(logSnapshot)")
     }
 
+    func endTurnHold(reason: String) {
+        guard case .holdingTurn(let id) = presentation else { return }
+        presentation = .reading
+        if let frame = pendingFrame ?? frame { position.scrollTo(y: frame.visualTop) }
+        Log.ui.info("ConversationUX.intent conversation=\(conversationID) kind=turnHoldEnded target=\(id) reason=\(reason) \(logSnapshot)")
+    }
+
     func preserveTurn(_ id: UUID) {
-        guard case .sending(let targetID) = presentation, targetID == id else { return }
+        switch presentation {
+        case .sending(let targetID), .holdingTurn(let targetID):
+            guard targetID == id else { return }
+        case .opening, .pinnedToBottom, .revealingEarlier, .reading:
+            return
+        }
         withoutAnimation {
             position.scrollTo(id: id, anchor: .top)
         }
@@ -307,6 +327,7 @@ final class ConversationViewportController {
         }
         if focused {
             endBottomPin(reason: "focus")
+            endTurnHold(reason: "focus")
             guard let frame else {
                 viewportHold = nil
                 Log.ui.info("ConversationUX.intent conversation=\(conversationID) kind=focus focused=true hold=none \(logSnapshot)")
@@ -331,6 +352,7 @@ final class ConversationViewportController {
     func promptWillChange(to id: UUID?) {
         guard let frame, !isUserScrolling else { return }
         endBottomPin(reason: "prompt")
+        endTurnHold(reason: "prompt")
         viewportHold = frame.distanceFromEnd <= Self.jumpThreshold
             ? .promptBottom(id)
             : .promptReader(id, top: frame.visualTop)
@@ -363,7 +385,7 @@ final class ConversationViewportController {
             case .opening(let onSettled):
                 presentation = .reading
                 onSettled()
-            case .pinnedToBottom, .revealingEarlier, .sending: presentation = .reading
+            case .pinnedToBottom, .revealingEarlier, .sending, .holdingTurn: presentation = .reading
             case .reading: break
             }
             viewportHold = nil
@@ -526,7 +548,7 @@ final class ConversationViewportController {
 
     private func applyViewportHold(animation: Animation? = nil) {
         switch presentation {
-        case .opening, .revealingEarlier, .sending: return
+        case .opening, .revealingEarlier, .sending, .holdingTurn: return
         case .pinnedToBottom, .reading: break
         }
         guard let frame, let viewportHold else { return }
@@ -567,7 +589,7 @@ final class ConversationViewportController {
     private var pinsEnd: Bool {
         switch presentation {
         case .opening, .pinnedToBottom: return true
-        case .revealingEarlier, .sending, .reading: break
+        case .revealingEarlier, .sending, .holdingTurn, .reading: break
         }
         if case .promptBottom = viewportHold { return true }
         return false

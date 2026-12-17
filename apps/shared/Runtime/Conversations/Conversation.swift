@@ -1369,6 +1369,8 @@ final class Conversation: Identifiable {
         return (receipt, replacement)
     }
 
+    var hasOpeningSubmission: Bool { openingSubmission != nil }
+
     func takeOpeningSubmission() -> SubmissionReceipt? {
         defer { openingSubmission = nil }
         return openingSubmission
