@@ -243,7 +243,8 @@ nonisolated enum A11yID {
             static let close = "conversation.backgroundExecutions.close"
             static let reviewing = "conversation.backgroundExecutions.reviewing"
             static func item(_ id: String) -> String { "conversation.backgroundExecutions.item.\(id)" }
-            static func cancel(_ id: String) -> String { "conversation.backgroundExecutions.cancel.\(id)" }
+            static let confirmDelete = "conversation.backgroundExecutions.confirmDelete"
+            static func delete(_ id: String) -> String { "conversation.backgroundExecutions.delete.\(id)" }
         }
 
         enum Usage {

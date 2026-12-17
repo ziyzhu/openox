@@ -52,19 +52,33 @@ private struct BackgroundExecutionsSheet: View {
     let executions: BackgroundExecutions
 
     @Environment(\.dismiss) private var dismiss
+    @State private var pendingDeletion: BackgroundJob?
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: Theme.Spacing.sm) {
-                    ForEach(executions.activeJobs) { job in
-                        BackgroundExecutionRow(job: job, onCancel: executions.cancel)
+            List(executions.activeJobs) { job in
+                BackgroundExecutionRow(job: job)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets(top: 0, leading: SettingsLayout.horizontalInset, bottom: 0, trailing: SettingsLayout.horizontalInset))
+                    .swipeActions(edge: .trailing) {
+                        if job.isCancellable {
+                            Button {
+                                pendingDeletion = job
+                            } label: {
+                                Label("Delete", systemImage: "trash")
+                            }
+                            .tint(Theme.Colors.error)
+                            .accessibilityIdentifier(A11yID.ConversationControls.BackgroundExecutions.delete(job.id))
+                        }
                     }
-                }
-                .settingsPagePadding()
-                .animation(Theme.Animation.standard, value: executions.activeJobs)
             }
+            .listStyle(.plain)
+            .listRowSpacing(Theme.Spacing.sm)
+            .contentMargins(.vertical, SettingsLayout.pageVerticalInset, for: .scrollContent)
+            .scrollContentBackground(.hidden)
             .scrollIndicators(.hidden)
+            .animation(Theme.Animation.standard, value: executions.activeJobs)
             .background(Theme.Colors.background)
             .navigationTitle("Executions")
             .navigationBarTitleDisplayMode(.inline)
@@ -75,12 +89,25 @@ private struct BackgroundExecutionsSheet: View {
             }
         }
         .accessibilityIdentifier(A11yID.ConversationControls.BackgroundExecutions.sheet)
+        .alert(
+            "Delete this execution?",
+            isPresented: Binding(get: { pendingDeletion != nil }, set: { if !$0 { pendingDeletion = nil } }),
+            presenting: pendingDeletion
+        ) { job in
+            Button("Cancel", role: .cancel) {}
+            Button("Delete", role: .destructive) {
+                Log.ui.info("BackgroundExecutions.delete job=\(job.id) status=\(job.status.rawValue)")
+                executions.cancel(job)
+            }
+            .accessibilityIdentifier(A11yID.ConversationControls.BackgroundExecutions.confirmDelete)
+        } message: { _ in
+            Text("It stops now and won't run again. This can't be undone.")
+        }
     }
 }
 
 private struct BackgroundExecutionRow: View {
     let job: BackgroundJob
-    let onCancel: (BackgroundJob) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.md) {
@@ -99,22 +126,6 @@ private struct BackgroundExecutionRow: View {
                         .lineLimit(2)
                 }
                 Spacer(minLength: 0)
-                if job.isCancellable {
-                    Button {
-                        Log.ui.info("BackgroundExecutions.cancel job=\(job.id) status=\(job.status.rawValue)")
-                        onCancel(job)
-                    } label: {
-                        Text("Cancel")
-                            .font(Theme.Fonts.labelMd)
-                            .foregroundStyle(Theme.Colors.error)
-                            .padding(.horizontal, Theme.Spacing.md)
-                            .padding(.vertical, Theme.Spacing.xs)
-                            .background(Theme.Colors.error.opacity(0.12), in: Capsule())
-                            .minimumTouchTarget()
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier(A11yID.ConversationControls.BackgroundExecutions.cancel(job.id))
-                }
             }
             if let error = job.error, ![.succeeded, .cancelled].contains(job.status) {
                 Text(verbatim: error)
