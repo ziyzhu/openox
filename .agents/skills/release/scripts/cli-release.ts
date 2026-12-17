@@ -63,8 +63,8 @@ async function packageVersion(): Promise<string> {
 }
 
 async function releaseInputs(): Promise<string[]> {
-  const workflow = Bun.YAML.parse(await readFile(join(ROOT, ".github/workflows/cli.yml"), "utf8")) as { on: { push: { paths: string[] } } };
-  return workflow.on.push.paths.filter(path => !path.startsWith(".github/") && !path.startsWith(".agents/"));
+  const { inputs } = JSON.parse(await readFile(join(ROOT, ".github/ci.json"), "utf8")) as { inputs: { cli: string[] } };
+  return inputs.cli.filter(path => !path.startsWith(".github/") && !path.startsWith(".agents/"));
 }
 
 async function changesSince(latest: string, to = "HEAD"): Promise<string[]> {

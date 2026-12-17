@@ -5,57 +5,40 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  schedule:
+    - cron: "43 9 * * *"
   workflow_dispatch:
 
 permissions: {}
 
 concurrency:
-  group: ${{ github.ref == 'refs/heads/main' && 'ios-upload' || format('ci-{0}', github.ref) }}
+  group: ${{ github.event_name == 'pull_request' && format('ci-{0}', github.ref) || format('ci-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  ios-changes:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+  changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
     outputs:
-      relevant: ${{ steps.paths.outputs.relevant }}
+      native: ${{ steps.targets.outputs.native }}
+      android: ${{ steps.targets.outputs.android }}
+      storage: ${{ steps.targets.outputs.storage }}
+      cli: ${{ steps.targets.outputs.cli }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - id: paths
-        name: Check iOS build inputs across the push
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version-file: .bun-version
+      - id: targets
+        name: Select targets from changed paths
         env:
-          BEFORE: ${{ github.event.before }}
-        run: |
-          set -euo pipefail
-          base="$BEFORE"
-          if [[ "$base" =~ ^0+$ ]]; then
-            base="$(git hash-object -w -t tree /dev/null)"
-          elif ! git cat-file -e "$base^{commit}"; then
-            git fetch --no-tags origin "$base"
-          fi
-          git diff --no-renames --name-only -z "$base" "$GITHUB_SHA" > "$RUNNER_TEMP/ios-changed-paths"
-          relevant=false
-          while IFS= read -r -d '' path; do
-            case "$path" in
-              apps/ios/*|apps/shared/*|packages/agent/src/*|packages/agent/skills/*|packages/protocol/src/*|\
-              packages/agent/build.ts|packages/agent/native-guidance.ts|packages/agent/tsconfig.json|packages/agent/UPSTREAM_LICENSE.txt|packages/protocol/tsconfig.json|\
-              package.json|*/package.json|bun.lock|bunfig.toml|.npmrc|.bun-version|.github/ci.json|\
-              .agents/lib.ts|.agents/skills/build/scripts/*|.agents/skills/release/scripts/ios-upload.sh|\
-              .github/workflows/ci.yml|.github/workflows/ios-prepare.yml|.github/workflows/ios-release.yml)
-                relevant=true
-                printf 'iOS input matched: %q\n' "$path"
-                break
-                ;;
-            esac
-          done < "$RUNNER_TEMP/ios-changed-paths"
-          echo "relevant=$relevant" >> "$GITHUB_OUTPUT"
-          echo "iOS build inputs changed: $relevant" >> "$GITHUB_STEP_SUMMARY"
+          BASE: ${{ github.event_name == 'push' && github.event.before || github.event.pull_request.base.sha }}
+        run: bun --no-env-file .agents/skills/build/scripts/changed-targets.ts ${BASE:+--base "$BASE"}
 
   checks:
     runs-on: ubuntu-latest
@@ -81,12 +64,14 @@ jobs:
       - run: bun run ci
 
   apps:
+    needs: changes
+    if: needs.changes.outputs.native != '[]'
     runs-on: xcode-27
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        target: [ios, macos]
+        target: ${{ fromJSON(needs.changes.outputs.native) }}
     permissions:
       contents: read
     steps:
@@ -101,11 +86,14 @@ jobs:
           echo "DEVELOPER_DIR=/Applications/Xcode_$version.app/Contents/Developer" >> "$GITHUB_ENV"
       - run: brew install xcodegen
       - run: git config --global lfs.fetchexclude 'prebuilt/**'
-      - if: matrix.target == 'macos'
-        run: git fetch --no-tags --depth=1 origin '+refs/tags/ios-v*:refs/tags/ios-v*'
       - run: bun run ci --${{ matrix.target }}-only
+      - name: Replay the storage upgrade corpus
+        if: matrix.target == 'macos' && needs.changes.outputs.storage == 'true'
+        run: bun --no-env-file run compat verify
 
   android:
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -118,29 +106,12 @@ jobs:
         with:
           bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
-      - run: bun run build:agent
       - run: echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
-      - run: ./gradlew --no-daemon assembleDebug assembleRelease lint
-        working-directory: apps/android
+      - run: bun run build:android --no-daemon
 
-  ios-prepare:
-    needs: ios-changes
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && needs.ios-changes.outputs.relevant == 'true'
+  cli:
+    needs: changes
+    if: needs.changes.outputs.cli == 'true'
     permissions:
       contents: read
-    uses: ./.github/workflows/ios-prepare.yml
-    with:
-      mode: upload
-    secrets: inherit
-
-  testflight:
-    needs: [ios-changes, checks, apps, ios-prepare]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && needs.ios-changes.outputs.relevant == 'true'
-    permissions:
-      contents: read
-    uses: ./.github/workflows/ios-release.yml
-    with:
-      mode: upload
-      prepared-build: ${{ needs.ios-prepare.outputs.build }}
-      prepared-artifact: ${{ needs.ios-prepare.outputs.artifact }}
-    secrets: inherit
+    uses: ./.github/workflows/cli.yml

@@ -8,5 +8,78 @@
     { "platform": "darwin-x64", "runner": "macos-15-intel" },
     { "platform": "linux-arm64", "runner": "ubuntu-24.04-arm" },
     { "platform": "linux-x64", "runner": "ubuntu-24.04" }
-  ]
+  ],
+  "inputs": {
+    "common": [
+      "package.json",
+      "**/package.json",
+      "bun.lock",
+      "bunfig.toml",
+      ".npmrc",
+      ".bun-version",
+      ".github/ci.json",
+      ".github/workflows/ci.yml",
+      ".agents/lib.ts",
+      ".agents/skills/build/scripts/**"
+    ],
+    "agent": [
+      "packages/agent/src/**",
+      "packages/agent/skills/**",
+      "packages/agent/build.ts",
+      "packages/agent/native-guidance.ts",
+      "packages/agent/tsconfig.json",
+      "packages/agent/UPSTREAM_LICENSE.txt",
+      "packages/protocol/src/**",
+      "packages/protocol/tsconfig.json"
+    ],
+    "ios": [
+      "@common",
+      "@agent",
+      "apps/ios/**",
+      "apps/shared/**",
+      ".agents/skills/release/scripts/ios-upload.sh",
+      ".github/workflows/ios-prepare.yml",
+      ".github/workflows/ios-release.yml"
+    ],
+    "macos": [
+      "@common",
+      "@agent",
+      "apps/macos/**",
+      "apps/shared/**"
+    ],
+    "android": [
+      "@common",
+      "@agent",
+      "apps/android/**",
+      "apps/shared/Resources/**",
+      "apps/shared/Runtime/**/*.{js,json}"
+    ],
+    "storage": [
+      "apps/shared/Runtime/Storage/**",
+      "apps/shared/Runtime/Profile/**",
+      "apps/shared/Runtime/Durable/**",
+      "apps/shared/Runtime/Conversations/**",
+      "apps/shared/Runtime/Files/**",
+      "apps/shared/Runtime/Credentials/**",
+      "apps/shared/Runtime/*.swift",
+      "apps/macos/**",
+      "packages/agent/src/profile/**",
+      "packages/agent/src/sqlite.ts",
+      ".agents/skills/test/compatibility/**"
+    ],
+    "cli": [
+      ".agents/skills/build/scripts/**",
+      "tsconfig.base.json",
+      "apps/cli/**",
+      "packages/protocol/**",
+      "packages/services/**",
+      "examples/repository/**",
+      "package.json",
+      "bun.lock",
+      ".bun-version",
+      ".github/ci.json",
+      ".github/workflows/cli.yml",
+      ".github/workflows/cli-release.yml"
+    ]
+  }
 }

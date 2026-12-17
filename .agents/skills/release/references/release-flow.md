@@ -68,4 +68,4 @@ The App Store Announcement workflow's `whats-new` job republishes every released
 
 ## Record the storage corpus
 
-After the announcement creates `ios-v<version>`, run `bun run compat record --tag ios-v<version>` on macOS with the CI Xcode and commit the new `corpus/` entry. Until then, `bun run ci --macos-only` fails with the missing tag, so the next release cannot ship without its predecessor's data replaying.
+After the announcement creates `ios-v<version>`, run `bun run compat record --tag ios-v<version>` on macOS with the CI Xcode and commit the new `corpus/` entry. Until then, the App Store Announcement workflow's `corpus` job fails daily with the missing tag.

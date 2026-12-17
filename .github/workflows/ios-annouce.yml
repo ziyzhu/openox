@@ -50,6 +50,22 @@ jobs:
           DISCORD_TEST_WEBHOOK_URL: ${{ secrets.DISCORD_TEST_WEBHOOK_URL }}
           RELEASE_TAG_TOKEN: ${{ secrets.RELEASE_TAG_TOKEN }}
 
+  corpus:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version-file: .bun-version
+      - run: git fetch --no-tags --depth=1 origin '+refs/tags/ios-v*:refs/tags/ios-v*'
+      - name: Require a storage corpus entry for every release
+        run: bun --no-env-file run compat coverage
+
   whats-new:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest

@@ -2,9 +2,9 @@
 
 ## Prepare and upload
 
-- On the first CI attempt for a push to `main` that changes iOS inputs, [CI](../../../../.github/workflows/ci.yml) calls [iOS Prepare](../../../../.github/workflows/ios-prepare.yml) alongside validation. CI owns the path filter; bundled agent skills count as shipped content.
-- After checks, both native builds, and preparation pass, CI calls [iOS Upload](../../../../.github/workflows/ios-release.yml) with the build number and immutable artifact ID. Only the IPA crosses jobs. Upload verifies its build number, bundle ID, and signature.
-- Main CI and manual dispatch share the `ios-upload` concurrency group to serialize build-number selection through upload. Reusable upload calls use a run-specific group to avoid blocking their caller. Manual `dry-run` and `upload` prepare their own IPA. Use `dry-run` for workflow verification; do not upload just to test the workflow.
+- [iOS Upload](../../../../.github/workflows/ios-release.yml) runs after each successful [CI](../../../../.github/workflows/ci.yml) run for a push to `main`. It compares that commit with the newest `ios-build-*` tag and continues only when iOS inputs in `.github/ci.json` changed; bundled agent skills count as shipped content.
+- It then calls [iOS Prepare](../../../../.github/workflows/ios-prepare.yml) and uploads with the build number and immutable artifact ID. Only the IPA crosses jobs. Upload verifies its build number, bundle ID, and signature. An upload failure fails iOS Upload, not CI.
+- Every run shares the `ios-upload` concurrency group to serialize build-number selection through upload; GitHub keeps one pending run, so pushes that land during an upload are covered by the newest one. Manual `dry-run` and `upload` prepare their own IPA. Use `dry-run` for workflow verification; do not upload just to test the workflow.
 
 ## TestFlight
 

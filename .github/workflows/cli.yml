@@ -7,38 +7,6 @@ on:
         type: string
         required: false
         default: ""
-  push:
-    branches: [main]
-    paths:
-      - ".agents/skills/build/checks/**"
-      - ".agents/skills/build/scripts/**"
-      - "tsconfig.base.json"
-      - "apps/cli/**"
-      - "packages/protocol/**"
-      - "packages/services/**"
-      - "examples/repository/**"
-      - "package.json"
-      - "bun.lock"
-      - ".bun-version"
-      - ".github/ci.json"
-      - ".github/workflows/cli.yml"
-      - ".github/workflows/cli-release.yml"
-  pull_request:
-    branches: [main]
-    paths:
-      - ".agents/skills/build/checks/**"
-      - ".agents/skills/build/scripts/**"
-      - "tsconfig.base.json"
-      - "apps/cli/**"
-      - "packages/protocol/**"
-      - "packages/services/**"
-      - "examples/repository/**"
-      - "package.json"
-      - "bun.lock"
-      - ".bun-version"
-      - ".github/ci.json"
-      - ".github/workflows/cli.yml"
-      - ".github/workflows/cli-release.yml"
 
 permissions: {}
 

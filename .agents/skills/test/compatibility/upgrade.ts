@@ -13,8 +13,10 @@ const RELEASE = /^ios-v(\d+\.\d+\.\d+)$/;
 const IDENTITY = /^ai\.openox\.compat\.r[0-9a-f]{12}$/;
 const usage = `Usage: bun run compat record --tag ios-vX.Y.Z
        bun run compat verify [--app <Ox.app>] [--keep]
-record  Build a released tag for macOS, drive it with Mock through that tag's CLI, and add an immutable corpus entry.
-verify  Replay every corpus entry through the current macOS build twice and require complete, unchanged data.`;
+       bun run compat coverage
+record    Build a released tag for macOS, drive it with Mock through that tag's CLI, and add an immutable corpus entry.
+verify    Replay every corpus entry through the current macOS build twice and require complete, unchanged data.
+coverage  Require a corpus entry for every ios-v* release tag.`;
 
 type Part = { type: string; text?: string; name?: string };
 type Message = { type: string; tool?: string; error?: boolean; parts: Part[] };
@@ -340,16 +342,26 @@ async function replay(app: string, expected: Expectation, milestone: string, kee
   }
 }
 
+async function recordedTags(): Promise<string[]> {
+  const version = (name: string) => RELEASE.exec(name)?.[1] ?? "0.0.0";
+  return (await readdir(CORPUS).catch(() => [])).filter(name => name.endsWith(".json")).map(name => name.slice(0, -5)).sort((a, b) => Bun.semver.order(version(a), version(b)));
+}
+
+async function coverage(): Promise<void> {
+  const recorded = await recordedTags();
+  const tags = (await output(["git", "tag", "--list", "ios-v*"])).split("\n").filter(tag => RELEASE.test(tag));
+  if (!tags.length) throw new Error("No ios-v* tags are available; fetch tags before checking coverage");
+  const missing = tags.filter(tag => !recorded.includes(tag));
+  if (missing.length) throw new Error(`released but not recorded: ${missing.join(", ")}; run bun run compat record --tag <tag> for each`);
+  console.log(`PASS storage corpus covers ${tags.length} releases`);
+}
+
 async function verify(appArgument: string | undefined, keep: boolean): Promise<void> {
   const app = appArgument ?? await builtApp();
   const milestone = currentMilestone(await readFile(join(ROOT, "apps/shared/Runtime/Storage/ProfileMigrator.swift"), "utf8"));
-  const version = (name: string) => RELEASE.exec(name)?.[1] ?? "0.0.0";
-  const recorded = (await readdir(CORPUS).catch(() => [])).filter(name => name.endsWith(".json")).map(name => name.slice(0, -5)).sort((a, b) => Bun.semver.order(version(a), version(b)));
-  const tags = (await output(["git", "tag", "--list", "ios-v*"])).split("\n").filter(tag => RELEASE.test(tag));
-  if (!tags.length) throw new Error("No ios-v* tags are available; fetch tags before verifying coverage");
-  const missing = tags.filter(tag => !recorded.includes(tag));
+  const recorded = await recordedTags();
   console.log(`verify app=${app} build=${await plist(app, "CFBundleShortVersionString")} milestone=${milestone} corpus=${recorded.length}`);
-  const failures: string[] = missing.map(tag => `${tag}: released but not recorded; run bun run compat record --tag ${tag}`);
+  const failures: string[] = [];
   for (const tag of recorded) {
     const expected = JSON.parse(await readFile(join(CORPUS, `${tag}.json`), "utf8")) as Expectation;
     const started = Date.now();
@@ -367,6 +379,7 @@ const option = (name: string) => { const index = rest.indexOf(name); return inde
 try {
   if (command === "record" && option("--tag")) await record(option("--tag")!);
   else if (command === "verify") await verify(option("--app"), rest.includes("--keep"));
+  else if (command === "coverage") await coverage();
   else { console.log(usage); process.exitCode = command === "-h" || command === "--help" ? 0 : 1; }
 } catch (error) {
   console.error(`error: ${(error as Error).message}`);
