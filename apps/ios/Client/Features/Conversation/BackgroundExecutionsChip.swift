@@ -6,6 +6,7 @@ struct BackgroundExecutionsChip: View {
     @State private var isPresented = false
 
     private var jobs: [BackgroundJob] { executions.activeJobs }
+    private var isRunning: Bool { jobs.contains { $0.status == .running } }
 
     var body: some View {
         Button {
@@ -17,18 +18,14 @@ struct BackgroundExecutionsChip: View {
                     .font(Theme.Fonts.captionMd)
                     .accessibilityHidden(true)
                 Text("Executions")
-                Text(jobs.count, format: .number)
-                    .font(Theme.Fonts.captionMd.monospacedDigit())
-                    .padding(.horizontal, 6)
-                    .frame(minWidth: 20)
-                    .frame(height: Theme.Size.chipHeight - 12)
-                    .background(Theme.Colors.onSurface.opacity(0.10), in: Capsule())
-                    .accessibilityHidden(true)
+                if isRunning {
+                    CellularAutomatonLoader.mini
+                        .accessibilityHidden(true)
+                }
             }
             .font(Theme.Fonts.labelMd)
             .foregroundStyle(Theme.Colors.onSurface)
-            .padding(.leading, Theme.Spacing.md)
-            .padding(.trailing, 6)
+            .padding(.horizontal, Theme.Spacing.md)
             .frame(height: Theme.Size.chipHeight)
             .contentShape(Capsule())
         }
