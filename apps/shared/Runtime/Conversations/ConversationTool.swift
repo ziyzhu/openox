@@ -176,7 +176,7 @@ nonisolated final class ConversationTool: AgentTool, @unchecked Sendable {
         )
     }
 
-    private static func failureReceipt(_ invocations: [Invocation], omittedCalls: Int) throws -> String {
+    static func failureReceipt(_ invocations: [Invocation], omittedCalls: Int) throws -> String {
         let facts = invocations.map { invocation -> JSONValue in
             let state: String = switch invocation.outcome {
             case .succeeded: "succeeded"

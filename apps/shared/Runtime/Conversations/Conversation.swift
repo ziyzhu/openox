@@ -1043,7 +1043,21 @@ final class Conversation: Identifiable {
         document.apply(.appendText(delta))
     }
 
+    var backgroundRun: StepID? {
+        Execution.currentID.flatMap { backgroundExecutions.runs[$0] == nil ? nil : $0 }
+    }
+
+    private func applyExecution(_ id: StepID, _ event: ExecutionEvent) {
+        guard backgroundExecutions.runs[id] == nil else { return }
+        document.apply(.execution(id, event))
+    }
+
+    func cancelInteractions(of run: StepID) {
+        interactions.cancel(run: run)
+    }
+
     var currentExecutionID: StepID? {
+        if let backgroundRun { return backgroundRun }
         if let id = Execution.currentID, document.runningExecution(id) != nil { return id }
         return document.openExecutionID
     }
@@ -1098,7 +1112,7 @@ final class Conversation: Identifiable {
     }
 
     func finishExecution(_ id: StepID, output: String, isError: Bool) {
-        document.apply(.execution(id, .finish(output: output, isError: isError)))
+        applyExecution(id, .finish(output: output, isError: isError))
         executions[id] = nil
         Log.session.info("Conversation.finishExecution id=\(id.rawValue) failed=\(isError) running=\(executions.count)")
     }
@@ -1106,7 +1120,7 @@ final class Conversation: Identifiable {
     @discardableResult
     func embedServiceControl(_ control: ServiceControl) -> PendingServiceControl {
         let execution = ensureExecutionContext()
-        document.apply(.execution(execution.id, .embed(.serviceControl(control))))
+        applyExecution(execution.id, .embed(.serviceControl(control)))
         let source = document.projection.reversed().lazy.compactMap { block -> PendingServiceControl.Source? in
             guard case .agentContent(let items) = block.kind,
                   let itemIndex = items.lastIndex(where: { item in
@@ -1137,7 +1151,7 @@ final class Conversation: Identifiable {
     func embedFile(_ file: FileItem) {
         let execution = ensureExecutionContext()
         appendExecutionFile(file, to: execution.id)
-        document.apply(.execution(execution.id, .embed(.artifact(file))))
+        applyExecution(execution.id, .embed(.artifact(file)))
         NotificationCenter.default.post(name: .fileChanged, object: file.fileURL)
         if execution.standalone { finishStandaloneExecution(execution.id) }
         Log.session.info("Conversation.embedFile filename=\(file.fileName)")
@@ -1145,14 +1159,14 @@ final class Conversation: Identifiable {
 
     private func embedServiceInspector(_ link: ServiceInspectorLink) {
         let execution = ensureExecutionContext()
-        document.apply(.execution(execution.id, .embed(.serviceInspector(link))))
+        applyExecution(execution.id, .embed(.serviceInspector(link)))
         if execution.standalone { finishStandaloneExecution(execution.id) }
         Log.session.info("Conversation.embedServiceInspector domain=\(link.domain)")
     }
 
     func embedSkill(_ skill: Skill) {
         let execution = ensureExecutionContext()
-        document.apply(.execution(execution.id, .embed(.skill(skill))))
+        applyExecution(execution.id, .embed(.skill(skill)))
         if execution.standalone { finishStandaloneExecution(execution.id) }
         Log.session.info("Conversation.embedSkill name=\(skill.name)")
     }
@@ -1160,7 +1174,7 @@ final class Conversation: Identifiable {
     func attachMedia(_ file: FileItem) {
         let execution = ensureExecutionContext()
         appendExecutionFile(file, to: execution.id)
-        document.apply(.execution(execution.id, .embed(.media(file))))
+        applyExecution(execution.id, .embed(.media(file)))
         if execution.standalone { finishStandaloneExecution(execution.id) }
         Log.session.info("Conversation.attachMedia filename=\(file.fileName)")
     }
@@ -1212,7 +1226,7 @@ final class Conversation: Identifiable {
         guard let id = currentExecutionID else {
             throw RuntimeError.bridge("ox.user.progress: no JavaScript execution is active")
         }
-        document.apply(.execution(id, .embed(.progress(message))))
+        applyExecution(id, .embed(.progress(message)))
     }
 
     @discardableResult
@@ -1243,7 +1257,11 @@ final class Conversation: Identifiable {
         let execution = ensureExecutionContext().id
         let invocation = Invocation(name: name, purpose: purpose, args: args)
         if Invocation.parentID == nil {
-            document.apply(.execution(execution, .recordInvocation(invocation)))
+            if backgroundExecutions.runs[execution] == nil {
+                applyExecution(execution, .recordInvocation(invocation))
+            } else {
+                backgroundExecutions.record(invocation, in: execution)
+            }
         }
         activeLatency?.recordCallStarted(id: invocation.id.uuidString, name: name, kind: .function)
         Log.session.info("Conversation.invocation appended id=\(invocation.id) name=\(name) parent=\(Invocation.parentID?.uuidString ?? "none")")
@@ -1280,7 +1298,7 @@ final class Conversation: Identifiable {
         activeLatency?.recordCallCompleted(id: invocationID.uuidString, failed: failed, resultBytes: resultBytes)
         if let parent = Invocation.parentID {
             Log.session.info("Conversation.invocation resolved id=\(invocationID) parent=\(parent) failed=\(failed) resultBytes=\(resultBytes ?? 0)")
-        } else {
+        } else if !backgroundExecutions.resolve(invocationID, outcome: redactedOutcome(outcome)) {
             document.apply(.resolveInvocation(id: invocationID, outcome: redactedOutcome(outcome)))
         }
     }
@@ -1293,7 +1311,7 @@ final class Conversation: Identifiable {
         let added = Set(values.filter { $0.count >= 4 }).subtracting(executionRedactions(execution))
         guard !added.isEmpty else { return }
         executions[execution, default: ExecutionContext()].redactions.formUnion(added)
-        document.apply(.execution(execution, .redact(added)))
+        applyExecution(execution, .redact(added))
         Log.session.info("Conversation.redactInExecution id=\(id) values=\(executionRedactions(execution).count)")
     }
 
