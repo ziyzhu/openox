@@ -1176,7 +1176,7 @@ struct ConversationPage: View {
                 scroller.blocksChanged(ids)
             }
             .onChange(of: conversation.isBusy) { _, busy in
-                if busy { scroller.endBottomPin(reason: "busy") } else { scroller.endTurnHold(reason: "settled") }
+                if !busy { scroller.endTurnHold(reason: "settled") }
                 logTranscriptWindow(reason: busy ? "busy" : "settled", total: totalBlockCount)
             }
             .onChange(of: latestSubmissionID) { _, new in
@@ -1239,10 +1239,7 @@ struct ConversationPage: View {
         transcriptWindow.open(conversation.blockOrdinals)
         let range = transcriptWindow.range(in: conversation.blockOrdinals)
         Log.ui.info("ConversationUX.lifecycle conversation=\(conversation.id) phase=viewportOpening target=bottom range=\(range.lowerBound)..<\(range.upperBound) total=\(total) anchor=\(submissionAnchor?.id.uuidString ?? "none") scale=\(displayScale) dynamicType=\(String(describing: dynamicTypeSize)) reduceMotion=\(reduceMotion) reduceTransparency=\(reduceTransparency)")
-        scroller.openAtBottom(conversationID: "\(conversation.id)") {
-            onInitialTranscriptPresented()
-            if conversation.isBusy { scroller.endBottomPin(reason: "busy") }
-        }
+        scroller.openAtBottom(conversationID: "\(conversation.id)", onSettled: onInitialTranscriptPresented)
     }
 
     private func transcriptRows(
