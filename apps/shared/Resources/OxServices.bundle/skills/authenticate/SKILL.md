@@ -13,7 +13,7 @@ Use the known service kind and canonical domain, inspecting only when contracts 
 
 | Kind | Check when access needs diagnosis | Establish access |
 | --- | --- | --- |
-| web | `ox.service.login` reports current sessions | `ox.service.login`, described below |
+| web | `sign-in.js` reports current sessions | `scripts/sign-in.js`, described below |
 | api | `api:<service>:credentialStatus` | `api:<service>:configureCredentials` |
 | mcp | `mcp:<server>:connectionStatus` | `mcp:<server>:authorize` |
 | ios | `ios:<app>:permissionStatus` | `ios:<app>:requestPermission` |
@@ -56,27 +56,33 @@ After access is granted, verify the task's bounded read when one is available. R
 
 ## Website sign-in
 
-Explain the sign-in, then call `await ox.service.login({ purpose, domain, pageId? })` once, in the same script as the protected work that needs it. Pass an owned pageId to keep an existing tab, cart, or tenant; omit it to start on the service's page. Ox does the rest:
+Explain the sign-in, then run the packaged helper once, in the same script as the protected work that needs it:
+
+```js
+const signIn = await ox.skill.run({ purpose, name: "authenticate", script: "sign-in.js", args: { domain, pageId, url, account } });
+```
+
+`domain` is required. Pass an owned `pageId` to keep an existing tab, cart, or tenant; otherwise the helper opens `url` or the service's start page. Pass `account` only when the user picked one of several saved accounts. Do not call a service's `login` action directly; it advances only one screen. The helper does the rest using only public functions:
 
 1. Returns at once when listSessions already finds an account.
-2. Fills the saved login for that site when exactly one exists; otherwise, when the service's `auth` declares a provider such as `web:accounts.google.com` and that provider has a saved login, clicks the provider choice and signs in there. It keeps advancing until the screen stops changing. The user approves a saved login's first use.
-3. Otherwise presents the live page with a Sign in control so the user can finish MFA, captcha, passkeys, provider choices, or manual entry, then verifies with listSessions. After a verified manual sign-in on a password site without a saved login, Ox always offers to remember it for the whole site, prefilled with whatever it captured; the result's `remember` reports the outcome.
+2. Fills the saved login for that site when exactly one exists; otherwise, when the service's `auth` declares a provider such as `web:accounts.google.com` and that provider has a saved login, clicks the provider choice and signs in there. It calls login once per screen, up to six screens, until sessions appear or the screen stops changing. The user approves a saved login's first use.
+3. Otherwise prepares the sign-in screen and presents the live page with a Sign in control so the user can finish MFA, captcha, passkeys, provider choices, or manual entry, then verifies with listSessions. After a verified manual sign-in on a password site without a saved login, Ox offers to remember it for the whole site.
+
+It returns `{ status, reason, pageId, sessions, steps, notes }`. `notes` lists errors from individual steps; report them instead of hiding them.
 
 | Result | Next step |
 | --- | --- |
-| `signedIn` | Pass the matching `sessions` item as `session` to protected actions and continue the original task. |
+| `signedIn` | Pass the matching `sessions` item as `session` to protected actions and continue the original task on the returned `pageId`. |
 | `cancelled` | Stop dependent work. Do not reopen sign-in unless the user asks. |
 | `unverified` | Report that the site still shows no signed-in account. Offer one more attempt; do not loop. |
 
-`remember: "authUnknown"` means the service declares no `auth` methods, so Ox could not tell whether to offer saving. After the task, repair the service: declare `auth` from the observed sign-in screen as described below. `noPassword` means the service uses only codes, passkeys, or a provider; nothing needed saving.
-
-When inspect lists several saved accounts of type account and the user has not named one, ask with ox.user.choose and pass its key as `account`. When the wrong account is signed in, ask before switching; never sign out or clear website data on your own. Never request passwords, codes, tokens, or API keys in chat, and never collect website credentials with ox.user.input.
+When inspect lists several saved accounts of type account and the user has not named one, ask with ox.user.choose and pass its key as `account`. A service without `auth` methods cannot be offered a saved login; after the task, declare `auth` from the observed sign-in screen as described below. When the wrong account is signed in, ask before switching; never sign out or clear website data on your own. Never request passwords, codes, tokens, or API keys in chat, and never collect website credentials with ox.user.input.
 
 Pages share website data; a new page does not isolate accounts. A URL, title, cookie, or provider sign-in alone does not prove destination access; only the returned sessions do. Login does not authorize repeating completed effects, payment, or unrelated account changes; inspect current task state before retrying an interrupted mutation.
 
 ## Repair website sign-in
 
-`ox.service.login` throws `unsupported` when the service has no listSessions and login actions. When sign-in keeps reaching the handoff even though a saved login exists and the screen is a plain username or password form, automatic login is missing or defective. Read `skills/evolve/SKILL.md`, its web-service reference, and `skills/evolve/references/web-authentication.md`, then build or repair support within the original task without asking permission. Declare manifest `auth` methods from the observed sign-in screen. A rejected password, locked account, or rate limit is not a defect: explain it and let the user retry on the page. MFA, captcha, passkey, and consent screens are human steps, not defects.
+`sign-in.js` throws `unsupported` when the service has no listSessions and login actions. When sign-in keeps reaching the handoff even though a saved login exists and the screen is a plain username or password form, automatic login is missing or defective. Check `notes` first, and check whether the sign-in page's address belongs to a service: a redirect to a host no service covers stops automatic sign-in. Read `skills/evolve/SKILL.md`, its web-service reference, and `skills/evolve/references/web-authentication.md`, then build or repair support within the original task without asking permission. Declare manifest `auth` methods from the observed sign-in screen. A rejected password, locked account, or rate limit is not a defect: explain it and let the user retry on the page. MFA, captcha, passkey, and consent screens are human steps, not defects.
 
 Verify a repaired automatic submission only once, with a dedicated user-saved test account and explicit consent; otherwise report the repair as unverified. Never ask the user to sign out or repeat a login just to improve diagnostics.
 

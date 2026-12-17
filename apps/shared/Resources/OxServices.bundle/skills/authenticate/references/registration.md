@@ -35,7 +35,7 @@ Discover fresh destination frames and invoke listSessions. A returned session fo
 | Fresh evidence | Next action |
 | --- | --- |
 | Signed in as the new account | Continue the original task without an extra checkpoint. |
-| Account created but signed out | Call `ox.service.login` on the same page. A manual sign-in there lets Ox offer to remember the new credentials; the sign-up handoff does not save them. |
+| Account created but signed out | Run `sign-in.js` with the same `pageId`. A manual sign-in there lets Ox offer to remember the new credentials; the sign-up handoff does not save them. |
 | Waiting on email or phone verification | Explain the pending step. Present the preserved page again only when the user says verification is done or asks to continue. |
 | Form error, taken username, or existing account | Do not resubmit. Explain the observed problem; present the page again only if the user chooses to correct it, or switch to sign-in for an existing account. |
 | Captcha, consent, or another human step remains | Present the exact live page again with an explanation. |
