@@ -34,7 +34,7 @@ sealed interface ConversationRunOutcome {
 }
 
 fun userFacingError(raw: String, kind: LLMFailureKind?): String {
-    if (kind == LLMFailureKind.RateLimited) return "Rate limit reached — the model provider's quota is exhausted. Try again later or switch model."
+    if (kind == LLMFailureKind.RateLimited) return "Rate limit reached — your provider's quota is used up for now. Try again later, add credits with your provider, or switch model."
     if (kind == LLMFailureKind.Network) return "Network error — check your connection and try again."
     val trimmed = raw.trim()
     return if (trimmed.length > 240) trimmed.take(240) + "…" else trimmed
