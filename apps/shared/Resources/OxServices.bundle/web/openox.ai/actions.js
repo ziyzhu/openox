@@ -176,7 +176,7 @@ window.ox.install(({ action }) => {
     const result = await read("/farm/api/repositories?" + params);
     if (!Array.isArray(result.repositories) || !Number.isInteger(result.page) || !Number.isInteger(result.pages)) throw new Error("Unexpected Farm list response");
     return { items: result.repositories.map(r => ({
-      name: r.name, origin: r.origin, reviewedCommit: r.commit,
+      name: r.name, origin: r.origin, listedCommit: r.commit,
       author: r.bundled ? "Ox" : (r.maintainers || []).map(m => m.login).join(", "),
       ownershipVerified: r.ownership === "verified", serviceCount: r.services.length, skillCount: r.skills.length,
     })), nextCursor: result.page < result.pages ? String(result.page + 1) : null, total: result.total };
@@ -203,7 +203,7 @@ window.ox.install(({ action }) => {
       id: s.id, name: s.name, actions: (s.actions || []).map(a => ({ id: a.id, description: a.description || "", asksApproval: a.requireApproval === true }))
     }));
     const skills = repository.skills.slice(Math.max(0, offset - serviceCount), Math.max(0, end - serviceCount)).map(s => ({ name: s.name, description: s.description || "" }));
-    return { name: repository.name, origin, reviewedCommit: repository.commit,
+    return { name: repository.name, origin, listedCommit: repository.commit,
       connect: repository.bundled ? null : { origin: repository.installUrl, commit: repository.commit },
       serviceCount, skillCount, services, skills, nextCursor: end < total ? repository.commit + ":" + end : null };
   }});
@@ -211,14 +211,14 @@ window.ox.install(({ action }) => {
     const session = await read("/farm/api/session");
     if (session.identity === undefined) return [];
     if (typeof session.identity !== "string" || typeof session.login !== "string" || !session.login) throw new Error("Invalid Farm session evidence");
-    return [{ id: session.identity, label: session.login, url: "https://openox.ai/farm/submit" }];
+    return [{ id: session.identity, label: session.login, url: "https://openox.ai/farm/add" }];
   }});
   action("login", { async invoke() {
     const session = await read("/farm/api/session");
     if (session.identity !== undefined && session.repositoryAccess === "private") return null;
     const provider = (session.identityProviders || []).find(candidate => candidate.id === "github");
     if (!provider) throw new Error("GitHub sign-in is not available on Ox Farm");
-    location.assign("/farm/api/auth/github/start?return=submit&access=private");
+    location.assign("/farm/api/auth/github/start?return=add&access=private");
     return null;
   }});
   action("discoverRepositories", { async invoke() {
@@ -226,7 +226,7 @@ window.ox.install(({ action }) => {
     if (!["public", "private"].includes(result.repositoryAccess) || !Array.isArray(result.repositories)) throw new Error("Unexpected Farm discovery response");
     return { repositoryAccess: result.repositoryAccess, items: result.repositories.map(r => ({
       name: r.name, origin: r.origin, visibility: r.visibility, commit: r.commit, version: r.version, valid: r.valid,
-      ...(r.error ? { error: r.error } : {}), listing: r.listing, serviceCount: r.serviceCount, skillCount: r.skillCount,
+      ...(r.error ? { error: r.error } : {}), listing: r.listing === "listed" ? "listed" : "unlisted", serviceCount: r.serviceCount, skillCount: r.skillCount,
       connect: r.valid ? { origin: r.installUrl, commit: r.commit } : null,
     })) };
   }});
