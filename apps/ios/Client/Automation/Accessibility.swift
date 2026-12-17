@@ -189,6 +189,7 @@ nonisolated enum A11yID {
         static let agentFolder = "conversation.agentFolder"
         static let agentRefresh = "conversation.agentRefresh"
         static let modelSetup = "conversation.modelSetup"
+        static let modelFreeStart = "conversation.modelFreeStart"
         static let modelAccessNotice = "conversation.modelAccessNotice"
         static let modelRegion = "conversation.modelRegion"
         static let modelProvider = "conversation.modelProvider"

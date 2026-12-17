@@ -25,9 +25,16 @@ private struct EmptyConversationMark: View {
 }
 
 struct ConversationEmptyState: View {
+    struct FreeStart {
+        let providerName: String
+        let isStarting: Bool
+        let action: () -> Void
+    }
+
     let isModelConfigured: Bool
     let isTemporary: Bool
     let layout: ConversationViewportLayout
+    let freeStart: FreeStart?
     let onChooseModel: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
@@ -48,11 +55,31 @@ struct ConversationEmptyState: View {
                 .font(Theme.Fonts.headline)
                 .foregroundStyle(Theme.Colors.onSurface)
                 .multilineTextAlignment(.center)
-            Button("Choose Model", action: onChooseModel)
+            if let freeStart {
+                Button(action: freeStart.action) {
+                    if freeStart.isStarting {
+                        CellularAutomatonLoader.small
+                    } else {
+                        Text("Start Free with \(freeStart.providerName)")
+                    }
+                }
                 .font(Theme.Fonts.labelMd)
                 .buttonStyle(.borderedProminent)
                 .tint(Theme.Colors.primary)
-                .accessibilityIdentifier(A11yID.ConversationControls.modelSetup)
+                .disabled(freeStart.isStarting)
+                .accessibilityIdentifier(A11yID.ConversationControls.modelFreeStart)
+                Button("I Have a Provider", action: onChooseModel)
+                    .font(Theme.Fonts.labelMd)
+                    .tint(Theme.Colors.primary)
+                    .disabled(freeStart.isStarting)
+                    .accessibilityIdentifier(A11yID.ConversationControls.modelSetup)
+            } else {
+                Button("Choose Model", action: onChooseModel)
+                    .font(Theme.Fonts.labelMd)
+                    .buttonStyle(.borderedProminent)
+                    .tint(Theme.Colors.primary)
+                    .accessibilityIdentifier(A11yID.ConversationControls.modelSetup)
+            }
         }
         .padding(.horizontal, Theme.Spacing.xl)
         .frame(maxWidth: .infinity, minHeight: layout.contentFloorHeight, alignment: .center)

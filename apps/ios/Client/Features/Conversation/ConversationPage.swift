@@ -142,6 +142,7 @@ struct ConversationPage: View {
     @State private var toast: Toast?
     @State private var choiceInputFocused = false
     @State private var showsDelayedActivity = false
+    @State private var isStartingFree = false
 
     @State private var viewportLayout = ConversationViewportLayout()
     @State private var transcriptWindow = TranscriptWindow()
@@ -1249,6 +1250,7 @@ struct ConversationPage: View {
                     isModelConfigured: isModelConfigured,
                     isTemporary: conversation.isTemporary,
                     layout: viewportLayout,
+                    freeStart: freeStart,
                     onChooseModel: { modalPresentation = .sheet(.modelPicker) }
                 )
             }
@@ -1537,6 +1539,47 @@ struct ConversationPage: View {
             .onDisappear {
                 Log.ui.info("ConversationUX.promptDock conversation=\(conversation.id) prompt=\(pending.id) phase=dismissed")
             }
+    }
+
+    private var freeStart: ConversationEmptyState.FreeStart? {
+        let offers = providerRegistry.clients(in: AppRegion.shared.region).compactMap { client -> (any ProviderClient, String, any SubscriptionAccount, Int)? in
+            guard let offer = client.gettingStartedOffer, let model = offer.model, let account = client.subscriptionAccount else { return nil }
+            return (client, model, account, offer.priority)
+        }
+        guard let (client, model, account, _) = offers.min(by: { $0.3 < $1.3 }) else { return nil }
+        let name = client.displayName.hasSuffix(" API") ? String(client.displayName.dropLast(4)) : client.displayName
+        return .init(providerName: name, isStarting: isStartingFree) {
+            startFree(providerID: client.id, modelID: model, account: account)
+        }
+    }
+
+    private func startFree(providerID: String, modelID: String, account: any SubscriptionAccount) {
+        guard !isStartingFree else { return }
+        isStartingFree = true
+        Log.ui.info("ConversationPage.freeStart begin conversation=\(conversation.id) provider=\(providerID) signedIn=\(account.isSignedIn)")
+        Task {
+            defer { isStartingFree = false }
+            do {
+                if !account.isSignedIn {
+                    let signedIn = try await account.login(using: SubscriptionAuthorizationPresenter(
+                        oauth: { await OAuthWebLogin.present(authorizeURL: $0, redirectPrefix: $1) },
+                        device: { await OAuthWebLogin.presentDevice(authorizeURL: $0, userCode: $1, poll: $2) }
+                    ))
+                    guard signedIn else {
+                        Log.ui.info("ConversationPage.freeStart cancelled conversation=\(conversation.id) provider=\(providerID)")
+                        return
+                    }
+                }
+                if providerRegistry.canDiscoverModels(id: providerID) { try await providerRegistry.refreshModels(id: providerID) }
+                let selected = try providerRegistry.resolveSelection(ModelSelection(providerID: providerID, modelID: modelID, reasoningEffort: nil))
+                try providerRegistry.setDefaultModel(selected.selection)
+                let status = conversation.requestModelSelection(selected)
+                Log.ui.info("ConversationPage.freeStart selected conversation=\(conversation.id) provider=\(providerID) model=\(modelID) status=\(status)")
+            } catch {
+                Log.ui.error("ConversationPage.freeStart failed conversation=\(conversation.id) provider=\(providerID)", error: error)
+                toast = Toast(message: (error as? ProviderClientError)?.message ?? error.localizedDescription, role: .error)
+            }
+        }
     }
 
     private func ensureModelAccess() -> Bool {

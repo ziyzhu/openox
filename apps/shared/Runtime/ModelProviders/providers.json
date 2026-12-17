@@ -404,6 +404,7 @@
       "iconURL": "https://openox.ai/assets/services/model-providers/openrouter/favicon.png",
       "inferenceLocation": "remote",
       "offer": {
+        "model": "openrouter/free",
         "priority": 0,
         "regions": [
           "china",
