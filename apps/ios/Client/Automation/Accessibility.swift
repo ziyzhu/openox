@@ -240,6 +240,7 @@ nonisolated enum A11yID {
         enum BackgroundExecutions {
             static let chip = "conversation.backgroundExecutions"
             static let sheet = "conversation.backgroundExecutions.sheet"
+            static let close = "conversation.backgroundExecutions.close"
             static let reviewing = "conversation.backgroundExecutions.reviewing"
             static func item(_ id: String) -> String { "conversation.backgroundExecutions.item.\(id)" }
             static func cancel(_ id: String) -> String { "conversation.backgroundExecutions.cancel.\(id)" }

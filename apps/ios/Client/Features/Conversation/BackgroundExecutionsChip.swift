@@ -41,7 +41,7 @@ struct BackgroundExecutionsChip: View {
             BackgroundExecutionsSheet(executions: executions)
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
-                .presentationBackground(Theme.Colors.conversationSurface)
+                .presentationBackground(Theme.Colors.background)
         }
     }
 
@@ -51,15 +51,28 @@ struct BackgroundExecutionsChip: View {
 private struct BackgroundExecutionsSheet: View {
     let executions: BackgroundExecutions
 
+    @Environment(\.dismiss) private var dismiss
+
     var body: some View {
         NavigationStack {
-            List(executions.activeJobs) { job in
-                BackgroundExecutionRow(job: job, onCancel: executions.cancel)
-                    .listRowBackground(Color.clear)
+            ScrollView {
+                VStack(spacing: Theme.Spacing.sm) {
+                    ForEach(executions.activeJobs) { job in
+                        BackgroundExecutionRow(job: job, onCancel: executions.cancel)
+                    }
+                }
+                .settingsPagePadding()
+                .animation(Theme.Animation.standard, value: executions.activeJobs)
             }
-            .listStyle(.plain)
+            .scrollIndicators(.hidden)
+            .background(Theme.Colors.background)
             .navigationTitle("Executions")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    SheetDismissToolbarButton(accessibilityIdentifier: A11yID.ConversationControls.BackgroundExecutions.close) { dismiss() }
+                }
+            }
         }
         .accessibilityIdentifier(A11yID.ConversationControls.BackgroundExecutions.sheet)
     }
@@ -70,55 +83,79 @@ private struct BackgroundExecutionRow: View {
     let onCancel: (BackgroundJob) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-            HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.sm) {
-                Image(systemName: Self.symbol(job.status))
-                    .foregroundStyle(Theme.Colors.onSurfaceMuted)
+        VStack(alignment: .leading, spacing: Theme.Spacing.md) {
+            HStack(alignment: .center, spacing: Theme.Spacing.md) {
+                statusIcon
+                    .frame(width: 24, height: 24)
                     .accessibilityHidden(true)
-                Text(verbatim: job.purpose)
-                    .font(Theme.Fonts.bodyMd)
-                    .foregroundStyle(Theme.Colors.onSurface)
-                    .lineLimit(2)
-                Spacer(minLength: Theme.Spacing.sm)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: job.purpose)
+                        .font(Theme.Fonts.bodyMd)
+                        .foregroundStyle(Theme.Colors.onSurface)
+                        .lineLimit(2)
+                    Text(statusText)
+                        .font(Theme.Fonts.bodySm)
+                        .foregroundStyle(Theme.Colors.onSurfaceMuted)
+                        .lineLimit(2)
+                }
+                Spacer(minLength: 0)
                 if job.isCancellable {
-                    Button(role: .destructive) {
+                    Button {
                         Log.ui.info("BackgroundExecutions.cancel job=\(job.id) status=\(job.status.rawValue)")
                         onCancel(job)
                     } label: {
                         Text("Cancel")
+                            .font(Theme.Fonts.labelMd)
+                            .foregroundStyle(Theme.Colors.error)
+                            .padding(.horizontal, Theme.Spacing.md)
+                            .padding(.vertical, Theme.Spacing.xs)
+                            .background(Theme.Colors.error.opacity(0.12), in: Capsule())
+                            .minimumTouchTarget()
                     }
-                    .buttonStyle(.borderless)
+                    .buttonStyle(.plain)
                     .accessibilityIdentifier(A11yID.ConversationControls.BackgroundExecutions.cancel(job.id))
                 }
             }
-            Text(statusText)
-                .font(Theme.Fonts.caption)
-                .foregroundStyle(Theme.Colors.onSurfaceMuted)
             if let error = job.error, ![.succeeded, .cancelled].contains(job.status) {
                 Text(verbatim: error)
-                    .font(Theme.Fonts.caption)
-                    .foregroundStyle(Theme.Colors.onSurfaceMuted)
+                    .font(Theme.Fonts.bodySm)
+                    .foregroundStyle(Theme.Colors.error)
                     .textSelection(.enabled)
             }
             if let output = job.output, !output.isEmpty {
-                Text(verbatim: output)
-                    .font(.system(.footnote, design: .monospaced))
-                    .foregroundStyle(Theme.Colors.onSurface)
-                    .lineLimit(12)
-                    .textSelection(.enabled)
-                    .padding(Theme.Spacing.sm)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Theme.Colors.onSurface.opacity(0.05), in: RoundedRectangle(cornerRadius: Theme.Radius.md, style: .continuous))
-                if job.truncated {
-                    Text("Output truncated")
-                        .font(Theme.Fonts.caption)
-                        .foregroundStyle(Theme.Colors.onSurfaceMuted)
+                VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                    Text(verbatim: output)
+                        .font(.system(.footnote, design: .monospaced))
+                        .foregroundStyle(Theme.Colors.onSurface)
+                        .lineLimit(12)
+                        .textSelection(.enabled)
+                    if job.truncated {
+                        Text("Output truncated")
+                            .font(Theme.Fonts.caption)
+                            .foregroundStyle(Theme.Colors.onSurfaceMuted)
+                    }
                 }
+                .padding(Theme.Spacing.md)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.Colors.surfaceSunken, in: RoundedRectangle(cornerRadius: Theme.Radius.md, style: .continuous))
             }
         }
-        .padding(.vertical, Theme.Spacing.xs)
+        .settingsRowPadding()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .settingsSurface()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(A11yID.ConversationControls.BackgroundExecutions.item(job.id))
+    }
+
+    @ViewBuilder
+    private var statusIcon: some View {
+        if job.status == .running {
+            CellularAutomatonLoader.mini
+        } else {
+            Image(systemName: Self.symbol(job.status))
+                .font(Theme.Icons.md)
+                .foregroundStyle(Self.tint(job.status))
+        }
     }
 
     private var statusText: String {
@@ -148,6 +185,15 @@ private struct BackgroundExecutionRow: View {
         case .failed: "xmark.circle.fill"
         case .interrupted: "exclamationmark.circle.fill"
         case .cancelled: "stop.circle.fill"
+        }
+    }
+
+    private static func tint(_ status: BackgroundJob.Status) -> Color {
+        switch status {
+        case .scheduled, .cancelled, .running: Theme.Colors.onSurfaceMuted.dynamic
+        case .delivering: Theme.Colors.primary.dynamic
+        case .succeeded: Theme.Colors.success.dynamic
+        case .failed, .interrupted: Theme.Colors.error.dynamic
         }
     }
 }
