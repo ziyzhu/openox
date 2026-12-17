@@ -7,6 +7,8 @@ final class ConversationViewportLayout {
     var composerHeight: CGFloat = 0
     var contentFloorHeight: CGFloat = 0
     var anchorFloor: CGFloat = 0
+    @ObservationIgnored var transcriptTail: CGFloat = 0
+    @ObservationIgnored var anchorContentHeight: CGFloat = 0
     @ObservationIgnored private var restingFloorHeight: CGFloat = 0
     @ObservationIgnored private var heldContentHeight: CGFloat = 0
 
@@ -38,8 +40,8 @@ final class ConversationViewportLayout {
         return released
     }
 
-    func slack(anchorContentHeight: CGFloat?) -> CGFloat {
-        anchorContentHeight.map { max(0, anchorFloor - $0) } ?? 0
+    var anchorSlack: CGFloat {
+        max(0, anchorFloor - anchorContentHeight)
     }
 }
 
