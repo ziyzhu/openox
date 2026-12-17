@@ -304,6 +304,12 @@ nonisolated struct AnthropicMessagesTransport: ProviderClient {
             }
         }
         flushSystem()
+        let cachesPrompt = options.promptCachePolicy == .standard
+        if cachesPrompt, let last = wireMessages.indices.last, wireMessages[last]["role"] as? String != "assistant",
+           var content = wireMessages[last]["content"] as? [[String: Any]], !content.isEmpty {
+            content[content.count - 1]["cache_control"] = ["type": "ephemeral"]
+            wireMessages[last]["content"] = content
+        }
 
         var body: [String: Any] = [
             "model": model.wireID,
@@ -315,16 +321,18 @@ nonisolated struct AnthropicMessagesTransport: ProviderClient {
         if !systemPrompts.isEmpty {
             body["system"] = systemPrompts.map { prompt -> [String: Any] in
                 var system: [String: Any] = ["type": "text", "text": prompt]
-                if options.promptCachePolicy == .standard {
+                if cachesPrompt {
                     system["cache_control"] = ["type": "ephemeral"]
                 }
                 return system
             }
         }
         if !tools.isEmpty {
-            body["tools"] = tools.map {
+            var wireTools: [[String: Any]] = tools.map {
                 ["name": $0.name, "description": $0.description, "input_schema": $0.parameters.toAny()]
             }
+            if cachesPrompt { wireTools[wireTools.count - 1]["cache_control"] = ["type": "ephemeral"] }
+            body["tools"] = wireTools
             body["tool_choice"] = ["type": "auto"]
         }
         if adaptiveThinkingModelIDs.contains(model.wireID) {
