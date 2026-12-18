@@ -6936,6 +6936,16 @@
     "https://github.com/example/services.git" : {
       "shouldTranslate" : false
     },
+    "I Have a Provider" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "我已有提供商"
+          }
+        }
+      }
+    },
     "I’ve logged in" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12896,6 +12906,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "开始对话"
+          }
+        }
+      }
+    },
+    "Start Free with %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通过 %@ 免费开始"
           }
         }
       }

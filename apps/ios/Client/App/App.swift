@@ -242,7 +242,7 @@ private struct OxApplicationView: View {
         if onboarded {
             RootView(client: client, skillImports: skillImports, conversationImports: conversationImports)
         } else {
-            OnboardingView {
+            OnboardingView(prepareStorage: { try await client.prepareStorage() }) {
                 do {
                     try appState.update {
                         $0.onboarded = true

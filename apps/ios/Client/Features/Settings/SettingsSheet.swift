@@ -286,7 +286,7 @@ struct SettingsSheet: View {
             if path.isEmpty { pendingSkillDraft = nil }
         }
         .fullScreenCover(isPresented: $showOnboarding) {
-            OnboardingView { showOnboarding = false }
+            OnboardingView(prepareStorage: {}) { showOnboarding = false }
         }
         .task(id: profilePath.isEmpty) {
             guard profilePath.isEmpty else { return }

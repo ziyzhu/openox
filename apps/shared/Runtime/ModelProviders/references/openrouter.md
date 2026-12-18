@@ -10,7 +10,7 @@
 
 ## Ox account placement
 
-Ox presents OpenRouter in Global. Users can connect their OpenRouter account with OAuth PKCE or paste an API key. The OAuth exchange creates a user-controlled OpenRouter API key stored in the keychain. The empty conversation offers Start Free with OpenRouter, which signs in and selects the Free Models Router (`offer.model` in providers.json). It dynamically chooses a compatible zero-token-cost model; its availability and rate limits can vary. Other OpenRouter models may charge the user's account. OpenRouter is the provider identity even when the selected model originates from another model vendor.
+Ox presents OpenRouter in Global. Users can connect their OpenRouter account with OAuth PKCE or paste an API key. The OAuth exchange creates a user-controlled OpenRouter API key stored in the keychain. Onboarding and the empty conversation offer Start Free with OpenRouter, which signs in and selects the Free Models Router (`offer.model` in providers.json). It dynamically chooses a compatible zero-token-cost model; its availability and rate limits can vary. Other OpenRouter models may charge the user's account. OpenRouter is the provider identity even when the selected model originates from another model vendor.
 
 ## Runtime sources
 

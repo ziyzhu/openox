@@ -7,6 +7,9 @@ nonisolated enum A11yID {
 
     enum Onboarding {
         static let complete = "onboarding.complete"
+        static let startFree = "onboarding.startFree"
+        static let chooseProvider = "onboarding.chooseProvider"
+        static let toast = "onboarding.toast"
     }
 
     enum WhatsNew {
