@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "types": ["bun"],
+    "resolveJsonModule": true,
+    "erasableSyntaxOnly": false,
+    "skipLibCheck": true
+  },
+  "include": ["Client", "Runtime", "Platform", "Diagnostics", "Windows", "../../packages/agent/src/skill-assets.d.ts", "../../packages/agent/src/vendor.d.ts"]
+}

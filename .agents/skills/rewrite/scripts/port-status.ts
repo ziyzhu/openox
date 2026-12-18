@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { ROOT, run } from "../../../lib.ts";
 import { portedPath } from "../../build/scripts/port-parity-check.ts";
 
-type Port = { app: string; extension: string; platformOnly: string; platformPrefix: string; syncedTo?: string };
+type Port = { app: string; extensions: string[]; platformOnly: string; platformPrefix: string; retained?: string[]; syncedTo?: string };
 
 const usage = "Usage: bun .agents/skills/rewrite/scripts/port-status.ts <target> [--root Client|Runtime|Platform|Diagnostics] [--missing] [--stale] [--json] [--tree [--write <path>]]";
 const args = process.argv.slice(2);
@@ -28,9 +28,11 @@ const rows = swift.flatMap(path => {
   const relative = path.replace(/^apps\/(ios|shared)\//, "");
   const root = order.find(prefix => relative.startsWith(prefix));
   if (!root || (rootFilter && root !== rootFilter)) return [];
-  const destination = `apps/${port.app}/${portedPath(relative.slice(0, -".swift".length), port)}${port.extension}`;
+  const stem = `apps/${port.app}/${portedPath(relative.slice(0, -".swift".length), port)}`;
+  const existing = port.extensions.find(extension => existsSync(join(ROOT, stem + extension)));
   const lines = readFileSync(join(ROOT, path), "utf8").split("\n").length;
-  const ported = existsSync(join(ROOT, destination));
+  const destination = stem + (existing ?? port.extensions[0]);
+  const ported = existing !== undefined;
   if (skipped[path] && ported) throw new Error(`${path} is listed as not applicable but ${destination} exists; remove one`);
   return [{ root, source: path, destination, lines, ported, skipped: skipped[path] }];
 }).sort((left, right) => order.indexOf(left.root) - order.indexOf(right.root) || left.source.localeCompare(right.source));
@@ -71,7 +73,8 @@ async function stale() {
   const changes = statuses.split("\n").filter(Boolean).map(line => line.split("\t")).flatMap(([status, path]) => {
     const relative = path.replace(/^apps\/(ios|shared)\//, "");
     if (!order.some(prefix => relative.startsWith(prefix))) return [];
-    const destination = `apps/${port.app}/${portedPath(relative.slice(0, -".swift".length), port)}${port.extension}`;
+    const stem = `apps/${port.app}/${portedPath(relative.slice(0, -".swift".length), port)}`;
+    const destination = stem + (port.extensions.find(extension => existsSync(join(ROOT, stem + extension))) ?? port.extensions[0]);
     const ported = existsSync(join(ROOT, destination));
     const kind = status === "D" ? (ported ? "deleted" : undefined) : status === "A" ? (skipped[path] || ported ? undefined : "added") : ported ? "changed" : undefined;
     return kind ? [{ kind, path, destination, delta: counts.get(path) ?? "" }] : [];

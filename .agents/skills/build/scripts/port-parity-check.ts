@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ROOT, run, runCheck } from "../../../lib.ts";
 
-type Port = { app: string; extension: string; platformOnly: string; platformPrefix: string };
+type Port = { app: string; extensions: string[]; platformOnly: string; platformPrefix: string; retained?: string[] };
 
 export const portedPath = (relative: string, port: Port) => relative.replace(/(^|\/)IOS(?=[A-Z])/g, `$1${port.platformPrefix}`);
 
@@ -17,16 +17,17 @@ async function tracked(pattern: string): Promise<string[]> {
 
 async function checkPort(name: string, port: Port, swift: Set<string>, failures: string[]): Promise<string> {
   const root = `apps/${port.app}/`;
-  const sources = (await tracked(`${root}*${port.extension}`)).map(file => file.slice(root.length)).filter(file => !file.includes("/build/"));
+  const sources = (await Promise.all(port.extensions.map(extension => tracked(`${root}*${extension}`)))).flat()
+    .map(file => file.slice(root.length)).filter(file => !file.includes("/build/"));
   const ported = new Map<string, number>(mirroredRoots.map(prefix => [prefix, 0]));
   for (const file of sources) {
-    if (file.startsWith(port.platformOnly)) continue;
+    if (file.startsWith(port.platformOnly) || port.retained?.some(prefix => file.startsWith(prefix))) continue;
     const prefix = mirroredRoots.find(candidate => file.startsWith(candidate));
     if (!prefix) {
       failures.push(`${root}${file}: place it under ${[...mirroredRoots, port.platformOnly].join(", ")}`);
       continue;
     }
-    const stem = file.slice(0, -port.extension.length);
+    const stem = file.slice(0, file.lastIndexOf("."));
     const counterparts = swiftRoots.flatMap(base => [base + stem + ".swift", base + stem.replace(new RegExp(`(^|/)${port.platformPrefix}(?=[A-Z])`, "g"), "$1IOS") + ".swift"]);
     if (!counterparts.some(path => swift.has(path))) {
       failures.push(`${root}${file}: no Swift counterpart at ${[...new Set(counterparts)].join(" or ")}`);

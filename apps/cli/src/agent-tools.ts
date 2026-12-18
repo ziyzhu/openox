@@ -9,6 +9,7 @@ export type BridgeTarget = { id: string; context: AgentContext; tools: AgentTool
 type Outcome = "ok" | "error" | "unavailable" | "cancelled" | "lost";
 type ToolCall = {
   socket: AgentSocket;
+  host: BridgeTarget["host"];
   conversationId: string;
   toolCallId: string;
   name: string;
@@ -59,6 +60,7 @@ export class ToolBridge {
       agentLog("tool.unmatched_response", { connection: socket.data.id });
       return;
     }
+    if (call.socket !== socket && call.host() !== socket) return;
     if (call.socket !== socket) agentLog("tool.reattached_response", { connection: socket.data.id, conversation: call.conversationId, name: call.name });
     const error = message.error as { message?: unknown } | undefined;
     if (error) this.finish(id, { content: [{ type: "text", text: String(error.message ?? "Tool call failed") }], isError: true }, "error");
@@ -126,7 +128,7 @@ export class ToolBridge {
 
   private call(target: BridgeTarget, toolCallId: string, name: string, args: unknown, signal: AbortSignal): Response {
     const socket = target.host();
-    if (!socket) {
+    if (!socket || !target.tools.some(tool => tool.name === name)) {
       agentLog("tool.call", { conversation: target.id, name, durationMs: 0, outcome: "unavailable" });
       return new Response(`${JSON.stringify({ type: "result", ...unavailable })}\n`);
     }
@@ -148,7 +150,7 @@ export class ToolBridge {
       clearInterval(keepalive);
       try { controller.close(); } catch {}
     };
-    this.calls.set(id, { socket, conversationId: target.id, toolCallId, name, started, write, close });
+    this.calls.set(id, { socket, host: target.host, conversationId: target.id, toolCallId, name, started, write, close });
     signal.addEventListener("abort", () => this.finish(id, undefined, "cancelled"), { once: true });
     socket.send(JSON.stringify({ jsonrpc: "2.0", id, method: "tools.call", params: { id: target.id, toolCallId, name, args } }));
     return new Response(stream, { headers: { "content-type": "application/x-ndjson" } });

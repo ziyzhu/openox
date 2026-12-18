@@ -125,7 +125,7 @@ jobs:
 
   ios-prepare:
     needs: ios-changes
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && needs.ios-changes.outputs.relevant == 'true'
+    if: github.repository == 'ziyzhu/openox' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && needs.ios-changes.outputs.relevant == 'true'
     permissions:
       contents: read
     uses: ./.github/workflows/ios-prepare.yml
@@ -135,7 +135,7 @@ jobs:
 
   testflight:
     needs: [ios-changes, checks, apps, ios-prepare]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && needs.ios-changes.outputs.relevant == 'true'
+    if: github.repository == 'ziyzhu/openox' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && needs.ios-changes.outputs.relevant == 'true'
     permissions:
       contents: read
     uses: ./.github/workflows/ios-release.yml

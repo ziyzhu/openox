@@ -22,15 +22,16 @@ Use available `ox.web` research functions and normal service Actions to verify u
 - Preserve intentional token caps and account/region restrictions. Confirm supported successors before replacing deprecated or missing models; do not silently substitute another provider or account.
 - Review affected model options, including adaptive thinking and reasoning replay, against the actual wire ID and supported transport. Do not copy unsupported request options from another provider.
 - Do not fetch an entire catalog merely to find a successor, or add every upstream model by default. Keep the requested, verified set focused. When evidence is insufficient, report the gap and leave existing configuration intact.
+- Keep research to one execution: fetch the needed first-party pages in parallel and extract only the fields you will save. A model already listed by `ox.provider.models` for an authenticated provider needs no web research to be selected; research only fields you are changing.
 
 ## Validate and save
 
-Start from `get` for an existing provider, or a compatible bundled definition as a structural example for a requested new provider. Read `ox.provider.schema()` before creating or editing a definition, and use only its accepted fields and protocols. Do not reuse another provider's custom adapter identity or OAuth registration to simulate unsupported native behavior. OAuth functionality must use apps registered as OpenOx.
+Start from `get` for an existing provider, or a compatible bundled definition as a structural example for a requested new provider. When adding a model to an existing provider, model the new entry on that provider's existing entries; read `ox.provider.schema()` only for a new provider or fields no existing entry uses, and use only its accepted fields and protocols. Do not reuse another provider's custom adapter identity or OAuth registration to simulate unsupported native behavior. OAuth functionality must use apps registered as OpenOx.
 
 1. Build the complete candidate with only the requested changes; never put credential values in the document, headers, options, files, or conversation.
 2. Call `ox.provider.validate({ provider: candidate, purpose })`. This checks structure/runtime compatibility without network requests; it does not verify credentials, availability, or model capability.
 3. Re-read the active definition before saving. If it changed since inspection, reconcile against fresh state rather than overwriting another edit.
-4. Call `ox.provider.save({ provider: candidate, purpose })`, then `get` and `list` to verify the intended definition/source and availability. Save models explicitly; saving does not perform discovery, and a discovered model reappears even if removed from the saved list.
+4. Call `ox.provider.save({ provider: candidate, purpose })`, then `ox.provider.models` to verify the intended model and availability. Do steps 1–4 in one execution that stops on the first failure. Save models explicitly; saving does not perform discovery, and a discovered model reappears even if removed from the saved list.
 
 Updating the catalog is not a request to switch the current conversation or new-conversation default. Explain any selected model that would become unavailable and resolve the user's intent before removing it. A model-list update alone should not require reconnecting unchanged credentials.
 

@@ -1,6 +1,8 @@
 import { readdir, readFile } from "node:fs/promises";
-import { join, relative } from "node:path";
+import { join, relative, sep } from "node:path";
 import { ROOT, runCheck } from "../../../lib.ts";
+
+const repositoryPath = (file: string) => relative(ROOT, file).split(sep).join("/");
 
 async function swiftFiles(path: string): Promise<string[]> {
   const entries = await readdir(path, { withFileTypes: true });
@@ -25,7 +27,7 @@ async function uiBoundaryFailures(): Promise<string[]> {
   for (const file of await swiftFiles(join(ROOT, "apps/ios/Client/UI"))) {
     const code = (await readFile(file, "utf8")).replace(/\/\/.*$/gm, "").replace(/"(?:\\.|[^"\\\n])*"/g, '""');
     const references = new Set([...code.matchAll(/\b[A-Z]\w*\b/g)].map(match => match[0]).filter(name => appTypes.has(name)));
-    for (const name of references) failures.push(`${relative(ROOT, file)}: UI must not reference app type ${name}`);
+    for (const name of references) failures.push(`${repositoryPath(file)}: UI must not reference app type ${name}`);
   }
   return failures;
 }
@@ -41,11 +43,11 @@ export async function check(): Promise<string> {
   for (const file of files) {
     const source = await readFile(file, "utf8");
     if (file !== join(ROOT, "apps/ios/Client/UI/Searchable.swift") && /\.searchable\s*\(/.test(source)) {
-      failures.push(`${relative(ROOT, file)}: use oxSearchable so the native search field has an automation identifier`);
+      failures.push(`${repositoryPath(file)}: use oxSearchable so the native search field has an automation identifier`);
     }
     for (const forbidden of ["IOSProfileRuntime", "ProfileRuntime", "OxRuntime"]) {
       if (source.includes(forbidden)) {
-        failures.push(`${relative(ROOT, file)}: client layer references ${forbidden}`);
+        failures.push(`${repositoryPath(file)}: client layer references ${forbidden}`);
       }
     }
   }
@@ -156,7 +158,7 @@ export async function check(): Promise<string> {
 
   const migrationOwners = ["StorageMigrator", "ProfileMigrator", "ApplicationStorageMigrator", "CredentialMigrator", "RepositoryMigrator", "StorageMigrationSupport", "ConversationMigrator"];
   const migrationFile = new RegExp(`^apps/shared/Runtime/Storage/(StorageMigration|${migrationOwners.slice(1).join("|")})(\\+\\w+)?\\.swift$`);
-  const migrationFiles = allSwiftFiles.map(file => relative(ROOT, file)).filter(path => migrationFile.test(path));
+  const migrationFiles = allSwiftFiles.map(file => repositoryPath(file)).filter(path => migrationFile.test(path));
   const migrationCallers: Record<string, Set<string>> = {
     StorageMigrator: new Set(["apps/shared/Runtime/Storage/StorageMigration.swift", "apps/ios/Runtime/IOSProfileRuntime.swift", "apps/shared/Runtime/SharedProfileRuntime.swift"]),
     ProfileMigrator: new Set([...migrationFiles, "apps/shared/Runtime/Profile/ProfileRepository.swift", "apps/shared/Runtime/Storage/StorageRoot.swift", "apps/shared/Runtime/Durable/DurableProfileStore.swift", "apps/shared/Runtime/RPC/DebugDurableConversation.swift", "apps/shared/Runtime/Schedules/Schedules.swift"]),
@@ -174,7 +176,7 @@ export async function check(): Promise<string> {
     "ConversationMigrator apps/shared/Runtime/Conversations/ConversationDocument.swift": "isRenameAction",
   };
   for (const [index, source] of allSource.entries()) {
-    const path = relative(ROOT, allSwiftFiles[index]);
+    const path = repositoryPath(allSwiftFiles[index]);
     for (const owner of migrationOwners) {
       const calls = [...source.matchAll(new RegExp(`\\b${owner}\\.([a-zA-Z0-9_]+)\\s*\\(`, "g"))];
       const scoped = calls.every(match => scopedCompatibility[`${owner} ${path}`] === match[1]);

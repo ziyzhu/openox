@@ -1,8 +1,10 @@
 import { Type, type Static, type TSchema } from "typebox";
+import { Value } from "typebox/value";
 import { PUSH_TOKEN_PATTERN, PushEnvironment, PushKind } from "./push.ts";
 
 export const AGENT_PROTOCOL_VERSION = 1;
 export const AGENT_DEFAULT_PORT = 9878;
+export const AGENT_TURN_BUSY = -32041;
 export const AGENT_FILE_BYTES = 2 * 1024 * 1024 * 1024;
 export const AGENT_FILE_CHUNK_BYTES = 4 * 1024 * 1024;
 export const AGENT_FILE_READ_CHUNK_BYTES = 256 * 1024;
@@ -32,6 +34,8 @@ export const AgentSchemas = {
     machine: S(),
     cwd: S({ description: "The folder a conversation started without a cwd runs in." }),
     protocols: Type.Record(S(), A(I({ minimum: 1 }))), methods: A(S()),
+    scopedProfileTurns: optional(B({ description: "Supports observing without replacing context and pins Profile context and tools to the sender's active turn." })),
+    scopedTurnStop: optional(B({ description: "Supports stopping a pinned Profile turn only when its message ID still matches." })),
   }),
   AgentModel: object("AgentModel", {
     provider: S(), id: S(), name: S(), reasoning: B(), contextWindow: optional(I()), maxTokens: optional(I()),
@@ -58,6 +62,7 @@ export const AgentSchemas = {
     since: optional(I({ minimum: 0, description: "Replay buffered conversations.event notifications with seq greater than this before live events." })),
     runningToolCalls: optional(A(S(), { description: "tools.call request ids this client is still running for the conversation; the agent fails its other outstanding calls as lost." })),
     omitMessages: optional(B({ description: "Leave messages empty; for a client that already holds the transcript." })),
+    observe: optional(B({ description: "Open or reattach without replacing the running conversation's context or tool catalog." })),
     pendingMessageId: optional(S({ minLength: 1, maxLength: 200, description: "messageId of a conversations.send this client has not seen answered; the result reports whether it arrived." })),
   }),
   AgentOpenResult: object("AgentOpenResult", {
@@ -66,8 +71,12 @@ export const AgentSchemas = {
     thinkingLevel: nullable(S()), title: nullable(S()), seq: I({ minimum: 0, description: "Latest event seq for this conversation." }),
     replay: optional(Type.Union([Type.Literal("complete"), Type.Literal("gap")], { description: "Whether every event after since was still buffered." })),
     delivered: optional(B({ description: "Whether the send named by pendingMessageId reached this agent; absent when none was named." })),
+    repositories: optional(A(Type.Object({ root: S(), name: S(), remote: optional(S()), summary: optional(Type.Object({
+      branch: Type.Union([S(), Type.Null()]), ahead: I({ minimum: 0 }), behind: I({ minimum: 0 }), changes: I({ minimum: 0 }), checkedAt: S(),
+    })) }), { description: "Git repositories already observed in this Agent conversation." })),
   }),
   AgentConversationRequest: object("AgentConversationRequest", { id: conversationId() }),
+  AgentStopRequest: object("AgentStopRequest", { id: conversationId(), expectedMessageId: optional(conversationId()) }),
   AgentForkRequest: object("AgentForkRequest", {
     id: conversationId(),
     through: I({ minimum: 0, description: "Timestamp (ms) of the last assistant message to keep; the fork keeps the conversation's current branch up to the next user message." }),
@@ -88,6 +97,8 @@ export const AgentSchemas = {
     steerId: optional(S({ description: "Client id for a steer so conversations.unsteer can withdraw it before pi reads it." })),
     messageId: optional(S({ minLength: 1, maxLength: 200, description: "Client id for a prompt or follow-up; sending the same id again returns the first delivery's result instead of delivering twice." })),
     context: optional(R("AgentContext")),
+    tools: optional(A(R("AgentTool"), { description: "Apply this tool catalog with the submitted turn." })),
+    requireIdle: optional(B({ description: "Reject instead of queuing behind an active turn." })),
   }),
   AgentSendResult: object("AgentSendResult", { disposition: S() }),
   AgentUnsteerRequest: object("AgentUnsteerRequest", {
@@ -112,6 +123,7 @@ export const AgentSchemas = {
   AgentFileReadResult: object("AgentFileReadResult", {
     size: I({ minimum: 0, maximum: AGENT_FILE_BYTES, description: "Total bytes of the file." }),
     modifiedMs: I({ minimum: 0, description: "File modification time; changes between chunks restart the download." }),
+    revision: optional(S({ minLength: 64, maxLength: 64, pattern: "^[a-f0-9]{64}$", description: "Opaque file revision; changes between chunks restart the download." })),
     data: S({ maxLength: AGENT_FILE_CHUNK_BASE64, description: "Base64 chunk starting at offset." }),
   }),
   AgentRepositoryStatusRequest: object("AgentRepositoryStatusRequest", {
@@ -194,7 +206,7 @@ export const AgentMethods = {
   "conversations.close": method("AgentConversationRequest", "AgentEmptyResult"),
   "conversations.send": method("AgentSendRequest", "AgentSendResult"),
   "conversations.unsteer": method("AgentUnsteerRequest", "AgentUnsteerResult"),
-  "conversations.stop": method("AgentConversationRequest", "AgentEmptyResult"),
+  "conversations.stop": method("AgentStopRequest", "AgentEmptyResult"),
   "conversations.respond": method("AgentRespondRequest", "AgentEmptyResult"),
   "conversations.setModel": method("AgentSetModelRequest", "AgentEmptyResult"),
   "conversations.setThinking": method("AgentSetThinkingRequest", "AgentEmptyResult"),
@@ -237,16 +249,30 @@ export type AgentModel = Static<typeof AgentSchemas.AgentModel>;
 export type AgentModelRef = Static<typeof AgentSchemas.AgentModelRef>;
 export type AgentConversationRow = Static<typeof AgentSchemas.AgentConversationRow>;
 export type AgentNewRequest = Static<typeof AgentSchemas.AgentNewRequest>;
+export type AgentNewResult = Static<typeof AgentSchemas.AgentNewResult>;
 export type AgentOpenRequest = Static<typeof AgentSchemas.AgentOpenRequest>;
 export type AgentOpenResult = Static<typeof AgentSchemas.AgentOpenResult>;
 export type AgentForkRequest = Static<typeof AgentSchemas.AgentForkRequest>;
 export type AgentSendRequest = Static<typeof AgentSchemas.AgentSendRequest>;
 export type AgentFileWriteRequest = Static<typeof AgentSchemas.AgentFileWriteRequest>;
 export type AgentFileReadRequest = Static<typeof AgentSchemas.AgentFileReadRequest>;
+export type AgentFileReadResult = Static<typeof AgentSchemas.AgentFileReadResult>;
 export type AgentRepositoryStatusRequest = Static<typeof AgentSchemas.AgentRepositoryStatusRequest>;
+export type AgentRepositoryStatusResult = Static<typeof AgentSchemas.AgentRepositoryStatusResult>;
 export type AgentRepositoryDiffRequest = Static<typeof AgentSchemas.AgentRepositoryDiffRequest>;
+export type AgentRepositoryDiffResult = Static<typeof AgentSchemas.AgentRepositoryDiffResult>;
 export type AgentRepositoryCommitRequest = Static<typeof AgentSchemas.AgentRepositoryCommitRequest>;
 export type AgentRepositorySwitchRequest = Static<typeof AgentSchemas.AgentRepositorySwitchRequest>;
+
+export function isAgentRepositoryStatus(value: unknown): value is AgentRepositoryStatusResult {
+  return Value.Check(AgentSchemas.AgentRepositoryStatusResult, value) && value.files.length <= 200 &&
+    value.commits.length <= 20 && value.branches.length <= 100;
+}
+
+export function isAgentRepositoryDiff(value: unknown): value is AgentRepositoryDiffResult {
+  return Value.Check(AgentSchemas.AgentRepositoryDiffResult, value) && value.diff.length <= 65536;
+}
+
 export type AgentRespondRequest = Static<typeof AgentSchemas.AgentRespondRequest>;
 export type AgentPromptNotification = Static<typeof AgentSchemas.AgentPromptNotification>;
 export type AgentChangedNotification = Static<typeof AgentSchemas.AgentChangedNotification>;
