@@ -1,0 +1,49 @@
+{
+  "name": "@openox/windows",
+  "version": "1.4.1",
+  "private": true,
+  "type": "module",
+  "main": "main.cjs",
+  "scripts": {
+    "build": "node Windows/build.ts",
+    "start": "electron dist/app",
+    "package": "node Windows/package.ts"
+  },
+  "dependencies": {
+    "@earendil-works/chord": "1.8.0",
+    "@earendil-works/pi-ai": "1.8.0",
+    "@earendil-works/pi-codemode": "1.8.0",
+    "@earendil-works/pi-durable": "1.8.0",
+    "@earendil-works/pi-schema": "1.8.0",
+    "@js-temporal/polyfill": "0.5.1",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@openox/agent": "workspace:*",
+    "@openox/protocol": "workspace:*",
+    "dompurify": "3.5.1",
+    "highlight.js": "11.12.0",
+    "isomorphic-git": "1.45.11",
+    "lucide-react": "0.468.0",
+    "marked": "16.4.2",
+    "mermaid": "11.17.2",
+    "pdfjs-dist": "6.5.438",
+    "quickjs-wasi": "3.6.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "saxes": "6.0.0",
+    "typebox": "1.4.7",
+    "ws": "8.23.0",
+    "yauzl": "3.4.0"
+  },
+  "devDependencies": {
+    "@electron/get": "5.1.0",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@types/ws": "8.18.1",
+    "@types/yauzl": "2.10.3",
+    "@types/yazl": "3.3.1",
+    "electron": "45.6.0",
+    "esbuild": "0.28.2",
+    "extract-zip": "2.0.1",
+    "yazl": "3.3.1"
+  }
+}

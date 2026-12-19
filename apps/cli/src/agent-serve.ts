@@ -1,11 +1,14 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
+import { realpathSync } from "node:fs";
 import { mkdir, open, readFile, realpath, rename, stat } from "node:fs/promises";
 import { homedir, hostname } from "node:os";
-import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { ServerWebSocket } from "bun";
+import { Lexer, marked, type Tokens } from "marked";
 import { Value } from "typebox/value";
 import {
   AGENT_PROTOCOL_VERSION,
+  AGENT_TURN_BUSY,
   AgentMethods,
   AGENT_FILE_BYTES,
   AGENT_FILE_READ_CHUNK_BYTES,
@@ -28,7 +31,7 @@ import {
   type AgentTool,
 } from "@openox/protocol/agent";
 import { DEFAULT_EVENT_LIMITS, EventLog, type EventLimits } from "./agent-events.ts";
-import { commitDiff, commitFiles, describeRepository, gitDirectories, repositoryDiff, repositoryStatus, summarize, switchBranch, type GitRepository } from "./agent-git.ts";
+import { commitDiff, commitFiles, describeRepository, gitDirectories, repositoryChange, repositoryDiff, repositoryRoot, repositoryStatus, summarize, switchBranch, type GitRepository } from "./agent-git.ts";
 import { agentLog } from "./agent-log.ts";
 import { BRIDGE_ENVIRONMENT, ORIGIN_ENTRY, ORIGIN_ENVIRONMENT, writePiExtension } from "./agent-pi-extension.ts";
 import { approvalArguments, exitMessage, PiProcess, piVersion, type Approval, type PiCommand, type PiExit, type PiRecord } from "./agent-pi.ts";
@@ -61,8 +64,10 @@ type Conversation = {
   origin: Origin;
   context: AgentContext;
   tools: AgentTool[];
+  profileTurnHost?: { socket: AgentSocket; messageId: string; context?: AgentContext; tools?: AgentTool[] };
   title: string | null;
   subscribers: Set<AgentSocket>;
+  toolHosts: Set<AgentSocket>;
   process: ProcessState;
   prompts: Map<string, AgentPromptNotification>;
   activeTools: Set<string>;
@@ -94,7 +99,8 @@ type PiSessionManager = {
 };
 type Handler = (params: never, socket: AgentSocket) => Promise<unknown>;
 type NewParams = { cwd?: string | null; model?: AgentModelRef | null; thinkingLevel?: string | null; context: AgentContext; tools: AgentTool[] };
-type OpenParams = { id: string; context: AgentContext; tools: AgentTool[]; since?: number; runningToolCalls?: string[]; omitMessages?: boolean; pendingMessageId?: string };
+type OpenParams = { id: string; context: AgentContext; tools: AgentTool[]; since?: number; runningToolCalls?: string[]; omitMessages?: boolean;
+  pendingMessageId?: string; observe?: boolean };
 type SendParams = {
   id: string;
   text: string;
@@ -103,6 +109,8 @@ type SendParams = {
   steerId?: string;
   messageId?: string;
   context?: AgentContext;
+  tools?: AgentTool[];
+  requireIdle?: boolean;
 };
 
 const DIALOG_METHODS = new Set(["select", "confirm", "input", "editor"]);
@@ -140,6 +148,8 @@ export class AgentServer {
   private readonly tokens = new Map<string, string>();
   private readonly sessions = new SessionIndex();
   private readonly linkedPaths = new Map<string, { mtimeMs: number; size: number; paths: Set<string> }>();
+  private readonly switchingRepositories = new Set<string>();
+  private readonly delivering = new Map<string, number>();
   private readonly push: PushRegistry;
   private readonly bridge: ToolBridge;
   private readonly bridgeURL: string;
@@ -153,14 +163,16 @@ export class AgentServer {
     "conversations.new": (params: NewParams, socket) => this.create(params, socket),
     "conversations.open": (params: OpenParams, socket) => this.open(params, socket),
     "conversations.close": (params: { id: string }, socket) => this.close(params.id, socket),
-    "conversations.send": (params: SendParams) => this.send(params),
-    "conversations.unsteer": (params: { id: string; steerIds: string[] }) => this.known(params.id).steers.withdraw(() => this.runningPi(params.id), params.steerIds),
-    "conversations.stop": (params: { id: string }) => this.abort(params.id),
-    "conversations.respond": (params: AgentRespondRequest) => this.respond(params),
-    "conversations.setModel": (params: { id: string; provider: string; model: string }) =>
-      this.command(params.id, "set_model", { provider: params.provider, modelId: params.model }),
-    "conversations.setThinking": (params: { id: string; level: string }) => this.command(params.id, "set_thinking_level", { level: params.level }),
-    "conversations.compact": (params: { id: string }) => this.command(params.id, "compact"),
+    "conversations.send": (params: SendParams, socket) => this.send(params, socket),
+    "conversations.unsteer": (params: { id: string; steerIds: string[] }, socket) =>
+      this.known(this.ownedConversation(params.id, socket)).steers.withdraw(() => this.runningPi(params.id), params.steerIds),
+    "conversations.stop": (params: { id: string; expectedMessageId?: string }, socket) => this.stopConversation(params, socket),
+    "conversations.respond": (params: AgentRespondRequest, socket) => this.respond({ ...params, id: this.ownedConversation(params.id, socket) }),
+    "conversations.setModel": (params: { id: string; provider: string; model: string }, socket) =>
+      this.command(this.ownedConversation(params.id, socket), "set_model", { provider: params.provider, modelId: params.model }),
+    "conversations.setThinking": (params: { id: string; level: string }, socket) =>
+      this.command(this.ownedConversation(params.id, socket), "set_thinking_level", { level: params.level }),
+    "conversations.compact": (params: { id: string }, socket) => this.command(this.ownedConversation(params.id, socket), "compact"),
     "conversations.rename": (params: { id: string; title: string }) => this.rename(params.id, params.title),
     "conversations.fork": (params: AgentForkRequest) => this.fork(params),
     "conversations.context": async (params: { id: string }) => this.known(params.id).layout ?? { categories: [] },
@@ -187,8 +199,10 @@ export class AgentServer {
     this.home = home;
     this.bridge = new ToolBridge((token) => {
       const conversation = this.conversations.get(this.tokens.get(token) ?? "");
-      return conversation && { id: conversation.id, context: this.context(conversation), tools: conversation.tools, host: () => [...conversation.subscribers].at(-1),
-        recordLayout: (layout) => { conversation.layout = layout; } };
+      return conversation && { id: conversation.id, context: this.context(conversation), tools: conversation.profileTurnHost?.tools ?? conversation.tools, host: () => {
+        const pinned = conversation.profileTurnHost;
+        return pinned ? conversation.subscribers.has(pinned.socket) ? pinned.socket : undefined : [...conversation.toolHosts].at(-1);
+      }, recordLayout: layout => { conversation.layout = layout; } };
     });
     this.bridgeURL = this.bridge.start();
     this.server = Bun.serve({
@@ -321,6 +335,8 @@ export class AgentServer {
       cwd: this.home,
       protocols: { agent: [AGENT_PROTOCOL_VERSION] },
       methods: Object.keys(this.handlers),
+      scopedProfileTurns: true,
+      scopedTurnStop: true,
     };
   }
 
@@ -401,12 +417,16 @@ export class AgentServer {
   private async open(params: OpenParams, socket: AgentSocket) {
     let conversation = this.conversations.get(params.id);
     if (conversation) {
-      conversation.context = params.context;
-      conversation.tools = params.tools;
+      if (!params.observe && !conversation.profileTurnHost) {
+        conversation.context = params.context;
+        conversation.tools = params.tools;
+      }
     } else {
       const file = await this.sessions.find(params.id);
       if (!file) throw new RPCError(UNKNOWN_CONVERSATION, `Unknown conversation ${params.id}`);
-      conversation = this.register(params.id, file.cwd, file.origin, params.context, params.tools, file.title || null);
+      conversation = this.register(params.id, file.cwd, file.origin, params.observe ? { sections: {} } : params.context,
+        params.observe ? [] : params.tools, file.title || null);
+      void this.restoreRepositories(conversation, file).catch(() => agentLog("git.restore_failed", { conversation: params.id }));
     }
     const opened = conversation;
     clearTimeout(opened.idleTimer);
@@ -428,11 +448,18 @@ export class AgentServer {
         seq: replay.seq,
         replay: params.since === undefined ? undefined : replay.replay,
         delivered: params.pendingMessageId === undefined ? undefined : opened.deliveries.has(params.pendingMessageId),
+        repositories: opened.repositories.size ? [...opened.repositories.values()] : undefined,
       });
       for (const text of replay.texts) this.sendText(socket, text);
-      this.subscribe(opened, socket);
-      if (params.runningToolCalls) this.bridge.reconcile(opened.id, socket, params.runningToolCalls);
-      for (const prompt of opened.prompts.values()) this.sendText(socket, JSON.stringify({ jsonrpc: "2.0", method: "conversations.prompt", params: prompt }));
+      const pinned = opened.profileTurnHost;
+      if (pinned && pinned.messageId === params.pendingMessageId && !opened.subscribers.has(pinned.socket)) pinned.socket = socket;
+      this.subscribe(opened, socket, !params.observe && !pinned);
+      if ((pinned ? pinned.socket === socket : !params.observe) && params.runningToolCalls) {
+        this.bridge.reconcile(opened.id, socket, params.runningToolCalls);
+      }
+      if (!pinned || pinned.socket === socket) {
+        for (const prompt of opened.prompts.values()) this.sendText(socket, JSON.stringify({ jsonrpc: "2.0", method: "conversations.prompt", params: prompt }));
+      }
       if (params.since !== undefined) agentLog("conversation.replay", { connection: socket.data.id, conversation: opened.id, events: replay.texts.length, replay: replay.replay, transcript });
     });
   }
@@ -449,7 +476,7 @@ export class AgentServer {
       `Working folder on ${hostname()}: ${conversation.cwd}. Create files here unless the user names another place. To show the user a file on this Mac, link its absolute or working-folder path in your reply with ![title](path) or [title](path); Ox downloads it into the conversation.`,
       "Search with mdfind or a named folder rather than walking the home folder; iCloud Drive and cloud storage files may download slowly.",
     ].join("\n\n");
-    return { sections: { ...conversation.context.sections, ox_agent_workspace: workspace } };
+    return { sections: { ...(conversation.profileTurnHost?.context ?? conversation.context).sections, ox_agent_workspace: workspace } };
   }
 
   private async close(id: string, socket: AgentSocket) {
@@ -458,16 +485,16 @@ export class AgentServer {
     return {};
   }
 
-  private send(params: SendParams): Promise<{ disposition: string }> {
+  private send(params: SendParams, socket: AgentSocket): Promise<{ disposition: string }> {
     const conversation = this.known(params.id);
     const messageId = params.messageId;
-    if (messageId === undefined) return this.deliver(conversation, params);
+    if (messageId === undefined) return this.deliver(conversation, params, socket);
     const delivered = conversation.deliveries.get(messageId);
     if (delivered) {
       agentLog("conversation.send_repeated", { conversation: conversation.id });
       return delivered;
     }
-    const delivery = this.deliver(conversation, params);
+    const delivery = this.deliver(conversation, params, socket);
     conversation.deliveries.set(messageId, delivery);
     delivery.catch(() => conversation.deliveries.delete(messageId));
     for (const oldest of conversation.deliveries.keys()) {
@@ -477,16 +504,48 @@ export class AgentServer {
     return delivery;
   }
 
-  private async deliver(conversation: Conversation, params: SendParams): Promise<{ disposition: string }> {
-    if (params.context) conversation.context = params.context;
-    const images = params.images?.map((image) => ({ type: "image", data: image.data, mimeType: image.mimeType }));
-    if (params.delivery === "steer") {
-      return await conversation.steers.send(() => this.runningPi(conversation.id), { id: params.steerId, message: params.text, images });
+  private async deliver(conversation: Conversation, params: SendParams, socket: AgentSocket): Promise<{ disposition: string }> {
+    if (params.requireIdle && (!params.messageId || params.delivery !== undefined && params.delivery !== "prompt")) {
+      throw new RPCError(-32602, "A scoped Profile turn requires a message ID and an immediate prompt");
     }
-    const pi = await this.ensure(conversation);
-    const command = params.delivery === "followUp" ? "follow_up" : "prompt";
-    const data = await pi.command<{ disposition?: string } | undefined>(command, { message: params.text, images });
-    return { disposition: data?.disposition ?? "queued" };
+    for (const root of this.switchingRepositories) {
+      if (this.usesRepository(conversation, root)) throw new RPCError(-32602, "Wait for the agent to finish switching branches");
+    }
+    const id = conversation.id;
+    const idle = this.runState(conversation) !== "running" && !this.delivering.has(id);
+    if (params.requireIdle && (this.runState(conversation) === "running" || this.delivering.has(id) || conversation.profileTurnHost) ||
+        conversation.profileTurnHost && conversation.profileTurnHost.socket !== socket) {
+      throw new RPCError(params.requireIdle ? AGENT_TURN_BUSY : -32602, "Wait for the Agent to finish the current Profile turn");
+    }
+    const pinned = params.requireIdle && params.messageId ? { socket, messageId: params.messageId, context: params.context, tools: params.tools } : undefined;
+    if (pinned) {
+      conversation.profileTurnHost = pinned;
+      this.subscribe(conversation, socket, false);
+    }
+    this.delivering.set(id, (this.delivering.get(id) ?? 0) + 1);
+    try {
+      if (!pinned && !conversation.profileTurnHost) {
+        this.subscribe(conversation, socket, idle && (params.delivery === undefined || params.delivery === "prompt"));
+        if (params.context) conversation.context = params.context;
+        if (params.tools) conversation.tools = params.tools;
+      }
+      const images = params.images?.map((image) => ({ type: "image", data: image.data, mimeType: image.mimeType }));
+      if (params.delivery === "steer") {
+        return await conversation.steers.send(() => this.runningPi(id), { id: params.steerId, message: params.text, images });
+      }
+      const pi = await this.ensure(conversation);
+      const command = params.delivery === "followUp" ? "follow_up" : "prompt";
+      const data = await pi.command<{ disposition?: string } | undefined>(command, { message: params.text, images });
+      if (data?.disposition === "handled" && conversation.profileTurnHost === pinned) conversation.profileTurnHost = undefined;
+      return { disposition: data?.disposition ?? "queued" };
+    } catch (error) {
+      if (conversation.profileTurnHost === pinned) conversation.profileTurnHost = undefined;
+      throw error;
+    } finally {
+      const count = (this.delivering.get(id) ?? 1) - 1;
+      if (count) this.delivering.set(id, count);
+      else this.delivering.delete(id);
+    }
   }
 
   private async readFile(params: AgentFileReadRequest) {
@@ -504,12 +563,18 @@ export class AgentServer {
     const chunk = Buffer.alloc(Math.min(AGENT_FILE_READ_CHUNK_BYTES, info.size - params.offset));
     const handle = await open(path, "r");
     try {
-      await handle.read(chunk, 0, chunk.length, params.offset);
+      const { bytesRead } = await handle.read(chunk, 0, chunk.length, params.offset);
+      const current = await handle.stat();
+      if (bytesRead !== chunk.length || !current.isFile() || current.ino !== info.ino || current.dev !== info.dev ||
+          current.size !== info.size || current.mtimeMs !== info.mtimeMs || current.ctimeMs !== info.ctimeMs) {
+        throw new RPCError(-32602, "The file changed during the read");
+      }
     } finally {
       await handle.close();
     }
     if (params.offset + chunk.length === info.size) agentLog("files.read", { conversation: params.id, bytes: info.size });
-    return { size: info.size, modifiedMs: Math.floor(info.mtimeMs), data: chunk.toString("base64") };
+    const revision = createHash("sha256").update(JSON.stringify([info.dev, info.ino, info.size, info.mtimeMs, info.ctimeMs])).digest("hex");
+    return { size: info.size, modifiedMs: Math.floor(info.mtimeMs), revision, data: chunk.toString("base64") };
   }
 
   private async linked(session: SessionSummary, path: string): Promise<boolean> {
@@ -547,6 +612,14 @@ export class AgentServer {
     await rename(partial, path);
     agentLog("files.write", { conversation: params.id, bytes: params.size });
     return { path };
+  }
+
+  private stopConversation(params: { id: string; expectedMessageId?: string }, socket: AgentSocket) {
+    const id = this.ownedConversation(params.id, socket);
+    if (params.expectedMessageId !== undefined && this.known(id).profileTurnHost?.messageId !== params.expectedMessageId) {
+      throw new RPCError(-32602, "The Profile turn to stop is no longer running");
+    }
+    return this.abort(id);
   }
 
   private async abort(id: string) {
@@ -613,9 +686,15 @@ export class AgentServer {
     return conversation;
   }
 
+  private ownedConversation(id: string, socket: AgentSocket) {
+    const pinned = this.known(id).profileTurnHost;
+    if (pinned && pinned.socket !== socket) throw new RPCError(-32602, "Only the client running this Profile turn can change it");
+    return id;
+  }
+
   private register(id: string, cwd: string, origin: Origin, context: AgentContext, tools: AgentTool[], title: string | null): Conversation {
     const conversation: Conversation = {
-      id, cwd, origin, context, tools, title, subscribers: new Set(), process: { kind: "stopped" }, prompts: new Map(), activeTools: new Set(), steering: 0,
+      id, cwd, origin, context, tools, title, subscribers: new Set(), toolHosts: new Set(), process: { kind: "stopped" }, prompts: new Map(), activeTools: new Set(), steering: 0,
       gitCommands: new Map(), repositories: new Map(), gitRefresh: Promise.resolve(),
       steers: new SteerQueue(id),
       events: new EventLog(this.options.eventLimits ?? DEFAULT_EVENT_LIMITS), deliveries: new Map(), reply: "",
@@ -624,15 +703,20 @@ export class AgentServer {
     return conversation;
   }
 
-  private subscribe(conversation: Conversation, socket: AgentSocket): void {
+  private subscribe(conversation: Conversation, socket: AgentSocket, toolHost = true): void {
     clearTimeout(conversation.idleTimer);
     conversation.subscribers.delete(socket);
     conversation.subscribers.add(socket);
+    if (toolHost) {
+      conversation.toolHosts.delete(socket);
+      conversation.toolHosts.add(socket);
+    }
     socket.data.conversations.add(conversation.id);
   }
 
   private unsubscribe(conversation: Conversation, socket: AgentSocket): void {
     conversation.subscribers.delete(socket);
+    conversation.toolHosts.delete(socket);
     socket.data.conversations.delete(conversation.id);
     this.scheduleIdleClose(conversation);
   }
@@ -697,6 +781,7 @@ export class AgentServer {
     if (!current) return;
     clearTimeout(conversation.idleTimer);
     conversation.process = { kind: "stopped" };
+    conversation.profileTurnHost = undefined;
     conversation.prompts.clear();
     conversation.activeTools.clear();
     conversation.gitCommands.clear();
@@ -721,7 +806,7 @@ export class AgentServer {
     else if (record.type === "session_info_changed") this.retitle(conversation, typeof record.name === "string" ? record.name : null);
     else if (record.type === "tool_execution_start") conversation.activeTools.add(String(record.toolCallId));
     else if (record.type === "tool_execution_end") conversation.activeTools.delete(String(record.toolCallId));
-    else if (record.type === "message_end") conversation.reply = assistantText(record) ?? conversation.reply;
+    else if (record.type === "message_end") conversation.reply = assistantText(record)?.replace(/\s+/g, " ") ?? conversation.reply;
   }
 
   private publish(conversation: Conversation, record: PiRecord): void {
@@ -743,17 +828,26 @@ export class AgentServer {
   }
 
   private async refreshRepositories(conversation: Conversation, command?: string): Promise<void> {
-    if (command !== undefined) {
-      for (const directory of gitDirectories(command, conversation.cwd)) {
-        const repository = await describeRepository(directory);
-        if (!repository || conversation.repositories.has(repository.root)) continue;
-        conversation.repositories.set(repository.root, repository);
-        agentLog("git.repository", { conversation: conversation.id, name: repository.name, remote: repository.remote !== undefined });
-      }
-    }
+    if (command !== undefined) await this.rememberRepositories(conversation, gitDirectories(command, conversation.cwd));
     if (conversation.repositories.size === 0) return;
     conversation.gitRefresh = conversation.gitRefresh.then(() => this.publishSummaries(conversation));
     await conversation.gitRefresh;
+  }
+
+  private async restoreRepositories(conversation: Conversation, file: SessionSummary) {
+    const directories = new Set(bashCommands(await readFile(file.path, "utf8")).flatMap(command => gitDirectories(command, file.cwd)));
+    await this.rememberRepositories(conversation, directories);
+    await this.refreshRepositories(conversation);
+  }
+
+  private async rememberRepositories(conversation: Conversation, directories: Iterable<string>) {
+    for (const directory of directories) {
+      if (this.conversations.get(conversation.id) !== conversation) return;
+      const repository = await describeRepository(directory);
+      if (!repository || conversation.repositories.has(repository.root)) continue;
+      conversation.repositories.set(repository.root, repository);
+      agentLog("git.repository", { conversation: conversation.id, name: repository.name, remote: repository.remote !== undefined });
+    }
   }
 
   private async publishSummaries(conversation: Conversation): Promise<void> {
@@ -801,7 +895,7 @@ export class AgentServer {
     const root = resolve(expandHome(params.root));
     if (!(await this.usedRepository(params.id, root))) throw new RPCError(-32602, "repositories.diff only reads repositories this conversation ran git in");
     const absolute = resolve(root, params.path);
-    if (!absolute.startsWith(`${root}/`)) throw new RPCError(-32602, "repositories.diff path is outside the repository");
+    if (absolute === root || !withinRepository(root, absolute)) throw new RPCError(-32602, "repositories.diff path is outside the repository");
     if (typeof params.commit === "string") {
       const sha = await this.localCommit(root, params.commit);
       if (!(await commitFiles(root, sha))?.files.some((file) => file.path === params.path)) throw new RPCError(-32602, "repositories.diff path is not changed in this commit");
@@ -809,7 +903,7 @@ export class AgentServer {
       if (!diff) throw new RPCError(PI_FAILURE, "git show failed");
       return diff;
     }
-    const change = (await repositoryStatus(root))?.files.find((file) => file.path === params.path);
+    const change = await repositoryChange(root, params.path);
     if (!change) throw new RPCError(-32602, "repositories.diff path has no pending change");
     const diff = await repositoryDiff(root, params.path, change.status === "?");
     if (!diff) throw new RPCError(PI_FAILURE, "git diff failed");
@@ -834,30 +928,54 @@ export class AgentServer {
   private async switchRepositoryBranch(params: AgentRepositorySwitchRequest) {
     const root = resolve(expandHome(params.root));
     if (!(await this.usedRepository(params.id, root))) throw new RPCError(-32602, "repositories.switch only changes repositories this conversation ran git in");
-    const conversation = this.conversations.get(params.id);
-    if (conversation && this.runState(conversation) === "running") throw new RPCError(-32602, "Wait for the agent to finish before switching branches");
-    if (!(await repositoryStatus(root))?.branches.includes(params.branch)) throw new RPCError(-32602, "repositories.switch branch is not a local branch");
-    const failure = await switchBranch(root, params.branch);
-    agentLog("repositories.switch", { conversation: params.id, ok: failure === undefined });
-    if (failure) throw new RPCError(-32602, failure);
-    if (conversation) await this.refreshRepositories(conversation);
-    return await this.repositoryStatus(params);
+    if (this.switchingRepositories.has(root)) throw new RPCError(-32602, "Wait for the agent to finish switching branches");
+    this.switchingRepositories.add(root);
+    const checkBusy = () => {
+      for (const chat of this.conversations.values()) {
+        if ((chat.id === params.id || this.usesRepository(chat, root)) && (this.runState(chat) === "running" || this.delivering.has(chat.id))) {
+          throw new RPCError(-32602, "Wait for the agent to finish before switching branches");
+        }
+      }
+    };
+    try {
+      checkBusy();
+      if (!(await repositoryStatus(root))?.branches.includes(params.branch)) throw new RPCError(-32602, "repositories.switch branch is not a local branch");
+      checkBusy();
+      const failure = await switchBranch(root, params.branch);
+      agentLog("repositories.switch", { conversation: params.id, ok: failure === undefined });
+      if (failure) throw new RPCError(-32602, failure);
+      const conversation = this.conversations.get(params.id);
+      if (conversation) await this.refreshRepositories(conversation);
+      return await this.repositoryStatus(params);
+    } finally { this.switchingRepositories.delete(root); }
+  }
+
+  private usesRepository(conversation: Conversation, root: string) {
+    if (conversation.repositories.has(root) || withinRepository(root, conversation.cwd)) return true;
+    for (const command of conversation.gitCommands.values()) {
+      for (const directory of gitDirectories(command, conversation.cwd)) {
+        if (withinRepository(root, directory)) return true;
+        try { if (withinRepository(root, realpathSync(directory))) return true; } catch {}
+      }
+    }
+    return false;
   }
 
   private async usedRepository(id: string, root: string): Promise<boolean> {
+    if (await repositoryRoot(root) !== root) return false;
     if (this.conversations.get(id)?.repositories.has(root)) return true;
     const session = await this.sessions.find(id);
     if (!session) throw new RPCError(UNKNOWN_CONVERSATION, `Conversation ${id} has no saved history`);
-    if ((await describeRepository(root))?.root !== root) return false;
     for (const command of bashCommands(await readFile(session.path, "utf8"))) {
       for (const directory of gitDirectories(command, session.cwd)) {
-        if ((await describeRepository(directory))?.root === root) return true;
+        if (await repositoryRoot(directory) === root) return true;
       }
     }
     return false;
   }
 
   private settle(conversation: Conversation, pi: PiProcess): void {
+    conversation.profileTurnHost = undefined;
     this.setRun(conversation, pi, "idle");
     conversation.steers.reset();
     this.returnSteers(conversation, pi);
@@ -920,7 +1038,9 @@ export class AgentServer {
     conversation.prompts.set(promptId, prompt);
     if (timeout) setTimeout(() => conversation.prompts.delete(promptId), timeout);
     agentLog("pi.prompt", { conversation: conversation.id, method, toolCall: toolCallId !== undefined });
-    this.notify(conversation, "conversations.prompt", prompt);
+    const pinned = conversation.profileTurnHost;
+    if (!pinned) this.notify(conversation, "conversations.prompt", prompt);
+    else if (conversation.subscribers.has(pinned.socket)) this.sendText(pinned.socket, JSON.stringify({ jsonrpc: "2.0", method: "conversations.prompt", params: prompt }));
     this.pushUnwatched(conversation, "needsAttention", optionalString(record.title) || optionalString(record.message) || "Waiting for your answer");
   }
 
@@ -938,12 +1058,14 @@ function assistantLinks(sessionText: string, cwd: string): Set<string> {
     try { entry = JSON.parse(line); } catch { continue; }
     if (entry.type !== "message") continue;
     const text = assistantText({ type: "message_end", message: entry.message });
-    for (const match of text?.matchAll(/\]\(<?([^)>\s]+)>?\)/g) ?? []) {
-      const link = decodeLink(match[1]);
-      if (link.includes(":")) continue;
+    if (!text) continue;
+    marked.walkTokens(Lexer.lex(text, { gfm: true }), token => {
+      if (token.type !== "link" && token.type !== "image") return;
+      const link = decodeLink((token as Tokens.Link | Tokens.Image).href);
+      if (!link.trim() || /[:\x00-\x1f\x7f]/.test(link)) return;
       const expanded = expandHome(link);
       paths.add(isAbsolute(expanded) ? resolve(expanded) : resolve(cwd, expanded));
-    }
+    });
   }
   return paths;
 }
@@ -975,14 +1097,18 @@ function assistantText(record: PiRecord): string | undefined {
   if (message?.role !== "assistant" || !Array.isArray(message.content)) return undefined;
   const text = message.content
     .flatMap((block: { type?: unknown; text?: unknown }) => block.type === "text" && typeof block.text === "string" ? [block.text] : [])
-    .join(" ")
-    .replace(/\s+/g, " ")
+    .join("\n\n")
     .trim();
   return text || undefined;
 }
 
 function optionalString(value: unknown): string | undefined {
   return typeof value === "string" ? value : undefined;
+}
+
+function withinRepository(root: string, path: string) {
+  const child = relative(root, path);
+  return !isAbsolute(child) && child !== ".." && !child.startsWith(`..${sep}`);
 }
 
 function modelRef(model: { provider?: unknown; id?: unknown } | undefined): AgentModelRef | null {
