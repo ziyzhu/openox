@@ -3,9 +3,22 @@ import SwiftUI
 import UIKit
 
 struct OnboardingView: View {
+    private enum Phase: Equatable {
+        case idle
+        case startingFree
+        case preparingProviders
+        case choosingProvider
+    }
+
+    let prepareStorage: () async throws -> Void
     let onDone: () -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var phase = Phase.idle
+    @State private var toast: Toast?
+
+    private var registry: ProviderRegistry { .shared }
+    private var freeStart: FreeModelStart? { registry.defaultModel == nil ? FreeModelStart.offered : nil }
 
     var body: some View {
         GeometryReader { geometry in
@@ -49,14 +62,34 @@ struct OnboardingView: View {
                             .foregroundStyle(Theme.Colors.onSurfaceMuted)
                             .fixedSize(horizontal: false, vertical: true)
 
-                        Button {
-                            Log.ui.info("Onboarding.done")
-                            onDone()
-                        } label: {
-                            Text("Get Started")
+                        if let freeStart {
+                            VStack(spacing: Theme.Spacing.sm) {
+                                Button {
+                                    start(freeStart)
+                                } label: {
+                                    if phase == .startingFree {
+                                        CellularAutomatonLoader(size: 16, tint: Theme.Colors.onPrimary.dynamic)
+                                    } else {
+                                        Text("Start Free with \(freeStart.providerName)")
+                                    }
+                                }
+                                .buttonStyle(OnboardingCTAButton())
+                                .accessibilityIdentifier(A11yID.Onboarding.startFree)
+
+                                Button("I Have a Provider", action: chooseProvider)
+                                    .buttonStyle(OnboardingCTAButton(role: .secondary))
+                                    .accessibilityIdentifier(A11yID.Onboarding.chooseProvider)
+                            }
+                            .disabled(phase != .idle)
+                        } else {
+                            Button {
+                                finish(reason: "getStarted")
+                            } label: {
+                                Text("Get Started")
+                            }
+                            .buttonStyle(OnboardingCTAButton())
+                            .accessibilityIdentifier(A11yID.Onboarding.complete)
                         }
-                        .buttonStyle(OnboardingCTAButton())
-                        .accessibilityIdentifier(A11yID.Onboarding.complete)
                     }
                     .padding(.top, Theme.Spacing.xxl)
                 }
@@ -73,7 +106,68 @@ struct OnboardingView: View {
             .scrollIndicators(.hidden)
         }
         .background(Theme.Colors.surface, ignoresSafeAreaEdges: .all)
+        .toast($toast, accessibilityIdentifier: A11yID.Onboarding.toast)
+        .sheet(
+            isPresented: Binding(
+                get: { phase == .choosingProvider },
+                set: { if !$0, phase == .choosingProvider { phase = .idle } }
+            ),
+            onDismiss: { finish(reason: "providerPicker") }
+        ) {
+            NavigationStack {
+                ModelPickerContent(
+                    title: "Choose default model",
+                    activeSelection: registry.sessionModel,
+                    scopeDescription: "Your choice will be used for this conversation and future conversations.",
+                    onClose: { phase = .idle }
+                ) { client, model, selection in
+                    Log.ui.info("Onboarding.defaultModel client=\(client.id) model=\(model.id) region=\(selection.region.rawValue)")
+                    registry.select(model, in: client.id, region: selection.region)
+                }
+            }
+            .presentationDetents([.medium, .large])
+        }
         .environment(\.locale, AppLocale.shared.locale)
+    }
+
+    private func start(_ freeStart: FreeModelStart) {
+        guard phase == .idle else { return }
+        phase = .startingFree
+        Task {
+            do {
+                try await prepareStorage()
+                guard try await freeStart.selectDefaultModel(source: "onboarding") != nil else {
+                    phase = .idle
+                    return
+                }
+                finish(reason: "freeStart")
+            } catch {
+                Log.ui.error("Onboarding.freeStart failed provider=\(freeStart.providerID)", error: error)
+                toast = Toast(message: FreeModelStart.message(for: error), role: .error)
+                phase = .idle
+            }
+        }
+    }
+
+    private func chooseProvider() {
+        guard phase == .idle else { return }
+        phase = .preparingProviders
+        Log.ui.info("Onboarding.chooseProvider")
+        Task {
+            do {
+                try await prepareStorage()
+                phase = .choosingProvider
+            } catch {
+                Log.ui.error("Onboarding.chooseProvider failed", error: error)
+                toast = Toast(message: error.localizedDescription, role: .error)
+                phase = .idle
+            }
+        }
+    }
+
+    private func finish(reason: String) {
+        Log.ui.info("Onboarding.done reason=\(reason) model=\(registry.defaultModel?.providerID ?? "unconfigured")")
+        onDone()
     }
 }
 
@@ -341,15 +435,22 @@ private final class OnboardingCellularFieldView: UIView {
 }
 
 struct OnboardingCTAButton: ButtonStyle {
+    enum Role {
+        case primary
+        case secondary
+    }
+
+    var role = Role.primary
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(Theme.Fonts.labelMd)
-            .foregroundStyle(Theme.Colors.onPrimary)
+            .foregroundStyle(role == .primary ? Theme.Colors.onPrimary : Theme.Colors.onSurface)
             .frame(maxWidth: .infinity, minHeight: 44)
-            .background(
-                configuration.isPressed ? Theme.Colors.primaryPressed : Theme.Colors.primary,
-                in: Capsule(style: .continuous)
+            .contentShape(Capsule())
+            .glassEffect(
+                role == .primary ? .regular.tint(Theme.Colors.primary.dynamic).interactive() : .regular.interactive(),
+                in: Capsule()
             )
-            .pressedSurface(configuration.isPressed, dims: false)
     }
 }

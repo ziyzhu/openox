@@ -664,6 +664,61 @@
         "imageUrl"
       ],
       "additionalProperties": false
+    },
+    "experience": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "url",
+        "name",
+        "description",
+        "priceText",
+        "times",
+        "durationMinutes",
+        "rating",
+        "reviewCount",
+        "badges",
+        "imageUrl"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "priceText": {
+          "type": "string"
+        },
+        "times": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "durationMinutes": {
+          "$ref": "#/$defs/nullableNumber"
+        },
+        "rating": {
+          "$ref": "#/$defs/nullableNumber"
+        },
+        "reviewCount": {
+          "$ref": "#/$defs/nullableNumber"
+        },
+        "badges": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "imageUrl": {
+          "$ref": "#/$defs/nullableString"
+        }
+      }
     }
   },
   "actions": [
@@ -1419,6 +1474,97 @@
               "string",
               "null"
             ]
+          }
+        }
+      }
+    },
+    {
+      "id": "prepareGuestInviteLink",
+      "label": "Prepare guest invitation link",
+      "description": "Prepare a guest invitation link from the current reservation guest-management page for delivery to an intended traveler. Does not send a message or change the booked guest count.",
+      "requireApproval": true,
+      "requireAuth": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "title",
+          "text"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "searchExperiences",
+      "label": "Search experiences",
+      "description": "Searches Airbnb Experiences (tours, sails, classes, activities) in a destination, optionally on one date with that day's start times, filtered by an optional keyword.",
+      "requireAuth": false,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "location"
+        ],
+        "properties": {
+          "location": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Destination such as 'Key West, FL'."
+          },
+          "query": {
+            "type": "string",
+            "description": "Optional keyword filter matched against title and description, e.g. 'sunset sail'."
+          },
+          "date": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "Optional experience date (YYYY-MM-DD); limits to experiences with openings that day."
+          },
+          "cursor": {
+            "type": "string",
+            "description": "Pagination token returned by the previous search."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 20
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/experience"
+            }
+          },
+          "nextCursor": {
+            "$ref": "#/$defs/nullableString"
           }
         }
       }

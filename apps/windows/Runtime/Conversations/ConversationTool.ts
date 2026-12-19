@@ -12,7 +12,7 @@ import { OxFunctionBridge, type ConversationReference, type OxFunctionCall, type
 import { OxFunctionCatalog, jsonString } from "../VM/OxFunctionCatalog";
 import { OxFunctionError, profileRequired } from "../VM/OxFunctionError";
 import { VirtualMachine, VirtualMachineError, durableProfile, type DurableProfile, type DurableSession, type VirtualMachineLog, type VirtualMachineOutput } from "../VM/VirtualMachine";
-import { BackgroundExecutionBridge, BackgroundLimits, backgroundOutcome, type BackgroundOutcome, type BackgroundRun } from "./BackgroundExecutions";
+import { BackgroundExecutionBridge, BackgroundLimits, backgroundOutcome, type BackgroundOutcome, type BackgroundRequest, type BackgroundRun, type ScheduledBackground } from "./BackgroundExecutions";
 import { InvocationTrace, type RecordedTrace } from "./InvocationPreview";
 import { JavaScriptOutputLimits, JavaScriptOutputStore } from "./JavaScriptOutputStore";
 
@@ -27,7 +27,7 @@ export type ExecuteCall = {
   signal: AbortSignal;
   temporary: boolean;
 };
-export type ExecuteArguments = { purpose: string; source: string; background?: unknown; delayMs?: unknown };
+export type ExecuteArguments = { purpose: string; source: string; schedule?: unknown };
 export type ExecuteResult = { content: (TextContent | ImageContent)[]; isError: boolean; diagnostics: unknown; truncated: boolean; trace?: RecordedTrace; transientAttachments?: TransientAttachment[] };
 export type ExecuteSchema = { name: "execute"; description: string; parameters: object };
 export type ExecutorContext = { conversation: string; session: DurableSession; reference: ConversationReference; temporary: boolean; traced: (callID: string, trace: () => RecordedTrace) => void };
@@ -38,8 +38,7 @@ const executeParameters = {
   properties: {
     purpose: { type: "string", description: "Short (<10 words) description of this execution.", minLength: 1, maxLength: 80 },
     source: { type: "string", description: "JavaScript snippet body. Use `await`; emit text with `console.log` or `return`, and images with `await image(block)`.", minLength: 1, maxLength: 100_000 },
-    background: { type: "boolean", description: "Run in the background instead of waiting; returns a job ID and reports back in a later turn." },
-    delayMs: { type: "integer", description: "With background, milliseconds to wait before the run starts.", minimum: 0, maximum: BackgroundLimits.maxDelayMs },
+    schedule: { type: "string", description: 'Run in the background instead of waiting. A duration ("0s", "10m") or ISO time with offset runs once. A five-field cron ("*/15 * * * *") repeats in device local time for up to 30 days. Runs that return nothing stay quiet.', minLength: 1, maxLength: 100 },
   },
   required: ["purpose", "source"],
   additionalProperties: false,
@@ -48,15 +47,6 @@ const executeParameters = {
 const fragmentNatives: Record<string, string | null> = {
   "ox.fs.ls": "ox.fs.list", "ox.fs.find": "ox.fs.glob", "ox.skill.run": "ox.fs.read", "ox.provider.schema": null,
 };
-
-type ExecutionMode = { kind: "foreground" } | { kind: "background"; delayMs: number } | { kind: "invalid"; message: string };
-
-function executionMode({ background, delayMs }: ExecuteArguments): ExecutionMode {
-  if (background !== true) return delayMs === undefined || delayMs === null || delayMs === 0 ? { kind: "foreground" } : { kind: "invalid", message: "delayMs requires background: true" };
-  if (delayMs === undefined || delayMs === null) return { kind: "background", delayMs: 0 };
-  return typeof delayMs === "number" && Number.isSafeInteger(delayMs) && delayMs >= 0 && delayMs <= BackgroundLimits.maxDelayMs
-    ? { kind: "background", delayMs } : { kind: "invalid", message: `delayMs must be an integer from 0 to ${BackgroundLimits.maxDelayMs}` };
-}
 
 const textResult = (text: string, isError: boolean): ExecuteResult => ({ content: [{ type: "text", text }], isError, diagnostics: null, truncated: false });
 
@@ -75,7 +65,7 @@ export class ConversationTool {
 
   constructor(private readonly options: { handlers: OxFunctionHandlers; services: Services; grants: () => readonly FolderGrant[];
     attached: (conversation: string) => Promise<ReadonlySet<string>>; profileOnly?: ReadonlySet<string>; appFiles?: (call: ExecuteCall) => AppFiles | undefined; skills: Skills; virtualMachine?: VirtualMachine;
-    schedule: (conversation: string, job: { purpose: string; source: string; delayMs: number }) => Promise<string> }) {
+    schedule: (conversation: string, job: BackgroundRequest) => Promise<ScheduledBackground> }) {
     this.bridge = new OxFunctionBridge(options.handlers);
     this.virtualMachine = options.virtualMachine ?? new VirtualMachine();
     const available = (name: string) => {
@@ -131,10 +121,10 @@ export class ConversationTool {
       return textResult("missing 'source'", true);
     }
     const purpose = typeof args.purpose === "string" ? args.purpose : "";
-    const mode = executionMode(args);
-    if (mode.kind === "invalid") return textResult(mode.message, true);
-    Log.session.info(`tool.execute id=${call.callID} mode=${mode.kind}${mode.kind === "background" ? ` delayMs=${mode.delayMs}` : ""} purpose=${logText(purpose, 80)} source=${logText(source, 4_096)}`);
-    if (mode.kind === "background") return this.schedule(call.conversation, { purpose, source, delayMs: mode.delayMs });
+    const { schedule } = args;
+    if (schedule != null && typeof schedule !== "string") return textResult("schedule must be a string", true);
+    Log.session.info(`tool.execute id=${call.callID} mode=${schedule == null ? "foreground" : "background"} purpose=${logText(purpose, 80)} source=${logText(source, 4_096)}`);
+    if (typeof schedule === "string") return this.schedule(call.conversation, { purpose, source, schedule });
     const { store, attachments, secrets, bridge } = this.environment(call, trace);
     let logs: VirtualMachineLog[] = [];
     let returned: string | undefined;
@@ -223,10 +213,12 @@ export class ConversationTool {
     return { store, attachments, secrets, bridge };
   }
 
-  private async schedule(conversation: string, job: { purpose: string; source: string; delayMs: number }) {
+  private async schedule(conversation: string, job: BackgroundRequest) {
     try {
-      const id = await this.options.schedule(conversation, job);
-      return textResult(`Background execution ${id} scheduled. Its outcome arrives in a later turn of this conversation; do not wait or poll for it.`, false);
+      const { jobId, runAt, repeat, until } = await this.options.schedule(conversation, job);
+      const next = new Date(runAt).toISOString();
+      const timing = repeat && until !== null ? ` (cron "${repeat}", next ${next}, until ${new Date(until).toISOString()})` : ` for ${next}`;
+      return textResult(`Background execution ${jobId} scheduled${timing}. Runs that return nothing stay quiet. Other outcomes arrive in a later turn of this conversation. Do not wait or poll.`, false);
     } catch (error) {
       const { message, recovery } = OxFunctionError.from(error);
       return textResult(`${message}\n${recovery}`, true);

@@ -134,15 +134,18 @@ nonisolated public struct ProviderGettingStartedOffer: Sendable, Codable {
     public let summary: String
     public let priority: Int
     public let regions: Set<LLMRegion>
+    public let model: String?
 
     public init(
         summary: String,
         priority: Int,
-        regions: Set<LLMRegion> = [.global, .china]
+        regions: Set<LLMRegion> = [.global, .china],
+        model: String? = nil
     ) {
         self.summary = summary
         self.priority = priority
         self.regions = regions
+        self.model = model
     }
 }
 

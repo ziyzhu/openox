@@ -22,17 +22,26 @@ nonisolated struct SecretUse: Equatable, Sendable {
 
     var action: String { "\(Self.prefix)\(key)@\(consumer)" }
 
-    var consumerNamespace: String {
-        guard let separator = consumer.lastIndex(of: ":") else { return consumer }
-        return String(consumer[..<separator])
-    }
+    var consumerNamespace: String { Self.namespace(of: consumer) }
 
     func policy() -> ActionPolicy {
         guard let entry = try? Secret.entry(key: key), entry.type != nil, entry.usePolicy == .reusable else { return .block }
         let rules = entry.access ?? []
         return rules.first { $0.consumer == consumer }?.policy
             ?? rules.first { $0.consumer == consumerNamespace }?.policy
+            ?? siteRule(entry, rules)?.policy
             ?? .ask
+    }
+
+    private func siteRule(_ entry: SecretEntry, _ rules: [SecretAccess]) -> SecretAccess? {
+        guard entry.type == .account, let owner = entry.serviceID, Secret.sameWebSite(owner, consumerNamespace) else { return nil }
+        return rules.first { $0.policy == .block && Secret.sameWebSite(Self.namespace(of: $0.consumer), consumerNamespace) }
+            ?? rules.first { $0.policy == .allow && Secret.sameWebSite(Self.namespace(of: $0.consumer), consumerNamespace) }
+    }
+
+    static func namespace(of consumer: String) -> String {
+        let parts = consumer.split(separator: ":", maxSplits: 2)
+        return parts.count == 3 ? parts.prefix(2).joined(separator: ":") : consumer
     }
 
     func allow() -> Bool {
@@ -115,7 +124,7 @@ final class SecretAttempt {
         live.allObjects.reduce(text) { $1.redact($0) }
     }
 
-    static func prepare(_ args: JSONValue, scope: UUID) throws -> (args: JSONValue, keys: Set<String>) {
+    static func prepare(_ args: JSONValue, scope: UUID, caller: String) throws -> (args: JSONValue, keys: Set<String>) {
         let references = SecretReference.collect(args)
         guard !references.isEmpty else { return (args, []) }
         var keys: Set<String> = []
@@ -133,7 +142,7 @@ final class SecretAttempt {
             }
             if let field = reference.field, !type.fields.contains(field) { throw SecretAttemptError.invalidReference }
             keys.insert(reference.key)
-            return owner
+            return Self.reads(type: type, owner: owner, caller: caller) ? caller : owner
         }
         return (annotated, keys)
     }
@@ -187,8 +196,8 @@ final class SecretAttempt {
         guard let entry = try Secret.entry(key: reference.key), let type = entry.type, let owner = entry.serviceID else {
             throw SecretAttemptError.unavailable
         }
-        guard owner == namespace else { throw SecretAttemptError.notOwner }
-        if let host, !Self.host(host, isWithin: owner) { throw SecretAttemptError.wrongOrigin }
+        guard Self.reads(type: type, owner: owner, caller: namespace) else { throw SecretAttemptError.notOwner }
+        if let host, !Self.host(host, isWithin: owner), !Self.host(host, isWithin: namespace) { throw SecretAttemptError.wrongOrigin }
         switch SecretUse(key: reference.key, consumer: consumer).policy() {
         case .block:
             denied = true
@@ -263,6 +272,10 @@ final class SecretAttempt {
             data.base64EncodedString().trimmingCharacters(in: CharacterSet(charactersIn: "=")),
             secret.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? secret,
         ]
+    }
+
+    static func reads(type: SecretType, owner: String, caller: String) -> Bool {
+        owner == caller || (type == .account && Secret.sameWebSite(owner, caller))
     }
 
     static func host(_ host: String, isWithin owner: String) -> Bool {

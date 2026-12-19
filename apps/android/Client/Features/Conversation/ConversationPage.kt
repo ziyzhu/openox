@@ -106,6 +106,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.Animatable
 import kotlinx.coroutines.coroutineScope
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -126,6 +127,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
@@ -154,6 +157,7 @@ fun ChatScreen(model: ChatViewModel, environment: ChatEnvironment, platform: Pla
     val state by model.state.collectAsStateWithLifecycle()
     val attachments by model.attachments.collectAsStateWithLifecycle()
     val haptics = rememberHaptics()
+    val focusManager = LocalFocusManager.current
     var steps by remember { mutableStateOf<TranscriptItem.Thinking?>(null) }
     var choosingModel by remember { mutableStateOf(false) }
     var choosingServices by remember { mutableStateOf(false) }
@@ -297,6 +301,7 @@ fun ChatScreen(model: ChatViewModel, environment: ChatEnvironment, platform: Pla
     val fileResolver = state.conversationId?.let { id -> remember(id, model) { ConversationFileResolver(id) { file -> model.client.download(id, file.path, file.attachmentId) } } }
     val viewportLayout = remember { ConversationViewportLayout() }
     var composerTop by remember { mutableFloatStateOf(0f) }
+    var headerHeight by remember { mutableFloatStateOf(0f) }
     val density = LocalDensity.current
     CompositionLocalProvider(LocalConversationLinkHandler provides links, LocalConversationFileResolver provides fileResolver, LocalConversationRepositories provides repositories, LocalServiceRows provides environment.services, LocalServiceLogin provides if (model.client.isLocal) model::loginService else null) {
     Box(Modifier.fillMaxSize().background(LocalOxColors.current.conversationSurface).imePadding()) {
@@ -315,6 +320,7 @@ fun ChatScreen(model: ChatViewModel, environment: ChatEnvironment, platform: Pla
                 actions = actions,
                 viewportLayout = viewportLayout,
                 composerTop = composerTop,
+                headerHeight = headerHeight,
                 onSteps = { steps = it },
                 onFile = model::open,
                 onResume = model::resume,
@@ -356,6 +362,7 @@ fun ChatScreen(model: ChatViewModel, environment: ChatEnvironment, platform: Pla
                 state.contextFill?.let { stringResource(R.string.usage_with_fill, percent(it.fraction)) } ?: stringResource(R.string.usage)
             } else null,
             onShowUsage = { showingUsage = true },
+            modifier = Modifier.onSizeChanged { headerHeight = it.height.toFloat() },
         )
         Column(
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().onGloballyPositioned { coordinates ->
@@ -397,6 +404,7 @@ fun ChatScreen(model: ChatViewModel, environment: ChatEnvironment, platform: Pla
                         onOpenService = { viewingService = it.domain },
                         onSend = {
                             haptics.impact(Haptics.Event.Send)
+                            focusManager.clearFocus()
                             model.send(environment.skills)
                         },
                         onStop = {
@@ -501,6 +509,7 @@ private fun Transcript(
     actions: MessageActions,
     viewportLayout: ConversationViewportLayout,
     composerTop: Float,
+    headerHeight: Float,
     onSteps: (TranscriptItem.Thinking) -> Unit,
     onFile: (FileRef) -> Unit,
     onResume: () -> Unit,
@@ -512,6 +521,7 @@ private fun Transcript(
 ) {
     val items = state.items
     val bottomPadding = with(LocalDensity.current) { viewportLayout.composerHeight.toDp() }
+    val topPadding = with(LocalDensity.current) { headerHeight.toDp() }
     val blockSpacingPx = with(LocalDensity.current) { ConversationTranscriptMetrics.blockSpacing.toPx() }
     if (items.isEmpty() && state.queued.isEmpty() && !state.phase.isActive) {
         EmptyState(state.temporary)
@@ -554,8 +564,9 @@ private fun Transcript(
         val index = items.indexOfFirst { it.id == lastUserId }
         if (index >= 0) pin.pin(lastUserId, leadingRows + index)
     }
-    LaunchedEffect(handoff) {
-        val positioned = handoff as? ConversationSendHandoff.Positioned ?: return@LaunchedEffect
+    LaunchedEffect(handoff.submissionID) {
+        if (handoff.submissionID == null) return@LaunchedEffect
+        val positioned = snapshotFlow { handoff }.filterIsInstance<ConversationSendHandoff.Positioned>().first()
         val id = positioned.capture.submissionID
         OxLog.info("ConversationUX.sendHandoff", "conversation" to state.conversationId, "phase" to "animating", "submission" to id, "rise" to positioned.offset.toInt())
         rise.snapTo(positioned.offset)
@@ -575,7 +586,7 @@ private fun Transcript(
         LazyColumn(
             state = list,
             modifier = Modifier.fillMaxSize().testTag("conversation.transcript"),
-            contentPadding = PaddingValues(start = OxSpacing.lg, end = OxSpacing.lg, top = 112.dp, bottom = bottomPadding + OxSpacing.md),
+            contentPadding = PaddingValues(start = OxSpacing.lg, end = OxSpacing.lg, top = topPadding, bottom = bottomPadding + OxSpacing.md),
             verticalArrangement = Arrangement.spacedBy(ConversationTranscriptMetrics.blockSpacing),
         ) {
             state.parentId?.let { parent ->

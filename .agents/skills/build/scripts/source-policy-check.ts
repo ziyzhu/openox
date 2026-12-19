@@ -10,7 +10,7 @@ const testModule = /^(?:(?:bun:test|node:test|vitest|jest|mocha|ava|tap|tape)(?:
 
 type Findings = { comments: [number, number][]; tests: number[] };
 
-function scriptFindings(file: string, source: string): Findings {
+export function scriptFindings(file: string, source: string): Findings {
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
   const scanner = ts.createScanner(ts.ScriptTarget.Latest, false, ts.LanguageVariant.Standard, source);
   const comments: Findings["comments"] = [];

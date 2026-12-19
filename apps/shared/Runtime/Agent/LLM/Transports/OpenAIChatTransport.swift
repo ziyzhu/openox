@@ -393,6 +393,10 @@ public struct OpenAIChatTransport: ProviderClient {
             }
         }
         try flushToolMedia()
+        let cachesPrompt = cachesSystemPrompt && options.promptCachePolicy == .standard
+        if cachesPrompt, let last = msgs.indices.last, msgs[last]["role"] as? String != "assistant" {
+            markCacheBreakpoint(&msgs[last])
+        }
 
         var body: [String: Any] = [
             "model": model.wireID,
@@ -406,7 +410,8 @@ public struct OpenAIChatTransport: ProviderClient {
         if let promptCacheKey { body["prompt_cache_key"] = promptCacheKey }
         for (key, value) in extraBody { body[key] = value.toAny() }
 
-        let allTools: [[String: Any]] = tools.map { ["type": "function", "function": $0.declarationJSON] }
+        var allTools: [[String: Any]] = tools.map { ["type": "function", "function": $0.declarationJSON] }
+        if cachesPrompt, !allTools.isEmpty { allTools[allTools.count - 1]["cache_control"] = ["type": "ephemeral"] }
         if !allTools.isEmpty { body["tools"] = allTools }
         return try JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])
     }
@@ -417,6 +422,16 @@ public struct OpenAIChatTransport: ProviderClient {
             "role": "system",
             "content": [["type": "text", "text": text, "cache_control": ["type": "ephemeral"]]]
         ]
+    }
+
+    private func markCacheBreakpoint(_ message: inout [String: Any]) {
+        if let text = message["content"] as? String, !text.isEmpty {
+            message["content"] = [["type": "text", "text": text, "cache_control": ["type": "ephemeral"]]]
+        } else if var parts = message["content"] as? [[String: Any]],
+                  let index = parts.lastIndex(where: { $0["type"] as? String == "text" }) {
+            parts[index]["cache_control"] = ["type": "ephemeral"]
+            message["content"] = parts
+        }
     }
 
     private func buildUserMessage(_ u: UserMessage) throws -> [String: Any] {

@@ -14,7 +14,12 @@ actor ProfileRepository {
         #if targetEnvironment(simulator)
         guard !SimEnv.iCloudDisabled else { return nil }
         #endif
-        return await Task.detached { FileManager.default.url(forUbiquityContainerIdentifier: AppConfiguration.iCloudContainerIdentifier)?.appendingPathComponent("Documents") }.value
+        return await Task.detached {
+            let started = Date()
+            let url = FileManager.default.url(forUbiquityContainerIdentifier: AppConfiguration.iCloudContainerIdentifier)?.appendingPathComponent("Documents")
+            Log.app.info("ProfileRepository.cloudDocuments available=\(url != nil) ms=\(Int(Date().timeIntervalSince(started) * 1_000))")
+            return url
+        }.value
     }
 
     nonisolated static func cleanName(_ name: String) -> String {

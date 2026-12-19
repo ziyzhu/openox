@@ -46,7 +46,7 @@ export type Conversation = {
   model?: ModelChoice; thinking?: Thinking; parent?: string; services: string[]; messages: Message[]; running?: boolean; queued?: QueuedMessage[]; fill?: ContextFill; ending?: TurnEnding; follow?: FollowIntent[];
   executions?: BackgroundJob[]; reviewing?: string;
 };
-export type BackgroundJob = { id: string; purpose: string; status: "scheduled" | "running" | "delivering" | "succeeded" | "failed" | "interrupted" | "cancelled"; runAt: number; output?: string; error?: string; truncated: boolean };
+export type BackgroundJob = { id: string; purpose: string; status: "scheduled" | "running" | "delivering" | "succeeded" | "failed" | "interrupted" | "cancelled"; runAt: number; repeat?: string; output?: string; error?: string; truncated: boolean };
 export type ContextFill = { used: number; limit: number };
 export type UsageTally = { calls: number; unreported: number; failed: number; input: number; cached: number; cacheWrites: number; output: number; cost: number; costed: number };
 export type ContextPart = { id: "system" | "tools" | "user" | "assistant" | "thinking" | "toolResults" | "attachments" | "summary"; tokens: number; parts?: { label: string; tokens: number }[] };

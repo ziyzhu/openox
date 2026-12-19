@@ -4,6 +4,11 @@
   "description": "A collaborative software-development platform. Browse and search repositories, code, branches, commits, issues, pull requests, reviews, checks, workflow runs, releases, and tags. Sign in to view your repositories, work items, and notifications, and create pull requests with approval.",
   "baseUrl": "https://github.com/",
   "faviconUrl": "https://openox.ai/assets/services/github.com/favicon.png",
+  "auth": [
+    {
+      "type": "password"
+    }
+  ],
   "$defs": {
     "repo": {
       "type": "object",

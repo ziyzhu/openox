@@ -33,8 +33,9 @@ internal suspend fun ServiceTools.browserCall(conversation: Int, name: String, a
             "framesTruncated" to JsonPrimitive(false),
         ))
     }
-    "ox.web.browser.showPage" -> buildJsonObject {
-        put("status", budget.exempt { pages.present(conversation, arguments.required("pageId")) })
+    "ox.web.browser.showPage" -> {
+        pages.wake(conversation, arguments.required("pageId"))
+        buildJsonObject { put("status", budget.exempt { pages.present(conversation, arguments.required("pageId")) }) }
     }
     else -> invokeBrowserOperation(conversation, name.removePrefix("ox.web.browser."), arguments, budget)
 }

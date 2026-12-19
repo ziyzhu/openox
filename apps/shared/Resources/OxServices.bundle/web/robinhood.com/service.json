@@ -1,5 +1,6 @@
 {
   "domain": "robinhood.com",
+  "auth": [{"type": "password"}],
   "name": "Robinhood Banking",
   "description": "Read-only balances for the brokerage account displayed on Robinhood’s website, with manual sign-in. Separate Robinhood Banking app balances are not supported. No transfers or trading.",
   "baseUrl": "https://robinhood.com/account/investing",
@@ -318,6 +319,43 @@
           "nextCursor",
           "coverage",
           "observedAt"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "getCreditCardBilling",
+      "label": "Read Robinhood credit card balance",
+      "description": "Read the current balance for the single credit customer matching the signed-in Robinhood web session. Does not initiate payments or modify settings.",
+      "requireAuth": true,
+      "requireApproval": false,
+      "blocking": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "currentBalance": {
+            "type": "number"
+          },
+          "observedAt": {
+            "type": "string"
+          },
+          "coverage": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "currency",
+          "currentBalance",
+          "observedAt",
+          "coverage"
         ],
         "additionalProperties": false
       }

@@ -308,6 +308,7 @@ private fun SidebarStatusDot(row: ConversationRow, modifier: Modifier = Modifier
                 SidebarDot.Running -> CellularAutomatonLoader(Modifier.testTag("sidebar.running.${row.id}"), size = 12.dp)
                 SidebarDot.Awaiting -> Box(Modifier.size(8.dp).background(colors.attention, CircleShape).testTag("sidebar.awaiting.${row.id}"))
                 SidebarDot.Unread -> Box(Modifier.size(8.dp).background(colors.indicator, CircleShape).testTag("sidebar.unread.${row.id}"))
+                SidebarDot.Stopped -> Box(Modifier.size(8.dp).background(MaterialTheme.colorScheme.error, CircleShape).testTag("sidebar.stopped.${row.id}"))
                 SidebarDot.Failed -> Box(Modifier.size(8.dp).background(MaterialTheme.colorScheme.error, CircleShape).testTag("sidebar.failed.${row.id}"))
                 SidebarDot.Pinned -> Box(Modifier.size(8.dp).background(colors.secondary, CircleShape))
                 SidebarDot.Read -> Box(Modifier.size(10.dp).border(1.dp, colors.secondary, CircleShape))
@@ -316,12 +317,13 @@ private fun SidebarStatusDot(row: ConversationRow, modifier: Modifier = Modifier
     }
 }
 
-private enum class SidebarDot { Read, Pinned, Running, Awaiting, Unread, Failed }
+private enum class SidebarDot { Read, Pinned, Running, Awaiting, Unread, Stopped, Failed }
 
 private fun sidebarDot(row: ConversationRow): SidebarDot = when {
     row.running -> SidebarDot.Running
     row.awaiting != null -> SidebarDot.Awaiting
     row.unread -> SidebarDot.Unread
+    row.stopped -> SidebarDot.Stopped
     row.failed -> SidebarDot.Failed
     row.pinned -> SidebarDot.Pinned
     else -> SidebarDot.Read

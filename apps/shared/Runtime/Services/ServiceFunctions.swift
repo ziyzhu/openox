@@ -139,8 +139,8 @@ extension Conversation: OxFunctionBridge {
         try await serviceOperations.findServices(query: query, purpose: purpose)
     }
 
-    public func loginService(domain: String, purpose: String) async throws -> JSONValue? {
+    public func loginService(domain: String, pageID: String?, account: String?, purpose: String) async throws -> JSONValue? {
         try Task.checkCancellation()
-        return try await serviceOperations.loginService(domain: domain, purpose: purpose)
+        return try await serviceOperations.loginWebService(domain: domain, pageID: pageID, account: account, purpose: purpose)
     }
 }

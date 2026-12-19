@@ -1,5 +1,6 @@
 import SwiftUI
 import UserNotifications
+import os
 
 @main
 struct OxApp: App {
@@ -69,6 +70,7 @@ private struct OxApplicationView: View {
     @State private var profileServer: ProfileServer
 
     init() {
+        Signpost.poi.emitEvent("App init")
         let runtime = IOSProfileRuntime.shared
         let access = ConnectionAccess()
         _connectionAccess = State(initialValue: access)
@@ -240,7 +242,7 @@ private struct OxApplicationView: View {
         if onboarded {
             RootView(client: client, skillImports: skillImports, conversationImports: conversationImports)
         } else {
-            OnboardingView {
+            OnboardingView(prepareStorage: { try await client.prepareStorage() }) {
                 do {
                     try appState.update {
                         $0.onboarded = true

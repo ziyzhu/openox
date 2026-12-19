@@ -12,13 +12,17 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 
 @Immutable
 data class OxColors(
@@ -73,6 +77,21 @@ private val darkOx = OxColors(
 )
 
 val LocalOxColors = staticCompositionLocalOf { lightOx }
+
+val LocalOxDark = staticCompositionLocalOf { false }
+
+@Composable
+fun SystemBarAppearance() {
+    val view = LocalView.current
+    val dark = LocalOxDark.current
+    SideEffect {
+        val window = (view.parent as? DialogWindowProvider)?.window ?: (view.context as? android.app.Activity)?.window ?: return@SideEffect
+        WindowCompat.getInsetsController(window, view).apply {
+            isAppearanceLightStatusBars = !dark
+            isAppearanceLightNavigationBars = !dark
+        }
+    }
+}
 
 object OxSpacing {
     val xs = 4.dp
@@ -169,7 +188,8 @@ fun OxTheme(appearance: Appearance = Appearance.System, content: @Composable () 
         Appearance.Dark -> true
     }
     val scheme = if (dark) darkScheme else lightScheme
-    CompositionLocalProvider(LocalOxColors provides if (dark) darkOx else lightOx) {
+    CompositionLocalProvider(LocalOxColors provides if (dark) darkOx else lightOx, LocalOxDark provides dark) {
+        SystemBarAppearance()
         MaterialTheme(colorScheme = scheme, typography = typography, shapes = shapes) {
             CompositionLocalProvider(LocalContentColor provides scheme.onSurface, content = content)
         }

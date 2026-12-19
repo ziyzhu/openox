@@ -430,5 +430,10 @@
       "requireApproval": false
     }
   ],
-  "faviconUrl": "https://openox.ai/assets/services/discord.com/favicon.png"
+  "faviconUrl": "https://openox.ai/assets/services/discord.com/favicon.png",
+  "auth": [
+    {
+      "type": "password"
+    }
+  ]
 }

@@ -170,15 +170,15 @@ window.ox.install(({ action }) => {
     action("login", { async invoke() { if (!signedOutUrl()) location.assign("https://cursor.com/dashboard"); return null; } });
     const readPlan = () => {
         const t = mainText();
-        const renew = t.match(/auto renew on ([A-Z][a-z]+ \d{1,2}, \d{4})/i);
-        const ends = t.match(/(?:will (?:end|be canceled|cancel)|ends|access until|expires) on ([A-Z][a-z]+ \d{1,2}, \d{4})/i);
-        const planM = t.match(/\b(Pro\+?|Ultra|Business|Teams|Hobby)\b \$(\d+(?:\.\d{2})?) ?\/mo/);
+        const renew = t.match(/(?:auto renew on|renews on|next billing date:?) ([A-Z][a-z]+ \d{1,2}, \d{4})/i);
+        const ends = t.match(/(?:(?:will (?:end|be canceled|cancel)|ends|access until|expires) on|stays active until|plan ends) ([A-Z][a-z]+ \d{1,2}, \d{4})/i);
+        const planM = t.match(/\b(Pro\+?|Ultra|Business|Teams|Hobby)\b\s*\$(\d+(?:\.\d{2})?) ?\/mo/);
         const hasCancel = [...document.querySelectorAll("main button")].some(b => b.textContent.trim() === "Cancel");
         let status = "unknown";
-        if (ends && !renew) status = "canceling"; else if (renew && hasCancel) status = "active"; else if (/Hobby/.test(t) && !planM) status = "free";
+        if ((ends && !renew) || /\bCanceling\b|won't renew/i.test(t)) status = "canceling"; else if (renew && hasCancel) status = "active"; else if (/Hobby/.test(t) && !planM) status = "free";
         return { plan: planM ? planM[1] : (/Hobby/.test(t) ? "Hobby" : null), price: planM ? "$" + planM[2] + "/mo" : null, status, renewsOn: renew ? renew[1] : null, endsOn: ends ? ends[1] : null };
     };
-    const ready = async () => { if (!location.pathname.startsWith("/dashboard/billing")) throw new Error("Open https://cursor.com/dashboard/billing before invoking"); await wait(() => { if (signedOutUrl()) throw new Error("Cursor sign-in required"); const t = mainText(); return /auto renew on|Hobby|Resume|Renew|ends on|will (?:end|cancel)/i.test(t); }); };
+    const ready = async () => { if (!/^\/(?:dashboard|v2)\/billing/.test(location.pathname)) throw new Error("Open https://cursor.com/dashboard/billing before invoking"); await wait(() => { if (signedOutUrl()) throw new Error("Cursor sign-in required"); const t = mainText(); return /auto renew on|renews on|Hobby|Resume|Renew|ends on|will (?:end|cancel)|stays active until|Plan ends|\/mo/i.test(t); }); };
     action("getSubscription", { async invoke() { await ready(); return readPlan(); } });
     const dialog = () => [...document.querySelectorAll("div")].filter(e => getComputedStyle(e).position === "fixed" && /^Cancel Subscription/.test(e.innerText.trim())).sort((a, b) => a.innerText.length - b.innerText.length)[0] || null;
     action("openCancellation", { async invoke() {

@@ -320,14 +320,16 @@ actor DurableAgentHost {
                 ? try await hydrateToolGeneration(fields, conversationID: conversationID, binding: binding, runtime: runtime) : binding
             guard let name = fields["name"]?.stringValue, let callID = fields["callID"]?.stringValue,
                   let context = binding.context, let assistant = binding.modelAssistant,
-                  let call = binding.calls[callID], call.name == name,
-                  let arguments = fields["arguments"], call.arguments == arguments else {
+                  let generated = binding.calls[callID], generated.name == name,
+                  let arguments = fields["arguments"] else {
                 throw RuntimeError.bridge("Native tool call does not match its provider generation")
             }
             if let storedCall = fields["toolCall"],
-               try DurableMessageCodec.decodeToolCall(storedCall, scope: binding.scope, fileScope: binding.fileScope) != call {
+               try DurableMessageCodec.decodeToolCall(storedCall, scope: binding.scope, fileScope: binding.fileScope) != generated {
                 throw RuntimeError.bridge("Native tool call does not match its authoritative Pi call")
             }
+            var call = generated
+            call.arguments = arguments
             try Task.checkCancellation()
             var toolContext = context
             toolContext.messages.append(.assistant(assistant))

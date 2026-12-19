@@ -36,15 +36,11 @@ nonisolated final class ConversationTool: AgentTool, @unchecked Sendable {
                 "minLength": .int(1),
                 "maxLength": .int(100_000),
             ]),
-            "background": .object([
-                "type": .string("boolean"),
-                "description": .string("Run in the background instead of waiting; returns a job ID and reports back in a later turn."),
-            ]),
-            "delayMs": .object([
-                "type": .string("integer"),
-                "description": .string("With background, milliseconds to wait before the run starts."),
-                "minimum": .int(0),
-                "maximum": .int(BackgroundExecutions.maxDelayMs),
+            "schedule": .object([
+                "type": .string("string"),
+                "description": .string("Run in the background instead of waiting. A duration (\"0s\", \"10m\") or ISO time with offset (\"2026-12-15T09:00-08:00\") runs once; a 5-field cron (\"*/15 * * * *\") repeats in device local time for up to 30 days. Runs that return nothing stay quiet."),
+                "minLength": .int(1),
+                "maxLength": .int(100),
             ]),
         ]),
         "required": .array([.string("purpose"), .string("source")]),
@@ -73,42 +69,37 @@ nonisolated final class ConversationTool: AgentTool, @unchecked Sendable {
         let fields = args.objectValue ?? [:]
         let purpose = fields["purpose"]?.stringValue ?? ""
         let mode: ExecutionMode
-        switch (fields["background"]?.boolValue ?? false, fields["delayMs"]) {
-        case (true, nil): mode = .background(delayMs: 0)
-        case (true, let delay?):
-            guard let delayMs = delay.intValue, (0...BackgroundExecutions.maxDelayMs).contains(delayMs) else {
-                return ToolResult(text: "delayMs must be an integer from 0 to \(BackgroundExecutions.maxDelayMs)", isError: true)
-            }
-            mode = .background(delayMs: delayMs)
-        case (false, nil): mode = .foreground
-        case (false, _?): return ToolResult(text: "delayMs requires background: true", isError: true)
+        switch fields["schedule"] {
+        case nil, .null?: mode = .foreground
+        case .string(let schedule)?: mode = .background(schedule: schedule)
+        case _?: return ToolResult(text: "schedule must be a string", isError: true)
         }
         Log.session.info("tool.execute id=\(toolCallId) mode=\(mode) purpose=\(LogPrivacy.text(purpose, limit: 80)) source=\(LogPrivacy.text(source, limit: 4_096))")
         switch mode {
         case .foreground: return try await execute(source: source, failureNote: failureNote)
-        case .background(let delayMs): return await schedule(purpose: purpose, source: source, delayMs: delayMs)
+        case .background(let schedule): return await self.schedule(purpose: purpose, source: source, schedule: schedule)
         }
     }
 
     private enum ExecutionMode: CustomStringConvertible {
         case foreground
-        case background(delayMs: Int)
+        case background(schedule: String)
 
         var description: String {
             switch self {
             case .foreground: "foreground"
-            case .background(let delayMs): "background delayMs=\(delayMs)"
+            case .background(let schedule): "background schedule=\(LogPrivacy.text(schedule, limit: 100))"
             }
         }
     }
 
     @MainActor
-    private func schedule(purpose: String, source: String, delayMs: Int) async -> ToolResult {
+    private func schedule(purpose: String, source: String, schedule: String) async -> ToolResult {
         guard let session = conversation else { return ToolResult(text: "Conversation is no longer available", isError: true) }
         let execution = session.beginExecution(source: source)
         do {
-            let jobID = try await session.backgroundExecutions.schedule(purpose: purpose, source: source, delayMs: delayMs)
-            let text = "Background execution \(jobID) scheduled. Its outcome arrives in a later turn of this conversation; do not wait or poll for it."
+            let scheduled = try await session.backgroundExecutions.schedule(purpose: purpose, source: source, schedule: schedule)
+            let text = scheduled.confirmation
             session.finishExecution(execution, output: text, isError: false)
             return ToolResult(text: text, isError: false)
         } catch {
@@ -185,7 +176,7 @@ nonisolated final class ConversationTool: AgentTool, @unchecked Sendable {
         )
     }
 
-    private static func failureReceipt(_ invocations: [Invocation], omittedCalls: Int) throws -> String {
+    static func failureReceipt(_ invocations: [Invocation], omittedCalls: Int) throws -> String {
         let facts = invocations.map { invocation -> JSONValue in
             let state: String = switch invocation.outcome {
             case .succeeded: "succeeded"

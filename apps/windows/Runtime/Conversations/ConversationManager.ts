@@ -16,7 +16,7 @@ import type { JSONObject } from "../Durable/DurableRuntime";
 import type { RemoteMCPFile } from "../Services/MCP/RemoteMCPAttachments";
 import { bytesHash } from "../Storage/StorageRoot";
 import type { ChildConversations } from "./ChildConversations";
-import { BackgroundExecutions, followUpEntryKind, type BackgroundOutcome, type BackgroundRun } from "./BackgroundExecutions";
+import { BackgroundExecutions, followUpEntryKind, type BackgroundOutcome, type BackgroundRequest, type BackgroundRun } from "./BackgroundExecutions";
 import { OxFunctionError } from "../VM/OxFunctionError";
 import { contextFill, conversationUsage } from "./ConversationUsage";
 import { ConversationSubmissionQueue } from "./ConversationSubmissionQueue";
@@ -235,7 +235,7 @@ export class Conversations {
   private wireKeys = new Map<string, string>();
   private wireIDs = new Map<string, string>();
   private backgrounds = new Map<string, BackgroundExecutions>();
-  private reviewing = new Map<string, { job: string; unread: boolean }>();
+  private reviewing = new Map<string, { job: string; unread: boolean; previousMessage?: string }>();
   private closed = false;
   private importedFiles = new Map<string, Set<string>>();
   private downloading: Promise<unknown> = Promise.resolve();
@@ -938,14 +938,16 @@ export class Conversations {
     return created;
   }
 
-  scheduleBackground(key: string, job: { purpose: string; source: string; delayMs: number }) { return this.background(key).schedule(job); }
+  scheduleBackground(key: string, job: BackgroundRequest) { return this.background(key).schedule(job); }
 
   cancelBackground(key: string, job: string) { return this.background(key).cancel(job); }
 
   private deliverBackground(key: string) {
     return this.duringAdmission(key, async () => {
-      const job = this.backgrounds.get(key)?.pendingDelivery;
-      if (!job || this.closed || this.active.has(key)) return;
+      const background = this.backgrounds.get(key);
+      const delivery = background?.pendingDelivery;
+      if (!background || !delivery || this.closed || this.active.has(key)) return;
+      const { jobId: job, requestId } = delivery;
       this.active.add(key);
       try {
         const { reference } = await this.session(key);
@@ -955,9 +957,10 @@ export class Conversations {
         await this.configure(key, current.model, thinking);
         const services = (await this.tools.services()).filter(service => current.services.includes(service.id));
         const turnState = await this.turnState(key, false, [], services, current.model, thinking);
-        this.reviewing.set(key, { job, unread: current.unread === true });
+        const previousMessage = current.messages.findLast(message => message.background === job)?.id;
+        this.reviewing.set(key, { job, unread: current.unread === true, previousMessage });
         Log.session.info(`Conversation.backgroundFollowUp admitted id=${key} job=${job}`);
-        this.run(key, { action: "run", reference, turnState, backgroundJob: job }).then(() => this.backgrounds.get(key)?.markDelivered(job), () => {});
+        this.run(key, { action: "run", reference, turnState, backgroundJob: job }).then(() => background.markDelivered(job, requestId), () => {});
         await this.publish(key);
       } catch (error) {
         this.reviewing.delete(key);
@@ -972,7 +975,8 @@ export class Conversations {
     const review = this.reviewing.get(key);
     if (!review) return true;
     this.reviewing.delete(key);
-    const visible = (await this.get(key)).messages.some(message => message.background === review.job);
+    const latest = (await this.get(key)).messages.findLast(message => message.background === review.job);
+    const visible = latest !== undefined && latest.id !== review.previousMessage;
     if (visible) await this.save(key, { metadata: { updated: Date.now() } });
     else if (!review.unread) await this.markRead(key);
     if (!visible) Log.session.info(`Conversation.backgroundFollowUp silent id=${key} job=${review.job}`);

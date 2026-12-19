@@ -46,10 +46,11 @@ internal fun Header(
     onParent: (String) -> Unit,
     usageTitle: String?,
     onShowUsage: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val surface = LocalOxColors.current.conversationSurface
     val pickModel = if ((state.isDraft && state.conversationId == null) || (canChangeModel && state.conversationId != null && !state.phase.isActive)) onModel else ({})
-    Column(Modifier.fillMaxWidth()) {
+    Column(modifier.fillMaxWidth()) {
         ConversationHeader(
             title = state.title ?: stringResource(R.string.conversation_untitled),
             agentTitle = state.agentName,

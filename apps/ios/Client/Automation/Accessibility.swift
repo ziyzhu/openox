@@ -7,6 +7,9 @@ nonisolated enum A11yID {
 
     enum Onboarding {
         static let complete = "onboarding.complete"
+        static let startFree = "onboarding.startFree"
+        static let chooseProvider = "onboarding.chooseProvider"
+        static let toast = "onboarding.toast"
     }
 
     enum WhatsNew {
@@ -189,6 +192,7 @@ nonisolated enum A11yID {
         static let agentFolder = "conversation.agentFolder"
         static let agentRefresh = "conversation.agentRefresh"
         static let modelSetup = "conversation.modelSetup"
+        static let modelFreeStart = "conversation.modelFreeStart"
         static let modelAccessNotice = "conversation.modelAccessNotice"
         static let modelRegion = "conversation.modelRegion"
         static let modelProvider = "conversation.modelProvider"
@@ -209,7 +213,6 @@ nonisolated enum A11yID {
         static let temporaryToggle = "conversation.temporaryToggle"
         static let temporaryEmpty = "conversation.temporaryEmpty"
         static let persistedEmpty = "conversation.persistedEmpty"
-        static let importMemory = "conversation.importMemory"
         static let followIntent = "conversation.followIntent"
         static func modelOption(_ modelId: String) -> String { "conversation.modelOption.\(modelId)" }
         static func modelThinkingLevelOption(_ effort: String) -> String { "conversation.modelThinkingLevelOption.\(effort)" }
@@ -240,9 +243,11 @@ nonisolated enum A11yID {
         enum BackgroundExecutions {
             static let chip = "conversation.backgroundExecutions"
             static let sheet = "conversation.backgroundExecutions.sheet"
+            static let close = "conversation.backgroundExecutions.close"
             static let reviewing = "conversation.backgroundExecutions.reviewing"
             static func item(_ id: String) -> String { "conversation.backgroundExecutions.item.\(id)" }
-            static func cancel(_ id: String) -> String { "conversation.backgroundExecutions.cancel.\(id)" }
+            static let confirmDelete = "conversation.backgroundExecutions.confirmDelete"
+            static func delete(_ id: String) -> String { "conversation.backgroundExecutions.delete.\(id)" }
         }
 
         enum Usage {

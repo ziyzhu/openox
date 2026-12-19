@@ -33,7 +33,12 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
-internal suspend fun ServiceTools.invokeBrowserOperation(conversation: Int, actionID: String, arguments: JsonObject, budget: ExecutionBudget): JsonElement? = when (actionID) {
+internal suspend fun ServiceTools.invokeBrowserOperation(conversation: Int, actionID: String, arguments: JsonObject, budget: ExecutionBudget): JsonElement? {
+    if (actionID !in setOf("newPage", "pages", "close")) (arguments.string("pageId") ?: arguments.string("frameId"))?.let { pages.wake(conversation, it) }
+    return browserOperation(conversation, actionID, arguments, budget)
+}
+
+private suspend fun ServiceTools.browserOperation(conversation: Int, actionID: String, arguments: JsonObject, budget: ExecutionBudget): JsonElement? = when (actionID) {
     "newPage" -> openBrowserPage(
         conversation, arguments.required("url"),
         if (arguments.string("networkContent") == "embed") BrowserEventLog.NetworkContent.Embed else BrowserEventLog.NetworkContent.Omit,

@@ -27,6 +27,7 @@ import ai.openox.ox.runtime.services.web.reload
 import ai.openox.ox.client.automation.automation
 import ai.openox.ox.client.ui.GlassCircleButton
 import ai.openox.ox.client.ui.LocalOxColors
+import ai.openox.ox.client.ui.SystemBarAppearance
 import ai.openox.ox.client.ui.glass
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box

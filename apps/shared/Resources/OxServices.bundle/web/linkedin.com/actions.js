@@ -320,7 +320,7 @@ const linkedInLoginStep=async()=>waitForStep({challenge:()=>[...document.querySe
 action('login',{async invoke(input,context){
 const step=await linkedInLoginStep();
 if(step.kind==='unknown'&&!input?.account)throw Error('LinkedIn login screen not recognized; automatic sign-in stopped.');
-if(!input?.account||input.account.serviceID!=='web:linkedin.com')return null;
+if(!input?.account)return null;
 if(step.kind==='anotherAccount'){step.match.click();return null;}
 if(step.kind!=='credentials')return null;
 if(pageError(step.match.root))throw Error('LinkedIn sign-in reports an error; automatic sign-in stopped without retrying.');

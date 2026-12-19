@@ -57,7 +57,14 @@ struct ConversationPage: View {
     }
 
     private func risesFromComposer(_ capture: ConversationSendHandoff.Capture) -> Bool {
-        !reduceMotion && !capture.readingHistory
+        !reduceMotion && capture.start == .composer
+    }
+
+    private var hidesOpeningSend: Bool {
+        switch sendHandoff {
+        case .waitingForAnchor(let capture), .positioned(let capture, _, _): capture.start == .opening
+        case .idle, .animating: !hasOpenedTranscript && conversation.hasOpeningSubmission
+        }
     }
     @FocusState private var composerFocused: Bool
     @State private var webInputFocused = false
@@ -142,6 +149,7 @@ struct ConversationPage: View {
     @State private var toast: Toast?
     @State private var choiceInputFocused = false
     @State private var showsDelayedActivity = false
+    @State private var isStartingFree = false
 
     @State private var viewportLayout = ConversationViewportLayout()
     @State private var transcriptWindow = TranscriptWindow()
@@ -323,7 +331,7 @@ struct ConversationPage: View {
             sourceBlockIDs: requestedSourceIDs,
             dockClearance: dockClearance
         )
-            .opacity(hidesTranscript ? 0 : 1)
+            .opacity(hidesTranscript || hidesOpeningSend ? 0 : 1)
             .toast($toast, accessibilityIdentifier: A11yID.ConversationControls.toast)
             .task(id: MessageFilesKey(conversation: conversation.id, blocks: conversation.transcriptBlockCount,
                                       isBusy: conversation.isBusy, files: conversation.filesRevision)) {
@@ -367,10 +375,7 @@ struct ConversationPage: View {
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 ZStack(alignment: .bottom) {
                     if mountsComposer {
-                        composerDock(
-                            isConversationEmpty: conversation.canChangeRetention && blocks.isEmpty,
-                            floatsTopStrip: floatsTopStrip
-                        )
+                        composerDock(floatsTopStrip: floatsTopStrip)
                         .frame(height: webInputFocused ? 0 : nil, alignment: .bottom)
                         .opacity(webInputFocused ? 0 : 1)
                         .allowsHitTesting(!webInputFocused)
@@ -680,7 +685,6 @@ struct ConversationPage: View {
         Log.ui.info("ConversationPage.openWebsite conversation=\(conversation.id) host=\(url.host ?? "?") disposition=browse")
         prepareComposerSubmission()
         composer.discardDraft()
-        sendTranscriptTail = scroller.transcriptTail
         holdForSend(conversation.enqueuePage(url))
     }
 
@@ -815,7 +819,7 @@ struct ConversationPage: View {
     }
 
     private var anchorSlack: CGFloat {
-        viewportLayout.slack(anchorContentHeight: anchoredTurnID == nil ? nil : scroller.anchorContentHeight)
+        anchoredTurnID == nil ? 0 : viewportLayout.anchorSlack
     }
 
     private func floatsTopStrip(showsComposer: Bool) -> Bool {
@@ -889,14 +893,8 @@ struct ConversationPage: View {
         return true
     }
 
-    private func composerBlock(
-        isConversationEmpty: Bool,
-        floatsTopStrip: Bool
-    ) -> some View {
-        inputBar(
-            isConversationEmpty: isConversationEmpty,
-            floatsTopStrip: floatsTopStrip
-        )
+    private func composerBlock(floatsTopStrip: Bool) -> some View {
+        inputBar(floatsTopStrip: floatsTopStrip)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
                 guard viewportLayout.measureComposerHeight(height) else { return }
                 scroller.viewportResized()
@@ -969,7 +967,7 @@ struct ConversationPage: View {
                 measuresTail ? $0.frame(in: .global).maxY : nil
             } action: {
                 guard let bottom = $0 else { return }
-                scroller.transcriptTail = bottom
+                viewportLayout.transcriptTail = bottom
             }
             .onGeometryChange(for: ConversationViewportController.BlockFrame?.self) { geometry in
                 let viewport = geometry.bounds(of: .scrollView(axis: .vertical))
@@ -1031,7 +1029,6 @@ struct ConversationPage: View {
     private func sendFollowIntent(_ intent: FollowIntent) {
         guard ensureModelAccess() else { return }
         prepareComposerSubmission()
-        sendTranscriptTail = scroller.transcriptTail
         let receipt = conversation.enqueue(intent.message)
         holdForSend(receipt)
         Log.ui.info("ConversationPage.followIntent send conversation=\(conversation.id) submission=\(receipt.id) chars=\(intent.message.count)")
@@ -1041,7 +1038,6 @@ struct ConversationPage: View {
         guard isModelConfigured else { return nil }
         return {
             Log.ui.info("ConversationPage.resumeStopped conversation=\(conversation.id)")
-            sendTranscriptTail = scroller.transcriptTail
             holdForSend(conversation.enqueue(L10n.string("Continue", comment: "Message sent when the user resumes a stopped conversation reply.")))
         }
     }
@@ -1059,12 +1055,8 @@ struct ConversationPage: View {
         return {
             guard !conversation.isBusy, case .failed = conversation.turnEnding else { return }
             Log.ui.info("ConversationPage.retryFailed conversation=\(conversation.id)")
-            let transcriptTail = scroller.transcriptTail
             guard let receipt = conversation.retryFailedTurn() else { return }
-            if conversation.anchor(forSubmissionID: receipt.id) != nil {
-                sendTranscriptTail = transcriptTail
-                holdForSend(receipt)
-            }
+            if conversation.anchor(forSubmissionID: receipt.id) != nil { holdForSend(receipt) }
         }
     }
 
@@ -1168,6 +1160,7 @@ struct ConversationPage: View {
                 Log.ui.info("ConversationPage.dismissTextSelection conversation=\(conversation.id) via=transcriptTap")
             }
             .simultaneousGesture(TapGesture().onEnded {
+                scroller.endBottomPin(reason: "tap")
                 guard anyInputFocused else { return }
                 Log.ui.info("ConversationUX.intent conversation=\(conversation.id) kind=dismissKeyboard via=transcriptTap")
                 composerFocused = false
@@ -1183,6 +1176,7 @@ struct ConversationPage: View {
                 scroller.blocksChanged(ids)
             }
             .onChange(of: conversation.isBusy) { _, busy in
+                if !busy { scroller.endTurnHold(reason: "settled") }
                 logTranscriptWindow(reason: busy ? "busy" : "settled", total: totalBlockCount)
             }
             .onChange(of: latestSubmissionID) { _, new in
@@ -1190,6 +1184,7 @@ struct ConversationPage: View {
                 transcriptWindow.reconcile(conversation.blockOrdinals)
             }
             .onChange(of: submissionAnchor) { old, new in
+                if new == nil { scroller.endTurnHold(reason: "anchorRemoved") }
                 guard old != new, let new else { return }
                 transcriptWindow.anchor(
                     on: new.id,
@@ -1201,18 +1196,9 @@ struct ConversationPage: View {
             }
             .onChange(of: composerFocused) { _, focused in
                 if focused { webInputFocused = false }
-                scroller.focusChanged(
-                    anyInputFocused,
-                    slack: anchorSlack,
-                    source: "composer"
-                )
             }
-            .onChange(of: choiceInputFocused) { _, _ in
-                scroller.focusChanged(
-                    anyInputFocused,
-                    slack: anchorSlack,
-                    source: "choice"
-                )
+            .onChange(of: anyInputFocused) { _, focused in
+                scroller.focusChanged(focused, slack: anchorSlack)
             }
             .onChange(of: outer.size.height, initial: true) { _, height in
                 viewportLayout.measureViewport(
@@ -1232,7 +1218,7 @@ struct ConversationPage: View {
                 guard !hasOpenedTranscript else { return }
                 openTranscriptAtBottom(total: totalBlockCount)
                 if let receipt = conversation.takeOpeningSubmission() {
-                    holdForSend(receipt, readingHistory: true)
+                    holdForSend(receipt, start: .opening)
                     onInitialTranscriptPresented()
                     Log.ui.info("ConversationUX.lifecycle conversation=\(conversation.id) phase=openingSubmission submission=\(receipt.id)")
                 }
@@ -1269,6 +1255,7 @@ struct ConversationPage: View {
                     isModelConfigured: isModelConfigured,
                     isTemporary: conversation.isTemporary,
                     layout: viewportLayout,
+                    freeStart: freeStart,
                     onChooseModel: { modalPresentation = .sheet(.modelPicker) }
                 )
             }
@@ -1322,7 +1309,7 @@ struct ConversationPage: View {
                     }
                 }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { old, new in
-                    scroller.measureAnchorContent(new)
+                    viewportLayout.anchorContentHeight = new
                     guard new < old, viewportLayout.holdAnchorFloor(old) else { return }
                     Log.ui.info("ConversationUX.floor conversation=\(conversation.id) phase=hold anchorContent=\(Int(old))->\(Int(new)) floor=\(Int(viewportLayout.anchorFloor)) contentFloor=\(Int(viewportLayout.contentFloorHeight))")
                 }
@@ -1385,7 +1372,7 @@ struct ConversationPage: View {
         sendHandoff = .positioned(capture, offset: offset, anchorTop: anchorTop)
         scroller.beginSendHandoff(anchorID)
         let blocks = conversation.blockOrdinals
-        if !capture.readingHistory,
+        if capture.start == .composer,
            transcriptWindow.trim(above: submissionAnchor.id, in: sourceBlockIDs, startingAt: blocks.lowerBound + sourceStart, blocks: blocks) {
             logTranscriptWindow(reason: "trim", total: total)
         }
@@ -1416,13 +1403,13 @@ struct ConversationPage: View {
     private func animateSendRise(_ submissionID: UUID) {
         guard case .positioned(let capture, let offset, _) = sendHandoff,
               capture.submissionID == submissionID else { return }
-        Log.ui.info("ConversationUX.sendHandoff conversation=\(conversation.id) phase=animating submission=\(submissionID) rise=\(Int(offset))")
+        Log.ui.info("ConversationUX.sendHandoff conversation=\(conversation.id) phase=animating submission=\(submissionID) start=\(capture.start.rawValue) rise=\(Int(offset))")
         withAnimation(reduceMotion ? nil : .spring(ConversationSendHandoff.rise), completionCriteria: .logicallyComplete) {
             sendHandoff = .animating(submissionID)
         } completion: {
             guard case .animating(let id) = sendHandoff, id == submissionID else { return }
             sendHandoff = .idle
-            scroller.endSendHandoff()
+            scroller.endSendHandoff(holdsTurn: anchoredQueuedMessage != nil)
             Log.ui.info("ConversationUX.sendHandoff conversation=\(conversation.id) phase=settled submission=\(submissionID)")
         }
         if anyInputFocused { prepareComposerSubmission() }
@@ -1456,10 +1443,7 @@ struct ConversationPage: View {
         Log.ui.info("ConversationUX.content conversation=\(conversation.id) reason=\(reason) range=\(range.lowerBound)..<\(range.upperBound) total=\(total) anchor=\(submissionAnchor?.id.uuidString ?? "none") busy=\(conversation.isBusy)")
     }
 
-    private func inputBar(
-        isConversationEmpty: Bool,
-        floatsTopStrip: Bool
-    ) -> some View {
+    private func inputBar(floatsTopStrip: Bool) -> some View {
         ConversationComposer(
             composer: composer,
             isEditingMessage: editedBlockID != nil,
@@ -1476,8 +1460,6 @@ struct ConversationPage: View {
             fieldFocused: $composerFocused,
             isFieldFocused: composerFocused,
             sessionID: conversation.id,
-            isConversationEmpty: isConversationEmpty,
-            isTemporary: conversation.isTemporary,
             isBusy: conversation.isBusy,
             floatsTopStrip: floatsTopStrip,
             isEmbedded: false,
@@ -1510,11 +1492,8 @@ struct ConversationPage: View {
         }
     }
 
-    private func composerDock(
-        isConversationEmpty: Bool,
-        floatsTopStrip: Bool
-    ) -> some View {
-        composerBlock(isConversationEmpty: isConversationEmpty, floatsTopStrip: floatsTopStrip)
+    private func composerDock(floatsTopStrip: Bool) -> some View {
+        composerBlock(floatsTopStrip: floatsTopStrip)
             .transition(.opacity.animation(Theme.Animation.quick))
             .overlay(alignment: .topTrailing) {
                 ScrollToBottomControl(
@@ -1565,6 +1544,27 @@ struct ConversationPage: View {
             .onDisappear {
                 Log.ui.info("ConversationUX.promptDock conversation=\(conversation.id) prompt=\(pending.id) phase=dismissed")
             }
+    }
+
+    private var freeStart: ConversationEmptyState.FreeStart? {
+        guard let start = FreeModelStart.offered else { return nil }
+        return .init(providerName: start.providerName, isStarting: isStartingFree) { startFree(start) }
+    }
+
+    private func startFree(_ start: FreeModelStart) {
+        guard !isStartingFree else { return }
+        isStartingFree = true
+        Task {
+            defer { isStartingFree = false }
+            do {
+                guard let selected = try await start.selectDefaultModel(source: "conversation") else { return }
+                let status = conversation.requestModelSelection(selected)
+                Log.ui.info("ConversationPage.freeStart selected conversation=\(conversation.id) provider=\(start.providerID) status=\(status)")
+            } catch {
+                Log.ui.error("ConversationPage.freeStart failed conversation=\(conversation.id) provider=\(start.providerID)", error: error)
+                toast = Toast(message: FreeModelStart.message(for: error), role: .error)
+            }
+        }
     }
 
     private func ensureModelAccess() -> Bool {
@@ -1707,7 +1707,6 @@ struct ConversationPage: View {
     }
 
     private func enqueue(_ message: ConversationComposerModel.Message, skillInvocation: UserSkillInvocation? = nil) {
-        sendTranscriptTail = scroller.transcriptTail
         let receipt = conversation.send(
             message.text,
             attachments: message.attachments,
@@ -1752,10 +1751,13 @@ struct ConversationPage: View {
         scroller.cancelSendHandoff()
     }
 
-    private func holdForSend(_ receipt: Conversation.SubmissionReceipt, readingHistory: Bool? = nil) {
+    private func holdForSend(_ receipt: Conversation.SubmissionReceipt, start: ConversationSendHandoff.Start? = nil) {
         releaseAnchorFloor(reason: "send")
+        sendTranscriptTail = viewportLayout.transcriptTail
         latestSubmissionID = receipt.id
-        sendHandoff = .waitingForAnchor(.init(submissionID: receipt.id, origin: composerInputFrame.origin, readingHistory: readingHistory ?? scroller.showsJumpButton))
+        let origin = composerInputFrame.origin
+        let start = start ?? (sendTranscriptTail <= origin.y ? .composer : .history)
+        sendHandoff = .waitingForAnchor(.init(submissionID: receipt.id, origin: origin, start: start))
         scroller.holdForSend(receipt.id)
     }
 

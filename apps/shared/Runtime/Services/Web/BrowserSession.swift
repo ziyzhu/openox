@@ -105,7 +105,7 @@ final class BrowserSession: NSObject {
         }
     }
 
-    let id = UUID()
+    let id: UUID
     var scopeID: UUID?
     var userHost: String?
     var lastActiveAt = Date()
@@ -135,12 +135,14 @@ final class BrowserSession: NSObject {
     var frameCandidates: [WebPage.FrameInfo] = []
     var omittedFrames = 0
     var frameTargets: [String: FrameTarget] = [:]
+    var observedDocuments: [String: String] = [:]
     var frameServiceSources: [String: String] = [:]
     let events: BrowserEventLog
 
     nonisolated static let maximumDialogMessageCharacters = 1_000
 
-    init(manager: ServiceManager) {
+    init(manager: ServiceManager, id: UUID = UUID()) {
+        self.id = id
         self.manager = manager
         let controller = WKUserContentController()
         var configuration = manager.makePageConfiguration()

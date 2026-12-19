@@ -194,6 +194,7 @@ nonisolated final class TurnLatencyTrace: @unchecked Sendable {
             return (event, previous)
         }
         guard let (event, previous) = event else { return }
+        Signpost.poi.emitEvent("Turn", "\(event.label, privacy: .public)")
         LogContext.$latency.withValue(self) {
             Log.perf.debug("AgentLatency.milestone name=\(event.label) elapsedMs=\(event.elapsedMs) previous=\(previous?.label ?? "none") segmentMs=\(previous.map { max(0, event.elapsedMs - $0.elapsedMs) } ?? 0)")
         }
@@ -441,6 +442,10 @@ nonisolated enum Log {
     static let webFetch = Logger(category: "WebFetch")
     static let session  = Logger(category: "Session")
     static let perf     = Logger(category: "Perf")
+}
+
+nonisolated enum Signpost {
+    static let poi = OSSignposter(subsystem: Bundle.main.bundleIdentifier ?? "ai.openox", category: .pointsOfInterest)
 }
 
 nonisolated struct LogEntry: Sendable {

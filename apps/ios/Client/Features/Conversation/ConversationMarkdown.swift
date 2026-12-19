@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import Observation
+import os
 import UniformTypeIdentifiers
 
 struct StreamingMarkdownText: View {
@@ -620,7 +621,7 @@ private struct MarkdownBlockView: View {
             let columns = max(header.count, rows.map(\.count).max() ?? 1)
             let cellWidth = Self.tableCellWidth(forColumns: columns, in: availableWidth)
             ScrollView(.horizontal, showsIndicators: true) {
-                Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: Theme.Spacing.md, verticalSpacing: Theme.Spacing.sm) {
+                Grid(alignment: .topLeading, horizontalSpacing: Theme.Spacing.md, verticalSpacing: Theme.Spacing.sm) {
                     GridRow {
                         ForEach(Array(header.enumerated()), id: \.offset) { _, col in
                             tableCell(col, width: cellWidth, header: true)
@@ -797,6 +798,8 @@ private actor MarkdownParser {
         holdsPartialWord: Bool,
         settled: StreamingMarkdownText.Settled
     ) throws -> (blocks: [MarkdownBlock], settled: StreamingMarkdownText.Settled, inFence: Bool) {
+        let state = Signpost.poi.beginInterval("Markdown parse", "bytes=\(source.utf8.count) streaming=\(isStreaming)")
+        defer { Signpost.poi.endInterval("Markdown parse", state) }
         guard isStreaming else { return (try parse(source), settled, false) }
         try Task.checkCancellation()
         var settled = settled

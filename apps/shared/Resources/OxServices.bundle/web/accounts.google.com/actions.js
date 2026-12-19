@@ -102,7 +102,7 @@ window.ox.install(({ action }) => {
         challenge: () => { const step = detectStep(); return step?.kind === 'challenge' ? step.match : null; },
       });
       if (current.kind === 'unknown') throw new Error('Google sign-in controls did not appear; page may be loading or unrelated');
-      if (!input.account || input.account.serviceID !== SERVICE || current.kind === 'challenge') return null;
+      if (!input.account || current.kind === 'challenge') return null;
       const active = (current.kind === 'chooser' ? current.match[0] : current.match).closest('c-wiz') ?? document.querySelector('main') ?? document;
       const error = pageError(active);
       if (error) throw new Error('Google sign-in reported: ' + error);

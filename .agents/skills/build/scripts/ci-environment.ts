@@ -8,7 +8,6 @@ const environments = {
   portable: ["git", "node", "npm"],
   standalone: ["git", "curl", "tar"],
   native: ["git", "xcodebuild", "xcodegen"],
-  full: ["git", "node", "npm", "curl", "tar", "xcodebuild", "xcodegen"],
 } as const;
 if (!(environment in environments)) throw new Error(`Unknown CI environment: ${environment}`);
 const bun = readFileSync(resolve(root, ".bun-version"), "utf8").trim();
@@ -27,20 +26,20 @@ function version(command: string[]): string {
 }
 
 requireVersion("Bun", Bun.version, bun);
-if ((environment === "native" || environment === "full") && process.platform !== "darwin") {
+if (environment === "native" && process.platform !== "darwin") {
   throw new Error("Native CI requires macOS");
 }
 for (const tool of environments[environment as keyof typeof environments]) {
   if (!Bun.which(tool)) throw new Error(`Missing prerequisite: ${tool}`);
 }
-if (environment === "portable" || environment === "full") {
+if (environment === "portable") {
   requireVersion("Node.js", version(["node", "--version"]).replace(/^v/, ""), config.node);
   requireVersion("npm", version(["npm", "--version"]), config.npm);
 }
-if (environment === "standalone" || environment === "full") {
+if (environment === "standalone") {
   if (!config.cli.some(entry => entry.platform === platform)) throw new Error(`Unsupported CLI verification platform: ${platform}`);
 }
-if (environment === "native" || environment === "full") {
+if (environment === "native") {
   const xcode = version(["xcodebuild", "-version"]).match(/^Xcode (\S+)/)?.[1];
   if (xcode !== config.xcode) throw new Error(`CI requires Xcode ${config.xcode}; found ${xcode ?? "unknown"}. Select the required Xcode with DEVELOPER_DIR or xcode-select.`);
 }

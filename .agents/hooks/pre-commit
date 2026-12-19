@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+
+bun --no-env-file .agents/skills/build/scripts/lockfile-commit-check.ts
+if [ -z "$(git diff --cached --name-only --diff-filter=ACMR)" ]; then
+  exit 0
+fi
+.agents/skills/build/scripts/isolated.sh bun --no-env-file run lint

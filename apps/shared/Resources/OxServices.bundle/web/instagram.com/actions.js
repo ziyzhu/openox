@@ -260,23 +260,53 @@ window.ox.install(({ action }) => {
         }
         return s;
     };
-    const profileCache = {};
-    const fetchProfile = async (username) => {
-        const u = normalizeUsername(username);
-        if (profileCache[u])
-            return profileCache[u];
-        const json = await apiGet(`/api/v1/users/web_profile_info/?username=${encodeURIComponent(u)}`);
-        const user = json?.data?.user;
-        if (!user)
-            throw new Error(`Instagram user @${u} not found`);
-        profileCache[u] = user;
-        return user;
+    const pageModule = (name) => {
+        try { return window.require?.(name) ?? null; } catch { return null; }
     };
+    const PV = (...pairs) => Object.fromEntries(pairs.map(([n, v]) => [`__relay_internal__pv__${n}relayprovider`, v]));
+    const gql = async (docId, name, variables) => {
+        const lsd = pageModule("LSD")?.token;
+        const dtsg = pageModule("DTSGInitialData")?.token;
+        if (!lsd || !dtsg) throw new Error("Instagram page tokens unavailable; open https://www.instagram.com/ signed in and retry");
+        const body = new URLSearchParams({ fb_dtsg: dtsg, lsd, fb_api_caller_class: "RelayModern", fb_api_req_friendly_name: name, variables: JSON.stringify(variables), server_timestamps: "true", doc_id: docId });
+        const r = await retryFetch("/api/graphql", { method: "POST", credentials: "include", headers: { "content-type": "application/x-www-form-urlencoded", "x-csrftoken": requireCsrf(), "x-ig-app-id": IG_APP_ID, "x-fb-lsd": lsd, "x-asbd-id": ASBD_ID, "x-fb-friendly-name": name }, body: body.toString() });
+        const text = stripGuard(await r.text());
+        let json;
+        try { json = JSON.parse(text.split("\n")[0]); } catch { throw new Error(`${name}: non-JSON response (HTTP ${r.status})`); }
+        if (json?.errors?.length) throw new Error(`${name}: ${json.errors[0]?.message || "GraphQL error"}`);
+        if (!json?.data) throw new Error(`${name}: empty response`);
+        return json.data;
+    };
+    const DOC = { profile: "29442174885450179", posts: "40578418768470605", reels: "29460803340213850", topsearch: "27706427925724183" };
+    const PROFILE_PV = PV(["PolarisCannesGuardianExperienceEnabled", true], ["PolarisCASB976ProfileEnabled", false], ["PolarisProfileInformTreatmentBannerEnabled", false], ["PolarisWebSchoolsEnabled", false], ["PolarisProfileRingsGradientEnabled", true], ["PolarisLegalReportEnabled", false], ["PolarisRepostsConsumptionEnabled", true], ["PolarisShortDramaEnabled", true]);
+    const POSTS_PV = PV(["PolarisProductTagIndicatorEnabled", false], ["PolarisLinksInMediaEnabled", false], ["PolarisMultiCaptionCarouselEnabled", true], ["PolarisShortDramaEnabled", true], ["PolarisSEOIsCrawler", false], ["PolarisThreadsStyleCommentsEnabled", false], ["PolarisReelsRecoDebugOverlayEnabled", false]);
+    const REELS_PV = PV(["PolarisProductTagIndicatorEnabled", false], ["PolarisShortDramaEnabled", true]);
+    const topsearch = async (query) => {
+        const data = await gql(DOC.topsearch, "PolarisSearchBoxRefetchableQuery", { data: { context: "blended", include_reel: "true", query, rank_token: "", search_session_id: crypto.randomUUID(), search_surface: "web_top_search" }, hasQuery: true });
+        const conn = data?.xdt_api__v1__fbsearch__topsearch_connection;
+        if (!conn) throw new Error("Instagram search: unexpected response shape");
+        return conn;
+    };
+    const idCache = {};
     const resolveUserId = async (username) => {
-        const id = (await fetchProfile(username)).id;
-        if (!id)
-            throw new Error(`Could not resolve a user id for @${normalizeUsername(username)}`);
-        return String(id);
+        const u = normalizeUsername(username);
+        if (idCache[u]) return idCache[u];
+        const conn = await topsearch(u);
+        let id = (conn.users || []).map((x) => x.user || x).find((x) => String(x?.username || "").toLowerCase() === u)?.pk;
+        if (!id) {
+            const r = await retryFetch(`/${encodeURIComponent(u)}/`, { credentials: "include" });
+            if (r.status === 404) throw new Error(`Instagram user @${u} not found`);
+            const html = await r.text();
+            id = (html.match(/"props":\{"id":"(\d+)"/) || html.match(/"profile_id":"(\d+)"/))?.[1];
+        }
+        if (!id) throw new Error(`Instagram user @${u} not found`);
+        return (idCache[u] = String(id));
+    };
+    const fetchProfile = async (username) => {
+        const id = await resolveUserId(username);
+        const data = await gql(DOC.profile, "PolarisProfilePageContentQuery", { enable_integrity_filters: true, id, ...PROFILE_PV });
+        if (!data?.user) throw new Error(`Instagram user @${normalizeUsername(username)} not found`);
+        return data.user;
     };
     const bestUrl = (versions) => {
         const c = versions?.candidates;
@@ -408,7 +438,7 @@ const prepareInstagramLogin=async()=>{
         }
         throw Error('Instagram sign-in controls did not appear; account switching was not completed.');
     };
-action('login',{async invoke(input,context){if(!input?.account)return prepareInstagramLogin();const step=await instagramLoginStep();if(step.kind==='unknown'&&!input?.account)throw Error('Instagram sign-in controls not ready; automatic login stopped.');if(input.account.serviceID!=='web:instagram.com')return null;if(step.kind==='menu'){step.match.click();await waitForStep({switchAccounts:()=>instagramChoice('Switch accounts')});return null;}if(step.kind==='switchAccounts'){step.match.click();await waitForStep({existingAccount:()=>instagramChoice('Log into an Existing Account')});return null;}if(step.kind==='existingAccount'){step.match.click();await waitForStep({password:()=>document.querySelector('input[name="password"]')});return null;}if(step.kind!=='credentials')return null;if(pageError(step.match.root))throw Error('Instagram sign-in reports an error; stopped without retrying.');const account=await context.secret(input.account);typeInto(step.match.username,account.username);typeInto(step.match.password,account.password);const ready=await waitForStep({submit:()=>usable(step.match.submit)?step.match.submit:null},5000);if(ready.kind!=='submit')throw Error('Instagram login button unavailable.');ready.match.click();return null;}});
+action('login',{async invoke(input,context){if(!input?.account)return prepareInstagramLogin();const step=await instagramLoginStep();if(step.kind==='unknown'&&!input?.account)throw Error('Instagram sign-in controls not ready; automatic login stopped.');if(!input.account)return null;if(step.kind==='menu'){step.match.click();await waitForStep({switchAccounts:()=>instagramChoice('Switch accounts')});return null;}if(step.kind==='switchAccounts'){step.match.click();await waitForStep({existingAccount:()=>instagramChoice('Log into an Existing Account')});return null;}if(step.kind==='existingAccount'){step.match.click();await waitForStep({password:()=>document.querySelector('input[name="password"]')});return null;}if(step.kind!=='credentials')return null;if(pageError(step.match.root))throw Error('Instagram sign-in reports an error; stopped without retrying.');const account=await context.secret(input.account);typeInto(step.match.username,account.username);typeInto(step.match.password,account.password);const ready=await waitForStep({submit:()=>usable(step.match.submit)?step.match.submit:null},5000);if(ready.kind!=='submit')throw Error('Instagram login button unavailable.');ready.match.click();return null;}});
 const discoverAuthenticatedSessions = async () => {
             const r = await fetch('/', { credentials: 'include', cache: 'no-store' });
             if (!r.ok)
@@ -525,6 +555,52 @@ const discoverAuthenticatedSessions = async () => {
         await inboxIdentity(session);
         return {account:session.label,items,nextCursor:null,coverage:'visible_recent_previews_only; tab='+([...document.querySelectorAll('[role=tab]')].find(e=>e.getAttribute('aria-selected')==='true')?.innerText.trim()||'inbox')+'; older messages, other tabs, thread details, and requests not checked'};
     }});
+
+    const inventoryPause=(ms=120)=>new Promise(r=>setTimeout(r,ms));
+    const inventoryList=()=>[...document.querySelectorAll('[data-thumb]')].map(t=>t.parentElement).find(c=>c&&c.clientHeight>180&&/auto|scroll/.test(getComputedStyle(c).overflowY)&&c.querySelector('[role=button][tabindex="0"] img'));
+    const inventorySlots=c=>[...c.firstElementChild?.firstElementChild?.firstElementChild?.children||[]];
+    function inventoryRows(c){const bounds=c.getBoundingClientRect();return inventorySlots(c).flatMap((slot,i)=>{const r=slot.getBoundingClientRect(), e=slot.querySelector('[role=button][tabindex="0"]');if(!e||!e.querySelector('img')||r.top<bounds.top-3||r.bottom>bounds.bottom+3)return [];const lines=e.innerText.split('\n').map(cleanText).filter(Boolean); return lines.length>=2?[{position:i+1,title:lines[0],preview:lines.slice(1).join(' ')}]:[];});}
+    action('scanInboxInventory',{async invoke({limit=120}){
+        const [s]=await discoverAuthenticatedSessions(); if(!s)throw Error('Instagram authenticated identity unavailable');await waitInbox(s);
+        let c; const until=Date.now()+4000;while(Date.now()<until&&!(c=inventoryList()))await inventoryPause();if(!c)throw Error('Instagram inbox scroll container did not load');
+        const seen=new Map(),end=Date.now()+15000;let stagnation=0,lastHeight=0,slots=0,coverage='bounded_scroll_no_terminal_evidence';
+        const original=c.scrollTop;c.scrollTop=0;
+        try{while(Date.now()<end){await inventoryPause(250);if(!c.isConnected)throw Error('Inbox scroll pane changed during scan');let entries=inventoryRows(c);for(const e of entries)seen.set(e.position,e);slots=inventorySlots(c).length;
+        if(seen.size>=limit){coverage='scan_limit_reached_no_terminal_evidence';break;}
+        if(c.scrollTop+c.clientHeight>=c.scrollHeight-3){if(lastHeight===c.scrollHeight)stagnation++;else stagnation=0;lastHeight=c.scrollHeight;
+        if(stagnation>=5){coverage=inventorySlots(c).slice(-1).some(x=>x.querySelector('[data-visualcompletion="loading-state"],[role="status"]'))?'bottom_loading_sentinel_persisted_no_terminal_evidence':'scroll_bottom_reached_no_server_terminal_evidence';break;}}
+        else c.scrollTop=Math.min(c.scrollHeight-c.clientHeight,c.scrollTop+Math.max(72,c.clientHeight-150));
+        }}finally{if(c.isConnected)c.scrollTop=original;}
+        await inboxIdentity(s);return {account:s.label,items:[...seen.values()].sort((a,b)=>a.position-b.position).slice(0,limit),nextCursor:null,coverage,slots};
+    }});
+
+    action('openInboxThread',{async invoke({position,title}){
+        const [s]=await discoverAuthenticatedSessions();if(!s)throw Error('Instagram authenticated identity unavailable');
+        if(location.pathname!=='/direct/inbox/')throw Error('Start from the main Instagram inbox without a thread open');await waitInbox(s);
+        let c;const start=Date.now()+3500;while(Date.now()<start&&!(c=inventoryList()))await inventoryPause();if(!c)throw Error('Instagram inbox scroll container did not load');
+        const slot=inventorySlots(c)[position-1];if(!slot)throw Error('Inventory position is no longer available');slot.scrollIntoView({block:'center'});
+        const end=Date.now()+3500;let hit;while(Date.now()<end){const row=inventoryRows(c).find(r=>r.position===position);if(row){if(row.title!==title)throw Error('Thread title changed at the selected inventory position; no thread opened');hit=slot.querySelector('[role=button][tabindex="0"]');break;}await inventoryPause();}
+        if(!hit||!hit.isConnected)throw Error('The exact thread row did not load; no thread opened');
+        await inboxIdentity(s);hit.click();const verify=Date.now()+6500;while(Date.now()<verify){if(/^\/direct\/t\/[^/]+\/?$/.test(location.pathname))return {account:s.label,title,url:location.origin+location.pathname};await inventoryPause();}
+        throw Error('Thread click dispatched but the thread route was not verified; do not replay before checking state');
+    }});
+
+    action('readOpenInboxThread',{async invoke({url}){
+        const [s]=await discoverAuthenticatedSessions();if(!s)throw Error('Instagram authenticated identity unavailable');
+        const u=new URL(url);if(u.origin!==location.origin||u.pathname!==location.pathname||!/^\/direct\/t\/[^/]+\/$/.test(u.pathname))throw Error('Exact approved Instagram thread is not open');
+        const end=Date.now()+6000;let articles=[];while(Date.now()<end){articles=[...document.querySelectorAll('main [role=article]')].filter(usable);if(articles.length&&document.querySelector('[role=textbox][contenteditable=true]'))break;await inventoryPause();}if(!articles.length)throw Error('Rendered chat message articles were not found');
+        const pane=articles[0].closest('main');const isDate=t=>/^(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}, \d{4}, \d{1,2}:\d{2}\s?[AP]M|(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d{1,2}:\d{2}\s?[AP]M|\d{1,2}:\d{2}\s?[AP]M)$/.test(t);
+        let date='';const items=[];for(const e of pane.querySelectorAll('span,[role=article]')){if(!usable(e))continue;if(e.getAttribute('role')!=='article'){if(!e.closest('[role=article]')&&isDate(cleanText(e.innerText)))date=cleanText(e.innerText);continue;}
+        let direction='unknown';const group=e.closest('[role=group]');for(let n=e.parentElement;n&&n!==group;n=n.parentElement){const css=getComputedStyle(n);if(css.display==='flex'&&css.alignItems==='flex-end'&&['flex-end','flex-start'].includes(css.justifyContent)){direction=css.justifyContent==='flex-end'?'outgoing':'incoming';break;}}
+        const text=cleanText(e.innerText).slice(0,1500);items.push({direction,text,date,media:!!e.querySelector('img,video,audio,[role=img]')});}
+        await inboxIdentity(s);return {account:s.label,url:u.origin+u.pathname,items:items.slice(-30),loaded:items.length,coverage:'rendered_messages_only_no_older_history_or_individual_timestamps_verified'};
+    }});
+    action('readRequestFolder',{async invoke({folder}){
+        const [s]=await discoverAuthenticatedSessions();if(!s)throw Error('Instagram authenticated identity unavailable');
+        const hidden=folder==='hidden', route=hidden?'/direct/requests/hidden/':'/direct/requests/', heading=hidden?'Hidden requests':'Message requests';
+        if(location.pathname!==route)throw Error('Open the exact Instagram request folder route before reading');
+        const end=Date.now()+6000;while(Date.now()<end){const h=[...document.querySelectorAll('h1,h2,[role=heading]')].find(e=>usable(e)&&cleanText(e.textContent)===heading);const counts=[...document.querySelectorAll('button,[role=button]')].filter(usable).map(e=>cleanText(e.textContent).match(/^Delete all (\d+)$/)?.[1]).filter(x=>x!==undefined);if(h&&counts.length&&new Set(counts).size===1){await inboxIdentity(s);return {account:s.label,folder,count:Number(counts[0]),url:location.origin+route};}await inventoryPause();}throw Error('Request heading or explicit count did not load');
+    }});
     action('switchAccount',{async invoke({username}){
         const sessions=await discoverAuthenticatedSessions();if(sessions.length!==1)throw Error('A single authenticated Instagram account is required.');const session=sessions[0];
         await inboxIdentity(session);const own=await waitInbox(session);const target=normalizeUsername(username);
@@ -548,34 +624,35 @@ const discoverAuthenticatedSessions = async () => {
         async invoke({ username } = {}) {
             const u = await fetchProfile(username || "");
             return {
-                pk: String(u.id ?? ""),
+                pk: String(u.pk ?? u.id ?? ""),
                 username: u.username || "",
                 full_name: u.full_name || "",
                 biography: u.biography || "",
                 is_private: Boolean(u.is_private),
                 is_verified: Boolean(u.is_verified),
-                is_business: Boolean(u.is_business_account),
-                follower_count: Number(u.edge_followed_by?.count) || 0,
-                following_count: Number(u.edge_follow?.count) || 0,
-                media_count: Number(u.edge_owner_to_timeline_media?.count) || 0,
-                category: u.category_name || "",
-                external_url: u.external_url || "",
-                profile_pic_url: u.profile_pic_url_hd || u.profile_pic_url || "",
+                is_business: Boolean(u.is_business ?? u.is_business_account),
+                follower_count: Number(u.follower_count ?? u.edge_followed_by?.count) || 0,
+                following_count: Number(u.following_count ?? u.edge_follow?.count) || 0,
+                media_count: Number(u.media_count ?? u.edge_owner_to_timeline_media?.count) || 0,
+                category: u.category || u.category_name || "",
+                external_url: u.external_url || u.bio_links?.[0]?.url || "",
+                profile_pic_url: u.hd_profile_pic_url_info?.url || u.profile_pic_url_hd || u.profile_pic_url || "",
                 url: `https://www.instagram.com/${u.username || ""}/`,
             };
         },
     });
     action("listUserPosts", {
         async invoke({ username, cursor, limit } = {}) {
-            const id = await resolveUserId(username || "");
+            const u = normalizeUsername(username || "");
             const count = Math.min(Math.max(Number(limit) || 12, 1), 50);
-            const qs = new URLSearchParams({ count: String(count) });
-            if (cursor)
-                qs.set("max_id", cursor);
-            const json = await apiGet(`/api/v1/feed/user/${id}/?${qs.toString()}`);
+            const vars = { data: { count, include_reel_media_seen_timestamp: true, include_relationship_info: true, latest_besties_reel_media: true, latest_reel_media: true }, username: u, ...POSTS_PV };
+            if (cursor) Object.assign(vars, { after: cursor, first: count });
+            const data = await gql(DOC.posts, "PolarisProfilePostsQuery", vars);
+            const conn = data?.xdt_api__v1__feed__user_timeline_graphql_connection;
+            if (!conn) throw new Error(`Could not read posts for @${u} (private, missing, or unavailable)`);
             return {
-                items: (json?.items || []).map(mediaRow),
-                nextCursor: json?.more_available ? json?.next_max_id || null : null,
+                items: (conn.edges || []).map((e) => mediaRow(e.node)).slice(0, count),
+                nextCursor: conn.page_info?.has_next_page ? conn.page_info.end_cursor || null : null,
             };
         },
     });
@@ -583,17 +660,14 @@ const discoverAuthenticatedSessions = async () => {
         async invoke({ username, cursor, limit } = {}) {
             const id = await resolveUserId(username || "");
             const page_size = Math.min(Math.max(Number(limit) || 12, 1), 50);
-            const body = {
-                target_user_id: id,
-                page_size: String(page_size),
-                include_feed_video: "true",
-            };
-            if (cursor)
-                body.max_id = cursor;
-            const json = await apiPost(`/api/v1/clips/user/`, body);
+            const vars = { data: { include_feed_video: true, page_size, target_user_id: id }, user_id: id, ...REELS_PV };
+            if (cursor) Object.assign(vars, { after: cursor, first: page_size });
+            const data = await gql(DOC.reels, "PolarisProfileReelsTabContentQuery", vars);
+            const conn = data?.fetch__XDTUserDict?.clips_connection;
+            if (!conn) throw new Error(`Could not read reels for @${normalizeUsername(username || "")}`);
             return {
-                items: (json?.items || []).map(mediaRow),
-                nextCursor: json?.paging_info?.more_available ? json?.paging_info?.max_id || null : null,
+                items: (conn.edges || []).map((e) => mediaRow(e.node?.media || e.node)).slice(0, page_size),
+                nextCursor: conn.page_info?.has_next_page ? conn.page_info.end_cursor || null : null,
             };
         },
     });
@@ -627,12 +701,71 @@ const discoverAuthenticatedSessions = async () => {
             };
         },
     });
+    const KEYWORD_SEARCH_DOC_ID = "30002314729354907";
+    const keywordSearch = async ({ query, limit = 10, cursor } = {}) => {
+        const q = String(query ?? "").trim();
+        if (!q) throw new Error("query is required");
+        const n = Math.max(1, Math.min(50, Number(limit) || 10));
+        let state = { sid: crypto.randomUUID(), after: null, q };
+        if (cursor) {
+            try { state = JSON.parse(atob(cursor)); } catch { throw new Error("Invalid cursor"); }
+            if (state.q !== q) throw new Error("cursor belongs to a different query");
+        }
+        const lsd = pageModule("LSD")?.token;
+        const dtsg = pageModule("DTSGInitialData")?.token;
+        if (!lsd || !dtsg) throw new Error("Instagram page tokens unavailable; open https://www.instagram.com/ signed in and retry");
+        const items = [];
+        const seen = new Set();
+        let after = state.after, hasNext = true;
+        for (let page = 0; page < 5 && items.length < n && hasNext; page++) {
+            const variables = { query: q, search_session_id: state.sid, serp_session_id: state.sid };
+            if (after) variables.after = after;
+            const body = new URLSearchParams({ fb_dtsg: dtsg, lsd, fb_api_caller_class: "RelayModern", fb_api_req_friendly_name: "PolarisKeywordSearchExplorePageRelayQuery", variables: JSON.stringify(variables), server_timestamps: "true", doc_id: KEYWORD_SEARCH_DOC_ID });
+            const r = await retryFetch("/api/graphql", { method: "POST", credentials: "include", headers: { "content-type": "application/x-www-form-urlencoded", "x-csrftoken": requireCsrf(), "x-ig-app-id": IG_APP_ID, "x-fb-lsd": lsd, "x-asbd-id": ASBD_ID, "x-fb-friendly-name": "PolarisKeywordSearchExplorePageRelayQuery" }, body: body.toString() });
+            const text = stripGuard(await r.text());
+            let json;
+            try { json = JSON.parse(text.split("\n")[0]); } catch { throw new Error(`keyword search: non-JSON response (HTTP ${r.status})`); }
+            if (json?.errors?.length) throw new Error(`keyword search: ${json.errors[0]?.message || "GraphQL error"}`);
+            const serp = json?.data?.xdt_fbsearch__top_serp_graphql;
+            if (!serp) throw new Error("keyword search: unexpected response shape (search query may have changed)");
+            for (const row of collectMedia(serp.edges || [])) {
+                if (!seen.has(row.id)) { seen.add(row.id); items.push(row); }
+            }
+            hasNext = Boolean(serp.page_info?.has_next_page);
+            after = serp.page_info?.end_cursor || null;
+            if (!after) hasNext = false;
+        }
+        const out = items.slice(0, n);
+        const nextCursor = (hasNext || items.length > n) && after ? btoa(JSON.stringify({ sid: state.sid, after, q })) : null;
+        return { items: out, nextCursor };
+    };
+    action("search", {
+        async invoke(input = {}) {
+            const { items, nextCursor } = await keywordSearch(input);
+            return {
+                items: items.map((m) => {
+                    const caption = cleanText(m.caption);
+                    const who = m.owner.username ? `@${m.owner.username}` : "Instagram";
+                    return {
+                        title: `${who}: ${caption ? caption.slice(0, 90) : (m.is_video ? "Reel" : "Post")}`,
+                        url: m.url || null,
+                        snippet: caption ? caption.slice(0, 400) : null,
+                        id: m.code || m.id,
+                        data: m,
+                    };
+                }),
+                nextCursor,
+                scope: "Instagram posts and reels (keyword search, ranked)",
+                coverage: nextCursor ? "partial" : "unknown",
+            };
+        },
+    });
     action("searchUsers", {
         async invoke({ query } = {}) {
             const q = String(query ?? "").trim();
             if (!q)
                 throw new Error("query is required");
-            const json = await apiGet(`/api/v1/web/search/topsearch/?context=blended&query=${encodeURIComponent(q)}`);
+            const json = await topsearch(q);
             return {
                 items: (json?.users || []).map((x) => userRow(x.user || x)),
                 nextCursor: null,

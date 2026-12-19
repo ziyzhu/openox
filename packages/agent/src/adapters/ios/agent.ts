@@ -79,9 +79,9 @@ type Command = CommandScope & (
   | { action: "fileMove"; path: string; prefix: string }
   | { action: "applicationLoad"; history?: ApplicationHistoryRequest | null }
   | { action: "conversationContext"; layout?: boolean }
-  | { action: "backgroundSchedule"; purpose: unknown; source: unknown; delayMs: unknown }
+  | { action: "backgroundSchedule"; purpose: unknown; source: unknown; schedule: unknown }
   | { action: "backgroundList" }
-  | { action: "backgroundCancel"; jobId: unknown }
+  | { action: "backgroundCancel" | "backgroundFollowUp" | "backgroundAcknowledge"; jobId: unknown }
   | { action: "filesPrepare" | "publicFilesInventory" | "applicationSummary" | "applicationDelete" | "conversationMetadata"
       | "profileExportCheck" | "observe" | "recoveryPlan" | "resume" | "abort" | "inspect" | "fileMounts" | "skillPackages" | "close" }
 );
@@ -298,6 +298,8 @@ export class IOSAgentAdapter {
       case "backgroundSchedule": return session.background.schedule(session.conversations.id(required()), args);
       case "backgroundList": return session.background.list(session.conversations.id(required()));
       case "backgroundCancel": return session.background.cancel(session.conversations.id(required()), args.jobId);
+      case "backgroundFollowUp": return session.background.remoteFollowUp(session.conversations.id(required()), args.jobId);
+      case "backgroundAcknowledge": return session.background.acknowledge(session.conversations.id(required()), args.jobId);
       case "resume": {
         const target = attached();
         await this.guardProgress(target);

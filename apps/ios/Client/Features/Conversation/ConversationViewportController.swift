@@ -126,14 +126,12 @@ final class ConversationViewportController {
         }
     }
 
-    private enum LoadingAnchor {
-        case bottom(() -> Void)
-        case message(id: UUID, offset: CGFloat, windowStart: Int)
-    }
-
     private enum Presentation {
-        case loading(LoadingAnchor)
+        case opening(onSettled: () -> Void)
+        case pinnedToBottom
+        case revealingEarlier(id: UUID, offset: CGFloat, windowStart: Int)
         case sending(UUID)
+        case holdingTurn(UUID)
         case reading
     }
 
@@ -151,8 +149,6 @@ final class ConversationViewportController {
 
     var visibleBlockID: UUID? { position.viewID(type: UUID.self) }
 
-    @ObservationIgnored private(set) var anchorContentHeight: CGFloat = 0
-    @ObservationIgnored var transcriptTail: CGFloat = 0
     @ObservationIgnored private var conversationID = ""
     @ObservationIgnored private var frame: Frame?
     @ObservationIgnored private var motion = Motion.stationary
@@ -185,7 +181,7 @@ final class ConversationViewportController {
         visibleTargetID = nil
         visibleBlockFrames.removeAll()
         contentResizeTarget = nil
-        presentation = .loading(.bottom(onSettled))
+        presentation = .opening(onSettled: onSettled)
         resetLayoutLog()
         showsJumpButton = false
         motion = .stationary
@@ -214,20 +210,32 @@ final class ConversationViewportController {
     func beginSendHandoff(_ id: UUID) {
         holdForSend(id)
         move(to: .turnTop(id))
-        var transaction = Transaction(animation: nil)
-        transaction.disablesAnimations = true
-        withTransaction(transaction) {
+        withoutAnimation {
             position.scrollTo(id: id, anchor: .top)
         }
         Log.ui.info("ConversationUX.intent conversation=\(conversationID) kind=sendPlacement target=\(id) \(logSnapshot)")
+    }
+
+    func endBottomPin(reason: String) {
+        guard case .pinnedToBottom = presentation else { return }
+        presentation = .reading
+        if let frame = pendingFrame ?? frame { position.scrollTo(y: frame.visualTop) }
+        Log.ui.info("ConversationUX.lifecycle conversation=\(conversationID) phase=bottomPinEnded reason=\(reason) \(logSnapshot)")
     }
 
     func cancelSendHandoff() {
         if case .sending = presentation { presentation = .reading }
     }
 
-    func endSendHandoff() {
+    func endSendHandoff(holdsTurn: Bool) {
         guard case .sending(let id) = presentation else { return }
+        if holdsTurn {
+            presentation = .holdingTurn(id)
+            motion = .stationary
+            if let frame = pendingFrame ?? frame { updateJumpButton(frame) }
+            Log.ui.info("ConversationUX.intent conversation=\(conversationID) kind=sendAnchored target=\(id) hold=turn \(logSnapshot)")
+            return
+        }
         presentation = .reading
         if let frame = pendingFrame ?? frame {
             position.scrollTo(y: frame.visualTop)
@@ -237,11 +245,21 @@ final class ConversationViewportController {
         Log.ui.info("ConversationUX.intent conversation=\(conversationID) kind=sendAnchored target=\(id) \(logSnapshot)")
     }
 
+    func endTurnHold(reason: String) {
+        guard case .holdingTurn(let id) = presentation else { return }
+        presentation = .reading
+        if let frame = pendingFrame ?? frame { position.scrollTo(y: frame.visualTop) }
+        Log.ui.info("ConversationUX.intent conversation=\(conversationID) kind=turnHoldEnded target=\(id) reason=\(reason) \(logSnapshot)")
+    }
+
     func preserveTurn(_ id: UUID) {
-        guard case .sending(let targetID) = presentation, targetID == id else { return }
-        var transaction = Transaction(animation: nil)
-        transaction.disablesAnimations = true
-        withTransaction(transaction) {
+        switch presentation {
+        case .sending(let targetID), .holdingTurn(let targetID):
+            guard targetID == id else { return }
+        case .opening, .pinnedToBottom, .revealingEarlier, .reading:
+            return
+        }
+        withoutAnimation {
             position.scrollTo(id: id, anchor: .top)
         }
         Log.ui.info("ConversationUX.intent conversation=\(conversationID) kind=preserveSubmission target=\(id) \(logSnapshot)")
@@ -257,9 +275,7 @@ final class ConversationViewportController {
             return
         }
         move(to: .bottom)
-        var transaction = Transaction(animation: nil)
-        transaction.disablesAnimations = true
-        withTransaction(transaction) {
+        withoutAnimation {
             showsJumpButton = false
         }
         Log.ui.info("ConversationUX.intent conversation=\(conversationID) kind=scroll target=bottom disposition=animated \(logSnapshot)")
@@ -277,13 +293,13 @@ final class ConversationViewportController {
                   $0.value.rect.maxY > frame.insetTop && $0.value.rect.minY < frame.insetTop + frame.container
               }).min(by: { $0.value.rect.minY < $1.value.rect.minY }) else { return false }
         viewportHold = nil
-        presentation = .loading(.message(id: anchor.key, offset: anchor.value.rect.minY, windowStart: windowStart))
+        presentation = .revealingEarlier(id: anchor.key, offset: anchor.value.rect.minY, windowStart: windowStart)
         Log.ui.info("ConversationUX.intent conversation=\(conversationID) kind=revealEarlier phase=begin anchor=\(anchor.key) expectedOffset=\(anchor.value.rect.minY) windowStart=\(windowStart) \(logSnapshot)")
         return true
     }
 
     var earlierRevealAnchorID: UUID? {
-        if case .loading(.message(let id, _, _)) = presentation { id } else { nil }
+        if case .revealingEarlier(let id, _, _) = presentation { id } else { nil }
     }
 
     func measureBlock(_ id: UUID, frame: BlockFrame?) {
@@ -295,24 +311,26 @@ final class ConversationViewportController {
 
     func blocksChanged(_ ids: [UUID]) {
         let renderedIDs = Set(ids)
-        if case .loading(.message(let id, _, _)) = presentation, !renderedIDs.contains(id) {
+        if case .revealingEarlier(let id, _, _) = presentation, !renderedIDs.contains(id) {
             endEarlierReveal(reason: "anchorRemoved")
         }
         visibleBlockFrames = visibleBlockFrames.filter { renderedIDs.contains($0.key) }
     }
 
-    func focusChanged(_ focused: Bool, slack: CGFloat, source: String) {
+    func focusChanged(_ focused: Bool, slack: CGFloat) {
         guard inputFocused != focused else { return }
         inputFocused = focused
-        if case .loading(.message) = presentation {
-            Log.ui.info("ConversationUX.intent conversation=\(conversationID) kind=focus source=\(source) focused=\(focused) hold=historyAnchor \(logSnapshot)")
+        if case .revealingEarlier = presentation {
+            Log.ui.info("ConversationUX.intent conversation=\(conversationID) kind=focus focused=\(focused) hold=historyAnchor \(logSnapshot)")
             geometryFrameDriver.schedule()
             return
         }
         if focused {
+            endBottomPin(reason: "focus")
+            endTurnHold(reason: "focus")
             guard let frame else {
                 viewportHold = nil
-                Log.ui.info("ConversationUX.intent conversation=\(conversationID) kind=focus source=\(source) focused=true hold=none \(logSnapshot)")
+                Log.ui.info("ConversationUX.intent conversation=\(conversationID) kind=focus focused=true hold=none \(logSnapshot)")
                 return
             }
             let consumableSlack = max(0, slack - ConversationViewportLayout.responseComposerSpacing)
@@ -324,19 +342,17 @@ final class ConversationViewportController {
         }
         let label = viewportHold?.label ?? "none"
         applyViewportHold()
-        Log.ui.info("ConversationUX.intent conversation=\(conversationID) kind=focus source=\(source) focused=\(focused) slack=\(Int(slack)) hold=\(label) \(logSnapshot)")
+        Log.ui.info("ConversationUX.intent conversation=\(conversationID) kind=focus focused=\(focused) slack=\(Int(slack)) hold=\(label) \(logSnapshot)")
     }
 
     func visibleTargetsChanged(_ ids: [UUID]) {
         visibleTargetID = ids.first
     }
 
-    func measureAnchorContent(_ height: CGFloat) {
-        anchorContentHeight = height
-    }
-
     func promptWillChange(to id: UUID?) {
         guard let frame, !isUserScrolling else { return }
+        endBottomPin(reason: "prompt")
+        endTurnHold(reason: "prompt")
         viewportHold = frame.distanceFromEnd <= Self.jumpThreshold
             ? .promptBottom(id)
             : .promptReader(id, top: frame.visualTop)
@@ -366,10 +382,10 @@ final class ConversationViewportController {
             contentResizeTarget = nil
             endEarlierReveal(reason: "gesture")
             switch presentation {
-            case .loading(.bottom(let completion)):
+            case .opening(let onSettled):
                 presentation = .reading
-                completion()
-            case .loading(.message), .sending: presentation = .reading
+                onSettled()
+            case .pinnedToBottom, .revealingEarlier, .sending, .holdingTurn: presentation = .reading
             case .reading: break
             }
             viewportHold = nil
@@ -412,16 +428,14 @@ final class ConversationViewportController {
         }
         contentResizeTarget = target
         move(to: .viewportClearance)
-        var transaction = Transaction(animation: nil)
-        transaction.disablesAnimations = true
-        withTransaction(transaction) {
+        withoutAnimation {
             position.scrollTo(y: target)
         }
         Log.ui.info("ConversationUX.intent conversation=\(conversationID) kind=contentResize correction=\(delta) targetTop=\(target) \(logSnapshot)")
     }
 
     private func keepEarlierRevealInPlace() {
-        guard case .loading(.message(let id, let offset, let windowStart)) = presentation,
+        guard case .revealingEarlier(let id, let offset, let windowStart) = presentation,
               let frame = pendingFrame ?? frame else { return }
         guard let block = visibleBlockFrames[id] else {
             endEarlierReveal(reason: "anchorUnavailable")
@@ -438,16 +452,14 @@ final class ConversationViewportController {
             endEarlierReveal(reason: "boundary", actualOffset: block.rect.minY)
             return
         }
-        var transaction = Transaction(animation: nil)
-        transaction.disablesAnimations = true
-        withTransaction(transaction) {
+        withoutAnimation {
             position.scrollTo(y: target)
         }
         Log.ui.info("ConversationUX.intent conversation=\(conversationID) kind=revealEarlier phase=correct anchor=\(id) expectedOffset=\(offset) actualOffset=\(block.rect.minY) correction=\(displacement) targetTop=\(target) \(logSnapshot)")
     }
 
     private func endEarlierReveal(reason: String, actualOffset: CGFloat? = nil) {
-        guard case .loading(.message(let id, let offset, _)) = presentation else { return }
+        guard case .revealingEarlier(let id, let offset, _) = presentation else { return }
         presentation = .reading
         if inputFocused, let frame { viewportHold = .reader(top: frame.visualTop) }
         Log.ui.info("ConversationUX.intent conversation=\(conversationID) kind=revealEarlier phase=end reason=\(reason) anchor=\(id) expectedOffset=\(offset) actualOffset=\(actualOffset ?? visibleBlockFrames[id]?.rect.minY ?? offset) \(logSnapshot)")
@@ -467,14 +479,14 @@ final class ConversationViewportController {
             Log.ui.info("ConversationUX.geometry conversation=\(conversationID) source=scroll \(new.summary) owner=\(motion.label)")
         }
         stageLayoutLog(from: old, to: new)
-        if case .loading(.bottom(let completion)) = presentation {
+        if case .opening(let onSettled) = presentation {
             guard new.container > 0, new.distanceFromEnd <= 1 else { return }
-            presentation = .reading
-            position.scrollTo(y: new.visualTop)
+            presentation = .pinnedToBottom
             motion = .stationary
             showsJumpButton = false
-            completion()
             Log.ui.info("ConversationUX.lifecycle conversation=\(conversationID) phase=viewportSettled \(logSnapshot)")
+            onSettled()
+            if inputFocused { endBottomPin(reason: "focus") }
             return
         }
         updateJumpButton(new)
@@ -535,8 +547,10 @@ final class ConversationViewportController {
     }
 
     private func applyViewportHold(animation: Animation? = nil) {
-        if case .sending = presentation { return }
-        if case .loading = presentation { return }
+        switch presentation {
+        case .opening, .revealingEarlier, .sending, .holdingTurn: return
+        case .pinnedToBottom, .reading: break
+        }
         guard let frame, let viewportHold else { return }
         let top = viewportHold.expectedTop(in: frame)
         guard abs(top - frame.visualTop) > 0.5 else {
@@ -560,6 +574,12 @@ final class ConversationViewportController {
         motion = .programmatic(target)
     }
 
+    private func withoutAnimation(_ body: () -> Void) {
+        var transaction = Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        withTransaction(transaction, body)
+    }
+
     private func updateSizeChangeAnchor() {
         let anchor: UnitPoint? = pinsEnd ? .bottom : nil
         guard anchor != sizeChangeAnchor else { return }
@@ -568,8 +588,8 @@ final class ConversationViewportController {
 
     private var pinsEnd: Bool {
         switch presentation {
-        case .loading(.bottom): return true
-        case .loading(.message), .sending, .reading: break
+        case .opening, .pinnedToBottom: return true
+        case .revealingEarlier, .sending, .holdingTurn, .reading: break
         }
         if case .promptBottom = viewportHold { return true }
         return false

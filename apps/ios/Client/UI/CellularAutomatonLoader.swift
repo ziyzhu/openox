@@ -4,13 +4,13 @@ import UIKit
 
 struct CellularAutomatonLoader: View {
     var size: CGFloat = 28
-    var tint: Color = Theme.Colors.primary.dynamic
+    var tint: Color?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         CellularAutomatonLoaderViewRepresentable(
-            tint: UIColor(tint),
+            tint: tint.map(UIColor.init),
             reduceMotion: reduceMotion
         )
         .frame(width: size, height: size)
@@ -23,7 +23,7 @@ struct CellularAutomatonLoader: View {
 }
 
 private struct CellularAutomatonLoaderViewRepresentable: UIViewRepresentable {
-    let tint: UIColor
+    let tint: UIColor?
     let reduceMotion: Bool
 
     func makeUIView(context: Context) -> CellularAutomatonLoaderView {
@@ -60,15 +60,29 @@ private final class CellularAutomatonLoaderView: UIView {
         return generations
     }()
 
+    private static let iconCenter = UIColor(hex: 0xEE9500)
+    private static let iconEdge = UIColor(hex: 0xFFDB66)
+    private static let iconRadius = 560.0 / 801.0
+
+    private let fill = CAGradientLayer()
+    private let grid = CALayer()
     private let cells = (0..<cellCount).map { _ in CALayer() }
-    private var loaderTint = UIColor.clear
+    private var loaderTint: UIColor?
     private var reduceMotion = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         isOpaque = false
         isUserInteractionEnabled = false
-        cells.forEach(layer.addSublayer)
+        fill.type = .radial
+        fill.startPoint = CGPoint(x: 0.5, y: 0.5)
+        fill.endPoint = CGPoint(x: 0.5 + Self.iconRadius, y: 0.5 + Self.iconRadius)
+        fill.mask = grid
+        layer.addSublayer(fill)
+        cells.forEach {
+            $0.backgroundColor = UIColor.black.cgColor
+            grid.addSublayer($0)
+        }
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _: UITraitCollection) in
             self.updateCellColors()
         }
@@ -78,7 +92,7 @@ private final class CellularAutomatonLoaderView: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func configure(tint: UIColor, reduceMotion: Bool) {
+    func configure(tint: UIColor?, reduceMotion: Bool) {
         loaderTint = tint
         self.reduceMotion = reduceMotion
         updateCellColors()
@@ -98,12 +112,14 @@ private final class CellularAutomatonLoaderView: UIView {
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        fill.frame = CGRect(origin: gridOrigin, size: CGSize(width: length, height: length))
+        grid.frame = fill.bounds
         for row in 0..<Self.sideLength {
             for column in 0..<Self.sideLength {
                 let index = row * Self.sideLength + column
                 cells[index].frame = CGRect(
-                    x: gridOrigin.x + CGFloat(column) * (cellSize + gap),
-                    y: gridOrigin.y + CGFloat(row) * (cellSize + gap),
+                    x: CGFloat(column) * (cellSize + gap),
+                    y: CGFloat(row) * (cellSize + gap),
                     width: cellSize,
                     height: cellSize
                 )
@@ -121,8 +137,8 @@ private final class CellularAutomatonLoaderView: UIView {
     private func updateCellColors() {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        let color = loaderTint.resolvedColor(with: traitCollection).cgColor
-        cells.forEach { $0.backgroundColor = color }
+        let colors = loaderTint.map { [$0, $0] } ?? [Self.iconCenter, Self.iconEdge]
+        fill.colors = colors.map { $0.resolvedColor(with: traitCollection).cgColor }
         CATransaction.commit()
     }
 

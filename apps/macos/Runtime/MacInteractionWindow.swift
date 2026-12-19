@@ -67,8 +67,9 @@ enum MacCredentialPrompt {
         alert.messageText = request.body
         alert.informativeText = message
         alert.addButton(withTitle: request.savesSecrets ? "Save" : "Submit").setAccessibilityIdentifier("mac-user-input-submit")
-        alert.addButton(withTitle: "Cancel").setAccessibilityIdentifier("mac-user-input-cancel")
+        alert.addButton(withTitle: request.savesSecrets ? "Not Now" : "Cancel").setAccessibilityIdentifier("mac-user-input-cancel")
         if let link = request.link { alert.addButton(withTitle: link.label).setAccessibilityIdentifier("mac-user-input-link") }
+        let linkResponse = NSApplication.ModalResponse.alertThirdButtonReturn
         let rowHeight: CGFloat = 36
         let inputs: [NSTextField] = fields.enumerated().map { index, field in
             let frame = NSRect(x: 0, y: CGFloat(fields.count - 1 - index) * rowHeight, width: 320, height: 24)
@@ -96,7 +97,7 @@ enum MacCredentialPrompt {
                 Task { @MainActor in alert.window.sheetParent?.endSheet(alert.window, returnCode: .abort) }
             }
             try Task.checkCancellation()
-            if response == .alertThirdButtonReturn, let url = request.link?.url {
+            if response == linkResponse, let url = request.link?.url {
                 NSWorkspace.shared.open(url)
                 continue
             }

@@ -58,7 +58,7 @@ nonisolated struct SecretEntry: Codable, Sendable {
     func isAssociated(with namespace: String) -> Bool {
         serviceID == namespace || (access ?? []).contains {
             $0.consumer == namespace || $0.consumer.hasPrefix("\(namespace):")
-        }
+        } || (type == .account && serviceID.map { Secret.sameWebSite($0, namespace) } == true)
     }
 }
 
@@ -75,7 +75,6 @@ nonisolated struct SecretIndex: Codable, Sendable {
     var version = 1
     var entries: [SecretEntry] = []
     var bindings: [SecretBinding] = []
-    var neverRemember: [String]?
 
     static func load() throws -> Self {
         try load(from: AppStoragePaths.secretIndex)
@@ -106,8 +105,6 @@ nonisolated struct SecretIndex: Codable, Sendable {
         let added = other.entries.filter { !keys.contains($0.key) }
         entries += added
         bindings += other.bindings.filter { !consumers.contains("\($0.consumerKind.rawValue):\($0.consumerID)") }
-        let remembered = Set((neverRemember ?? []) + (other.neverRemember ?? [])).sorted()
-        neverRemember = remembered.isEmpty ? nil : remembered
         return other.entries.count - added.count
     }
 
@@ -229,6 +226,16 @@ nonisolated enum Secret {
         serviceID.split(separator: ":", maxSplits: 1).last.map(String.init) ?? serviceID
     }
 
+    static func webSite(of serviceID: String) -> String? {
+        guard serviceID.hasPrefix("web:") else { return nil }
+        return ServiceWebsiteDataCoordinator.site(for: domain(of: serviceID))
+    }
+
+    static func sameWebSite(_ lhs: String, _ rhs: String) -> Bool {
+        guard let site = webSite(of: lhs) else { return false }
+        return site == webSite(of: rhs)
+    }
+
     static func displayName(type: SecretType, serviceID: String?, key: String, values: [String: String]) -> String {
         if type == .account, let username = values["username"], !username.isEmpty {
             return String(username.prefix(80))
@@ -309,21 +316,6 @@ nonisolated enum Secret {
             current.entries[position].access = access.isEmpty ? nil : access.sorted { $0.consumer < $1.consumer }
             try save(current)
             Log.app.info("Secret.access key=\(key) consumer=\(consumer) policy=\(policy?.rawValue ?? "removed")")
-        }
-    }
-
-    static func isNeverRemembered(_ serviceID: String) -> Bool {
-        ((try? index())?.neverRemember ?? []).contains(serviceID)
-    }
-
-    static func neverRemember(_ serviceID: String) throws {
-        try lock.withLock { _ in
-            var current = try index()
-            var sites = Set(current.neverRemember ?? [])
-            guard sites.insert(serviceID).inserted else { return }
-            current.neverRemember = sites.sorted()
-            try save(current)
-            Log.app.info("Secret.neverRemember serviceID=\(serviceID)")
         }
     }
 

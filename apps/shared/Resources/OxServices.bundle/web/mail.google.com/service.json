@@ -1,5 +1,6 @@
 {
   "domain": "mail.google.com",
+  "auth": [{"type": "provider", "service": "web:accounts.google.com"}],
   "name": "Gmail",
   "description": "A personal email service. List signed-in accounts, browse and search mailboxes, read complete conversations, and create, update, send, or discard drafts. Sign-in required.",
   "baseUrl": "https://mail.google.com/mail/_/bscframe",
@@ -686,6 +687,62 @@
       },
       "requireApproval": true,
       "requireAuth": true
+    },
+    {
+      "id": "getInlineImages",
+      "label": "Read inline email images",
+      "description": "Download same-origin inline attachment images from one conversation, opening it in the mailbox when needed. Excludes remote decorative images.",
+      "baseUrl": "https://mail.google.com/mail/u/?authuser={accountId}",
+      "requireAuth": true,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "accountId",
+          "id"
+        ],
+        "properties": {
+          "accountId": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "files"
+        ],
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "alt",
+                "mimeType",
+                "base64"
+              ],
+              "properties": {
+                "alt": {
+                  "type": "string"
+                },
+                "mimeType": {
+                  "type": "string"
+                },
+                "base64": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   ],
   "locales": {

@@ -1,6 +1,6 @@
 {
   "name": "@openox/cli",
-  "version": "0.2.1",
+  "version": "0.2.4",
   "private": true,
   "description": "Connect to Ox on your devices and manage Ox Profiles, VMs, and services",
   "author": "Ziyuan Zhu",
@@ -35,9 +35,9 @@
   },
   "dependencies": {
     "@earendil-works/pi-coding-agent": "1.10.0",
-    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@silvia-odwyer/photon-node": "0.3.4",
-    "marked": "^16.4.1",
+    "marked": "16.4.2",
     "typebox": "1.4.7"
   },
   "devDependencies": {

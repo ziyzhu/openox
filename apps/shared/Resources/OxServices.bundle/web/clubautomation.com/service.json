@@ -1,6 +1,11 @@
 {
   "domain": "clubautomation.com",
   "faviconUrl": "https://openox.ai/assets/services/clubautomation.com/favicon.png",
+  "auth": [
+    {
+      "type": "password"
+    }
+  ],
   "name": "Club Automation",
   "description": "Member portal access for club registration and lesson availability.",
   "baseUrl": "https://tcsp.clubautomation.com/index.php",

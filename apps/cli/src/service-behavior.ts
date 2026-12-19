@@ -147,6 +147,8 @@ for (const [name, content] of Object.entries(files)) await ox.fs.write({ purpose
 const path = "repositories/local/repository.json";
 const local = JSON.parse(await ox.fs.read({ purpose: "Read Local manifest", path }));
 if (!local.services.includes(id)) { local.services.push(id); await ox.fs.write({ purpose: "Register " + domain, path, content: JSON.stringify(local, null, 2) + "\\n" }); }
+const [conflict] = (await ox.repository.conflicts({ purpose: "Check " + domain + " sources", service: id })).conflicts;
+if (conflict && conflict.selectedRepository !== "local") await ox.repository.resolve({ purpose: "Select the installed " + domain, service: id, repository: "local" });
 return await ox.service.validate({ purpose: "Validate " + domain, domain });`;
       const result = await callProfile("vm.eval", { sessionId: conversation, script }, 120000, context.endpoint);
       const validation = (result as { value?: { valid?: boolean; errors?: unknown } }).value;

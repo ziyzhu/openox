@@ -11,21 +11,22 @@ export const BackgroundLimits = {
   maxOutputBytes: 16 * 1024,
   maxErrorLength: 4_000,
   maxRunSeconds: 30 * 60,
-  maxDelayMs: 7 * 24 * 60 * 60 * 1000,
 };
 export const followUpEntryKind = "ox.background.followUp";
 
 export type BackgroundRun = { jobID: string; purpose: string; source: string };
 export type BackgroundOutcome = { status: "succeeded" | "failed"; output: string; truncated: boolean; error?: string };
+export type BackgroundRequest = { purpose: string; source: string; schedule: string };
+export type ScheduledBackground = { jobId: string; runAt: number; repeat: string | null; until: number | null };
 type BackgroundRoute = { conversationID: number; command<T>(value: JSONObject): Promise<T> };
 type StoredJob = { jobId: string; purpose: string; status: BackgroundJob["status"]; runAt: number; endedAt: number | null;
-  output: string | null; error: string | null; truncated: boolean; awaitingDelivery: boolean };
+  output: string | null; error: string | null; truncated: boolean; awaitingDelivery: boolean; requestId: string; repeat: string | null };
 
 const finished = new Set<BackgroundJob["status"]>(["succeeded", "failed", "interrupted", "cancelled"]);
 
 export class BackgroundExecutions {
   private jobs: StoredJob[] = [];
-  private readonly delivered = new Set<string>();
+  private readonly delivered = new Map<string, string>();
   private refreshing?: Promise<void>;
   private refreshAgain = false;
 
@@ -33,22 +34,23 @@ export class BackgroundExecutions {
     private readonly refreshed: (changed: boolean) => void) {}
 
   get activeJobs(): BackgroundJob[] {
-    return this.jobs.filter(job => !finished.has(job.status)).map(({ jobId, purpose, status, runAt, output, error, truncated }) =>
-      ({ id: jobId, purpose, status, runAt, truncated, ...output ? { output } : {}, ...error ? { error } : {} }));
+    return this.jobs.filter(job => !finished.has(job.status)).map(({ jobId, purpose, status, runAt, output, error, truncated, repeat }) =>
+      ({ id: jobId, purpose, status, runAt, truncated, ...repeat ? { repeat } : {}, ...output ? { output } : {}, ...error ? { error } : {} }));
   }
 
   get pendingDelivery() {
-    return this.jobs.filter(job => job.awaitingDelivery && !this.delivered.has(job.jobId)).sort((a, b) => (a.endedAt ?? 0) - (b.endedAt ?? 0))[0]?.jobId;
+    return this.jobs.filter(job => job.awaitingDelivery && this.delivered.get(job.jobId) !== job.requestId)
+      .sort((a, b) => (a.endedAt ?? 0) - (b.endedAt ?? 0))[0];
   }
 
-  markDelivered(jobID: string) { this.delivered.add(jobID); }
+  markDelivered(jobID: string, requestID: string) { this.delivered.set(jobID, requestID); }
 
-  async schedule(job: { purpose: string; source: string; delayMs: number }) {
+  async schedule(job: BackgroundRequest) {
     const { conversationID, command } = await this.route();
-    const { jobId } = await command<{ jobId: string }>({ action: "backgroundSchedule", conversationID, ...job });
-    Log.session.info(`BackgroundExecutions.schedule conversation=${this.conversation} job=${jobId} delayMs=${job.delayMs}`);
+    const scheduled = await command<ScheduledBackground>({ action: "backgroundSchedule", conversationID, ...job });
+    Log.session.info(`BackgroundExecutions.schedule conversation=${this.conversation} job=${scheduled.jobId} runAt=${scheduled.runAt}`);
     void this.refresh();
-    return jobId;
+    return scheduled;
   }
 
   async cancel(jobID: string) {

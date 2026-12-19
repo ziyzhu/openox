@@ -209,7 +209,7 @@ const pageError = (root = document) => [...root.querySelectorAll("[role='alert']
 action('login', { async invoke(input, context) {
 const step=await waitForStep({challenge:()=>[...document.querySelectorAll('input[autocomplete="one-time-code"],iframe[src*="captcha"]')].find(usable),credentials:()=>{const username=document.querySelector("#login_field"),password=document.querySelector("#password"),submit=document.querySelector("input[name=\"commit\"]"),form=username?.closest('form');return usable(username)&&usable(password)&&usable(submit)&&form?.contains(password)&&form?.contains(submit)?{username,password,submit,form}:null;}});
 if(step.kind!=='credentials') return null;
-if(!input?.account || input.account.serviceID!=="web:github.com") return null;
+if(!input?.account) return null;
 if(pageError(step.match.form)) throw Error('Sign-in form reports an error; automatic login stopped without retrying.');
 const account=await context.secret(input.account);
 typeInto(step.match.username,account.username);

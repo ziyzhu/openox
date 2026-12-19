@@ -39,6 +39,7 @@ struct ThinkingRow: View {
     @State private var seenEntries = 0
     @State private var animationPhase = AnimationPhase.settled("")
     @State private var animationTask: Task<Void, Never>?
+    @State private var settledAt: Date?
 
     private var liveTargetLabel: String {
         if let linkLabel { return linkLabel }
@@ -51,10 +52,10 @@ struct ThinkingRow: View {
 
     private var settledTargetLabel: String {
         guard let last = trace.entries.last else {
-            return ThinkingFormat.thoughtFor(startedAt, trace.completedAt)
+            return ThinkingFormat.thoughtFor(startedAt, trace.completedAt ?? settledAt)
         }
         if case .reasoning = last {
-            return ThinkingFormat.thoughtFor(startedAt, trace.completedAt)
+            return ThinkingFormat.thoughtFor(startedAt, trace.completedAt ?? settledAt)
         }
         return previewLabel(last)
     }
@@ -85,7 +86,8 @@ struct ThinkingRow: View {
     private func startedConversationChip(id: UUID, title: String) -> some View {
         Button { openConversation?(id) } label: {
             HStack(spacing: 6) {
-                Image(systemName: "bubble")
+                Image(systemName: "text.bubble")
+                    .font(Theme.Fonts.caption)
                     .foregroundStyle(Theme.Colors.onSurfaceMuted)
                     .frame(width: 16, height: 20)
                     .accessibilityHidden(true)
@@ -184,6 +186,7 @@ struct ThinkingRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .onAppear {
             let now = Date()
+            if !isLive { settledAt = now }
             if isLive {
                 animationPhase = .live(LiveAnimation(
                     label: liveTargetLabel,
@@ -205,7 +208,10 @@ struct ThinkingRow: View {
             seenEntries = count
         }
         .onChange(of: targetLabel) { _, next in route(next) }
-        .onChange(of: isLive) { _, live in transitionSource(to: live) }
+        .onChange(of: isLive) { _, live in
+            settledAt = live ? nil : Date()
+            transitionSource(to: live)
+        }
         .onDisappear {
             animationTask?.cancel()
             animationTask = nil
@@ -215,7 +221,7 @@ struct ThinkingRow: View {
     private var rowHeader: some View {
         HStack(alignment: .top, spacing: Theme.Spacing.sm) {
             if isLive {
-                CellularAutomatonLoader.small
+                NoseSnortIndicator()
                     .frame(height: singleLineHeight)
                     .opacity(allowsLoader ? 1 : 0)
                     .accessibilityHidden(!allowsLoader)
@@ -555,7 +561,8 @@ private struct SourceChip: View {
                     .foregroundStyle(Theme.Colors.onSurfaceMuted)
                     .frame(width: 16, height: 20)
             case .conversation:
-                Image(systemName: "bubble")
+                Image(systemName: "text.bubble")
+                    .font(Theme.Fonts.caption)
                     .foregroundStyle(Theme.Colors.onSurfaceMuted)
                     .frame(width: 16, height: 20)
             case .domain(let domain):

@@ -3,11 +3,11 @@ import UIKit
 
 enum SelectableTextSelection {
     static var isActive: Bool {
-        SelectableTextView.activeSelection?.selectedRange.length ?? 0 > 0
+        SelectableTextView.visibleSelection != nil
     }
 
     static func dismiss() -> Bool {
-        guard let view = SelectableTextView.activeSelection, view.selectedRange.length > 0 else { return false }
+        guard let view = SelectableTextView.visibleSelection else { return false }
         view.dismissSelection()
         return true
     }
@@ -15,6 +15,16 @@ enum SelectableTextSelection {
 
 private final class SelectableTextView: UITextView {
     fileprivate static weak var activeSelection: SelectableTextView?
+
+    fileprivate static var visibleSelection: SelectableTextView? {
+        guard let view = activeSelection, view.selectedRange.length > 0 else { return nil }
+        guard view.window != nil, view.isFirstResponder else {
+            Log.ui.info("SelectableText.staleSelection chars=\(view.selectedRange.length) attached=\(view.window != nil) focused=\(view.isFirstResponder)")
+            activeSelection = nil
+            return nil
+        }
+        return view
+    }
 
     func dismissSelection() {
         let range = selectedRange
@@ -583,10 +593,10 @@ struct SelectableText: UIViewRepresentable {
         var gap = gap
         for list in lists {
             let indent = CGFloat(depth) * Theme.Spacing.lg
-            let markerWidth = listMarkerWidth(list.kind)
+            let markerWidth = listMarkerWidth(list)
             let markerOverhang = listMarkerOverhang(list.kind)
             for (index, item) in list.items.enumerated() {
-                let line = NSMutableAttributedString(attributedString: listMarker(list.kind, index: index, depth: depth, color: color))
+                let line = NSMutableAttributedString(attributedString: listMarker(list.kind, number: list.start + index, depth: depth, color: color))
                 line.append(renderMarkdown(text(item.text), font: MarkdownText.bodyFont, color: color, lineSpacing: 2))
                 appendParagraph(line, gap: gap + markerOverhang, to: result) { style in
                     style.lineSpacing = 2
@@ -641,8 +651,9 @@ struct SelectableText: UIViewRepresentable {
         kind == .bullets ? bulletFont.ascender - MarkdownText.bodyFont.ascender : 0
     }
 
-    private static func listMarkerWidth(_ kind: MarkdownListKind) -> CGFloat {
-        let (marker, font) = kind == .ordered ? ("99.", orderedMarkerFont) : ("•", bulletFont)
+    private static func listMarkerWidth(_ list: MarkdownList) -> CGFloat {
+        let widest = String(repeating: "9", count: max(2, String(list.start + list.items.count - 1).count))
+        let (marker, font) = list.kind == .ordered ? (widest + ".", orderedMarkerFont) : ("•", bulletFont)
         return ceil((marker as NSString).size(withAttributes: [.font: font]).width)
     }
 
@@ -668,8 +679,8 @@ struct SelectableText: UIViewRepresentable {
         return attachment
     }
 
-    private static func listMarker(_ kind: MarkdownListKind, index: Int, depth: Int, color: UIColor) -> NSAttributedString {
-        let copied = String(repeating: "  ", count: depth) + (kind == .ordered ? "\(index + 1). " : "• ")
+    private static func listMarker(_ kind: MarkdownListKind, number: Int, depth: Int, color: UIColor) -> NSAttributedString {
+        let copied = String(repeating: "  ", count: depth) + (kind == .ordered ? "\(number). " : "• ")
         let attributes: [NSAttributedString.Key: Any] = [
             .font: MarkdownText.bodyFont,
             .foregroundColor: color,
@@ -683,7 +694,7 @@ struct SelectableText: UIViewRepresentable {
             marker.append(bullet)
         case .ordered:
             marker.append(NSAttributedString(
-                string: "\(index + 1).",
+                string: "\(number).",
                 attributes: attributes.merging([.font: orderedMarkerFont]) { $1 }
             ))
         }

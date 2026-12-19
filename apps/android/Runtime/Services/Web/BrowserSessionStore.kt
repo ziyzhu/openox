@@ -10,7 +10,47 @@ class BrowserSessionStore {
         Conversation("conversation"),
     }
 
+    class DormantPage(
+        val id: String,
+        val scopeID: Int,
+        val url: String,
+        val userHost: String?,
+        val networkContent: BrowserEventLog.NetworkContent,
+        val lastActiveAt: Long,
+    )
+
     private val entries = LinkedHashMap<String, BrowserSession>()
+    private val dormant = LinkedHashMap<String, DormantPage>()
+
+    val dormantPages: List<DormantPage> get() = dormant.values.toList()
+
+    fun dormantPage(id: String, scopeID: Int): DormantPage? = dormant[id]?.takeIf { it.scopeID == scopeID }
+
+    fun forget(id: String) {
+        dormant.remove(id)
+    }
+
+    fun forgetScope(scopeID: Int) {
+        dormant.values.removeAll { it.scopeID == scopeID }
+    }
+
+    fun suspend(page: BrowserSession): Boolean {
+        if (page.purpose != Purpose.Browser) return false
+        val url = page.url ?: return false
+        dormant[page.id] = DormantPage(page.id, page.scopeID, url, page.userHost, page.events.networkContent, page.lastActiveAt)
+        dormant.values.filter { it.scopeID == page.scopeID }.sortedBy { it.lastActiveAt }
+            .dropLast(MAXIMUM_DORMANT_PAGES).forEach { dormant.remove(it.id) }
+        return true
+    }
+
+    fun expired(now: Long, isIdle: (BrowserSession) -> Boolean): List<BrowserSession> =
+        entries.values.filter { it.isOpen && it.purpose == Purpose.Browser && isIdle(it) && now - it.lastActiveAt >= IDLE_LIFETIME_MS }
+
+    fun nextExpiry(isIdle: (BrowserSession) -> Boolean): Long? {
+        val open = entries.values.filter { it.isOpen && it.purpose == Purpose.Browser }
+        if (open.isEmpty()) return null
+        return (open.filter(isIdle).minOfOrNull { it.lastActiveAt } ?: System.currentTimeMillis()) + IDLE_LIFETIME_MS
+    }
 
     val sessions: List<BrowserSession> get() = entries.values.toList()
 
@@ -24,6 +64,7 @@ class BrowserSessionStore {
     }
 
     fun requireFramePage(id: String, scopeID: Int): BrowserSession {
+        FrameTarget.pageID(id)?.let { return requirePage(it, scopeID) }
         val matches = entries.values.filter { it.scopeID == scopeID && it.frameTargets.containsKey(id) }
         val page = matches.singleOrNull()?.takeIf(::contains) ?: throw OxFunctionError(
             "frame_unavailable",
@@ -55,5 +96,7 @@ class BrowserSessionStore {
 
     companion object {
         const val MAXIMUM_AGENT_PAGES = 8
+        const val MAXIMUM_DORMANT_PAGES = 32
+        const val IDLE_LIFETIME_MS = 120_000L
     }
 }

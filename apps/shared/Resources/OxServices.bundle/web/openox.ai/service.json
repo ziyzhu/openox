@@ -1,7 +1,7 @@
 {
   "domain": "openox.ai",
   "name": "Ox Farm",
-  "description": "Browse reviewed Ox repositories and their services and skills, and find the Ox repositories on the signed-in account, including private ones.",
+  "description": "Browse Ox repositories and their services and skills, and find the Ox repositories on the signed-in account, including private ones.",
   "baseUrl": "https://openox.ai/farm",
   "faviconUrl": "https://openox.ai/assets/services/openox.ai/favicon.png",
   "$defs": {
@@ -14,7 +14,7 @@
         "origin": {
           "type": "string"
         },
-        "reviewedCommit": {
+        "listedCommit": {
           "type": "string"
         },
         "author": {
@@ -35,7 +35,7 @@
       "required": [
         "name",
         "origin",
-        "reviewedCommit",
+        "listedCommit",
         "author",
         "ownershipVerified",
         "serviceCount",
@@ -137,8 +137,6 @@
           "type": "string",
           "enum": [
             "unlisted",
-            "pending",
-            "rejected",
             "listed"
           ]
         },
@@ -194,7 +192,7 @@
     {
       "id": "searchRepositories",
       "label": "Search repositories",
-      "description": "Search or list reviewed Farm repositories; follow nextCursor for more pages.",
+      "description": "Search or list Farm repositories; follow nextCursor for more pages.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -242,7 +240,7 @@
     {
       "id": "getRepository",
       "label": "Get repository",
-      "description": "Read a reviewed repository, with paged services and skills (up to 20 entries per call). Connect is null for the repository included with Ox.",
+      "description": "Read a listed repository, with paged services and skills (up to 20 entries per call). Connect is null for the repository included with Ox.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -274,7 +272,7 @@
           "origin": {
             "type": "string"
           },
-          "reviewedCommit": {
+          "listedCommit": {
             "type": "string"
           },
           "connect": {
@@ -331,7 +329,7 @@
         "required": [
           "name",
           "origin",
-          "reviewedCommit",
+          "listedCommit",
           "connect",
           "serviceCount",
           "skillCount",
@@ -385,7 +383,7 @@
     {
       "id": "login",
       "label": "Sign in to Ox Farm",
-      "baseUrl": "https://openox.ai/farm/submit",
+      "baseUrl": "https://openox.ai/farm/add",
       "description": "Start GitHub sign-in with private repository access for discovery; the user completes it on GitHub. Completion does not verify authentication.",
       "inputSchema": {
         "type": "object",

@@ -71,7 +71,7 @@ struct UserInputForm: View {
             actionButton(link.label, isPrimary: false) { showsLink = true }
                 .accessibilityIdentifier("user-input-link")
         }
-        actionButton(String(localized: "Cancel"), isPrimary: false) {
+        actionButton(request.savesSecrets ? String(localized: "Not Now") : String(localized: "Cancel"), isPrimary: false) {
             values.removeAll()
             onCancel()
         }

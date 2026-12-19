@@ -8,7 +8,7 @@ import { recordServeBuild } from "./agent-build.ts";
 import { agentLog } from "./agent-log.ts";
 import { piCommand, type Approval, type PiCommand } from "./agent-pi.ts";
 import { AgentServer } from "./agent-serve.ts";
-import { ensurePortFree, publish, tailnetIdentity, tailscaleBinary, type Tailnet } from "./agent-tailscale.ts";
+import { awaitTailnet, ensurePortFree, publish, tailscaleBinary, type Tailnet } from "./agent-tailscale.ts";
 import { fail, type SubCommand } from "./lib.ts";
 
 const SERVE_USAGE = `Usage: ox agent serve [--port ${AGENT_DEFAULT_PORT}] [--local] [--approve | --no-approve]
@@ -112,7 +112,7 @@ async function preparePublication(local: boolean, port: number): Promise<Publica
   if (local) return { kind: "local" };
   const binary = tailscaleBinary();
   try {
-    const tailnet = await tailnetIdentity(binary);
+    const tailnet = await awaitTailnet(binary);
     await ensurePortFree(binary, tailnet, port);
     return { kind: "tailscale", binary, tailnet };
   } catch (error) {

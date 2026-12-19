@@ -455,9 +455,107 @@
       "requireAuth": true
     },
     {
+      "id": "search",
+      "label": "Search posts",
+      "description": "Search Instagram posts and reels by keyword, as shown on the keyword search results page. Returns ranked results with captions, author, likes, comments, and views; pass nextCursor for more.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 10
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "snippet": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "id": {
+                  "type": "string"
+                },
+                "data": {
+                  "$ref": "#/$defs/media"
+                }
+              },
+              "required": [
+                "title",
+                "url",
+                "snippet"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scope": {
+            "type": "string"
+          },
+          "coverage": {
+            "type": "string",
+            "enum": [
+              "complete",
+              "partial",
+              "unknown"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor",
+          "scope",
+          "coverage"
+        ],
+        "additionalProperties": false
+      },
+      "defaultArgs": {
+        "query": "kettlebell tennis"
+      },
+      "requireApproval": false,
+      "requireAuth": true,
+      "baseUrl": "https://www.instagram.com/"
+    },
+    {
       "id": "searchUsers",
       "label": "Search users",
-      "description": "Search Instagram users by name or username (top results).",
+      "description": "Search Instagram accounts by name or username (top results from the search box). Broad single words may return no accounts because Instagram shows keyword suggestions instead; use a more specific name.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -915,6 +1013,244 @@
         ],
         "additionalProperties": false
       }
+    },
+    {
+      "id": "scanInboxInventory",
+      "label": "Scan Instagram inbox inventory",
+      "description": "Scroll the virtualized inbox without opening chats; report loaded rows and whether a loading sentinel blocks terminal coverage.",
+      "baseUrl": "https://www.instagram.com/direct/inbox/",
+      "blocking": true,
+      "requireAuth": true,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 150
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "account": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "position": {
+                  "type": "integer"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "preview": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "position",
+                "title",
+                "preview"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "nextCursor": {
+            "type": "null"
+          },
+          "coverage": {
+            "type": "string"
+          },
+          "slots": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "account",
+          "items",
+          "nextCursor",
+          "coverage",
+          "slots"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "readRequestFolder",
+      "label": "Read Instagram request folder count",
+      "description": "Verify the message request or hidden request folder’s displayed count without opening, accepting, or deleting requests.",
+      "baseUrl": "https://www.instagram.com/direct/requests/",
+      "blocking": true,
+      "requireAuth": true,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "folder": {
+            "type": "string",
+            "enum": [
+              "requests",
+              "hidden"
+            ]
+          }
+        },
+        "required": [
+          "folder"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "account": {
+            "type": "string"
+          },
+          "folder": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "account",
+          "folder",
+          "count",
+          "url"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "openInboxThread",
+      "label": "Open Instagram chat (may mark read)",
+      "description": "Open exactly the selected inbox row for context; this can mark the chat as read or visible to its participants. Does not send, react, or accept requests.",
+      "blocking": true,
+      "baseUrl": "https://www.instagram.com/direct/inbox/",
+      "requireAuth": true,
+      "requireApproval": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "position": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 150
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 250
+          }
+        },
+        "required": [
+          "position",
+          "title"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "account": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "account",
+          "title",
+          "url"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "readOpenInboxThread",
+      "label": "Read already open Instagram chat",
+      "description": "Read recent rendered message articles from the exact already open chat without navigating or interacting.",
+      "requireAuth": true,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "account": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "direction": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "date": {
+                  "type": "string"
+                },
+                "media": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "direction",
+                "text",
+                "date",
+                "media"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "loaded": {
+            "type": "integer"
+          },
+          "coverage": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "account",
+          "url",
+          "items",
+          "loaded",
+          "coverage"
+        ],
+        "additionalProperties": false
+      }
     }
   ],
   "locales": {
@@ -944,7 +1280,7 @@
         },
         "searchUsers": {
           "label": "搜索用户",
-          "description": "按姓名或用户名搜索 Instagram 用户（返回最佳匹配）。"
+          "description": "按名称或用户名搜索 Instagram 账号（搜索框的热门结果）。宽泛的单个词可能不返回账号，因为 Instagram 会改为显示关键词建议；请使用更具体的名称。"
         },
         "listExplore": {
           "label": "探索页列表",
@@ -969,9 +1305,18 @@
         "switchAccount": {
           "label": "切换 Instagram 账号",
           "description": "从所选当前账号切换到 Instagram 账号选择器中已有的指定账号。"
+        },
+        "search": {
+          "label": "搜索帖子",
+          "description": "按关键词搜索 Instagram 帖子和 Reels，与关键词搜索结果页一致。返回包含配文、作者、点赞、评论和播放量的排序结果；传入 nextCursor 获取更多。"
         }
       }
     }
   },
-  "faviconUrl": "https://openox.ai/assets/services/instagram.com/favicon.png"
+  "faviconUrl": "https://openox.ai/assets/services/instagram.com/favicon.png",
+  "auth": [
+    {
+      "type": "password"
+    }
+  ]
 }

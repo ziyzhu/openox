@@ -106,11 +106,13 @@ public struct MockLLMClient: ProviderClient {
                     }
                     return (scenario, turn)
                 }
-                if intent.hasPrefix("background\n") {
-                    let source = String(intent.dropFirst("background\n".count))
+                if let header = intent.split(separator: "\n", maxSplits: 1).first, header == "background" || header.hasPrefix("background "),
+                   intent.contains("\n") {
+                    let source = String(intent.dropFirst(header.count + 1))
+                    let schedule = header.dropFirst("background".count).trimmingCharacters(in: .whitespaces)
                     let scenario = Scenario(name: "background") { context in
                         context.turn == 0
-                            ? [.tool(name: "execute", args: .object(["purpose": .string("Run Mock background scenario"), "source": .string(source), "background": .bool(true)]))]
+                            ? [.tool(name: "execute", args: .object(["purpose": .string("Run Mock background scenario"), "source": .string(source), "schedule": .string(schedule.isEmpty ? "0s" : schedule)]))]
                             : [.say("(mock) Background execution scheduled."), .stop(.stop)]
                     }
                     return (scenario, turn)

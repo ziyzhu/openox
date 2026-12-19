@@ -76,7 +76,7 @@ object Actions {
     const val repositoryExport = "ox.repository.export"
     const val serviceAttach = "ox.service.attach"
     const val serviceShowPage = "ox.service.showPage"
-    const val serviceLogin = "ox.service.signIn"
+    const val serviceLogin = "ox.service.login"
     const val serviceSolve = "ox.service.solve"
     const val servicePayment = "ox.service.pay"
     const val serviceDetach = "ox.service.detach"

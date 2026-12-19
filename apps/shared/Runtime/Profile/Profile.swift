@@ -102,9 +102,12 @@ nonisolated enum ProfileIO {
         let url = folder.appendingPathComponent(configName, isDirectory: false)
         var data: Data?
         var coordError: NSError?
+        let started = Date()
         NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &coordError) { readURL in
             data = try? Data(contentsOf: readURL)
         }
+        let ms = Int(Date().timeIntervalSince(started) * 1_000)
+        if ms >= 500 { Log.app.warning("ProfileIO.readManifest slow folder=\(folder.lastPathComponent) ms=\(ms) found=\(data != nil)") }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         guard let data, let config = try? decoder.decode(ProfileConfig.self, from: data) else {

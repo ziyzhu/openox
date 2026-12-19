@@ -161,6 +161,57 @@ function createEmbeddedAutomation({ timeout = 5000 } = {}) {
 }
 
 window.ox.install(({ action }) => {
+    action('search', { async invoke(input) {
+        const q = String(input.query ?? '').trim();
+        if (!q) throw new Error('query is required');
+        const n = Math.max(1, Math.min(50, Number(input.limit) || 10));
+        let offset = 0, searchId = '';
+        if (input.cursor) {
+            let st; try { st = JSON.parse(decodeURIComponent(escape(atob(input.cursor)))); } catch (_) { throw new Error('Invalid cursor'); }
+            if (st.q !== q) throw new Error('cursor belongs to a different query');
+            offset = Number(st.o) || 0; searchId = st.s || '';
+        }
+        const items = [], seen = new Set();
+        let hasMore = true;
+        for (let page = 0; page < 5 && items.length < n && hasMore; page++) {
+            const params = new URLSearchParams({ keyword: q, offset: String(offset), search_source: 'normal_search', aid: '1988', app_language: 'en', device_platform: 'web_pc' });
+            if (searchId) params.set('search_id', searchId);
+            const r = await fetch('/api/search/general/full/?' + params, { credentials: 'include' });
+            const text = await r.text();
+            let j; try { j = JSON.parse(text); } catch (_) { throw new Error('TikTok search returned a non-JSON response (HTTP ' + r.status + '); a verification check may be required'); }
+            if (j.status_code !== 0) throw new Error('TikTok search failed (status ' + j.status_code + ')');
+            if (!Array.isArray(j.data)) throw new Error('Unexpected TikTok search response');
+            searchId = searchId || j.log_pb?.impr_id || '';
+            for (const e of j.data) {
+                const it = e.item;
+                if (!it?.id || it.isAd || seen.has(it.id)) continue;
+                seen.add(it.id); items.push(it);
+            }
+            hasMore = Boolean(j.has_more) && Number(j.cursor) > offset;
+            offset = Number(j.cursor) || offset;
+        }
+        const out = items.slice(0, n);
+        const nextCursor = hasMore || items.length > n ? btoa(unescape(encodeURIComponent(JSON.stringify({ q, o: offset, s: searchId })))) : null;
+        const num = v => Number(v) || 0;
+        return {
+            items: out.map(it => {
+                const author = it.author?.uniqueId || '';
+                const desc = String(it.desc || '').replace(/\s+/g, ' ').trim();
+                const st = it.statsV2 || it.stats || {};
+                return {
+                    title: (author ? '@' + author + ': ' : '') + (desc ? desc.slice(0, 90) : 'TikTok video'),
+                    url: author ? 'https://www.tiktok.com/@' + author + '/video/' + it.id : null,
+                    snippet: desc ? desc.slice(0, 400) : null,
+                    id: String(it.id),
+                    data: { videoId: String(it.id), author, authorName: it.author?.nickname || '', verified: Boolean(it.author?.verified), createTime: num(it.createTime), duration: num(it.video?.duration), plays: num(st.playCount), likes: num(st.diggCount), comments: num(st.commentCount), shares: num(st.shareCount), saves: num(st.collectCount) },
+                };
+            }),
+            nextCursor,
+            scope: 'TikTok videos (Top keyword search)',
+            coverage: nextCursor ? 'partial' : 'unknown',
+        };
+    }});
+
     action('listNotifications',{async invoke({limit=30}){
         if(location.pathname!=='/inbox')throw Error('Open the TikTok inbox page before reading notifications');
         const end=Date.now()+15000;let rows=[];

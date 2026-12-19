@@ -903,4 +903,76 @@ window.ox.install(({ action }) => {
             }
         },
     });
+
+    action('getInboxCoverage',{async invoke(){
+        if(location.pathname!=='/chat')throw Error('Navigate to the XHS Messages page first');
+        const list=await waitFor(()=>document.querySelector('.xhs-im-conv-list__scroll')?.querySelector('.xhs-im-conv-item[data-conv-id]')?.parentElement,{timeoutMs:8000});
+        let direct,group;
+        await waitFor(()=>{
+            direct=getStore('chatData');group=getStore('groupData');
+            return Object.prototype.toString.call(direct?.chatList)==='[object Map]'&&Object.prototype.toString.call(group?.groupList)==='[object Map]'&&!direct.isLoading&&!group.isLoading&&!direct.error&&!group.error;
+        },{timeoutMs:7500});
+        const ids=new Set([...list.querySelectorAll('.xhs-im-conv-item[data-conv-id]')].map(e=>e.getAttribute('data-conv-id')));
+        const modelIds=o=>[o.userId,o.chatId,o.groupId].flatMap(a=>[a,String(a??'').split('.').pop()]).filter(Boolean);
+        const d=[...direct.chatList.values()],g=[...group.groupList.values()];
+        return {rendered:ids.size,modelDirect:d.length,modelGroup:g.length,renderedMatched:new Set([...d,...g].flatMap(modelIds).filter(id=>ids.has(id))).size,nonRenderedStrangers:d.filter(o=>o.isStranger&&!modelIds(o).some(id=>ids.has(id))).length,scrollHeight:list.scrollHeight,clientHeight:list.clientHeight};
+    }});
+    action('listDirectedNotifications',{async invoke({limit=40}={}){
+        if(location.pathname!=='/notification')throw Error('Navigate to XHS Notifications first');
+        const active=()=>[...document.querySelectorAll('.reds-tab-item.active')].some(e=>cleanText(e.querySelector('.badge-container span')?.textContent||e.textContent).startsWith('评论和@'));
+        const notice=()=>getStore('notification');
+        const read=()=>notice()?.notificationMap?.mentions;
+        await waitFor(()=>active()&&document.querySelector('.tabs-content-container')&&Array.isArray(read()?.messageList)&&!notice()?.isFetching&&(read().messageList.length||read().hasMore===false),{timeoutMs:8000});
+        const until=Date.now()+9000;
+        while(read().messageList.length<limit&&read().hasMore&&Date.now()<until){
+            const before=read().messageList.length;
+            window.scrollTo(0,document.scrollingElement.scrollHeight);
+            try{await waitFor(()=>read().messageList.length>before||read().hasMore===false,{timeoutMs:2300});}catch{break;}
+        }
+        const data=read();
+        return {items:data.messageList.slice(0,limit).map(x=>{
+            const note=x.itemInfo, id=String(note?.id??'');
+            const url=note?.type==='note_info'&&/^[a-f0-9]{24}$/i.test(id)?ORIGIN+'/explore/'+id+(note.xsecToken?'?xsec_token='+encodeURIComponent(note.xsecToken):''):'';
+            return {id:String(x.id??''),actor:cleanText(x.userInfo?.nickname),activity:cleanText(x.title||x.type),text:cleanText(x.commentInfo?.content),timeUnix:Math.trunc(Number(x.time)||0),url};
+        }),loaded:data.messageList.length,hasMore:!!data.hasMore,nextCursor:null};
+    }});
+    action('listFollowingAccounts',{async invoke({limit=20}={}){
+        const user=getStore('user'), uid=String(user?.userInfo?.userId??'');
+        if(!/^[a-f0-9]{24}$/i.test(uid)||!onProfile(uid))throw Error('Open the verified signed-in XHS self profile first');
+        const panel=()=>document.querySelector('.reds-modal-open .xhs-following-list');
+        if(!panel()){
+            const automation=createEmbeddedAutomation({timeout:6000});
+            await automation.locator('.user-interactions .clickable').filter({hasText:'关注'}).click();
+        }
+        const profileCount=Number(getStore('user')?.userPageData?.interactions?.find(x=>x.type==='follows')?.count);
+        if(!Number.isSafeInteger(profileCount)||profileCount<0)throw Error('Exact XHS Following count not available');
+        const list=await waitFor(()=>{const p=panel()?.querySelector('.xhs-following-scroll');return p&&(p.querySelector('.xhs-relation-item')||profileCount===0)?p:null;},{timeoutMs:6500});
+        const all=[...list.querySelectorAll('.xhs-relation-item')];
+        const items=all.slice(0,limit).map(row=>{
+            const name=row.querySelector('.xhs-relation-name');
+            let target='';const original=window.open;
+            try{
+                window.open=(raw)=>{target=String(raw??'');return null;};
+                name?.click();
+            }finally{window.open=original;}
+            let url='';if(target){const parsed=new URL(target,ORIGIN);if(parsed.origin===ORIGIN&&/^\/user\/profile\/[a-f0-9]{24}$/i.test(parsed.pathname))url=parsed.href;}
+            return {name:cleanText(name?.textContent),relationship:cleanText(row.querySelector('.xhs-follow-action-btn')?.textContent),url};
+        });
+        return {items,profileCount,loaded:all.length,nextCursor:null};
+    }});
+    action('listDatedProfileNotes',{async invoke({profileId,limit=5}){
+        if(!onProfile(profileId))throw Error('Open the exact XHS profile URL first');
+        const user=()=>getStore('user');
+        await waitFor(()=>user()?.userPageData?.basicInfo?.nickname,{timeoutMs:7000});
+        const ready=()=>{const s=user();const ns=(s?.notes??[]).flat();return ns.length||Number(s?.userPageData?.posted)===0?ns:null;};
+        const entries=await waitFor(ready,{timeoutMs:7500});
+        const items=[];const seen=new Set();
+        for(const entry of entries){
+            const card=entry?.noteCard, built=buildFeedItem(entry);
+            if(!built||card?.user?.userId!==profileId||seen.has(built.id))continue;
+            seen.add(built.id);items.push({id:built.id,title:built.title,publishedMillis:Math.trunc(Number(card.time)||0),url:built.url});
+        }
+        if(entries.length&&!items.length)throw Error('Rendered notes could not be tied to the exact XHS profile');
+        return {items:items.slice(0,limit),loaded:items.length,nextCursor:null};
+    }});
 });

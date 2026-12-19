@@ -62,7 +62,7 @@ extension ServiceOperations {
             "pageUrl": pageURL.map(JSONValue.string) ?? .null,
             "frameId": frameID.map(JSONValue.string) ?? .null,
         ])
-        let prepared = try SecretAttempt.prepare(input, scope: native.id)
+        let prepared = try SecretAttempt.prepare(input, scope: native.id, caller: service.definition.actionNamespace)
         if !prepared.keys.isEmpty, hostStandard {
             throw RuntimeError.bridge("Secret references are not supported for this action")
         }
@@ -98,7 +98,7 @@ extension ServiceOperations {
                         action: use.action,
                         defaultPolicy: .ask,
                         purpose: purpose,
-                        prompt: L10n.string("Allow \(service.title) to use the saved secret \(label)?\nOnly the service that owns it can read it, on its own domain. It never enters the conversation.")
+                        prompt: L10n.string("Allow \(service.title) to use the saved login \(label)?\nOx fills it in only on that website. It never enters the conversation.")
                     )
                     return true
                 } catch {

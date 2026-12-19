@@ -313,7 +313,7 @@ private struct SidebarStatusDot: View {
     var body: some View {
         ZStack {
             switch activity {
-            case .idle(.read), .idle(.stopped):
+            case .idle(.read):
                 if isPinned {
                     Circle()
                         .fill(Theme.Colors.onSurfaceMuted.dynamic)
@@ -329,6 +329,8 @@ private struct SidebarStatusDot: View {
                 mark(Theme.Colors.attention.dynamic, symbol: "exclamationmark.circle.fill")
             case .idle(.unread):
                 mark(Theme.Colors.indicator.dynamic, symbol: "checkmark.circle.fill")
+            case .idle(.stopped):
+                mark(Theme.Colors.error.dynamic, symbol: "stop.circle.fill")
             case .idle(.failed):
                 mark(Theme.Colors.error.dynamic, symbol: "xmark.circle.fill")
             }

@@ -1,20 +1,10 @@
 name: iOS Upload
 
 on:
-  workflow_call:
-    inputs:
-      mode:
-        type: string
-        default: dry-run
-      build:
-        type: string
-        default: ""
-      prepared-build:
-        type: string
-        default: ""
-      prepared-artifact:
-        type: string
-        default: ""
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       mode:
@@ -30,23 +20,65 @@ on:
 permissions: {}
 
 concurrency:
-  group: ${{ github.event_name == 'workflow_dispatch' && 'ios-upload' || format('ios-upload-{0}', github.run_id) }}
+  group: ios-upload
   cancel-in-progress: false
 
 jobs:
+  plan:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      proceed: ${{ steps.plan.outputs.proceed }}
+      sha: ${{ steps.plan.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version-file: .bun-version
+      - id: plan
+        name: Compare the newest green commit with the last uploaded build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+            echo "proceed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          sha="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1" -q '.workflow_runs[0].head_sha')"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          last="$(git ls-remote --tags origin 'refs/tags/ios-build-*' | sed 's#refs/tags/ios-build-##' | sort -k2 -n | tail -1 | cut -f1)"
+          if [ -n "$last" ] && git merge-base --is-ancestor "$sha" "$last"; then
+            echo "proceed=false" >> "$GITHUB_OUTPUT"
+            echo "Build source $last already covers $sha." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          ios="$(bun --no-env-file .agents/skills/build/scripts/changed-targets.ts ${last:+--base "$last"} --head "$sha" | sed -n 's/^ios=//p')"
+          echo "proceed=$ios" >> "$GITHUB_OUTPUT"
+
   prepare:
-    if: github.ref == 'refs/heads/main' && inputs.prepared-build == ''
+    needs: plan
+    if: needs.plan.outputs.proceed == 'true'
     permissions:
       contents: read
     uses: ./.github/workflows/ios-prepare.yml
     with:
-      mode: ${{ inputs.mode }}
+      mode: ${{ inputs.mode || 'upload' }}
       build: ${{ inputs.build }}
+      sha: ${{ needs.plan.outputs.sha }}
     secrets: inherit
 
   upload:
-    needs: prepare
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && inputs.mode == 'upload' && (needs.prepare.result == 'success' || (needs.prepare.result == 'skipped' && inputs.prepared-build != '')) }}
+    needs: [plan, prepare]
+    if: (inputs.mode || 'upload') == 'upload'
     runs-on: macos-26
     timeout-minutes: 30
     environment: appstore
@@ -57,21 +89,13 @@ jobs:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
       OX_BUNDLE_IDENTIFIER: ${{ vars.OX_BUNDLE_IDENTIFIER }}
-      BUILD: ${{ inputs.prepared-build || needs.prepare.outputs.build }}
-      ARTIFACT: ${{ inputs.prepared-artifact || needs.prepare.outputs.artifact }}
+      BUILD: ${{ needs.prepare.outputs.build }}
+      ARTIFACT: ${{ needs.prepare.outputs.artifact }}
+      SOURCE_SHA: ${{ needs.plan.outputs.sha }}
     steps:
-      - name: Check build source credential
-        if: inputs.mode == 'upload'
-        env:
-          BUILD_SOURCE_TOKEN: ${{ secrets.BUILD_SOURCE_TOKEN }}
-        run: |
-          if [ -z "$BUILD_SOURCE_TOKEN" ]; then
-            echo "::error::Set the appstore environment secret BUILD_SOURCE_TOKEN to a repository-scoped token with Contents and Workflows write permissions."
-            exit 1
-          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ env.SOURCE_SHA }}
           persist-credentials: false
       - name: Check prepared build inputs
         run: |
@@ -105,17 +129,28 @@ jobs:
           codesign --verify --deep --strict "$app"
           asc builds upload --app "$OX_BUNDLE_IDENTIFIER" --ipa "$OUT/Ox.ipa" --version "$version" --build-number "$BUILD" --wait
       - name: Record build source
-        if: inputs.mode == 'upload'
         env:
           GH_TOKEN: ${{ secrets.BUILD_SOURCE_TOKEN }}
-        run: gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/ios-build-$BUILD" -f sha="$GITHUB_SHA"
-      - name: Assign to TestFlight gamma
-        if: inputs.mode == 'upload'
+        run: gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/ios-build-$BUILD" -f sha="$SOURCE_SHA"
+      - name: Submit to TestFlight gamma
+        env:
+          ASC_TIMEOUT: 90s
         run: |
           set -euo pipefail
           build=(--app "$OX_BUNDLE_IDENTIFIER" --build-number "$BUILD" --platform IOS)
           asc builds test-notes update "${build[@]}" --locale en-US --whats-new "$(git log -1 --format=%s)"
           asc builds add-groups "${build[@]}" --group gamma | tee -a "$GITHUB_STEP_SUMMARY"
-          echo "Assigned build $BUILD to gamma. External beta review submission is manual." >> "$GITHUB_STEP_SUMMARY"
+          build_id="$(asc builds info "${build[@]}" --output json | jq -er .data.id)"
+          if result="$(asc testflight review submit --build-id "$build_id" --confirm 2>&1)"; then
+            echo "$result"
+            echo "Submitted build $BUILD to gamma for Beta App Review." >> "$GITHUB_STEP_SUMMARY"
+          elif grep -qE "already in beta review|closed for beta review submission" <<< "$result"; then
+            echo "$result"
+            echo "::notice::Build $BUILD assigned to gamma but not submitted: $(grep -m1 -oE 'Another build[^.]*|This version[^.]*' <<< "$result")."
+            echo "Assigned build $BUILD to gamma; Beta App Review not accepting this version now." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "$result"
+            exit 1
+          fi
       - if: always()
         run: rm -rf "$RUNNER_TEMP/asc"

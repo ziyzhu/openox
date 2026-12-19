@@ -11,8 +11,9 @@ import { check as localizations } from "./localization-check.ts";
 import { check as providers } from "./providers.ts";
 import { check as services } from "./services-check.ts";
 import { check as portParity } from "./port-parity-check.ts";
+import { check as pinnedDeps } from "./pinned-deps-check.ts";
 
-for (const check of [publicBoundary, sourcePolicy, hostPlatforms, hostContract, filesystemPaths, continuationBridges, logErrors, skills, localizations, providers, services, portParity]) {
+for (const check of [publicBoundary, sourcePolicy, hostPlatforms, hostContract, filesystemPaths, continuationBridges, logErrors, skills, localizations, providers, services, portParity, pinnedDeps]) {
   await runCheck(check);
 }
 

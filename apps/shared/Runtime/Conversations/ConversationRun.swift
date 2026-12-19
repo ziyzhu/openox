@@ -39,7 +39,7 @@ nonisolated public struct ConversationRunResult: Sendable {
 extension Conversation {
     static func userFacingError(_ raw: String, kind: LLMFailureKind?) -> String {
         if kind == .rateLimited {
-            return "Rate limit reached — the model provider's quota is exhausted. Try again later or switch model."
+            return "Rate limit reached — your provider's quota is used up for now. Try again later, add credits with your provider, or switch model."
         }
         if kind == .network {
             return "Network error — check your connection and try again."

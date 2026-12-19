@@ -1,5 +1,6 @@
 {
   "domain": "gemini.google.com",
+  "auth": [{"type": "provider", "service": "web:accounts.google.com"}],
   "name": "Gemini",
   "description": "Search saved Gemini chats, open search results and recent conversations, read messages, and chat with approval. Rich image and file metadata is preserved when the website exposes it.",
   "baseUrl": "https://gemini.google.com/app",

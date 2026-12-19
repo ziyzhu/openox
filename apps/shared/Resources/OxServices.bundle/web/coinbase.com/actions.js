@@ -15,7 +15,7 @@ window.ox.install(({action})=>{
  action('login',{async invoke(input,context){
  const end=Date.now()+20000;
  while(Date.now()<end){
- if(chooser()&&input?.account?.serviceID==='web:coinbase.com'){const account=await context.secret(input.account);const username=String(account.username||'').trim().toLowerCase();if(!username)throw Error('Saved Coinbase account has no username');const matches=[...document.querySelectorAll('button')].filter(b=>usable(b)&&b.innerText.split(/\s+/).some(part=>part.toLowerCase()===username));if(matches.length!==1)throw Error('Selected saved Coinbase account is not uniquely present in the chooser; no account was selected');matches[0].click();return null;}
+ if(chooser()&&input?.account){const account=await context.secret(input.account);const username=String(account.username||'').trim().toLowerCase();if(!username)throw Error('Saved Coinbase account has no username');const matches=[...document.querySelectorAll('button')].filter(b=>usable(b)&&b.innerText.split(/\s+/).some(part=>part.toLowerCase()===username));if(matches.length!==1)throw Error('Selected saved Coinbase account is not uniquely present in the chooser; no account was selected');matches[0].click();return null;}
  if(signInReady())return null;
  await new Promise(r=>setTimeout(r,200));
  }

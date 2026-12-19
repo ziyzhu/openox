@@ -5,14 +5,11 @@ These cover static/type checks, agent/service generation, and package consumers.
 CI clears live-target variables and disables `.env` loading.
 No simulator, credentials, real model calls, or publication are required.
 
-Run `bun run ci --native` on macOS for portable checks, the current platform's
-standalone CLI checks and unsigned iOS/macOS builds. Xcode and XcodeGen must be
-installed. `.bun-version` owns the required Bun version; `.github/ci.json` owns
-Node/npm requirements, the Xcode version, CLI runner matrix, and fallback iOS bundle
-identifier. CI validates applicable requirements before installing dependencies;
-select Xcode with `DEVELOPER_DIR` or `xcode-select`. Run the same checks on another
-machine for other platforms; no machines
-or VMs are provisioned locally.
+`.bun-version` owns the required Bun version; `.github/ci.json` owns Node/npm
+requirements, the Xcode version, CLI runner matrix, fallback iOS bundle identifier,
+and the changed-path map. CI validates applicable requirements before installing
+dependencies; select Xcode with `DEVELOPER_DIR` or `xcode-select`. Run the same
+checks on another machine for other platforms; no machines or VMs are provisioned locally.
 
 `scripts/ci.sh` maps each command to one environment and an ordered list of steps.
 `scripts/ci-environment.ts` validates environment prerequisites; the step dispatcher
@@ -32,8 +29,9 @@ the same preflight, frozen install, agent generation, and unsigned build setting
 These modes are mutually exclusive with other CI modes; `--out` remains standalone-only.
 The macOS-only mode does not create or modify iOS configuration.
 
-The GitHub CI workflow runs `--ios-only` and `--macos-only` in parallel matrix jobs;
-the four-platform CLI matrix runs separately. iOS upload is described in
+The GitHub CI workflow runs `--ios-only` and `--macos-only` in parallel matrix jobs
+when their inputs changed, and the four-platform CLI matrix when CLI inputs changed.
+iOS upload is described in
 [release's iOS CI](../release/references/ios-ci.md). Native builds do not launch or
 exercise either app.
 

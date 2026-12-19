@@ -1,5 +1,6 @@
 {
   "domain": "docs.google.com",
+  "auth": [{"type": "provider", "service": "web:accounts.google.com"}],
   "name": "Google Docs and Forms",
   "description": "Read Google Forms and convert an existing uploaded Word document to native Google Docs without sharing.",
   "baseUrl": "https://docs.google.com/forms/u/0/",

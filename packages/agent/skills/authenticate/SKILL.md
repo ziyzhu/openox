@@ -13,7 +13,7 @@ Use the known service kind and canonical domain, inspecting only when contracts 
 
 | Kind | Check when access needs diagnosis | Establish access |
 | --- | --- | --- |
-| web | `web:<domain>:listSessions` on the destination frame | `web:<domain>:login`, then the website flow below |
+| web | `sign-in.js` reports current sessions | `scripts/sign-in.js`, described below |
 | api | `api:<service>:credentialStatus` | `api:<service>:configureCredentials` |
 | mcp | `mcp:<server>:connectionStatus` | `mcp:<server>:authorize` |
 | ios | `ios:<app>:permissionStatus` | `ios:<app>:requestPermission` |
@@ -54,51 +54,37 @@ After authorization, inspect the server's tools and perform a bounded read neede
 
 After access is granted, verify the task's bounded read when one is available. Request only the relevant service's permission; do not create or send data to test access. Report denied, restricted, or unsupported capabilities accurately and stop dependent work when access remains unavailable.
 
-## Prepare website sign-in
+## Website sign-in
 
-Pages share website data; a new page does not isolate accounts. Inspect the destination service and reuse its standard login and listSessions contracts. Open or reuse an owned page at an observed entry point; never guess a login path. Discover live frames and invoke the service matching the selected frame's origin with its explicit frameId. Check listSessions on the intended destination context first. Reuse an authenticated account that matches the request; ask when account or tenant selection is ambiguous. An error or unknown state is not proof the user is signed out.
+Explain the sign-in, then run the packaged helper once, in the same script as the protected work that needs it:
 
-Explain sign-in before starting. Use inspect's advertised auth methods, copying the chosen item unchanged into login input.auth. When saved accounts exist and the user has not named one, ask with ox.user.choose, offering display names and Sign in manually even for one account. Filter saved secrets to type account and pass only the selected reference as input.account: { $secret, serviceID }. Never request passwords, codes, tokens, or API keys in chat, or retrieve credential field values through Browser. Users enter website usernames, passwords, and codes on the page itself; never collect them with ox.user.input.
+```js
+const signIn = await ox.skill.run({ purpose, name: "authenticate", script: "sign-in.js", args: { domain, pageId, url, account } });
+```
 
-Honor the user's chosen method. When multiple advertised methods remain plausible, ask rather than silently choosing another identity provider. Omitted auth metadata means unknown support; omit input.auth only for such legacy services, never invent an advertised method.
+`domain` is required. Pass an owned `pageId` to keep an existing tab, cart, or tenant; otherwise the helper opens `url` or the service's start page. Pass `account` only when the user picked one of several saved accounts. Do not call a service's `login` action directly; it advances only one screen. The helper does the rest using only public functions:
 
-| Advertised method | Workflow |
+1. Returns at once when listSessions already finds an account.
+2. Fills the saved login for that site when exactly one exists; otherwise, when the service's `auth` declares a provider such as `web:accounts.google.com` and that provider has a saved login, clicks the provider choice and signs in there. It calls login once per screen, up to six screens, until sessions appear or the screen stops changing. The user approves a saved login's first use.
+3. Otherwise prepares the sign-in screen and presents the live page with a Sign in control so the user can finish MFA, captcha, passkeys, provider choices, or manual entry, then verifies with listSessions. After a verified manual sign-in on a password site without a saved login, Ox offers to remember it for the whole site.
+
+It returns `{ status, reason, pageId, sessions, steps, notes }`. `notes` lists errors from individual steps; report them instead of hiding them.
+
+| Result | Next step |
 | --- | --- |
-| password | Use the selected saved account reference for supported automatic steps. With no saved account, or when the user chooses manual entry, prepare login and present the page. |
-| code | Prepare the code flow and present the page for the user to request or enter the code. Never collect codes in chat or retrieve them from messages. |
-| passkey | Prepare the passkey flow and present the page so the user can complete the browser or OS interaction. |
-| provider | Invoke the destination login with its advertised provider item, then inspect the redirected or embedded provider frame. Inspect that provider's methods and saved-account metadata, and invoke its matching login on the fresh frame. Keep secrets with their owning service and verify the destination after return. |
+| `signedIn` | Pass the matching `sessions` item as `session` to protected actions and continue the original task on the returned `pageId`. |
+| `cancelled` | Stop dependent work. Do not reopen sign-in unless the user asks. |
+| `unverified` | Report that the site still shows no signed-in account. Offer one more attempt; do not loop. |
 
-Manual sign-in always requires opening the actual live webpage with showPage; telling the user to sign in, returning a URL, or opening a background page does not present it. This applies to every manual attempt, including a human step reached after automatic progress.
+When inspect lists several saved accounts of type account and the user has not named one, ask with ox.user.choose and pass its key as `account`. A service without `auth` methods cannot be offered a saved login; after the task, declare `auth` from the observed sign-in screen as described below. When the wrong account is signed in, ask before switching; never sign out or clear website data on your own. Never request passwords, codes, tokens, or API keys in chat, and never collect website credentials with ox.user.input.
 
-If login or session discovery is missing or defective, read `skills/evolve/SKILL.md`, its web-service reference, and `skills/evolve/references/web-authentication.md`. Build or repair support within the original task, preserve Local work and website state, validate, and verify through service actions. Do not leave a confirmed automatic-login defect as only a manual workaround. Missing automatic login, including an unimplemented sign-in provider, is a missing capability: build or repair it without asking permission. When manual sign-in is needed first, present the page, then complete the automatic-login work after Done.
+Pages share website data; a new page does not isolate accounts. A URL, title, cookie, or provider sign-in alone does not prove destination access; only the returned sessions do. Login does not authorize repeating completed effects, payment, or unrelated account changes; inspect current task state before retrying an interrupted mutation.
 
-## Advance website sign-in and hand off
+## Repair website sign-in
 
-Invoke the matching service's login action on the live frame. Login prepares or advances one step in the background; its acknowledgment does not establish authentication or present a page. Use returned page.frames and page.document first. If observation is absent, loading, truncated, or insufficient, discover fresh frames and inspect the relevant document with browser.snapshot. A URL, title, or nonblank page alone does not establish readiness. After navigation, discover fresh frames and inspect the new document. Keep the same owning page through redirects and embedded provider flows; never copy authorization URLs into another page.
+`sign-in.js` throws `unsupported` when the service has no listSessions and login actions. When sign-in keeps reaching the handoff even though a saved login exists and the screen is a plain username or password form, automatic login is missing or defective. Check `notes` first, and check whether the sign-in page's address belongs to a service: a redirect to a host no service covers stops automatic sign-in. Read `skills/evolve/SKILL.md`, its web-service reference, and `skills/evolve/references/web-authentication.md`, then build or repair support within the original task without asking permission. Declare manifest `auth` methods from the observed sign-in screen. A rejected password, locked account, or rate limit is not a defect: explain it and let the user retry on the page. MFA, captcha, passkey, and consent screens are human steps, not defects.
 
-Continue automatic steps only when fresh evidence establishes a new supported screen. Stop automatic advancement on unchanged screens, rejected credentials, errors, or ambiguous identity. For MFA, bot verification, passkey, consent, or a manual sign-in step, inspect the intended live screen and disclose when it appears blank or usable controls cannot be verified. Present the exact page even with that uncertainty so the user can inspect or complete the step. Explain what the user needs to do, then call `await ox.web.browser.showPage({ purpose, pageId })` with that exact owning pageId. Never bypass challenges, request their answers or tokens, or replay login to recover presentation.
-
-The call asynchronously waits for Done/Cancel and returns only { status: "completed" } or { status: "cancelled" } in the same execution and turn. Do not poll or continue dependent work while waiting. On cancelled, stop dependent work and do not reopen automatically. On completed, immediately call browser.frames on the same pageId and inspect the current document with its fresh frameId before replying or ending the turn. Discard pre-handoff frame IDs and blocker assessments. Verify sign-in and continue the original task when unblocked; report a remaining blocker only from fresh evidence. Do not wait for the user to announce completion again. Done acknowledges interaction, not successful sign-in.
-
-## Diagnose website failures
-
-| Fresh evidence | Next action |
-| --- | --- |
-| Wrong selector, unsupported observed screen, or other confirmed handler defect | Stop automatic attempts and use Evolve to repair support. Use existing structural diagnostics and read-only inspection; preserve the page. If manual sign-in is needed to gather missing evidence, present it and complete the repair afterward. |
-| Password or code rejected, account locked, or rate limited | Do not resubmit or edit the handler to bypass rejection. Explain the observed problem. If the user chooses to correct credentials or recover the account, present the preserved page for that manual attempt. |
-| MFA, captcha, bot verification, passkey, or consent | Present the exact live page and await the user. These are human steps, not evidence of broken automation. |
-| Timeout, network error, stale frame, or unchanged screen without a known cause | Inspect fresh page and session state before classifying. Rediscover stale frames without replaying submission. Repair only a confirmed implementation defect; report unresolved runtime or network blockers. |
-| Done but destination still signed out or wrong account | Do not claim success or run protected work. Explain the observed state and ask whether to continue manually; present the page if the user chooses another attempt. |
-| Cancel, denied approval, or failed presentation | Stop dependent work. Preserve the page and report the outcome; never automatically reopen or replay login. |
-
-Repairing automatic login does not authorize using a real account as a test fixture. Dry-run screen classification without retrieving or submitting credentials. Verify a repaired automatic submission only once with a dedicated user-saved test account and explicit consent, as described in Evolve's authentication reference; otherwise report the repair as unverified. Never request a sign-out or repeated credential submission just to improve diagnostics. Ox may offer to remember credentials after Done; saved credentials and structural traces are not returned to the agent as values.
-
-## Verify website sign-in and resume
-
-Discover fresh destination frames and invoke destination listSessions. Verify the intended account and tenant, then pass its real descriptor as session when resuming protected actions. Provider authentication, cookie presence, remembered accounts, URLs, and cached service login fields do not prove destination access. Never fabricate a session descriptor or silently substitute another account.
-
-After successful sign-in, continue the original task without an extra proposal checkpoint. Inspect current task state before retrying an interrupted mutation; login does not authorize repeating completed effects, payment, or unrelated account changes. If authentication remains unverified, report the concrete blocker without claiming success or repeatedly reopening sign-in.
+Verify a repaired automatic submission only once, with a dedicated user-saved test account and explicit consent; otherwise report the repair as unverified. Never ask the user to sign out or repeat a login just to improve diagnostics.
 
 ## Create a website account
 

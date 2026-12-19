@@ -14,6 +14,9 @@ import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,12 +37,12 @@ class BrowserSession internal constructor(
     val purpose: BrowserSessionStore.Purpose,
     internal val context: MutableContextWrapper,
     internal val view: WebView,
+    val id: String = UUID.randomUUID().toString().uppercase(),
 ) {
     class Invocation(val domain: String, val actionID: String, val startedAt: Long = System.currentTimeMillis())
 
     class InitScript(val domains: List<String>, val source: String, val handle: ScriptHandler)
 
-    val id: String = UUID.randomUUID().toString().uppercase()
     val logLabel: String get() = id.take(8)
     val events = BrowserEventLog(logLabel)
     var userHost: String? = null
@@ -64,6 +67,7 @@ class BrowserSession internal constructor(
     internal val finishedNavigations = MutableSharedFlow<String>(extraBufferCapacity = 16)
     internal val pendingEvaluations = HashMap<String, CompletableDeferred<JsonElement>>()
     internal var frameTargets: Map<String, FrameTarget> = emptyMap()
+    internal val observedDocuments = HashMap<String, String>()
     internal var omittedFrames = 0
     internal val serviceDomains = mutableSetOf<String>()
 
@@ -123,6 +127,7 @@ class BrowserPages private constructor(internal val application: Context) {
     internal val downloads = BrowserDownloads(application, scope)
     internal val popups = WebPagePopups()
     internal val handoff = MutableStateFlow<ServiceHandoffSession?>(null)
+    private var expiry: Job? = null
 
     val presentation: StateFlow<ServiceHandoffSession?> = handoff
     val downloadActivity: StateFlow<Map<String, List<BrowserDownloads.Item>>> get() = downloads.activity
@@ -138,6 +143,7 @@ class BrowserPages private constructor(internal val application: Context) {
         networkContent: BrowserEventLog.NetworkContent = BrowserEventLog.NetworkContent.Omit,
         purpose: BrowserSessionStore.Purpose = BrowserSessionStore.Purpose.Browser,
         userHost: String? = null,
+        reusing: String? = null,
     ): JsonObject {
         val address = destination(url, userHost)
         return withContext(Dispatchers.Main.immediate) {
@@ -148,10 +154,11 @@ class BrowserPages private constructor(internal val application: Context) {
                 OxLog.info("BrowserSession.reclaim", "session" to oldest.logLabel, "scope" to oldest.scopeID, "lastActiveAt" to Instant.ofEpochMilli(oldest.lastActiveAt).toString())
                 close(oldest, EvalError.notActive())
             }
-            val page = makeSession(owner, purpose, networkContent)
+            val page = makeSession(owner, purpose, networkContent, reusing)
             page.userHost = userHost
             store.register(page)
             OxLog.info("BrowserSession.open", "purpose" to purpose.logLabel, "session" to page.logLabel, "host" to address.host, "resident" to store.sessions.size)
+            scheduleExpiry()
             try {
                 val landed = performNavigation(page, NavigationCommand.Load(address.toString()), "load", NAVIGATION_MS)
                 if (landed == null || !store.contains(page) || !page.isReady) {
@@ -160,6 +167,7 @@ class BrowserPages private constructor(internal val application: Context) {
                     throw error
                 }
                 val main = discoverFrames(page).firstOrNull { it.isMainFrame } ?: throw OxFunctionError("frame_unavailable", "The page loaded without an inspectable document")
+                page.observe(main)
                 page.lastActiveAt = System.currentTimeMillis()
                 buildJsonObject {
                     put("pageId", page.id)
@@ -172,29 +180,68 @@ class BrowserPages private constructor(internal val application: Context) {
         }
     }
 
-    suspend fun frames(owner: Int, pageId: String): List<FrameTarget> = withContext(Dispatchers.Main.immediate) {
-        discoverFrames(store.requirePage(pageId, owner))
+    private suspend fun livePage(owner: Int, pageId: String): BrowserSession {
+        val dormant = withContext(Dispatchers.Main.immediate) { store.dormantPage(pageId, owner)?.also { store.forget(it.id) } }
+        if (dormant != null) {
+            val started = System.currentTimeMillis()
+            open(owner, dormant.url, dormant.networkContent, userHost = dormant.userHost, reusing = dormant.id)
+            OxLog.info("Browser.wake", "owner" to owner, "page" to dormant.id.take(8), "dormantSeconds" to (started - dormant.lastActiveAt) / 1000, "ms" to System.currentTimeMillis() - started)
+        }
+        return withContext(Dispatchers.Main.immediate) { store.requirePage(pageId, owner) }
+    }
+
+    internal suspend fun wake(owner: Int, pageOrFrameId: String) {
+        livePage(owner, FrameTarget.pageID(pageOrFrameId) ?: pageOrFrameId)
+    }
+
+    private fun scheduleExpiry() {
+        if (expiry?.isActive == true) return
+        expiry = scope.launch {
+            while (true) {
+                val next = store.nextExpiry(actionScheduler::isIdle) ?: break
+                delay((next - System.currentTimeMillis()).coerceAtLeast(1_000L))
+                store.expired(System.currentTimeMillis(), actionScheduler::isIdle).forEach { page ->
+                    val dormant = store.suspend(page)
+                    OxLog.info("BrowserSession.expire", "session" to page.logLabel, "scope" to page.scopeID, "idleSeconds" to (System.currentTimeMillis() - page.lastActiveAt) / 1000, "dormant" to dormant)
+                    close(page)
+                }
+            }
+        }
+    }
+
+    suspend fun frames(owner: Int, pageId: String): List<FrameTarget> {
+        val page = livePage(owner, pageId)
+        return withContext(Dispatchers.Main.immediate) { discoverFrames(page).onEach(page::observe) }
     }
 
     suspend fun generation(owner: Int, pageId: String): Int? = withContext(Dispatchers.Main.immediate) {
         store.sessions.firstOrNull { it.id == pageId && it.scopeID == owner && it.isReady }?.navigationGeneration
     }
 
-    suspend fun frame(owner: Int, frameId: String): FrameTarget = withContext(Dispatchers.Main.immediate) {
-        requireFrame(store.requireFramePage(frameId, owner), frameId)
+    suspend fun frame(owner: Int, frameId: String): FrameTarget {
+        wake(owner, frameId)
+        return withContext(Dispatchers.Main.immediate) { requireFrame(store.requireFramePage(frameId, owner), frameId) }
     }
 
-    suspend fun evaluate(owner: Int, frameId: String, script: String, timeoutMs: Long = EVALUATE_MS): JsonElement = withContext(Dispatchers.Main.immediate) {
-        val page = store.requireFramePage(frameId, owner)
-        val target = requireFrame(page, frameId)
-        actionScheduler.schedule(page, "ox.web.browser.evaluate") { evalOnce(it, target.guarded(script), timeoutMs) }
+    suspend fun evaluate(owner: Int, frameId: String, script: String, timeoutMs: Long = EVALUATE_MS): JsonElement {
+        wake(owner, frameId)
+        return withContext(Dispatchers.Main.immediate) {
+            val page = store.requireFramePage(frameId, owner)
+            val target = requireFrame(page, frameId)
+            actionScheduler.schedule(page, "ox.web.browser.evaluate") { evalOnce(it, target.guarded(script), timeoutMs) }
+        }
     }
 
-    suspend fun pageSite(owner: Int, pageId: String): String? = withContext(Dispatchers.Main.immediate) {
-        store.requirePage(pageId, owner).url?.toHttpUrlOrNull()?.host?.let(ServiceWebsiteDataCoordinator::site)
+    suspend fun pageSite(owner: Int, pageId: String): String? {
+        val page = livePage(owner, pageId)
+        return withContext(Dispatchers.Main.immediate) { page.url?.toHttpUrlOrNull()?.host?.let(ServiceWebsiteDataCoordinator::site) }
     }
 
     suspend fun close(owner: Int, pageId: String): Boolean = withContext(Dispatchers.Main.immediate) {
+        store.dormantPage(pageId, owner)?.let {
+            store.forget(it.id)
+            return@withContext true
+        }
         val page = store.requirePage(pageId, owner)
         if (!actionScheduler.isIdle(page)) throw OxFunctionError("busy", "The page is busy or waiting for the user")
         close(page)
@@ -203,6 +250,7 @@ class BrowserPages private constructor(internal val application: Context) {
 
     suspend fun release(owner: Int) = withContext(Dispatchers.Main.immediate) {
         store.sessions.filter { it.scopeID == owner }.forEach { close(it) }
+        store.forgetScope(owner)
     }
 
     suspend fun list(owner: Int): JsonArray = withContext(Dispatchers.Main.immediate) {
@@ -216,6 +264,19 @@ class BrowserPages private constructor(internal val application: Context) {
                     put("isLoading", page.isLoading)
                     put("busy", !actionScheduler.isIdle(page))
                     put("owned", mine)
+                    put("dormant", false)
+                    put("lastActiveAt", Instant.ofEpochMilli(page.lastActiveAt).toString())
+                }
+            }
+            store.dormantPages.filter { it.scopeID == owner }.sortedWith(compareBy({ it.lastActiveAt }, { it.id })).forEach { page ->
+                addJsonObject {
+                    put("pageId", page.id)
+                    put("url", page.url)
+                    put("title", "")
+                    put("isLoading", false)
+                    put("busy", false)
+                    put("owned", true)
+                    put("dormant", true)
                     put("lastActiveAt", Instant.ofEpochMilli(page.lastActiveAt).toString())
                 }
             }

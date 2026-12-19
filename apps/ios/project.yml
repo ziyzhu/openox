@@ -11,7 +11,7 @@ options:
 packages:
   SwiftGitX:
     url: https://github.com/ibrahimcetin/SwiftGitX
-    from: 0.4.0
+    exactVersion: 0.4.0
 configFiles:
   Debug: Local.xcconfig
   Release: Local.xcconfig

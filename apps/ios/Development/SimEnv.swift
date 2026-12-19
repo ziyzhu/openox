@@ -9,6 +9,7 @@ nonisolated enum SimEnv {
     static let backgroundLeaseSimulated = argument("--simulate-background-lease")
     static let backgroundLeaseExpiry = (Int(ProcessInfo.processInfo.environment["OX_BACKGROUND_LEASE_EXPIRY_SECONDS"] ?? "")).map { Duration.seconds($0) }
     static let cloudOnlyFiles = values("OX_CLOUD_ONLY_ARTIFACTS")
+    static let browserPageIdleSeconds = (TimeInterval(ProcessInfo.processInfo.environment["OX_BROWSER_PAGE_IDLE_SECONDS"] ?? "")).map { max(1, $0) }
     static let startupDelayMilliseconds = min(30_000, max(0,
         Int(ProcessInfo.processInfo.environment["OX_STARTUP_DELAY_MS"] ?? "") ?? 0
     ))

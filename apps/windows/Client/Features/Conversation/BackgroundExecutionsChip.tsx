@@ -31,12 +31,12 @@ function statusText(job: BackgroundJob) {
 
 function BackgroundExecutionRow({ conversation, job, onError }: { conversation: string; job: BackgroundJob; onError: Failure }) {
   const Symbol = symbols[job.status];
-  const pending = job.status === "scheduled" || job.status === "running";
+  const cancellable = job.status === "scheduled" || job.status === "running" || (job.status === "delivering" && job.repeat !== undefined);
   return <div className="execution-row" data-testid={"conversation.backgroundExecutions.item." + job.id}>
     <div className="execution-head">
       <Symbol size={18} aria-hidden="true" />
       <span><b>{job.purpose}</b><small>{statusText(job)}</small></span>
-      {pending && <Button small aria-label={t("Cancel %@", job.purpose)} data-testid={"conversation.backgroundExecutions.cancel." + job.id}
+      {cancellable && <Button small aria-label={t("Cancel %@", job.purpose)} data-testid={"conversation.backgroundExecutions.cancel." + job.id}
         onClick={() => void call("backgroundCancel", { id: conversation, job: job.id }).catch(onError)}>{t("Cancel")}</Button>}
     </div>
     {job.error && job.status !== "succeeded" && job.status !== "cancelled" && <p className="execution-error">{job.error}</p>}

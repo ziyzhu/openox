@@ -1,13 +1,12 @@
 # Background execution on iOS
 
-Status: proposed; no runtime changes. Hold one background task from the first busy conversation until every conversation is idle, so local turns, remote turns, and phone-hosted tools called by a remote agent keep going after Ox leaves the foreground.
+Status: partial. `54a56c2a` keeps the progress total steady, advances it on a heartbeat, and logs background state; the `join / advance / pause / leave` crew, the `.paused` state, and the 10 s release grace remain. Hold one background task from the first busy conversation until every conversation is idle, so local turns, remote turns, and phone-hosted tools called by a remote agent keep going after Ox leaves the foreground.
 
 ## Problem
 
 `IOSConversationBackgroundLease` already holds a single `BGContinuedProcessingTask`, but it lets go too early. iPhone logs from 2026-12-01 (09:40–14:30 PT, Ox 1.2.0):
 
 - Waiting on the person releases the task after a 10 s grace: 6 releases. The phone then suspends and the turn cannot resume when the answer arrives.
-- Progress advances only on transcript events. Two of four expirations came about 85 s after the task started, while the only run was a remote turn waiting to connect and reporting nothing. This fits iOS ending tasks that stop reporting progress; it is not proven.
 - A remote turn outlives the phone, but its `tools.call` requests need the phone's socket. `ox agent serve` fails them as unavailable after 10 minutes.
 - Connecting to agents fails often: 33 opens against about 400 failed attempts, half of them 20 s timeouts. From 13:45 to 13:53 PT Ox appears to have been in the foreground with the Tailscale interface up and every attempt to both agents still timed out. The log line carries no cause.
 

@@ -2,6 +2,7 @@ import { parseSkill, isSkillResourcePath, type Skill } from "@openox/protocol/sk
 import checkout from "../../skills/checkout/SKILL.md" with { type: "text" };
 import authenticate from "../../skills/authenticate/SKILL.md" with { type: "text" };
 import registration from "../../skills/authenticate/references/registration.md" with { type: "text" };
+import signIn from "../../skills/authenticate/scripts/sign-in.js" with { type: "text" };
 import evolve from "../../skills/evolve/SKILL.md" with { type: "text" };
 import apiService from "../../skills/evolve/references/api-service.md" with { type: "text" };
 import farm from "../../skills/farm/SKILL.md" with { type: "text" };
@@ -38,7 +39,7 @@ function skill(name: string, text: string, resources: Record<string, string> = {
     resources: Object.freeze(resources), source: "system", files });
 }
 export const bundledSkills: readonly BundledSkill[] = Object.freeze([
-  skill("authenticate", authenticate, { "references/registration.md": registration }),
+  skill("authenticate", authenticate, { "references/registration.md": registration, "scripts/sign-in.js": signIn }),
   skill("checkout", checkout),
   skill("evolve", evolve, { "references/api-service.md": apiService, "references/helpers.js": helpers,
     "references/automation.md": automationGuide,

@@ -1,4 +1,5 @@
 import vm from "node:vm";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { join } from "node:path";
 import { readFile } from "node:fs/promises";
 import Schema from "typebox/schema";
@@ -42,6 +43,38 @@ type Instance = {
 type Slot = { service: HeadlessService; source: string; instance: Instance | undefined; active: number };
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+type Cookie = { name: string; value: string; domain: string; hostOnly: boolean };
+
+class CookieJar {
+  private cookies: Cookie[] = [];
+
+  header(host: string): string {
+    return this.cookies.filter(cookie => cookie.hostOnly ? cookie.domain === host : host === cookie.domain || host.endsWith(`.${cookie.domain}`))
+      .map(cookie => `${cookie.name}=${cookie.value}`).join("; ");
+  }
+
+  store(host: string, response: Response) {
+    for (const line of response.headers.getSetCookie()) {
+      const [pair = "", ...attributes] = line.split(";").map(part => part.trim());
+      const separator = pair.indexOf("=");
+      if (separator <= 0) continue;
+      const name = pair.slice(0, separator);
+      const fields = new Map(attributes.map(attribute => {
+        const index = attribute.indexOf("=");
+        return index < 0 ? [attribute.toLowerCase(), ""] : [attribute.slice(0, index).toLowerCase(), attribute.slice(index + 1)];
+      }));
+      const declared = fields.get("domain")?.replace(/^\./, "").toLowerCase();
+      if (declared && host !== declared && !host.endsWith(`.${declared}`)) continue;
+      const domain = declared || host;
+      this.cookies = this.cookies.filter(cookie => !(cookie.name === name && cookie.domain === domain));
+      const expires = fields.has("max-age") ? Number(fields.get("max-age")) <= 0 : fields.has("expires") && Date.parse(fields.get("expires")!) <= Date.now();
+      if (!expires) this.cookies.push({ name, value: pair.slice(separator + 1), domain, hostOnly: !declared });
+    }
+  }
+}
+
+const invocationCookies = new AsyncLocalStorage<CookieJar>();
 const RECYCLE_AFTER = 100;
 export const DEFAULT_USER_AGENT = `ox/${packageMetadata.version}`;
 const MAX_ACTIVE_PER_SERVICE = 4;
@@ -75,14 +108,18 @@ function guardedFetch(domain: string, userAgent: string, instance: () => Instanc
     const current = instance();
     current.fetches += 1;
     const started = Date.now();
-    const { credentials: _credentials, signal, ...rest } = init;
+    const { credentials, signal, ...rest } = init;
     const method = rest.method ?? (input instanceof Request ? input.method : "GET");
     const headers = new Headers(input instanceof Request ? input.headers : undefined);
     new Headers(rest.headers).forEach((value, name) => headers.set(name, value));
     if (!headers.has("user-agent")) headers.set("user-agent", userAgent);
+    const jar = credentials === "omit" ? undefined : invocationCookies.getStore();
+    const cookie = jar?.header(url.hostname);
+    if (cookie && !headers.has("cookie")) headers.set("cookie", cookie);
     try {
       const response = await fetch(input instanceof Request ? input : url,
         { ...rest, headers, signal: AbortSignal.any(signal ? [current.controller.signal, signal] : [current.controller.signal]) });
+      jar?.store(url.hostname, response);
       log("fetch", { service: domain, host: url.host, method, status: response.status, durationMs: Date.now() - started });
       return response;
     } catch (error) {
@@ -237,7 +274,8 @@ export class HeadlessHost {
       const timeout = new Promise<never>((_, reject) => {
         deadline = setTimeout(() => reject(new HeadlessError("TIMEOUT", `timed out after ${request.timeoutMs}ms`)), request.timeoutMs);
       });
-      const result = await Promise.race([instance.runtime.callServiceAction(request.action, args), timeout])
+      const call = instance.runtime;
+      const result = await Promise.race([invocationCookies.run(new CookieJar(), () => call.callServiceAction(request.action, args)), timeout])
         .catch(error => { throw error instanceof HeadlessError ? error : new HeadlessError("ACTION_FAILED", message(error)); });
       const value = JSON.parse(JSON.stringify(result ?? null));
       const outputErrors = schemaErrors(action.outputSchema, manifest.$defs, value);

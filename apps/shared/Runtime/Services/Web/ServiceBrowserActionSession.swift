@@ -121,6 +121,7 @@ final class ServiceBrowserActionSession {
         let script = BrowserPageState.script(selector: selector)
         let raw = try await owner.evalOnce(page, target?.guarded(script) ?? script, timeout: 3, frame: target?.info)
         guard owner.owns(page), page.navigationGeneration == generation else { throw Service.EvalError.contextInvalidated }
+        page.frameTargets.values.forEach(page.observe)
         var result = stateResult(raw.map(JSONValue.from) ?? .null, page: page).objectValue ?? [:]
         result["frameId"] = frameID.map(JSONValue.string) ?? .null
         result["frames"] = page.frameMetadata(Array(page.frameTargets.values), services: owner.manager.services, attached: Set(attached.map(\.domain)))

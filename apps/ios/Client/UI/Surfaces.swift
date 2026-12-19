@@ -59,8 +59,13 @@ private struct PressedSurface: ViewModifier {
 }
 
 struct OxPressedSurfaceButtonStyle: ButtonStyle {
+    var preparesImpact = false
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .pressedSurface(configuration.isPressed)
+            .onChange(of: configuration.isPressed) { _, isPressed in
+                if preparesImpact, isPressed { Haptics.prepareImpact() }
+            }
     }
 }

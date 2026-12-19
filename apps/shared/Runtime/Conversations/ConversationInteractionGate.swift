@@ -13,20 +13,26 @@ final class ConversationInteractionGate {
     }
 
     private enum Waiter {
-        case prompt(PendingPrompt, CheckedContinuation<PromptResult, Never>)
-        case serviceControl(PendingServiceControl, CheckedContinuation<JSONValue?, Never>)
+        case prompt(PendingPrompt, CheckedContinuation<PromptResult, Never>, backgroundRun: StepID?)
+        case serviceControl(PendingServiceControl, CheckedContinuation<JSONValue?, Never>, backgroundRun: StepID?)
+
+        var backgroundRun: StepID? {
+            switch self {
+            case .prompt(_, _, let run), .serviceControl(_, _, let run): run
+            }
+        }
 
         var interaction: Conversation.Interaction {
             switch self {
-            case .prompt(let prompt, _): .prompt(prompt)
-            case .serviceControl(let control, _): .serviceControl(control)
+            case .prompt(let prompt, _, _): .prompt(prompt)
+            case .serviceControl(let control, _, _): .serviceControl(control)
             }
         }
 
         var id: UUID {
             switch self {
-            case .prompt(let prompt, _): prompt.id
-            case .serviceControl(let control, _): control.id
+            case .prompt(let prompt, _, _): prompt.id
+            case .serviceControl(let control, _, _): control.id
             }
         }
 
@@ -44,15 +50,15 @@ final class ConversationInteractionGate {
         }
 
         var serviceDomain: String? {
-            guard case .serviceControl(let control, _) = self else { return nil }
+            guard case .serviceControl(let control, _, _) = self else { return nil }
             return control.control.domain
         }
 
         func cancel() {
             switch self {
-            case .prompt(_, let continuation):
+            case .prompt(_, let continuation, _):
                 continuation.resume(returning: .cancelled)
-            case .serviceControl(_, let continuation): continuation.resume(returning: nil)
+            case .serviceControl(_, let continuation, _): continuation.resume(returning: nil)
             }
         }
     }
@@ -100,7 +106,7 @@ final class ConversationInteractionGate {
     }
 
     func resolveServiceControl(id controlID: UUID, result: JSONValue?) {
-        guard case .presenting(.serviceControl(let control, let continuation), let queued) = state else {
+        guard case .presenting(.serviceControl(let control, let continuation, _), let queued) = state else {
             Log.session.warning("Conversation.resolveServiceControl ignored id=\(controlID) reason=no-active-service-control")
             return
         }
@@ -115,11 +121,12 @@ final class ConversationInteractionGate {
 
     func waitForServiceControl(_ control: PendingServiceControl) async -> JSONValue? {
         await withCheckedContinuation { continuation in
-            guard conversation.isBusy else {
+            let run = conversation.backgroundRun
+            guard conversation.isBusy || run != nil else {
                 continuation.resume(returning: nil)
                 return
             }
-            enqueue(.serviceControl(control, continuation))
+            enqueue(.serviceControl(control, continuation, backgroundRun: run))
         }
     }
 
@@ -148,7 +155,7 @@ final class ConversationInteractionGate {
     }
 
     private func observeActionPolicy() {
-        guard case .presenting(.prompt(let prompt, _), _) = state,
+        guard case .presenting(.prompt(let prompt, _, _), _) = state,
               let approval = prompt.autoApproval else { return }
         let policy = withObservationTracking {
             serviceManager.actionPolicy(for: approval.action, default: approval.defaultPolicy)
@@ -175,7 +182,7 @@ final class ConversationInteractionGate {
         clearAttentionNotification()
         var remaining = queued[...]
         while let waiter = remaining.popFirst() {
-            if case .prompt(let prompt, let continuation) = waiter,
+            if case .prompt(let prompt, let continuation, _) = waiter,
                let approval = prompt.autoApproval {
                 switch serviceManager.actionPolicy(for: approval.action, default: approval.defaultPolicy) {
                 case .allow:
@@ -207,16 +214,24 @@ final class ConversationInteractionGate {
         }
     }
 
+    func cancel(run: StepID) {
+        cancel(reason: "backgroundRun") { $0.backgroundRun == run }
+    }
+
     func cancelServiceInteractions(domains: Set<String>) {
-        guard !domains.isEmpty, case .presenting(let active, let queued) = state else { return }
-        let matches = { (waiter: Waiter) in waiter.serviceDomain.map(domains.contains) == true }
+        guard !domains.isEmpty else { return }
+        cancel(reason: "domains=\(domains.sorted().joined(separator: ","))") { $0.serviceDomain.map(domains.contains) == true }
+    }
+
+    private func cancel(reason: String, _ matches: (Waiter) -> Bool) {
+        guard case .presenting(let active, let queued) = state else { return }
         let removedActive = matches(active)
         let cancelled = (removedActive ? [active] : []) + queued.filter(matches)
         guard !cancelled.isEmpty else { return }
         let remaining = queued.filter { !matches($0) }
         state = removedActive ? .idle : .presenting(active, queued: remaining)
         for waiter in cancelled { waiter.cancel() }
-        Log.session.info("Conversation.serviceInteractions canceled domains=\(domains.sorted().joined(separator: ",")) count=\(cancelled.count)")
+        Log.session.info("Conversation.interactions canceled \(reason) count=\(cancelled.count)")
         if removedActive { advance(remaining) }
     }
 
@@ -252,7 +267,7 @@ final class ConversationInteractionGate {
     }
 
     func resolvePrompt(blockId: UUID, answer: String) {
-        guard case .presenting(.prompt(let prompt, let continuation), let queued) = state,
+        guard case .presenting(.prompt(let prompt, let continuation, _), let queued) = state,
               prompt.id == blockId else { return }
         var resolvedAnswer = answer
         if let approval = prompt.autoApproval,
@@ -266,11 +281,12 @@ final class ConversationInteractionGate {
 
     private func waitForPrompt(_ prompt: PendingPrompt) async -> PromptResult {
         await withCheckedContinuation { continuation in
-            if !conversation.isBusy {
+            let run = conversation.backgroundRun
+            if !conversation.isBusy, run == nil {
                 Log.session.error("Conversation prompt outside run id=\(conversation.id) block=\(prompt.id)")
                 continuation.resume(returning: .cancelled)
             } else {
-                enqueue(.prompt(prompt, continuation))
+                enqueue(.prompt(prompt, continuation, backgroundRun: run))
             }
         }
     }

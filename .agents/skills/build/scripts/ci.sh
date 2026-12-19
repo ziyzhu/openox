@@ -6,11 +6,9 @@ workflow=portable
 output=""
 while [ "$#" -gt 0 ]; do
   case "$1" in
-    --native|--native-only|--ios-only|--macos-only|--standalone-only)
+    --ios-only|--macos-only|--standalone-only)
       [ "$workflow" = portable ] || { echo 'Choose only one CI mode' >&2; exit 1; }
       case "$1" in
-        --native) workflow=full ;;
-        --native-only) workflow=native ;;
         --ios-only) workflow=ios ;;
         --macos-only) workflow=macos ;;
         --standalone-only) workflow=standalone ;;
@@ -20,12 +18,10 @@ while [ "$#" -gt 0 ]; do
       [ "$#" -ge 2 ] && [ -n "$2" ] || { echo '--out requires a directory' >&2; exit 1; }
       output="$2"; shift 2 ;;
     -h|--help)
-      echo 'Usage: bun run ci [--native | --native-only | --ios-only | --macos-only | --standalone-only [--out <directory>]]'
+      echo 'Usage: bun run ci [--ios-only | --macos-only | --standalone-only [--out <directory>]]'
       echo 'Default: lint and build (portable, credential-free coverage).'
-      echo '--native: default checks, current-platform standalone CLI, and unsigned iOS/macOS builds.'
-      echo '--native-only: agent bundle and unsigned iOS/macOS builds (macOS, Xcode, and XcodeGen required).'
-      echo '--ios-only: agent bundle and unsigned iOS build.'
-      echo '--macos-only: agent bundle, unsigned macOS build, and storage upgrade replay of every release.'
+      echo '--ios-only: agent bundle and unsigned iOS build (macOS, Xcode, and XcodeGen required).'
+      echo '--macos-only: agent bundle and unsigned macOS build.'
       echo '--standalone-only: standalone CLI checks for the current platform.'
       echo 'No live Profiles, model calls, credentials, or publication.'
       exit 0 ;;
@@ -43,18 +39,12 @@ case "$workflow" in
   standalone)
     environment=standalone
     steps=(environment install standalone) ;;
-  native)
-    environment=native
-    steps=(environment install build:agent build:ios build:macos) ;;
   ios)
     environment=native
     steps=(environment install build:agent build:ios) ;;
   macos)
     environment=native
-    steps=(environment install build:agent build:macos compat) ;;
-  full)
-    environment=full
-    steps=(environment install lint build drift standalone build:ios build:macos compat) ;;
+    steps=(environment install build:agent build:macos) ;;
 esac
 
 unset OX_PROFILE_ENDPOINT OX_DEBUG_ENDPOINT OX_SERVER_ROOT OX_QA_DEVICE
@@ -91,7 +81,6 @@ for step in "${steps[@]}"; do
       fi
       bun --no-env-file run build:ios CODE_SIGNING_ALLOWED=NO OX_DEVELOPMENT_TEAM= ;;
     build:macos) bun --no-env-file run build:macos CODE_SIGNING_ALLOWED=NO OX_DEVELOPMENT_TEAM= ;;
-    compat) bun --no-env-file run compat verify ;;
   esac
 done
 echo "PASS CI workflow=$workflow environment=$environment"

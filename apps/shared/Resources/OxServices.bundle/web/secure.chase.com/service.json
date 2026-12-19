@@ -1425,7 +1425,130 @@
         "additionalProperties": false
       },
       "baseUrl": "https://secure.chase.com/web/auth/dashboard#/dashboard/travel"
+    },
+    {
+      "id": "listAccountTransactionsByMerchant",
+      "label": "Search card transactions by merchant",
+      "description": "Page through up to two years of one card’s posted and pending activity and return transactions whose displayed merchant name contains the search text. Reports pagination coverage.",
+      "requireAuth": true,
+      "requireApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "accountId": {
+            "type": [
+              "string",
+              "integer"
+            ]
+          },
+          "merchant": {
+            "type": "string",
+            "minLength": 1
+          },
+          "startDate": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          },
+          "endDate": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 100
+          }
+        },
+        "required": [
+          "accountId",
+          "merchant"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "merchant": {
+            "type": "string"
+          },
+          "startDate": {
+            "type": "string"
+          },
+          "endDate": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/transaction"
+            }
+          },
+          "pagesRead": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "pages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "activities": {
+                  "type": "integer"
+                },
+                "newest": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "oldest": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "activities",
+                "newest",
+                "oldest"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "totalMatches": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "coverage": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "merchant",
+          "startDate",
+          "endDate",
+          "items",
+          "pagesRead",
+          "pages",
+          "nextCursor",
+          "coverage"
+        ],
+        "additionalProperties": false
+      }
     }
   ],
-  "faviconUrl": "https://openox.ai/assets/services/secure.chase.com/favicon.png"
+  "faviconUrl": "https://openox.ai/assets/services/secure.chase.com/favicon.png",
+  "auth": [
+    {
+      "type": "password"
+    }
+  ]
 }

@@ -61,12 +61,12 @@ function plan(messages: Message[]): { scenario: Scenario; turn: number } {
         ? [{ kind: "tool", name: "execute", args: { purpose: "Run Mock scenario", source } }]
         : [say("(mock) Execution finished."), stop] } };
     }
-    const background = /^background(?: (\d+))?\n/.exec(request);
+    const background = /^background(?: ([^\n]+))?\n/.exec(request);
     if (background) {
       const source = request.slice(background[0].length);
-      const delay: Record<string, number> = background[1] ? { delayMs: Number(background[1]) } : {};
+      const schedule = background[1]?.trim() || "0s";
       return { turn, scenario: { name: "background", respond: context => context.turn === 0
-        ? [{ kind: "tool", name: "execute", args: { purpose: "Run Mock background scenario", source, background: true, ...delay } }]
+        ? [{ kind: "tool", name: "execute", args: { purpose: "Run Mock background scenario", source, schedule } }]
         : [say("(mock) Background execution scheduled."), stop] } };
     }
     if (request.startsWith("reply\n")) return { turn, scenario: { name: "reply", respond: () => [say(request.slice("reply\n".length)), stop] } };

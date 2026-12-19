@@ -38,6 +38,28 @@ const cartMoney = (unitAmount, currency) => ({
     display: null,
 });
 window.ox.install(({ action }) => {
+    action("listDeals", { async invoke(args) {
+      if (location.pathname !== "/offers") throw new Error("Open the DoorDash Deals page before reading offers");
+      const deadline = Date.now() + 15000;
+      while (!document.querySelector('[id^="store-info-"]')) {
+        if (Date.now() > deadline) throw new Error("Deals cards did not become ready; no absence inferred");
+        await new Promise(resolve => setTimeout(resolve, 250));
+      }
+      const items = [], seen = new Set();
+      for (const card of document.querySelectorAll('[id^="store-info-"]')) {
+        const link = card.closest('a');
+        const lines = card.innerText.split('\n').map(x=>x.trim()).filter(Boolean);
+        if (!link || !lines.length || seen.has(link.href)) continue;
+        seen.add(link.href);
+        items.push({kind:'store',name:lines[0],details:lines.slice(1).join(' | '),url:link.href});
+      }
+      for (const banner of document.querySelectorAll('[data-testid="homepage-banner-link"]')) {
+        const lines = banner.innerText.split('\n').map(x=>x.trim()).filter(Boolean);
+        if (lines.length && banner.href) items.push({kind:'promotion',name:lines[0],details:lines.slice(1).join(' | '),url:banner.href});
+      }
+      return {items:items.slice(0,args.limit ?? 25),nextCursor:null,limitations:['Visible loaded Deals page snapshot only; not exhaustive.','Coupon wallet and full offer eligibility, caps, expiry, and checkout application are not verified.']};
+    }});
+
     const graphql = async (operationName, query, variables = {}) => {
         const response = await retryFetch(`${ORIGIN}/graphql/${operationName}?operation=${encodeURIComponent(operationName)}`, {
             method: "POST",
@@ -409,15 +431,12 @@ window.ox.install(({ action }) => {
             return null;
         } });
     action('listSessions', { async invoke() {
-            const r = await fetch(ORIGIN + '/unified-gateway/notification_preferences/v1/doordash/consumer', { credentials: 'include', cache: 'no-store', headers: { Accept: 'application/json' } });
-            if (r.status === 401)
-                return [];
-            if (!r.ok || r.redirected)
-                throw Error('DoorDash account HTTP ' + r.status);
-            const j = await r.json();
-            if (!j?.consumer_id)
-                throw Error('DoorDash current consumer identity unavailable');
-            return [{ id: String(j.consumer_id), label: String(j.consumer_id), url: ORIGIN + '/' }];
+            const data = await graphql('oxCurrentConsumer', 'query oxCurrentConsumer { consumer { id firstName lastName isGuest } }');
+            const consumer = data?.consumer;
+            if (consumer?.isGuest === true) return [];
+            if (!consumer?.id || consumer.isGuest !== false) throw Error('DoorDash current consumer identity unavailable');
+            const label = [consumer.firstName, consumer.lastName].map(clean).filter(Boolean).join(' ') || String(consumer.id);
+            return [{ id: String(consumer.id), label, url: ORIGIN + '/home' }];
         } });
     action("getStore", {
         async invoke({ storeId } = {}) {
@@ -558,6 +577,47 @@ window.ox.install(({ action }) => {
             }
             if (!seen.size) throw new Error("DoorDash public directory did not expose store cards; unavailable or unsupported page");
             return { items: items.slice(0, limit), locationContext, locationApplied: false, sourceUrl, complete: false, nextCursor: null, limitations: ["Name filter over the returned public directory only, not marketplace-wide search", "Website-selected locality is not the user location; no address was applied", "No verified directory continuation; fees and ETAs are not checkout quotes", ...(items.length > limit ? ["Output item limit reached"] : [])] };
+        }
+    });
+    action("searchNearbyStores", {
+        async invoke({ query, limit = 20 }) {
+            const q = clean(query);
+            if (!q) throw new Error("query is required");
+            const max = Math.max(1, Math.min(50, Number(limit) || 20));
+            const sourceUrl = ORIGIN + "/search/store/" + encodeURIComponent(q) + "/";
+            const response = await retryFetch(sourceUrl, { credentials: "include" });
+            if (!response.ok) throw new Error("DoorDash search unavailable: HTTP " + response.status);
+            const doc = new DOMParser().parseFromString(await response.text(), "text/html");
+            const deliveryAddress = clean(doc.querySelector('[data-testid="addressTextButton"]')?.textContent) || null;
+            const byId = new Map();
+            for (const link of doc.querySelectorAll('a[href*="/store/"]')) {
+                const url = new URL(link.getAttribute("href"), ORIGIN);
+                const id = url.pathname.match(/\/store\/(?:[^/]*-)?(\d+)\/?$/)?.[1];
+                const name = clean(link.querySelector('[data-telemetry-id="store.name"]')?.textContent);
+                if (!id || !name) continue;
+                const copy = link.cloneNode(true);
+                copy.querySelectorAll("style,svg,script").forEach(x => x.remove());
+                const parts = [...copy.querySelectorAll("span,div")].filter(el => !el.children.length).map(el => clean(el.textContent)).filter(t => t && t !== "Icon Loading" && t !== "•");
+                const entry = byId.get(id) ?? { storeId: id, name, url: ORIGIN + "/store/" + id + "/", sponsored: false, parts: [] };
+                if (parts.includes("Sponsored")) entry.sponsored = true;
+                if (parts.length > entry.parts.length) entry.parts = parts;
+                byId.set(id, entry);
+            }
+            const items = [...byId.values()].map(e => {
+                const parts = e.parts.filter(t => t !== e.name && t !== "Sponsored");
+                const rating = parts.find(t => /^\d(\.\d)?$/.test(t));
+                const deliveryFee = parts.find(t => /delivery fee/i.test(t)) ?? null;
+                const offers = parts.filter(t => /off|free|deal|\$\d+ off/i.test(t) && t !== deliveryFee);
+                return { storeId: e.storeId, name: e.name, url: e.url,
+                    rating: rating ? Number(rating) : null,
+                    ratingCount: parts.find(t => /^\(.+\)$/.test(t))?.slice(1, -1) ?? null,
+                    distance: parts.find(t => /^[\d.]+ mi$/.test(t)) ?? null,
+                    eta: parts.find(t => /^\d+(-\d+)? min$/.test(t)) ?? null,
+                    deliveryFee, offers, sponsored: e.sponsored, summary: parts.join(" · ") };
+            });
+            if (!items.length && !/no results|couldn.t find/i.test(doc.body?.textContent ?? "")) throw new Error("DoorDash search page did not expose store results; it may require sign-in or changed layout");
+            return { query: q, deliveryAddress, sourceUrl, items: items.slice(0, max), complete: false,
+                limitations: ["First page of DoorDash search results for the account's selected address", "Fees and ETAs are not checkout quotes", ...(items.length > max ? ["Output item limit reached"] : [])] };
         }
     });
     action("getRestaurantMenu", {

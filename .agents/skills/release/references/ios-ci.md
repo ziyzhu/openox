@@ -2,13 +2,13 @@
 
 ## Prepare and upload
 
-- On the first CI attempt for a push to `main` that changes iOS inputs, [CI](../../../../.github/workflows/ci.yml) calls [iOS Prepare](../../../../.github/workflows/ios-prepare.yml) alongside validation. CI owns the path filter; bundled agent skills count as shipped content.
-- After checks, both native builds, and preparation pass, CI calls [iOS Upload](../../../../.github/workflows/ios-release.yml) with the build number and immutable artifact ID. Only the IPA crosses jobs. Upload verifies its build number, bundle ID, and signature.
-- Main CI and manual dispatch share the `ios-upload` concurrency group to serialize build-number selection through upload. Reusable upload calls use a run-specific group to avoid blocking their caller. Manual `dry-run` and `upload` prepare their own IPA. Use `dry-run` for workflow verification; do not upload just to test the workflow.
+- [iOS Upload](../../../../.github/workflows/ios-release.yml) runs whenever a [CI](../../../../.github/workflows/ci.yml) run on `main` completes. It takes the newest commit whose push CI passed, compares it with the newest `ios-build-*` tag and continues only when iOS inputs in `.github/ci.json` changed; bundled agent skills count as shipped content.
+- It then calls [iOS Prepare](../../../../.github/workflows/ios-prepare.yml) and uploads with the build number and immutable artifact ID. Only the IPA crosses jobs. Upload verifies its build number, bundle ID, and signature. An upload failure fails iOS Upload, not CI.
+- Every run shares the `ios-upload` concurrency group to serialize build-number selection through upload; GitHub keeps one pending run, so pushes that land during an upload are covered by the newest one. Manual `dry-run` and `upload` prepare their own IPA. Use `dry-run` for workflow verification; do not upload just to test the workflow.
 
 ## TestFlight
 
-CI assigns the uploaded build to `gamma` and does not submit Beta App Review. If App Store Connect marks an external build **Ready to Submit**, submit it manually from **TestFlight → gamma**. A build waiting for review is already submitted. Internal testers do not need Beta App Review.
+Internal testers in `beta` get every build automatically, with no review. CI adds each uploaded build to the external `gamma` group and submits it for Beta App Review. Apple allows one build per version in review at a time and closes a version for beta review once it is released; in either case CI only adds the new build to `gamma` with a notice, and the next push submits. To submit a specific build sooner, run `asc builds add-groups --build-id <id> --group gamma --submit --confirm`.
 
 ## Signing and credentials
 

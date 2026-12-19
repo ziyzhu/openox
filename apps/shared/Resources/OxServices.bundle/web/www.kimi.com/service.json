@@ -1,5 +1,6 @@
 {
   "domain": "www.kimi.com",
+  "auth": [{"type": "password"}],
   "name": "Kimi",
   "description": "Chat with Kimi, search and open saved conversations, read rendered messages, list model choices, and read basic account information. Rich image and file metadata is preserved when the website exposes it.",
   "baseUrl": "https://www.kimi.com/",

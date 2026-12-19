@@ -1,5 +1,6 @@
 import Foundation
 import QuartzCore
+import os
 
 @MainActor
 final class ConversationAssistantStream {
@@ -118,7 +119,9 @@ final class ConversationAssistantStream {
 
     private func onFrame(at timestamp: CFTimeInterval) {
         guard let checkpoint = output.nextFrame(at: timestamp) else { return }
+        let state = Signpost.poi.beginInterval("Stream frame")
         apply(checkpoint)
+        Signpost.poi.endInterval("Stream frame", state)
     }
 
     private func finalizeHidden() {
