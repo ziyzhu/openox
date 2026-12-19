@@ -218,6 +218,9 @@ progress is held in memory for up to one second before storage publication.
 Pi Durable 1.8.0 upgrades SQLite schema 2 to 3, storing task kinds, request IDs
 and document kinds/keys as plain text instead of JSON string literals; earlier
 runtimes reject the upgraded database, so downgrade needs a predecessor snapshot.
+Pi Durable 1.10.0 keeps SQLite schema 3 but migrates `pi.live` to version 4
+(retry backoffs gain `from`) and `pi.tool` tasks to version 5 (nested `namespace`
+and checkpoint `tool`); 1.8.0 runtimes cannot read or resume them.
 `ox_conversation_search` is an Ox-owned FTS5 table (trigram, `detail=none`) in
 the same `state.sqlite`, created on first Profile open by a build that has it and
 holding one row per entry with message text, capped at 32 KiB. It is derived from
