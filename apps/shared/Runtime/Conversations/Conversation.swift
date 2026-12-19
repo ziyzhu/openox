@@ -702,13 +702,7 @@ final class Conversation: Identifiable {
     var queuedMessages: [QueuedMessage] { submissions.queuedMessages }
 
     func anchor(forSubmissionID submissionID: UUID) -> SubmissionAnchor? {
-        if let blockID = document.firstBlockID(forSubmissionID: submissionID) {
-            return .turn(blockID: blockID, submissionID: submissionID)
-        }
-        if queuedMessages.contains(where: { $0.id == submissionID }) {
-            return .queued(submissionID)
-        }
-        return nil
+        document.firstBlockID(forSubmissionID: submissionID).map { .turn(blockID: $0, submissionID: submissionID) }
     }
 
     private enum RunPhase: Equatable {

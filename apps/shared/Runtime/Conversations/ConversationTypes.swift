@@ -414,12 +414,10 @@ extension Conversation {
     }
 
     enum SubmissionAnchor: Equatable {
-        case queued(UUID)
         case turn(blockID: UUID, submissionID: UUID?)
 
         var id: UUID {
             switch self {
-            case .queued(let id): id
             case .turn(let blockID, _): blockID
             }
         }
