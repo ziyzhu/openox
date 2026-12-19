@@ -222,11 +222,10 @@ nonisolated struct FollowIntent: Equatable, Identifiable, Sendable {
             throw RuntimeError.bridge("ox.user.follow: provide at most 2 intents")
         }
         let intents = try entries.map { entry -> Self in
-            guard let fields = entry.objectValue,
-                  let kind = fields["kind"]?.stringValue else {
-                throw RuntimeError.bridge("ox.user.follow: each intent needs a kind")
+            guard let fields = entry.objectValue else {
+                throw RuntimeError.bridge("ox.user.follow: each intent must be an object")
             }
-            switch kind {
+            switch fields["kind"]?.stringValue ?? "send" {
             case "send":
                 let label = fields["label"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                 let message = fields["message"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""

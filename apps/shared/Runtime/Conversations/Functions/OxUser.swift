@@ -26,7 +26,7 @@ nonisolated enum OxUser {
                                             "label": .object(["type": .string("string"), "maxLength": .int(80)]),
                                             "message": .object(["type": .string("string"), "maxLength": .int(1_000)]),
                                         ]),
-                                        "required": .array(["kind", "label", "message"].map(JSONValue.string)),
+                                        "required": .array(["label", "message"].map(JSONValue.string)),
                                         "additionalProperties": .bool(false),
                                     ]),
                                 ]),

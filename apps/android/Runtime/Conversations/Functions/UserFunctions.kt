@@ -62,8 +62,8 @@ internal class UserFunctions(
         val entries = value as? JsonArray
         if (entries == null || entries.size > 2) throw OxFunctionError("invalid_arguments", "ox.user.follow: provide at most 2 intents")
         val intents = entries.map { entry ->
-            val fields = entry as? JsonObject ?: throw OxFunctionError("invalid_arguments", "ox.user.follow: each intent needs a kind")
-            if (fields.text("kind") != "send") throw OxFunctionError("invalid_arguments", "ox.user.follow: unsupported intent kind")
+            val fields = entry as? JsonObject ?: throw OxFunctionError("invalid_arguments", "ox.user.follow: each intent must be an object")
+            if ((fields.text("kind") ?: "send") != "send") throw OxFunctionError("invalid_arguments", "ox.user.follow: unsupported intent kind")
             val label = fields.text("label")?.trim().orEmpty()
             val message = fields.text("message")?.trim().orEmpty()
             if (label.isEmpty() || label.length > MAX_LABEL || message.isEmpty() || message.length > MAX_MESSAGE) {
