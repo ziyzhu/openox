@@ -7,19 +7,25 @@ import type { AgentSocket } from "./agent-serve.ts";
 
 export type BridgeTarget = { id: string; context: AgentContext; tools: AgentTool[]; host: () => AgentSocket | undefined; recordLayout: (layout: AgentContextLayout) => void };
 type Outcome = "ok" | "error" | "unavailable" | "cancelled" | "lost";
+type Timer = ReturnType<typeof setTimeout>;
+type Link =
+  | { kind: "waiting"; expires: Timer }
+  | { kind: "sent"; socket: AgentSocket }
+  | { kind: "detached"; socket: AgentSocket; expires: Timer };
 type ToolCall = {
-  socket: AgentSocket;
+  link: Link;
+  request: string;
   conversationId: string;
   toolCallId: string;
   name: string;
   started: number;
   write: (record: Record<string, unknown>) => void;
   close: () => void;
-  detached?: ReturnType<typeof setTimeout>;
 };
 
 const KEEPALIVE_MS = 15000;
 const DETACHED_GRACE_MS = 600000;
+const WAITING_GRACE_MS = 120000;
 const encoder = new TextEncoder();
 const unavailable: AgentToolCallResult = { content: [{ type: "text", text: OX_UNAVAILABLE }], isError: true };
 const lost: AgentToolCallResult = {
@@ -59,7 +65,7 @@ export class ToolBridge {
       agentLog("tool.unmatched_response", { connection: socket.data.id });
       return;
     }
-    if (call.socket !== socket) agentLog("tool.reattached_response", { connection: socket.data.id, conversation: call.conversationId, name: call.name });
+    if (call.link.kind !== "sent" || call.link.socket !== socket) agentLog("tool.reattached_response", { connection: socket.data.id, conversation: call.conversationId, name: call.name });
     const error = message.error as { message?: unknown } | undefined;
     if (error) this.finish(id, { content: [{ type: "text", text: String(error.message ?? "Tool call failed") }], isError: true }, "error");
     else if (!Value.Check(AgentSchemas, AgentSchemas.AgentToolCallResult, message.result)) {
@@ -80,7 +86,14 @@ export class ToolBridge {
 
   reconcile(conversationId: string, socket: AgentSocket, running: string[]): void {
     this.reports.set(conversationId, { socket, at: performance.now(), running: new Set(running) });
-    for (const [id, call] of this.calls) if (call.detached) this.dropIfLost(id, call);
+    for (const [id, call] of this.calls) if (call.link.kind === "detached") this.dropIfLost(id, call, call.link.socket);
+  }
+
+  attached(conversationId: string, socket: AgentSocket): void {
+    for (const call of this.calls.values()) {
+      if (call.conversationId !== conversationId || call.link.kind !== "waiting" || !this.dispatch(call, socket)) continue;
+      agentLog("tool.resumed", { connection: socket.data.id, conversation: conversationId, name: call.name, waitedMs: Math.round(performance.now() - call.started) });
+    }
   }
 
   forget(conversationId: string): void {
@@ -89,17 +102,24 @@ export class ToolBridge {
 
   socketClosed(socket: AgentSocket): void {
     for (const [id, call] of this.calls) {
-      if (call.socket !== socket || call.detached || this.dropIfLost(id, call)) continue;
-      call.detached = setTimeout(() => this.finish(id, unavailable, "unavailable"), DETACHED_GRACE_MS);
+      if (call.link.kind !== "sent" || call.link.socket !== socket || this.dropIfLost(id, call, socket)) continue;
+      call.link = { kind: "detached", socket, expires: setTimeout(() => this.finish(id, unavailable, "unavailable"), DETACHED_GRACE_MS) };
       agentLog("tool.detached", { connection: socket.data.id, conversation: call.conversationId, name: call.name, graceMs: DETACHED_GRACE_MS });
     }
   }
 
-  private dropIfLost(id: string, call: ToolCall): boolean {
+  private dropIfLost(id: string, call: ToolCall, socket: AgentSocket): boolean {
     const report = this.reports.get(call.conversationId);
-    if (!report || report.socket === call.socket || report.at < call.started || report.running.has(id)) return false;
-    agentLog("tool.lost", { connection: call.socket.data.id, conversation: call.conversationId, name: call.name });
+    if (!report || report.socket === socket || report.at < call.started || report.running.has(id)) return false;
+    agentLog("tool.lost", { connection: socket.data.id, conversation: call.conversationId, name: call.name });
     this.finish(id, lost, "lost");
+    return true;
+  }
+
+  private dispatch(call: ToolCall, socket: AgentSocket): boolean {
+    if (call.link.kind !== "waiting" || socket.readyState !== WebSocket.OPEN || socket.send(call.request) === 0) return false;
+    clearTimeout(call.link.expires);
+    call.link = { kind: "sent", socket };
     return true;
   }
 
@@ -125,11 +145,6 @@ export class ToolBridge {
   }
 
   private call(target: BridgeTarget, toolCallId: string, name: string, args: unknown, signal: AbortSignal): Response {
-    const socket = target.host();
-    if (!socket) {
-      agentLog("tool.call", { conversation: target.id, name, durationMs: 0, outcome: "unavailable" });
-      return new Response(`${JSON.stringify({ type: "result", ...unavailable })}\n`);
-    }
     const id = `tool-${randomUUID()}`;
     const started = performance.now();
     let controller!: ReadableStreamDefaultController<Uint8Array>;
@@ -148,9 +163,15 @@ export class ToolBridge {
       clearInterval(keepalive);
       try { controller.close(); } catch {}
     };
-    this.calls.set(id, { socket, conversationId: target.id, toolCallId, name, started, write, close });
+    const call: ToolCall = {
+      link: { kind: "waiting", expires: setTimeout(() => this.finish(id, unavailable, "unavailable"), WAITING_GRACE_MS) },
+      request: JSON.stringify({ jsonrpc: "2.0", id, method: "tools.call", params: { id: target.id, toolCallId, name, args } }),
+      conversationId: target.id, toolCallId, name, started, write, close,
+    };
+    this.calls.set(id, call);
     signal.addEventListener("abort", () => this.finish(id, undefined, "cancelled"), { once: true });
-    socket.send(JSON.stringify({ jsonrpc: "2.0", id, method: "tools.call", params: { id: target.id, toolCallId, name, args } }));
+    const socket = target.host();
+    if (!socket || !this.dispatch(call, socket)) agentLog("tool.waiting", { conversation: target.id, name, graceMs: WAITING_GRACE_MS });
     return new Response(stream, { headers: { "content-type": "application/x-ndjson" } });
   }
 
@@ -158,7 +179,7 @@ export class ToolBridge {
     const call = this.calls.get(id);
     if (!call) return;
     this.calls.delete(id);
-    clearTimeout(call.detached);
+    if (call.link.kind !== "sent") clearTimeout(call.link.expires);
     if (result) call.write({ type: "result", ...result });
     call.close();
     agentLog("tool.call", {
