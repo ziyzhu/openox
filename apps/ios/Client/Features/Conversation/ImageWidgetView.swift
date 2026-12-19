@@ -42,6 +42,8 @@ struct ImageWidgetView: View {
             .fullScreenCover(item: $preview) { preview in
                 FileScreen(onDismiss: { self.preview = nil }, dismissIdentifier: A11yID.ConversationControls.Message.imageClose) { _ in
                     ZoomableImageView(image: preview.image)
+                } actions: {
+                    ImageShareButton(source: image.source, image: preview.image, scope: scope)
                 }
             }
     }
@@ -138,6 +140,41 @@ struct ImageWidgetView: View {
             state = .failed
             Log.ui.error("ImageWidgetView.load failed source=\(image.source.artifact == nil ? "remote" : "file")", error: error)
         }
+    }
+}
+
+private struct ImageShareButton: View {
+    let source: WidgetMediaSource
+    let image: UIImage
+    let scope: ProfileScope?
+
+    @ScaledMetric(relativeTo: .title3) private var size: CGFloat = 44
+
+    var body: some View {
+        share
+            .buttonStyle(.plain)
+            .glassEffect(.regular.interactive(), in: Circle())
+            .accessibilityLabel("Share image")
+            .accessibilityIdentifier(A11yID.ConversationControls.Message.imageShare)
+    }
+
+    @ViewBuilder
+    private var share: some View {
+        switch source {
+        case let .artifact(file):
+            FileShareButton(file: file, scope: scope) { label }
+        case .remote:
+            let item = Image(uiImage: image)
+            ShareLink(item: item, preview: SharePreview("Image", image: item)) { label }
+        }
+    }
+
+    private var label: some View {
+        Image(systemName: "square.and.arrow.up")
+            .font(.system(.title3, weight: .semibold))
+            .foregroundStyle(Theme.Colors.onSurface)
+            .frame(width: size, height: size)
+            .contentShape(Circle())
     }
 }
 

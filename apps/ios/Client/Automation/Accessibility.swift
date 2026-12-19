@@ -302,6 +302,7 @@ nonisolated enum A11yID {
             static let videoPlay = "conversation.message.video.play"
             static let imageOpen = "conversation.message.image.open"
             static let imageClose = "conversation.message.image.close"
+            static let imageShare = "conversation.message.image.share"
             static let diagramClose = "conversation.message.diagram.close"
             static let diagramCopy = "conversation.message.diagram.copy"
             static let imageRetry = "conversation.message.image.retry"
