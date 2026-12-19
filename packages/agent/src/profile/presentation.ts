@@ -184,8 +184,10 @@ async function storedTurns(tx: Tx, conversationID: ConversationId, wanted: Set<s
   const turns = new Map<string, JsonValue>();
   let latest: number | null = null;
   let cursor: Cursor | undefined;
+  let size = wanted.size ? 2 : 1;
   do {
-    const page = await tx.scanEntries({ conversationId: conversationID }, wanted.size ? 16 : 1, cursor);
+    const page = await tx.scanEntries({ conversationId: conversationID }, size, cursor);
+    size = 16;
     latest ??= page.items[0]?.id ?? null;
     for (const entry of page.items) {
       const turn = presentedTurn(entry);
