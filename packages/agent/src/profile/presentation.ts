@@ -246,7 +246,7 @@ export class ApplicationPresentation {
     ]);
     const at = await lastMessageAt(metadata?.fields);
     const item = { reference: state.reference, presentation: state.presentation, favorite: state.favorite, unread: state.unread,
-      agent: { model: state.agent?.model, thinkingLevel: state.agent?.thinkingLevel }, metadata: metadata?.fields ?? {}, lastMessageAt: at };
+      agent: { model: state.agent?.model, thinkingLevel: state.agent?.thinkingLevel }, metadata: metadata?.fields ?? {}, lastMessageAt: at, latestEntryID: state.latestEntryID };
     return { item, favorite: state.favorite, visible: state.presentation?.visible === true };
   }
   private async agentChange(tx: Tx, id: ConversationId, change: ApplicationAgentChange, requireIdle: boolean) {

@@ -99,7 +99,7 @@ export class OxConversations {
       this.harness.snapshot(AgentDoc, conversation.id, context),
     ]);
     return { reference: this.reference(conversation.id), record, presentation,
-      favorite: favorite?.favorite ?? false, readState: readState ?? { lastReadEntryID: null }, agent,
+      favorite: favorite?.favorite ?? false, readState: readState ?? { lastReadEntryID: null }, agent, latestEntryID: newest ?? null,
       unread: newest !== undefined && (readState?.lastReadEntryID ?? -1) < newest };
   }
 
