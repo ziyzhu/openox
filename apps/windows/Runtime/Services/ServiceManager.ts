@@ -359,7 +359,7 @@ export class Services {
     const accounts = (await this.vault.serviceSecrets(owner, destination)).filter(item => item.type === "account");
     const fields = await Promise.all(accounts.map(async item => ({ key: item.key, values: await this.vault.secretFields(item.key) })));
     const existing = fields.find(item => item.values.username === username);
-    const consumer = service + ":login";
+    const consumer = owner + ":login";
     if (existing?.values.password === password) {
       await this.vault.setSecretAccess(existing.key, consumer, "allow");
       Log.service.info(`Service.login remember skipped domain=${service} reason=unchanged`);
