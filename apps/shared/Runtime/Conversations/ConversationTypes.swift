@@ -386,13 +386,6 @@ extension Conversation {
         let text: String
         let attachments: [FileItem]
         let skillInvocation: UserSkillInvocation?
-        var delivery = Delivery.queued
-        var canEdit = false
-
-        enum Delivery {
-            case queued
-            case steering
-        }
 
         enum Withdrawal {
             case withdrawn(text: String, attachments: [FileItem])
@@ -414,10 +407,12 @@ extension Conversation {
 
     enum SubmissionAnchor: Equatable {
         case turn(blockID: UUID, submissionID: UUID?)
+        case queued(submissionID: UUID)
 
         var id: UUID {
             switch self {
             case .turn(let blockID, _): blockID
+            case .queued(let submissionID): submissionID
             }
         }
     }

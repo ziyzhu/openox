@@ -45,7 +45,6 @@ struct ConversationPage: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.requestReview) private var requestReview
     @State private var latestSubmissionID: UUID?
-    @State private var waitingSubmissionIDs: [UUID] = []
     @State private var sendHandoff = ConversationSendHandoff.idle
     @State private var composerInputFrame = CGRect.zero
     @State private var sendTranscriptTail: CGFloat = 0
@@ -809,6 +808,10 @@ struct ConversationPage: View {
         latestSubmissionID.flatMap { conversation.anchor(forSubmissionID: $0) }
     }
 
+    private var holdsQueuedTurn: Bool {
+        if case .queued = submissionAnchor { true } else { false }
+    }
+
     private var anchoredTurnID: TurnID? {
         submissionAnchor?.id
     }
@@ -988,12 +991,16 @@ struct ConversationPage: View {
             if case .responseFooter(_, .streaming) = $0.kind { return true }
             return false
         }) {
-            ActivityBubble()
-                .id("__activity")
-                .transition(.opacity)
-                .padding(.top, ConversationTranscriptMetrics.blockSpacing)
-                .padding(.horizontal, 4)
+            activityBubble
         }
+    }
+
+    private var activityBubble: some View {
+        ActivityBubble()
+            .id("__activity")
+            .transition(.opacity)
+            .padding(.top, ConversationTranscriptMetrics.blockSpacing)
+            .padding(.horizontal, 4)
     }
 
     @ViewBuilder
@@ -1056,21 +1063,23 @@ struct ConversationPage: View {
     }
 
     @ViewBuilder
-    private func queuedRow(_ queued: Conversation.QueuedMessage) -> some View {
-        QueuedBubble(
+    private func queuedRow(_ queued: Conversation.QueuedMessage, identified: Bool = true) -> some View {
+        let row = QueuedBubble(
             message: queued,
-            showsControls: sendHandoff.submissionID != queued.id,
             onOpenAttachment: { openAttachment($0) },
-            onOpenSkill: { openSkill($0) },
-            onEdit: { editQueued() }
-        ) { conversation.cancelQueued(queued.id) }
-            .transition(.opacity)
+            onOpenSkill: { openSkill($0) }
+        )
             .padding(.top, ConversationTranscriptMetrics.blockSpacing)
-            .id(queued.id)
+
+        if identified {
+            row.id(queued.id)
+        } else {
+            row
+        }
     }
 
-    private var queuedRows: some View {
-        ForEach(conversation.queuedMessages) { queued in
+    private func queuedRows(_ queued: ArraySlice<Conversation.QueuedMessage>) -> some View {
+        ForEach(queued) { queued in
             queuedRow(queued)
         }
     }
@@ -1169,15 +1178,15 @@ struct ConversationPage: View {
             .onChange(of: conversation.isBusy) { _, busy in
                 logTranscriptWindow(reason: busy ? "busy" : "settled", total: totalBlockCount)
             }
-            .onChange(of: conversation.queuedMessages.map(\.id)) { _, _ in
-                holdForPostedSubmission()
-            }
             .onChange(of: latestSubmissionID) { _, new in
                 guard new != nil else { return }
                 transcriptWindow.reconcile(conversation.blockOrdinals)
             }
             .onChange(of: submissionAnchor) { old, new in
-                guard old != new, let new else { return }
+                guard old != new, let new else {
+                    if new == nil { scroller.endTurnHold() }
+                    return
+                }
                 transcriptWindow.anchor(
                     on: new.id,
                     in: sourceBlockIDs,
@@ -1227,7 +1236,6 @@ struct ConversationPage: View {
     private func openTranscriptAtBottom(total: Int) {
         releaseAnchorFloor(reason: "open")
         hasOpenedTranscript = true
-        waitingSubmissionIDs.removeAll()
         anchorSubmission(nil)
         transcriptWindow.open(conversation.blockOrdinals)
         let range = transcriptWindow.range(in: conversation.blockOrdinals)
@@ -1253,17 +1261,23 @@ struct ConversationPage: View {
                 )
             }
             earlierWindowBoundary
+            let queued = conversation.queuedMessages
             let anchorIndex = renderedBlocks.firstIndex { $0.id == anchoredTurnID }
-            let hasAnchor = latestSubmissionID != nil && anchorIndex != nil
+            let queuedAnchorIndex = queued.firstIndex { $0.id == anchoredTurnID }
+            let hasAnchor = latestSubmissionID != nil && (anchorIndex != nil || queuedAnchorIndex != nil)
             VStack(spacing: 0) {
-                ForEach(Array(renderedBlocks.prefix(hasAnchor ? anchorIndex ?? renderedBlocks.count : renderedBlocks.count))) { block in
-                    blockRow(block, latestCanvasBlockIDs: latestCanvasBlockIDs, recordsTail: !hasAnchor && block.id == renderedBlocks.last?.id)
+                ForEach(Array(renderedBlocks.prefix(anchorIndex ?? renderedBlocks.count))) { block in
+                    blockRow(block, latestCanvasBlockIDs: latestCanvasBlockIDs, recordsTail: anchorIndex == nil && block.id == renderedBlocks.last?.id)
                 }
                 if !hasAnchor {
                     activityRow(blocks: renderedBlocks)
                     turnEndingRow
                     followIntentRows
-                    queuedRows
+                } else if queuedAnchorIndex != nil {
+                    turnEndingRow
+                }
+                if anchorIndex == nil {
+                    queuedRows(queued.prefix(queuedAnchorIndex ?? queued.count))
                 }
             }
             .scrollTargetLayout()
@@ -1289,11 +1303,16 @@ struct ConversationPage: View {
                         activityRow(blocks: renderedBlocks)
                         turnEndingRow
                         followIntentRows
-                        queuedRows
+                        queuedRows(queued[...])
+                    } else if let queuedAnchorIndex {
+                        queuedRow(queued[queuedAnchorIndex], identified: false)
+                        if sendHandoff == .idle, !conversation.activity.isAwaitingUser { activityBubble }
+                        queuedRows(queued.dropFirst(queuedAnchorIndex + 1))
                     }
                 }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { old, new in
                     viewportLayout.anchorContentHeight = new
+                    if !holdsQueuedTurn, viewportLayout.anchorSlack <= 0 { scroller.endTurnHold() }
                     guard new < old, viewportLayout.holdAnchorFloor(old) else { return }
                     Log.ui.info("ConversationUX.floor conversation=\(conversation.id) phase=hold anchorContent=\(Int(old))->\(Int(new)) floor=\(Int(viewportLayout.anchorFloor)) contentFloor=\(Int(viewportLayout.contentFloorHeight))")
                 }
@@ -1393,7 +1412,7 @@ struct ConversationPage: View {
         } completion: {
             guard case .animating(let id) = sendHandoff, id == submissionID else { return }
             sendHandoff = .idle
-            scroller.endSendHandoff()
+            scroller.endSendHandoff(holdsTurn: holdsQueuedTurn)
             Log.ui.info("ConversationUX.sendHandoff conversation=\(conversation.id) phase=settled submission=\(submissionID)")
         }
         if anyInputFocused { prepareComposerSubmission() }
@@ -1461,7 +1480,7 @@ struct ConversationPage: View {
             onSend: { send() },
             onStop: {
                 Log.ui.info("ConversationPage.stop conversation=\(conversation.id) queued=\(conversation.queuedMessages.count)")
-                editQueued(stopping: true)
+                stopAndRestoreQueued()
             },
             onSpeechBegin: beginSpeech,
             onInputFrameChange: { composerInputFrame = $0 }
@@ -1736,11 +1755,7 @@ struct ConversationPage: View {
     }
 
     private func holdForSend(_ receipt: Conversation.SubmissionReceipt, start: ConversationSendHandoff.Start? = nil) {
-        guard receipt.disposition == .posted else {
-            waitingSubmissionIDs.append(receipt.id)
-            Log.ui.info("ConversationUX.sendHandoff conversation=\(conversation.id) phase=waiting submission=\(receipt.id) disposition=\(receipt.disposition.rawValue)")
-            return
-        }
+        Log.ui.info("ConversationUX.sendHandoff conversation=\(conversation.id) phase=hold submission=\(receipt.id) disposition=\(receipt.disposition.rawValue)")
         releaseAnchorFloor(reason: "send")
         sendTranscriptTail = viewportLayout.transcriptTail
         latestSubmissionID = receipt.id
@@ -1748,15 +1763,6 @@ struct ConversationPage: View {
         let start = start ?? (sendTranscriptTail <= origin.y ? .composer : .history)
         sendHandoff = .waitingForAnchor(.init(submissionID: receipt.id, origin: origin, start: start))
         scroller.holdForSend(receipt.id)
-    }
-
-    private func holdForPostedSubmission() {
-        let queuedIDs = Set(conversation.queuedMessages.map(\.id))
-        let posted = waitingSubmissionIDs.last { conversation.anchor(forSubmissionID: $0) != nil }
-        waitingSubmissionIDs.removeAll { !queuedIDs.contains($0) }
-        guard let posted else { return }
-        Log.ui.info("ConversationUX.sendHandoff conversation=\(conversation.id) phase=posted submission=\(posted)")
-        holdForSend(.init(id: posted, disposition: .posted), start: .history)
     }
 
     private func submitSkill(_ skill: Skill, argument: String) {
@@ -1782,20 +1788,16 @@ struct ConversationPage: View {
         }
     }
 
-    private func editQueued(stopping: Bool = false) {
-        Log.ui.info("ConversationPage.editQueued conversation=\(conversation.id) queued=\(conversation.queuedMessages.count) stopping=\(stopping)")
+    private func stopAndRestoreQueued() {
         Task {
-            switch await conversation.withdrawQueued(stopping: stopping) {
+            switch await conversation.withdrawQueued(stopping: true) {
             case .withdrawn(let text, let attachments):
-                cancelEditing(reason: "editQueued", keepFocus: false)
+                Log.ui.info("ConversationPage.restoreQueued conversation=\(conversation.id) chars=\(text.count) attachments=\(attachments.count)")
+                cancelEditing(reason: "restoreQueued", keepFocus: false)
                 composer.restore(text: text, attachments: attachments)
                 composerFocused = true
-            case .delivered where stopping, .unavailable where stopping:
+            case .delivered, .unavailable:
                 break
-            case .delivered:
-                toast = Toast(message: String(localized: "Ox already read your queued messages.", comment: "Shown when the user tries to edit messages sent while the agent was working, but the agent has already read them."))
-            case .unavailable:
-                toast = Toast(message: String(localized: "Queued messages can’t be edited right now.", comment: "Shown when messages sent while the agent was working could not be taken back for editing."), role: .error)
             }
         }
     }
