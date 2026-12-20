@@ -3,12 +3,12 @@ import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
 import { cp, mkdir, mkdtemp, readFile, readdir, rename, rm, lstat, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { tmpdir } from "node:os";
 import { pipeline } from "node:stream/promises";
 import { parseArgs, promisify } from "node:util";
 import { downloadArtifact, initializeProxy } from "@electron/get";
-import extract from "extract-zip";
+import yauzl from "yauzl";
 import yazl from "yazl";
 import { buildWindows, output } from "./build.ts";
 import appPackage from "../package.json" with { type: "json" };
@@ -59,13 +59,35 @@ async function buildInstaller(product: string, scratch: string) {
   console.log(setup);
 }
 
+async function extract(archive: string, folder: string) {
+  const zip = await promisify<string, yauzl.Options, yauzl.ZipFile>(yauzl.open)(archive, { lazyEntries: true });
+  const opened = promisify(zip.openReadStream.bind(zip)) as (entry: yauzl.Entry) => Promise<NodeJS.ReadableStream>;
+  await new Promise<void>((done, failed) => {
+    zip.on("error", failed);
+    zip.on("end", done);
+    zip.on("entry", (entry: yauzl.Entry) => {
+      const target = resolve(folder, entry.fileName);
+      const directory = entry.fileName.endsWith("/");
+      const kind = (entry.externalFileAttributes >>> 16) & 0o170000;
+      if (!target.startsWith(folder + sep) || kind !== 0 && kind !== (directory ? 0o040000 : 0o100000)) {
+        failed(new Error("Electron archive has an unsafe entry: " + entry.fileName));
+        return;
+      }
+      (directory ? mkdir(target, { recursive: true }) : mkdir(dirname(target), { recursive: true })
+        .then(() => opened(entry)).then(stream => pipeline(stream, createWriteStream(target, { flags: "wx" }))))
+        .then(() => zip.readEntry(), failed);
+    });
+    zip.readEntry();
+  }).finally(() => zip.close());
+}
+
 const scratch = await mkdtemp(join(tmpdir(), "openox-package-"));
 const packageName = "OpenOx-Windows-" + arch;
 const product = join(scratch, packageName);
 const final = join(out, packageName + ".zip");
 const pending = final + "." + randomUUID() + ".partial";
 try {
-  await extract(zip, { dir: product });
+  await extract(zip, product);
   const executable = join(product, "OpenOx.exe");
   await rename(join(product, "electron.exe"), executable);
   await hardenRuntime(executable);
