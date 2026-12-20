@@ -97,6 +97,7 @@ type PiSessionManager = {
   appendCustomEntry(customType: string, data: unknown): string;
   getSessionId(): string;
 };
+type ModelList = { models: AgentModel[]; current: AgentModelRef | null; thinkingLevel: string | null };
 type Handler = (params: never, socket: AgentSocket) => Promise<unknown>;
 type NewParams = { cwd?: string | null; model?: AgentModelRef | null; thinkingLevel?: string | null; context: AgentContext; tools: AgentTool[] };
 type OpenParams = { id: string; context: AgentContext; tools: AgentTool[]; since?: number; runningToolCalls?: string[]; omitMessages?: boolean;
@@ -154,7 +155,8 @@ export class AgentServer {
   private readonly bridge: ToolBridge;
   private readonly bridgeURL: string;
   private readonly server: ReturnType<typeof Bun.serve>;
-  private models?: { at: number; value: Promise<{ models: AgentModel[]; current: AgentModelRef | null; thinkingLevel: string | null }> };
+  private models?: { at: number; value: ModelList };
+  private modelsRefresh?: Promise<ModelList>;
 
   private readonly handlers: Record<AgentMethodName, Handler> = {
     "agent.describe": () => this.describe(),
@@ -308,7 +310,7 @@ export class AgentServer {
   }
 
   private sendText(socket: AgentSocket, text: string): void {
-    if (socket.send(text) !== 0) return;
+    if (socket.readyState !== WebSocket.OPEN || socket.send(text) !== 0) return;
     agentLog("connection.dropped_message", { connection: socket.data.id, bytes: text.length });
     socket.terminate();
   }
@@ -349,15 +351,18 @@ export class AgentServer {
   }
 
   private listModels() {
-    if (!this.models || Date.now() - this.models.at > MODELS_CACHE_MS) {
-      const value = this.fetchModels();
-      this.models = { at: Date.now(), value };
-      value.catch(() => { if (this.models?.value === value) this.models = undefined; });
+    if (!this.modelsRefresh && (!this.models || Date.now() - this.models.at > MODELS_CACHE_MS)) {
+      const refresh = this.fetchModels();
+      this.modelsRefresh = refresh;
+      void refresh.then(
+        (value) => { this.models = { at: Date.now(), value }; },
+        (error: Error) => agentLog("models.refresh_failed", { error: error.message, stale: this.models !== undefined }),
+      ).finally(() => { this.modelsRefresh = undefined; });
     }
-    return this.models.value;
+    return this.models ? Promise.resolve(this.models.value) : this.modelsRefresh!;
   }
 
-  private async fetchModels(): Promise<{ models: AgentModel[]; current: AgentModelRef | null; thinkingLevel: string | null }> {
+  private async fetchModels(): Promise<ModelList> {
     const pi = new PiProcess(this.options.pi, ["--no-session", ...approvalArguments(this.options.approval)], { cwd: this.home, label: "models" }, () => {});
     try {
       const [available, state] = await withTimeout(
@@ -397,7 +402,7 @@ export class AgentServer {
   private async create(params: NewParams, socket: AgentSocket) {
     const id = Bun.randomUUIDv7();
     const cwd = params.cwd ? await this.folder(params.cwd) : this.home;
-    const conversation = this.register(id, cwd, "ox", params.context, params.tools, null);
+    const conversation = this.register(id, cwd, "ox", params.context, params.tools.map(canonical), null);
     this.subscribe(conversation, socket);
     try {
       const pi = await this.launch(conversation, ["--session-id", id], { [ORIGIN_ENVIRONMENT]: "ox" });
@@ -419,13 +424,13 @@ export class AgentServer {
     if (conversation) {
       if (!params.observe && !conversation.profileTurnHost) {
         conversation.context = params.context;
-        conversation.tools = params.tools;
+        conversation.tools = params.tools.map(canonical);
       }
     } else {
       const file = await this.sessions.find(params.id);
       if (!file) throw new RPCError(UNKNOWN_CONVERSATION, `Unknown conversation ${params.id}`);
       conversation = this.register(params.id, file.cwd, file.origin, params.observe ? { sections: {} } : params.context,
-        params.observe ? [] : params.tools, file.title || null);
+        params.observe ? [] : params.tools.map(canonical), file.title || null);
       void this.restoreRepositories(conversation, file).catch(() => agentLog("git.restore_failed", { conversation: params.id }));
     }
     const opened = conversation;
@@ -454,8 +459,9 @@ export class AgentServer {
       const pinned = opened.profileTurnHost;
       if (pinned && pinned.messageId === params.pendingMessageId && !opened.subscribers.has(pinned.socket)) pinned.socket = socket;
       this.subscribe(opened, socket, !params.observe && !pinned);
-      if ((pinned ? pinned.socket === socket : !params.observe) && params.runningToolCalls) {
-        this.bridge.reconcile(opened.id, socket, params.runningToolCalls);
+      if (pinned ? pinned.socket === socket : !params.observe) {
+        this.bridge.attached(opened.id, socket);
+        if (params.runningToolCalls) this.bridge.reconcile(opened.id, socket, params.runningToolCalls);
       }
       if (!pinned || pinned.socket === socket) {
         for (const prompt of opened.prompts.values()) this.sendText(socket, JSON.stringify({ jsonrpc: "2.0", method: "conversations.prompt", params: prompt }));
@@ -517,7 +523,7 @@ export class AgentServer {
         conversation.profileTurnHost && conversation.profileTurnHost.socket !== socket) {
       throw new RPCError(params.requireIdle ? AGENT_TURN_BUSY : -32602, "Wait for the Agent to finish the current Profile turn");
     }
-    const pinned = params.requireIdle && params.messageId ? { socket, messageId: params.messageId, context: params.context, tools: params.tools } : undefined;
+    const pinned = params.requireIdle && params.messageId ? { socket, messageId: params.messageId, context: params.context, tools: params.tools?.map(canonical) } : undefined;
     if (pinned) {
       conversation.profileTurnHost = pinned;
       this.subscribe(conversation, socket, false);
@@ -527,7 +533,7 @@ export class AgentServer {
       if (!pinned && !conversation.profileTurnHost) {
         this.subscribe(conversation, socket, idle && (params.delivery === undefined || params.delivery === "prompt"));
         if (params.context) conversation.context = params.context;
-        if (params.tools) conversation.tools = params.tools;
+        if (params.tools) conversation.tools = params.tools.map(canonical);
       }
       const images = params.images?.map((image) => ({ type: "image", data: image.data, mimeType: image.mimeType }));
       if (params.delivery === "steer") {
@@ -704,6 +710,11 @@ export class AgentServer {
   }
 
   private subscribe(conversation: Conversation, socket: AgentSocket, toolHost = true): void {
+    if (socket.readyState !== WebSocket.OPEN) {
+      agentLog("conversation.subscribe_closed", { connection: socket.data.id, conversation: conversation.id });
+      this.scheduleIdleClose(conversation);
+      return;
+    }
     clearTimeout(conversation.idleTimer);
     conversation.subscribers.delete(socket);
     conversation.subscribers.add(socket);
@@ -1150,4 +1161,10 @@ function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promi
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(message)), ms); });
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+function canonical<T>(value: T): T {
+  if (Array.isArray(value)) return value.map(canonical) as T;
+  if (!value || typeof value !== "object") return value;
+  return Object.fromEntries(Object.entries(value).sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0).map(([key, child]) => [key, canonical(child)])) as T;
 }

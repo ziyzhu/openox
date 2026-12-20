@@ -130,20 +130,9 @@ export function profileEnv(files: ProfileFiles, conversations?: OxConversations,
       const projection = await conversation(path);
       if (!projection.file) throw new FileError("is_directory", "Cannot read a conversation directory", path);
       if (projection.file === "turns.jsonl") {
-        const entries = [];
-        let cursor;
-        let bytes = 0;
-        do {
-          const page = await conversations!.history(projection.reference, 100, cursor);
-          for (const entry of page.items) {
-            const line = JSON.stringify(entry);
-            bytes += new TextEncoder().encode(line).length + 1;
-            if (bytes > 32 * 1024 * 1024) throw new FileError("invalid", "Transcript exceeds read safety limit; use paginated conversation history", path);
-            entries.push(line);
-          }
-          cursor = page.next;
-        } while (cursor);
-        return entries.reverse().join("\n") + (entries.length ? "\n" : "");
+        const transcript = await conversations!.transcript(projection.reference, 32 * 1024 * 1024);
+        if (transcript === undefined) throw new FileError("invalid", "Transcript exceeds read safety limit; use paginated conversation history", path);
+        return transcript;
       }
       const value = JSON.stringify(["metadata", "conversation.json"].includes(projection.file) ? await conversations!.metadata(projection.reference) : await conversations!.history(projection.reference));
       if (new TextEncoder().encode(value).length > 200 * 1024) throw new FileError("invalid", "Projection exceeds read limit; use paginated history with a smaller page", path);

@@ -229,34 +229,31 @@ final class ConversationViewportController {
 
     func endSendHandoff(holdsTurn: Bool) {
         guard case .sending(let id) = presentation else { return }
+        let frame = pendingFrame ?? frame
         if holdsTurn {
             presentation = .holdingTurn(id)
-            motion = .stationary
-            if let frame = pendingFrame ?? frame { updateJumpButton(frame) }
-            Log.ui.info("ConversationUX.intent conversation=\(conversationID) kind=sendAnchored target=\(id) hold=turn \(logSnapshot)")
-            return
+            position.scrollTo(edge: .bottom)
+        } else {
+            presentation = .reading
+            if let frame { position.scrollTo(y: frame.visualTop) }
         }
-        presentation = .reading
-        if let frame = pendingFrame ?? frame {
-            position.scrollTo(y: frame.visualTop)
-            updateJumpButton(frame)
-        }
+        if let frame { updateJumpButton(frame) }
         motion = .stationary
         Log.ui.info("ConversationUX.intent conversation=\(conversationID) kind=sendAnchored target=\(id) \(logSnapshot)")
     }
 
-    func endTurnHold(reason: String) {
+    func endTurnHold() {
         guard case .holdingTurn(let id) = presentation else { return }
         presentation = .reading
         if let frame = pendingFrame ?? frame { position.scrollTo(y: frame.visualTop) }
-        Log.ui.info("ConversationUX.intent conversation=\(conversationID) kind=turnHoldEnded target=\(id) reason=\(reason) \(logSnapshot)")
+        Log.ui.info("ConversationUX.intent conversation=\(conversationID) kind=turnHoldEnded target=\(id) \(logSnapshot)")
     }
 
     func preserveTurn(_ id: UUID) {
         switch presentation {
-        case .sending(let targetID), .holdingTurn(let targetID):
+        case .sending(let targetID):
             guard targetID == id else { return }
-        case .opening, .pinnedToBottom, .revealingEarlier, .reading:
+        case .opening, .pinnedToBottom, .revealingEarlier, .holdingTurn, .reading:
             return
         }
         withoutAnimation {
@@ -327,7 +324,6 @@ final class ConversationViewportController {
         }
         if focused {
             endBottomPin(reason: "focus")
-            endTurnHold(reason: "focus")
             guard let frame else {
                 viewportHold = nil
                 Log.ui.info("ConversationUX.intent conversation=\(conversationID) kind=focus focused=true hold=none \(logSnapshot)")
@@ -352,7 +348,6 @@ final class ConversationViewportController {
     func promptWillChange(to id: UUID?) {
         guard let frame, !isUserScrolling else { return }
         endBottomPin(reason: "prompt")
-        endTurnHold(reason: "prompt")
         viewportHold = frame.distanceFromEnd <= Self.jumpThreshold
             ? .promptBottom(id)
             : .promptReader(id, top: frame.visualTop)
@@ -548,8 +543,8 @@ final class ConversationViewportController {
 
     private func applyViewportHold(animation: Animation? = nil) {
         switch presentation {
-        case .opening, .revealingEarlier, .sending, .holdingTurn: return
-        case .pinnedToBottom, .reading: break
+        case .opening, .revealingEarlier, .sending: return
+        case .pinnedToBottom, .holdingTurn, .reading: break
         }
         guard let frame, let viewportHold else { return }
         let top = viewportHold.expectedTop(in: frame)
@@ -588,8 +583,8 @@ final class ConversationViewportController {
 
     private var pinsEnd: Bool {
         switch presentation {
-        case .opening, .pinnedToBottom: return true
-        case .revealingEarlier, .sending, .holdingTurn, .reading: break
+        case .opening, .pinnedToBottom, .holdingTurn: return true
+        case .revealingEarlier, .sending, .reading: break
         }
         if case .promptBottom = viewportHold { return true }
         return false

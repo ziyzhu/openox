@@ -44,6 +44,7 @@ nonisolated final class DurableRuntime: @unchecked Sendable {
     static func setBackground(_ value: Bool) { background.withLock { $0 = value } }
     private static let releaseDelay = DispatchTimeInterval.seconds(1)
     private let active = Mutex<[Int: String]>([:])
+    private var transactionGuarded = false
     static func drainLoad() -> Load {
         counters.withLock { load in
             let sample = load
@@ -276,6 +277,13 @@ nonisolated final class DurableRuntime: @unchecked Sendable {
         nativeQueue.async { [self] in releaseIdleConnection() }
     }
 
+    private func guardOpenTransaction() {
+        let open = database.inTransaction
+        guard open != transactionGuarded else { return }
+        transactionGuarded = open
+        if open { SuspensionGuard.enter() } else { SuspensionGuard.leave() }
+    }
+
     private func releaseIdleConnection() {
         guard Self.background.withLock({ $0 }), active.withLock({ $0.isEmpty }), database.releaseIdleConnection() else { return }
         Log.agent.info("DurableRuntime.connectionReleased")
@@ -298,6 +306,7 @@ nonisolated final class DurableRuntime: @unchecked Sendable {
                         _ = try database.perform("close", sql: "", params: [])
                         files?.close()
                     } catch { Log.agent.error("PiDurable database disposal failed", error: error) }
+                    guardOpenTransaction()
                     continuation.resume()
                 }
             }
@@ -409,11 +418,20 @@ nonisolated final class DurableRuntime: @unchecked Sendable {
                 guard let files else { throw failure("Native filesystem is not installed in this runtime") }
                 deliver(id, value: try files.perform(params))
             case "sql":
+                SuspensionGuard.enter()
+                defer {
+                    guardOpenTransaction()
+                    nativeQueue.asyncAfter(deadline: .now() + Self.releaseDelay) { [self] in
+                        releaseIdleConnection()
+                        SuspensionGuard.leave()
+                    }
+                }
                 if params["op"] as? String != "close" { try files?.acquire() }
                 guard let op = params["op"] as? String, let sql = params["sql"] as? String, let bindings = params["params"] as? [Any] else { throw failure("Invalid SQL request") }
-                deliver(id, value: try database.perform(op, sql: sql, params: bindings) {
+                let value = try database.perform(op, sql: sql, params: bindings) {
                     self.active.withLock { $0.sorted { $0.key < $1.key }.prefix(4).map(\.value).joined(separator: ",") }
-                })
+                }
+                deliver(id, value: value)
                 releaseIdleConnection()
             case "uuid": deliver(id, value: UUID().uuidString)
             case "report":

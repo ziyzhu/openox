@@ -702,13 +702,8 @@ final class Conversation: Identifiable {
     var queuedMessages: [QueuedMessage] { submissions.queuedMessages }
 
     func anchor(forSubmissionID submissionID: UUID) -> SubmissionAnchor? {
-        if let blockID = document.firstBlockID(forSubmissionID: submissionID) {
-            return .turn(blockID: blockID, submissionID: submissionID)
-        }
-        if queuedMessages.contains(where: { $0.id == submissionID }) {
-            return .queued(submissionID)
-        }
-        return nil
+        if let blockID = document.firstBlockID(forSubmissionID: submissionID) { return .turn(blockID: blockID, submissionID: submissionID) }
+        return queuedMessages.contains { $0.id == submissionID } ? .queued(submissionID: submissionID) : nil
     }
 
     private enum RunPhase: Equatable {
@@ -1632,7 +1627,7 @@ final class Conversation: Identifiable {
     }
 
     func deliverSteer() async {
-        guard let submission = submissions.takeSteering() else {
+        guard let submission = submissions.beginSteerDelivery() else {
             Log.session.warning("Conversation.steer unmatched id=\(id)")
             return
         }
@@ -1643,6 +1638,7 @@ final class Conversation: Identifiable {
         }
         if document.hasOpenAgentTurn { document.apply(.finishAgentTurn(.completed(at: at))) }
         await recordRemoteTurns(.reply)
+        submissions.remove(submission.id)
         document.apply(.appendUser(intent: submission.text, attachments: submission.attachments, at: at, submissionID: submission.id))
         submission.latency.mark(.posted)
         markActivity(at)

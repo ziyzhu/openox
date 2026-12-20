@@ -46,6 +46,7 @@ export class OxConversations {
   private ready: () => void;
   private prepare: (reference: ConversationReference) => Promise<void>;
   private transcriptSizes = new Map<ConversationId, { newest: EntryId; bytes: number }>();
+  private transcriptText?: { id: ConversationId; newest: EntryId; text: string };
 
   constructor(profileID: string, harness: Harness, ready: () => void, prepare: (reference: ConversationReference) => Promise<void> = async () => {}) {
     this.profileID = profileID;
@@ -112,7 +113,7 @@ export class OxConversations {
       this.harness.snapshot(AgentDoc, conversation.id, context),
     ]);
     return { reference: this.reference(conversation.id), record, presentation,
-      favorite: favorite?.favorite ?? false, readState: readState ?? { lastReadEntryID: null }, agent,
+      favorite: favorite?.favorite ?? false, readState: readState ?? { lastReadEntryID: null }, agent, latestEntryID: newest ?? null,
       unread: newest !== undefined && (readState?.lastReadEntryID ?? -1) < newest };
   }
 
@@ -149,6 +150,32 @@ export class OxConversations {
     } while (cursor);
     this.transcriptSizes.set(conversation.id, { newest, bytes });
     return bytes;
+  }
+
+  async transcript(reference: ConversationReference, maxBytes: number) {
+    await this.prepare(reference);
+    const conversation = await this.handle(reference);
+    const newest = await this.harness.commit(tx => tx.latestEntryId(conversation.id), context);
+    if (newest === undefined) return "";
+    if (this.transcriptText?.id === conversation.id && this.transcriptText.newest === newest) return this.transcriptText.text;
+    const encoder = new TextEncoder();
+    const lines: string[] = [];
+    let bytes = 0;
+    let cursor: Cursor | undefined;
+    do {
+      const page = await conversation.entries({}, 100, cursor, context);
+      for (const entry of page.items) {
+        const line = JSON.stringify(entry);
+        bytes += encoder.encode(line).length + 1;
+        if (bytes > maxBytes) return undefined;
+        lines.push(line);
+      }
+      cursor = page.next;
+    } while (cursor);
+    const text = lines.reverse().join("\n") + "\n";
+    this.transcriptText = { id: conversation.id, newest, text };
+    this.transcriptSizes.set(conversation.id, { newest, bytes });
+    return text;
   }
 
   async history(reference: ConversationReference, limit = 100, cursor?: ConversationHistoryCursor) {

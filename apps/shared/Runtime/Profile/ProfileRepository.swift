@@ -4,6 +4,7 @@ actor ProfileRepository {
     static let shared = ProfileRepository()
     nonisolated let debugSaveGate = ProfileRepositorySaveGate()
     private var deleted: [ProfileScope: Set<ConversationID>] = [:]
+    private var savedTranscript: (scope: ProfileScope, id: ConversationID, latestEntryID: Int, data: Data)?
     var loadedSkills: [ProfileScope: (files: [DurableProfileFile], skills: [Skill])] = [:]
 
     nonisolated static func localDocuments() -> URL {
@@ -246,10 +247,33 @@ actor ProfileRepository {
     }
 
     func virtualConversationTranscript(_ id: ConversationID, in scope: ProfileScope, snapshot: ConversationState? = nil) async throws -> Data {
-        let loaded = snapshot == nil ? await loadConversation(id, in: scope)?.state : nil
-        guard let state = snapshot ?? loaded else { throw RuntimeError.bridge("Conversation unavailable") }
+        if let snapshot { return try Self.transcript(snapshot.turns) }
+        let latest = await latestEntryID(id, in: scope)
+        if let saved = savedTranscript, let latest, saved.scope == scope, saved.id == id, saved.latestEntryID == latest {
+            Log.session.info("ProfileRepository.transcript conversation=\(id) source=cache bytes=\(saved.data.count)")
+            return saved.data
+        }
+        guard let state = await loadConversation(id, in: scope)?.state else { throw RuntimeError.bridge("Conversation unavailable") }
+        let data = try Self.transcript(state.turns)
+        savedTranscript = latest.map { (scope, id, $0, data) }
+        Log.session.info("ProfileRepository.transcript conversation=\(id) source=load bytes=\(data.count) turns=\(state.turns.count)")
+        return data
+    }
+
+    private func latestEntryID(_ id: ConversationID, in scope: ProfileScope) async -> Int? {
+        guard deleted[scope]?.contains(id) != true else { return nil }
+        do {
+            let reference = try DurableProfileStore.shared.reference(for: id, in: scope)
+            let found = try await DurableProfileStore.shared.command(scope: scope, value: .object(["action": .string("applicationSummary"), "reference": reference.value]))
+            return found.objectValue?["item"]?.objectValue?["latestEntryID"]?.intValue
+        } catch { Log.session.error("ProfileRepository.latestEntry conversation=\(id) failed", error: error); return nil }
+    }
+
+    private static func transcript(_ turns: [Turn]) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         var data = Data()
-        for turn in state.turns { data.append(try JSONEncoder().encode(turn)); data.append(0x0A) }
+        for turn in turns { data.append(try encoder.encode(turn)); data.append(0x0A) }
         return data
     }
 

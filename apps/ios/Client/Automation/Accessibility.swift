@@ -290,8 +290,6 @@ nonisolated enum A11yID {
             static let copy = "conversation.message.copy"
             static let share = "conversation.message.share"
             static let branch = "conversation.message.branch"
-            static let editQueued = "conversation.message.editQueued"
-            static let cancelQueued = "conversation.message.cancelQueued"
             static let contextCompaction = "conversation.contextCompacted"
             static func file(_ fileID: String) -> String { "conversation.message.file.\(fileID)" }
             static func serviceInspector(_ domain: String) -> String { "conversation.message.serviceInspector.\(domain)" }
@@ -302,6 +300,7 @@ nonisolated enum A11yID {
             static let videoPlay = "conversation.message.video.play"
             static let imageOpen = "conversation.message.image.open"
             static let imageClose = "conversation.message.image.close"
+            static let imageShare = "conversation.message.image.share"
             static let diagramClose = "conversation.message.diagram.close"
             static let diagramCopy = "conversation.message.diagram.copy"
             static let imageRetry = "conversation.message.image.retry"

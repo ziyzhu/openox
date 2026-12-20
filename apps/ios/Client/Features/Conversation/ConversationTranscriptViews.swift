@@ -528,40 +528,17 @@ private struct InteractionResponseBubble: View {
 
 struct QueuedBubble: View {
     let message: Conversation.QueuedMessage
-    var showsControls = true
     let onOpenAttachment: (FileItem) -> Void
     let onOpenSkill: (Skill) -> Void
-    let onEdit: () -> Void
-    let onCancel: () -> Void
 
     var body: some View {
-        VStack(alignment: .trailing, spacing: 4) {
-            HStack {
-                Spacer(minLength: 40)
-                bubble
-                    .opacity(0.55)
-                    .contentShape(.contextMenuPreview, UserBubble.shape)
-                    .contextMenu {
-                        if message.canEdit {
-                            Button(action: onEdit) {
-                                Label(L10n.string("Edit queued messages", comment: "Action on a message sent while the agent was working; takes back every waiting message and joins them into the composer to edit."), systemImage: "pencil")
-                            }
-                        }
-                    }
-            }
-            .accessibilityElement(children: message.skillInvocation == nil ? .combine : .contain)
-            .accessibilityIdentifier(A11yID.ConversationControls.Message.user)
-            HStack(spacing: Theme.Spacing.sm) {
-                deliveryControls
-            }
-            .font(Theme.Fonts.caption)
-            .foregroundStyle(Theme.Colors.onSurfaceMuted)
-            .opacity(showsControls ? 1 : 0)
-            .allowsHitTesting(showsControls)
-            .animation(Theme.Animation.standard, value: showsControls)
+        HStack {
+            Spacer(minLength: 40)
+            bubble
         }
         .padding(.trailing, 4)
-        .accessibilityElement(children: .contain)
+        .accessibilityElement(children: message.skillInvocation == nil ? .combine : .contain)
+        .accessibilityIdentifier(A11yID.ConversationControls.Message.user)
     }
 
     @ViewBuilder
@@ -584,41 +561,6 @@ struct QueuedBubble: View {
                 onOpenAttachment: onOpenAttachment
             )
         }
-    }
-
-    @ViewBuilder
-    private var deliveryControls: some View {
-        switch message.delivery {
-        case .queued:
-            if message.canEdit {
-                editButton
-            }
-            Button(action: onCancel) {
-                Text("Cancel")
-                    .font(.system(.subheadline, design: .rounded))
-                    .foregroundStyle(Theme.Colors.onSurfaceMuted)
-            }
-            .buttonStyle(OxChipButton(filled: false))
-            .accessibilityLabel(L10n.string("Cancel queued message", comment: "Accessibility label for the button that cancels a message queued while the agent is working."))
-            .accessibilityIdentifier(A11yID.ConversationControls.Message.cancelQueued)
-        case .steering:
-            if message.canEdit {
-                editButton
-            } else {
-                Text("Sending", comment: "Tag on a conversation message the user sent while the agent was working; the agent reads it after its current step.")
-            }
-        }
-    }
-
-    private var editButton: some View {
-        Button(action: onEdit) {
-            Text("Edit", comment: "Context menu action on a sent message that loads its text back into the composer to edit and regenerate the reply.")
-                .font(.system(.subheadline, design: .rounded))
-                .foregroundStyle(Theme.Colors.onSurfaceMuted)
-        }
-        .buttonStyle(OxChipButton(filled: false))
-        .accessibilityLabel(L10n.string("Edit queued messages", comment: "Action on a message sent while the agent was working; takes back every waiting message and joins them into the composer to edit."))
-        .accessibilityIdentifier(A11yID.ConversationControls.Message.editQueued)
     }
 }
 
