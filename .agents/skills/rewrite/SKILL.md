@@ -44,7 +44,7 @@ Swift counterpart at its mirrored path. Do not add exclusions; move or merge the
 ## Order of work
 
 1. Register the target in `ports.json`, for example
-   `"android": { "app": "android", "extension": ".kt", "platformOnly": "Android/", "platformPrefix": "Android" }`,
+   `"android": { "app": "android", "extensions": [".kt"], "platformOnly": "Android/", "platformPrefix": "Android" }`,
    and scaffold the project whose source roots are the four
    mirrored roots plus the platform root. Read [targets](references/targets.md) for
    the toolchain, packaging and Debug transport per platform.

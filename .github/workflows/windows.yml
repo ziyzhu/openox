@@ -1,0 +1,100 @@
+name: Windows desktop
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/windows/**'
+      - 'apps/cli/src/agent-client.ts'
+      - 'apps/cli/src/profile-*.ts'
+      - 'apps/shared/**'
+      - 'apps/ios/Resources/**'
+      - 'packages/**'
+      - 'package.json'
+      - 'bun.lock'
+      - '.github/workflows/windows.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'apps/windows/**'
+      - 'apps/cli/src/agent-client.ts'
+      - 'apps/cli/src/profile-*.ts'
+      - 'apps/shared/**'
+      - 'apps/ios/Resources/**'
+      - 'packages/**'
+      - 'package.json'
+      - 'bun.lock'
+      - '.github/workflows/windows.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            architecture: x64
+          - runner: windows-11-arm
+            architecture: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version-file: .bun-version
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: bun run lint
+        if: matrix.architecture == 'x64'
+      - run: node node_modules/typescript/bin/tsc -p apps/windows/tsconfig.json
+      - run: bun run build:agent
+      - run: bun run build:windows
+      - run: node apps/windows/node_modules/electron/install.js
+      - run: node apps/windows/Windows/smoke.ts --screenshots "$env:RUNNER_TEMP/openox-screenshots"
+      - run: node apps/windows/Windows/cli-check.ts --live-search "Sol 6.2"
+      - run: node apps/windows/Windows/package.ts --arch ${{ matrix.architecture }}
+      - name: Launch the extracted Windows package
+        shell: pwsh
+        run: |
+          $package = 'OpenOx-Windows-${{ matrix.architecture }}'
+          $destination = Join-Path $env:RUNNER_TEMP 'openox-packaged'
+          Expand-Archive "apps/windows/dist/$package.zip" $destination
+          $executable = (Get-Item (Join-Path $destination "$package/OpenOx.exe")).FullName
+          $process = Start-Process -FilePath $executable -PassThru
+          try {
+            $deadline = [DateTime]::UtcNow.AddSeconds(45)
+            do {
+              if ($process.HasExited) { throw "Packaged OpenOx exited with code $($process.ExitCode)" }
+              $process.Refresh()
+              if ($process.MainWindowHandle -ne 0) { break }
+              Start-Sleep -Milliseconds 250
+            } while ([DateTime]::UtcNow -lt $deadline)
+            if ($process.MainWindowHandle -eq 0) { throw 'Packaged OpenOx did not open a window' }
+            $shortcut = Join-Path $env:APPDATA 'Microsoft/Windows/Start Menu/Programs/OpenOx.lnk'
+            if (!(Test-Path $shortcut)) { throw 'The packaged Start menu shortcut is missing' }
+            $shell = New-Object -ComObject WScript.Shell
+            if ($shell.CreateShortcut($shortcut).TargetPath -ne $executable) { throw 'The Start menu shortcut points to the wrong executable' }
+            $registration = Get-Item 'HKCU:\Software\Classes\openox-windows\shell\open\command'
+            if (!$registration.GetValue('').Contains($executable)) { throw 'The share protocol points to the wrong executable' }
+          } finally {
+            if (!$process.HasExited) { Stop-Process -Id $process.Id }
+          }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: OpenOx-Windows-${{ matrix.architecture }}
+          path: apps/windows/dist/OpenOx-Windows-${{ matrix.architecture }}.zip
+          compression-level: 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: OpenOx-Windows-screenshots-${{ matrix.architecture }}
+          path: ${{ runner.temp }}/openox-screenshots/*.png

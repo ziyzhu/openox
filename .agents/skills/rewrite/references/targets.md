@@ -7,9 +7,9 @@
 | Linux | Kotlin/JVM with Compose Desktop, or Rust with GTK 4 | QuickJS or Node | WebKitGTK |
 | Web | TypeScript, React | the browser's own engine running the same bundles | iframe-free page proxy owned by a Host process |
 
-Each target keeps `ports.json` fields `extension` (`.kt`, `.cs`, `.rs`, `.tsx`/`.ts`)
-and `platformPrefix` (`Android`, `Windows`, `Linux`, `Web`). For a target with two
-source extensions, register the primary one and keep the other inside the platform root.
+Each target keeps `ports.json` fields `extensions` (`[".kt"]`, `[".cs"]`, `[".rs"]`, `[".ts", ".tsx"]`)
+and `platformPrefix` (`Android`, `Windows`, `Linux`, `Web`). List every source
+extension, so view files are held to the same Swift counterpart rule as runtime files.
 
 Shared rules for every target:
 

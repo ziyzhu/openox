@@ -1,0 +1,101 @@
+:root {
+  --bg: #f4f4ef;
+  --surface: #fbfbf8;
+  --side: #f0f0ea;
+  --sunk: #eeeee8;
+  --line: #e3e3db;
+  --line2: #d0d1c7;
+  --ink: #1d211e;
+  --ink2: #4a504b;
+  --ink3: #686e69;
+  --g50: #fdf5e6;
+  --g100: #fce8c3;
+  --gline: #efc06a;
+  --g500: #f29a0f;
+  --g600: #ffa500;
+  --g700: #875000;
+  --onG: #2b1a00;
+  --g600h: #f59700;
+  --gring: #c77410;
+  --s-work: #85918a;
+  --s-done: #2b66d3;
+  --s-doneBg: #e6eefc;
+  --s-doneInk: #1d4c9e;
+  --s-att: #e2600f;
+  --s-attBg: #fdeee3;
+  --s-attInk: #93380b;
+  --s-attLine: #f0ad83;
+  --s-err: #cf372b;
+  --s-errBg: #fceae8;
+  --s-errInk: #9e2419;
+  --s-errLine: #eda59e;
+  --s-unk: #8c9690;
+  --s-unkBg: #eff1ef;
+  --shadow: 0 1px 2px rgba(29, 33, 30, 0.05);
+  --sh2: 0 1px 2px rgba(29, 33, 30, 0.04), 0 10px 28px -14px rgba(29, 33, 30, 0.16);
+  --sh3: 0 16px 48px -12px rgba(29, 33, 30, 0.28);
+  --halo: rgba(29, 33, 30, 0.05);
+  --scrim: rgba(24, 22, 18, 0.28);
+}
+
+:root[data-theme='dark'] {
+  --bg: #131513;
+  --surface: #1a1d1a;
+  --side: #161816;
+  --sunk: #161816;
+  --line: #2b2f2b;
+  --line2: #3a3f3a;
+  --ink: #e6e9e5;
+  --ink2: #b6bcb6;
+  --ink3: #959c96;
+  --g50: #2a2213;
+  --g100: #3a2d15;
+  --gline: #76561f;
+  --g500: #e9a23c;
+  --g600: #f5a030;
+  --g700: #ffc56b;
+  --onG: #2b1700;
+  --g600h: #f8b252;
+  --gring: #f5a030;
+  --s-work: #8e9a93;
+  --s-done: #6ea0ff;
+  --s-doneBg: #18263f;
+  --s-doneInk: #a9c6ff;
+  --s-att: #ff7a3d;
+  --s-attBg: #3a1d10;
+  --s-attInk: #ffb48d;
+  --s-attLine: #7c3b1d;
+  --s-err: #ff6b5e;
+  --s-errBg: #3a1714;
+  --s-errInk: #ffada5;
+  --s-errLine: #7a2e27;
+  --s-unk: #7f8a84;
+  --s-unkBg: #1c2520;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --sh2: 0 1px 2px rgba(0, 0, 0, 0.4), 0 10px 28px -12px rgba(0, 0, 0, 0.6);
+  --sh3: 0 16px 48px -12px rgba(0, 0, 0, 0.7);
+  --halo: rgba(255, 255, 255, 0.05);
+  --scrim: rgba(0, 0, 0, 0.55);
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+}
+* {
+  box-sizing: border-box;
+}
+:focus-visible {
+  outline: none;
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 4px var(--gring);
+}
+textarea:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: none;
+  box-shadow: none;
+}

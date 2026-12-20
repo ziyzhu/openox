@@ -2,7 +2,7 @@ import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { JsonValue } from "@earendil-works/chord/json";
 import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
 import { AgentDoc, type ConversationId, type Cursor, type EntryDraft, type EntryRecord, type JsonObject, type Tx } from "@earendil-works/pi-durable";
-import { ConversationFavorite, ConversationPresentation, ConversationReadState, type ConversationReference } from "./conversations";
+import { compatibilityConversationID, parseCompatibilityConversationID, ConversationFavorite, ConversationPresentation, ConversationReadState, type ConversationReference } from "./conversations";
 import type { ConversationIndexCursor } from "./conversation-index";
 import { ConversationApplicationMetadata } from "./install";
 import type { ProfileRuntime } from "./runtime";
@@ -198,14 +198,15 @@ async function storedTurns(tx: Tx, conversationID: ConversationId, wanted: Set<s
   } while (cursor);
   return { turns, latest };
 }
-async function presentation(tx: Tx, id: ConversationId, change: ApplicationPresentationChange, latest: number | null, visible?: boolean) {
+async function presentation(tx: Tx, id: ConversationId, change: ApplicationPresentationChange, latest: number | null, visible?: boolean, mergeMetadata = false) {
   const state = await tx.doc(ConversationPresentation, id);
   if (visible !== undefined) state.visible = visible;
   if (change.title !== undefined) state.title = change.title;
   if (change.metadata !== undefined) {
     const metadata = await tx.doc(ConversationApplicationMetadata, id);
-    const native = Object.fromEntries(Object.entries(metadata.fields).filter(([key]) => ["nativeProviderID", "nativeReasoningEffort"].includes(key)));
-    metadata.fields = { ...native, ...change.metadata };
+    const previous = mergeMetadata ? metadata.fields :
+      Object.fromEntries(Object.entries(metadata.fields).filter(([key]) => ["nativeProviderID", "nativeReasoningEffort"].includes(key)));
+    metadata.fields = { ...previous, ...change.metadata };
   }
   if (change.favorite !== undefined) (await tx.doc(ConversationFavorite, id)).favorite = change.favorite;
   if (change.unread !== undefined) (await tx.doc(ConversationReadState, id)).lastReadEntryID = change.unread ? null : latest;
@@ -264,33 +265,50 @@ export class ApplicationPresentation {
     if (model === undefined) delete state.model; else state.model = model;
     if (thinkingLevel === undefined) delete state.thinkingLevel; else state.thinkingLevel = thinkingLevel;
   }
-  async create(change: ApplicationPresentationChange & { entries?: EntryDraft[] }) {
+  async create(change: ApplicationPresentationChange & { entries?: EntryDraft[] }, delegation?: { parent: ConversationReference }) {
     validate(change);
     if (change.entries !== undefined && (!Array.isArray(change.entries) || change.entries.some(entry => !entry.kind || (entry.head !== undefined && entry.head !== "self") || entry.edits !== undefined))) throw new Error("New conversations require current entries without foreign database IDs");
     const frozen = JSON.parse(JSON.stringify(change)) as typeof change;
+    const parentID = delegation && this.runtime.conversations.id(delegation.parent);
+    const profileID = this.runtime.conversations.profileID;
     const conversation = await this.runtime.harness.createConversation({ ownership: { kind: "ownerless" }, init: async (tx, id) => {
+      let metadata = frozen.metadata ?? {};
+      if (parentID !== undefined) {
+        if (!(await tx.doc(ConversationPresentation, parentID)).visible) throw new Error("The parent conversation is unavailable");
+        const parent = await tx.doc(ConversationApplicationMetadata, parentID);
+        if (typeof parent.fields.parentConversationID === "string") throw new Error("A child conversation cannot start another child");
+        const childID = compatibilityConversationID(profileID, id);
+        const children = Array.isArray(parent.fields.childConversationIDs) ? parent.fields.childConversationIDs : [];
+        parent.fields.childConversationIDs = [...children, childID];
+        metadata = { ...metadata, parentConversationID: compatibilityConversationID(profileID, parentID) };
+      }
       if (frozen.agent) await this.agentChange(tx, id, frozen.agent, false);
       let latest: number | null = null;
       for (const entry of frozen.entries ?? []) latest = (await tx.appendEntry(id, entry)).id;
       if (latest === null) latest = (await tx.appendEntry(id, { kind: "ox.native.presentation", data: {} })).id;
-      await presentation(tx, id, { metadata: frozen.metadata ?? {}, title: frozen.title ?? "", favorite: frozen.favorite ?? false, unread: frozen.unread ?? false }, latest, true);
+      await presentation(tx, id, { metadata, title: frozen.title ?? "", favorite: frozen.favorite ?? false, unread: frozen.unread ?? false }, latest, true);
     } }, context);
-    await this.runtime.files.createConversation(conversation.id);
-    return { conversationID: conversation.id, reference: this.runtime.conversations.reference(conversation.id) };
+    const reference = this.runtime.conversations.reference(conversation.id);
+    try { await this.runtime.files.createConversation(conversation.id); }
+    catch (error) {
+      if (delegation) await this.delete(reference);
+      throw error;
+    }
+    return { conversationID: conversation.id, reference };
   }
   async populate(reference: ConversationReference, entries: EntryDraft[]) {
     await this.append(reference, entries, async (tx, id) => {
       if ((await ledger(tx, id)).some(entry => entry.model?.length)) throw new Error("Only an empty conversation can receive imported turns");
     });
   }
-  async record(reference: ConversationReference, entries: EntryDraft[]) {
+  async record(reference: ConversationReference, entries: EntryDraft[], once = false) {
     await this.append(reference, entries, async (tx, id) => {
       for (const status of ["pending", "running", "waiting", "completing"] as const) {
         if ((await tx.scanTasks({ conversationId: id, status }, 1)).items.length) throw new Error("Conversation must be idle to record turns");
       }
-    });
+    }, once);
   }
-  private async append(reference: ConversationReference, entries: EntryDraft[], admit: (tx: Tx, id: ConversationId) => Promise<void>) {
+  private async append(reference: ConversationReference, entries: EntryDraft[], admit: (tx: Tx, id: ConversationId) => Promise<void>, once = false) {
     if (!Array.isArray(entries) || entries.some(entry => entry.kind !== "ox.native.turn" || entry.head !== undefined || entry.edits !== undefined)) throw new Error("Imported entries require native turns without foreign identities");
     await this.runtime.prepareConversation(reference);
     const id = this.runtime.conversations.id(reference), conversation = await this.runtime.harness.conversation(id, context);
@@ -298,9 +316,20 @@ export class ApplicationPresentation {
     const frozen = JSON.parse(JSON.stringify(entries)) as EntryDraft[];
     await conversation.commit(async tx => {
       await admit(tx, id);
+      if (once && !(await tx.doc(ConversationPresentation, id)).visible) throw new Error("Conversation is no longer visible");
+      const keys = new Set((once ? frozen : []).flatMap(entry => {
+        const key = turnID(objectValue(entry.data)?.turn);
+        return key ? [key] : [];
+      }));
+      const recorded = once ? (await storedTurns(tx, id, keys)).turns : new Map<string, JsonValue>();
       let latest: number | null = null;
-      for (const entry of frozen) latest = (await tx.appendEntry(id, entry)).id;
-      await presentation(tx, id, { unread: false }, latest, true);
+      for (const entry of frozen) {
+        const key = turnID(objectValue(entry.data)?.turn);
+        if (once && (!key || recorded.has(key))) continue;
+        latest = (await tx.appendEntry(id, entry)).id;
+        if (once && key) recorded.set(key, objectValue(entry.data)!.turn!);
+      }
+      if (latest !== null || !once) await presentation(tx, id, { unread: false }, latest, true);
     }, context);
   }
   async load(reference: ConversationReference, history?: ApplicationHistoryRequest) {
@@ -316,7 +345,7 @@ export class ApplicationPresentation {
     ]);
     return { ...state, metadata: metadata?.fields ?? {}, ...loaded };
   }
-  async save(reference: ConversationReference, change: ApplicationPresentationChange) {
+  async save(reference: ConversationReference, change: ApplicationPresentationChange, options?: { mergeMetadata?: boolean }) {
     validate(change);
     const frozen = JSON.parse(JSON.stringify(change)) as ApplicationPresentationChange;
     if (frozen.turns !== undefined) await this.runtime.prepareConversation(reference);
@@ -340,7 +369,7 @@ export class ApplicationPresentation {
         latest = (await tx.appendEntry(id, { kind: "ox.native.presentation", data: { turn: compact } })).id;
         turns.set(key, compact);
       }
-      await presentation(tx, id, frozen, latest);
+      await presentation(tx, id, frozen, latest, undefined, options?.mergeMetadata);
     }, context);
   }
   async delete(reference: ConversationReference) {
@@ -348,6 +377,16 @@ export class ApplicationPresentation {
     const conversation = await this.runtime.harness.conversation(id, context);
     if (!conversation) throw new Error("Conversation not found");
     await conversation.commit(async tx => {
+      const field = (await tx.doc(ConversationApplicationMetadata, id)).fields.parentConversationID;
+      const profileID = this.runtime.conversations.profileID;
+      const parent = typeof field === "string" ? parseCompatibilityConversationID(profileID, field) : undefined;
+      if (parent !== undefined && parent !== id && await tx.conversation(parent)) {
+        const owner = (await tx.doc(ConversationApplicationMetadata, parent)).fields;
+        if (Array.isArray(owner.childConversationIDs)) {
+          const child = compatibilityConversationID(profileID, id).toLowerCase();
+          owner.childConversationIDs = owner.childConversationIDs.filter(value => typeof value !== "string" || value.toLowerCase() !== child);
+        }
+      }
       (await tx.doc(ConversationPresentation, id)).visible = false;
       if (this.runtime.files.physical) {
         const state = await tx.doc(ProfileFileState);

@@ -61,15 +61,17 @@ export class ProfileFiles {
   record(path: string, reference = true) { return this.physicalStore().record(path, reference); }
   records(paths: string[]) { return this.physicalStore().records(paths); }
   discard(reference: string, conversation: number) { return this.physicalStore().discard(reference, conversation); }
-  writeStaged(path: string, file: FileRecord) { return this.physicalStore().writeStaged(path, file); }
+  writeStaged(...args: Parameters<ProfileFileStore["writeStaged"]>) { return this.physicalStore().writeStaged(...args); }
+  importBinary(...args: Parameters<ProfileFileStore["importBinary"]>) { return this.physicalStore().importBinary(...args); }
+  importConversationFiles(...args: Parameters<ProfileFileStore["importConversationFiles"]>) { return this.physicalStore().importConversationFiles(...args); }
   listFiles(prefix = "") { return this.physicalStore().listFiles(prefix); }
   info(path: string) { return this.physicalStore().info(path); }
   list(path: string) { return this.physicalStore().list(path); }
-  snapshot(signal?: AbortSignal, prefix = "") { return this.physicalStore().snapshot(signal, prefix); }
+  snapshot(...args: Parameters<ProfileFileStore["snapshot"]>) { return this.physicalStore().snapshot(...args); }
   readRange(path: string, offset: number, length: number) { return this.physicalStore().readRange(path, offset, length); }
-  mkdir(path: string, recursive = false) { return this.physicalStore().mkdir(path, recursive); }
-  move(from: string, to: string) { return this.physicalStore().move(from, to); }
-  copy(from: string, to: string) { return this.physicalStore().copy(from, to); }
+  mkdir(path: string, recursive = false, check?: () => void) { return this.physicalStore().mkdir(path, recursive, check); }
+  move(from: string, to: string, check?: () => void) { return this.physicalStore().move(from, to, check); }
+  copy(from: string, to: string, check?: () => void) { return this.physicalStore().copy(from, to, check); }
   saved(path: string, saved: boolean) { return this.physicalStore().saved(path, saved); }
   writeDocument(path: string, content: string) { return this.physicalStore().writeDocument(path, content); }
   seedDocument(path: string, content: string) { return this.physicalStore().seedDocument(path, content); }
@@ -212,18 +214,19 @@ export class ProfileFiles {
     }
     return content;
   }
-  async write(path: string, content: string | Uint8Array, expected?: string) {
+  async write(path: string, content: string | Uint8Array, expected?: string, check?: () => void) {
     path = canonical(path);
-    if (this.store && !this.isStoredDocument(path)) return this.store.write(path, content, expected);
+    if (this.store && !this.isStoredDocument(path)) return this.store.write(path, content, expected, check);
     owned(path);
     const size = typeof content === "string" ? new TextEncoder().encode(content).length : content.length;
     if (size > (typeof content === "string" ? path === "MEMORY.md" ? 512 * 1024 : textLimit : binaryLimit)) throw new FileError("invalid", "File exceeds size limit", path);
     if (content instanceof Uint8Array) content = content.slice();
     if (this.publicFiles && publicDocument(path)) {
       if (typeof content !== "string") throw new FileError("invalid", "Profile documents require UTF-8 text", path);
-      await this.physicalStore().writeDocument(path, content, expected); return;
+      await this.physicalStore().writeDocument(path, content, expected, check); return;
     }
     await this.serialize(async () => {
+      check?.();
       const index = await this.storedIndex();
       if (!index[path] && Object.keys(index).length >= 10_000) throw new Error("Profile file count limit reached");
       if (this.filePayloads && path.startsWith("artifacts/")) {
@@ -258,15 +261,16 @@ export class ProfileFiles {
       }, context);
     });
   }
-  async edit(path: string, edits: { oldText: string; newText: string }[]) {
+  async edit(path: string, edits: { oldText: string; newText: string }[], check?: () => void) {
     path = canonical(path);
-    if (this.store && !this.isStoredDocument(path)) { await this.store.edit(path, edits); return; }
+    if (this.store && !this.isStoredDocument(path)) { await this.store.edit(path, edits, false, check); return; }
     owned(path);
-    if (this.publicFiles && publicDocument(path)) { await this.physicalStore().edit(path, edits, true); return; }
+    if (this.publicFiles && publicDocument(path)) { await this.physicalStore().edit(path, edits, true, check); return; }
     if (this.filePayloads && path.startsWith("artifacts/")) {
       throw new FileError("not_supported", "Legacy file references are immutable; write the edited content to a distinct filename", path);
     }
     await this.serialize(async () => {
+      check?.();
       const original = await this.readLocked(path);
       if (typeof original !== "string") throw new FileError("invalid", "Only text can be edited", path);
       const ranges = edits.map(edit => {
@@ -285,12 +289,13 @@ export class ProfileFiles {
       }, context);
     });
   }
-  async remove(path: string, directory = false, recursive = false) {
+  async remove(path: string, directory = false, recursive = false, check?: () => void) {
     path = canonical(path);
     if (["MEMORY.md", "skill-selections.json"].includes(path)) throw new FileError("permission_denied", "Profile documents cannot be removed", path);
-    if (this.store && (this.publicFiles || !this.isStoredDocument(path))) { await this.store.remove(path, directory, recursive); return; }
+    if (this.store && (this.publicFiles || !this.isStoredDocument(path))) { await this.store.remove(path, directory, recursive, check); return; }
     owned(path);
     await this.serialize(() => this.harness.commit(async tx => {
+      check?.();
       delete (await tx.doc(ProfileIndex)).files[path];
       if (!this.filePayloads || !path.startsWith("artifacts/")) await tx.retireDoc(ProfileFile, path);
     }, context));

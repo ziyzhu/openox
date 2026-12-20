@@ -273,10 +273,13 @@ export class ProfileRuntime {
     } finally { projection.waiter = undefined; }
   }
 
-  async run(reference: ConversationId | ConversationReference, input: InputSubmissionDraft | { type: "continue"; requestId?: string }) {
+  async run(reference: ConversationId | ConversationReference, input: InputSubmissionDraft | { type: "continue"; requestId?: string },
+    admission?: { check?: () => void; submitted: (submission: Submission) => void }) {
     return this.observedSubmission(reference, async (conversation, id) => {
       await this.options.beforeProgress?.(this.conversations.reference(id));
+      admission?.check?.();
       const submission = await conversation.submit(input, context);
+      admission?.submitted(submission);
       return submission;
     });
   }
