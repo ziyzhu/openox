@@ -68,6 +68,8 @@ nonisolated final class DurableDatabase {
         return op == "all" ? rows : NSNull()
     }
 
+    var inTransaction: Bool { connection.map { sqlite3_get_autocommit($0) == 0 } ?? false }
+
     func releaseIdleConnection() -> Bool {
         guard let connection, sqlite3_get_autocommit(connection) != 0, sqlite3_close(connection) == SQLITE_OK else { return false }
         self.connection = nil
