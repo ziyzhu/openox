@@ -2,6 +2,8 @@ import AppKit
 
 @MainActor
 final class MacProfileRuntime: ProfileRuntime {
+    static let shared = MacProfileRuntime()
+
     private let runtime: SharedProfileRuntime
     private var lifecycleObservers: [NSObjectProtocol] = []
     private var connectionLifecycleTask: Task<Void, Never>?
@@ -12,11 +14,11 @@ final class MacProfileRuntime: ProfileRuntime {
     var executionAvailable: Bool { runtime.executionAvailable }
     var automation: (any RuntimeAutomation.Type)? { nil }
 
-    init() {
+    private init() {
         StorageMigrator.migrateApp()
         runtime = SharedProfileRuntime(
-            serviceManager: ServiceManager(nativeServices: MacNativeServiceCatalog()),
-            presentations: MacAppPresentations().presentations,
+            serviceManager: ServiceManager(),
+            presentations: .live,
             conversationExecution: MacConversationExecution(),
             conversationFeedback: MacConversationFeedback(),
             executionPolicy: { true }

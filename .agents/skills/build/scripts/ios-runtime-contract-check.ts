@@ -3,7 +3,10 @@ import { join, relative } from "node:path";
 import { ROOT, runCheck } from "../../../lib.ts";
 
 async function swiftFiles(path: string): Promise<string[]> {
-  const entries = await readdir(path, { withFileTypes: true });
+  const entries = await readdir(path, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return [];
+    throw error;
+  });
   const nested = await Promise.all(entries.map((entry) => {
     const child = join(path, entry.name);
     if (entry.isDirectory()) return swiftFiles(child);
@@ -12,17 +15,19 @@ async function swiftFiles(path: string): Promise<string[]> {
   return nested.flat();
 }
 
+const clientRoots = ["apps/shared/Client", "apps/ios/Client", "apps/macos/Client"];
+
 const topLevelDeclaration = /^(?:(?:public|private|fileprivate|internal|nonisolated|final|@MainActor|@Observable)\s+)*(?:struct|enum|class|actor|protocol|typealias)\s+([A-Z]\w*)/gm;
 
 async function uiBoundaryFailures(): Promise<string[]> {
-  const appRoots = ["apps/shared/Runtime", "apps/ios/Runtime", "apps/ios/Client/Features", "apps/ios/Client/App"].map(path => join(ROOT, path));
-  const appFiles = [...(await Promise.all(appRoots.map(swiftFiles))).flat(), join(ROOT, "apps/ios/Client/OxClient.swift")];
+  const appRoots = ["apps/shared/Runtime", "apps/ios/Runtime", "apps/macos/Runtime", ...clientRoots.flatMap(root => [`${root}/Features`, `${root}/App`])].map(path => join(ROOT, path));
+  const appFiles = [...(await Promise.all(appRoots.map(swiftFiles))).flat(), join(ROOT, "apps/shared/Client/OxClient.swift")];
   const appTypes = new Set<string>();
   for (const file of appFiles) {
     for (const match of (await readFile(file, "utf8")).matchAll(topLevelDeclaration)) appTypes.add(match[1]);
   }
   const failures: string[] = [];
-  for (const file of await swiftFiles(join(ROOT, "apps/ios/Client/UI"))) {
+  for (const file of (await Promise.all(clientRoots.map(root => swiftFiles(join(ROOT, root, "UI"))))).flat()) {
     const code = (await readFile(file, "utf8")).replace(/\/\/.*$/gm, "").replace(/"(?:\\.|[^"\\\n])*"/g, '""');
     const references = new Set([...code.matchAll(/\b[A-Z]\w*\b/g)].map(match => match[0]).filter(name => appTypes.has(name)));
     for (const name of references) failures.push(`${relative(ROOT, file)}: UI must not reference app type ${name}`);
@@ -31,19 +36,15 @@ async function uiBoundaryFailures(): Promise<string[]> {
 }
 
 export async function check(): Promise<string> {
-  const clientRoots = [
-    join(ROOT, "apps/ios/Client/Features"),
-    join(ROOT, "apps/ios/Client/UI"),
-  ];
-  const files = (await Promise.all(clientRoots.map(swiftFiles))).flat();
+  const files = (await Promise.all(clientRoots.flatMap(root => [swiftFiles(join(ROOT, root, "Features")), swiftFiles(join(ROOT, root, "UI"))]))).flat();
   const failures: string[] = [];
 
   for (const file of files) {
     const source = await readFile(file, "utf8");
-    if (file !== join(ROOT, "apps/ios/Client/UI/Searchable.swift") && /\.searchable\s*\(/.test(source)) {
+    if (file !== join(ROOT, "apps/shared/Client/UI/Searchable.swift") && /\.searchable\s*\(/.test(source)) {
       failures.push(`${relative(ROOT, file)}: use oxSearchable so the native search field has an automation identifier`);
     }
-    for (const forbidden of ["IOSProfileRuntime", "ProfileRuntime", "OxRuntime"]) {
+    for (const forbidden of ["IOSProfileRuntime", "MacProfileRuntime", "ProfileRuntime", "OxRuntime"]) {
       if (source.includes(forbidden)) {
         failures.push(`${relative(ROOT, file)}: client layer references ${forbidden}`);
       }
@@ -69,9 +70,9 @@ export async function check(): Promise<string> {
     if (runtime.includes(forbidden)) failures.push(`SharedProfileRuntime must not own iOS policy (${forbidden})`);
   }
 
-  const client = await readFile(join(ROOT, "apps/ios/Client/OxClient.swift"), "utf8");
+  const client = await readFile(join(ROOT, "apps/shared/Client/OxClient.swift"), "utf8");
   if (!client.includes("private let runtime: any ProfileRuntime")) {
-    failures.push("apps/ios/Client/OxClient.swift: OxClient must target the ProfileRuntime contract");
+    failures.push("apps/shared/Client/OxClient.swift: OxClient must target the ProfileRuntime contract");
   }
 
   const app = await readFile(join(ROOT, "apps/ios/Client/App/App.swift"), "utf8");
@@ -106,7 +107,8 @@ export async function check(): Promise<string> {
     "apps/shared/Runtime/Services/ServiceDebug.swift",
     "apps/shared/Runtime/Profile/ProfileRepositorySaveGate.swift",
     ...["ConversationCommands", "ServiceCommands", "BootstrapCommands"].map(name => `apps/shared/Runtime/RPC/${name}.swift`),
-    ...["ComposerCommands", "ClientAutomation"].map(name => `apps/ios/Client/Automation/${name}.swift`),
+    "apps/ios/Client/Automation/ComposerCommands.swift",
+    "apps/shared/Client/Automation/ClientAutomation.swift",
   ]) {
     const source = await readFile(join(ROOT, path), "utf8");
     if (source.includes("#if targetEnvironment(simulator)") || source.includes("#if DEBUG")) {

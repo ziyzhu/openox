@@ -3,9 +3,6 @@ import { join } from "node:path";
 import { ROOT, runCheck } from "../../../lib.ts";
 
 const reviewed = new Map([
-  ["apps/ios/Client/Features/Conversation/MermaidDiagramView.swift", 1],
-  ["apps/ios/Client/Features/Files/WebSnapshot.swift", 1],
-  ["apps/ios/Client/UI/WebPageMountCoordinator.swift", 1],
   ["apps/ios/Platform/AppAudioSession.swift", 1],
   ["apps/ios/Platform/UserInputModal.swift", 1],
   ["apps/ios/Runtime/Services/IOSFolderPicker.swift", 1],
@@ -14,6 +11,9 @@ const reviewed = new Map([
   ["apps/ios/ShareExtension/ShareViewController.swift", 4],
   ["apps/macos/Runtime/Services/Native/LocationProvider.swift", 1],
   ["apps/macos/Runtime/Services/OAuthWebLogin.swift", 1],
+  ["apps/shared/Client/Features/Conversation/MermaidDiagramView.swift", 1],
+  ["apps/shared/Client/Features/Files/WebSnapshot.swift", 1],
+  ["apps/shared/Client/UI/WebPageMountCoordinator.swift", 1],
   ["apps/shared/Diagnostics/LogFile.swift", 1],
   ["apps/shared/Runtime/Agent/Connection/RemoteAgentClient.swift", 1],
   ["apps/shared/Runtime/Canvas/HTMLView.swift", 1],

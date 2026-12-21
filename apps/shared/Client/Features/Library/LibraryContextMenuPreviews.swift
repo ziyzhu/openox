@@ -1,0 +1,156 @@
+import PDFKit
+import SwiftUI
+
+struct ContextMenuPreviewSurface<Content: View>: View {
+    let content: Content
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    var body: some View {
+        content
+            .padding(Theme.Spacing.lg)
+            .frame(width: 300, alignment: .leading)
+            .background(Theme.Colors.surface)
+    }
+}
+
+struct SkillContextMenuPreview: View {
+    let skill: Skill
+
+    var body: some View {
+        ContextMenuPreviewSurface {
+            VStack(alignment: .leading, spacing: Theme.Spacing.md) {
+                Text(verbatim: "/\(skill.displayName)")
+                    .font(Theme.Fonts.title)
+                    .foregroundStyle(Theme.Colors.onSurface)
+
+                Text(verbatim: skill.description)
+                    .font(Theme.Fonts.bodyMd)
+                    .foregroundStyle(Theme.Colors.onSurface)
+                    .lineLimit(4)
+
+                Divider()
+
+                Text(verbatim: skill.instructions)
+                    .font(Theme.Fonts.bodySm)
+                    .foregroundStyle(Theme.Colors.onSurfaceMuted)
+                    .lineLimit(10)
+
+                if !skill.services.isEmpty {
+                    Label {
+                        if skill.services.count == 1 {
+                            Text("1 service")
+                        } else {
+                            Text("\(skill.services.count) services")
+                        }
+                    } icon: {
+                        Image(systemName: "puzzlepiece.extension")
+                    }
+                    .font(Theme.Fonts.caption)
+                    .foregroundStyle(Theme.Colors.onSurfaceMuted)
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct FileContextMenuPreview: View {
+    private enum PreviewContent {
+        case loading
+        case image(PlatformImage)
+        case text(String)
+        case unavailable
+    }
+
+    let file: FileItem
+    var scope: ProfileScope? = StorageRoot.currentScope
+    @State private var previewContent = PreviewContent.loading
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            preview
+                .frame(width: 300, height: 240)
+                .background(Theme.Colors.surfaceSunken)
+
+            VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                Text(file.userFacingName)
+                    .font(Theme.Fonts.title)
+                    .foregroundStyle(Theme.Colors.onSurface)
+                    .lineLimit(2)
+                if let type = file.userFacingTypeName {
+                    Text(type)
+                        .font(Theme.Fonts.caption)
+                        .foregroundStyle(Theme.Colors.onSurfaceMuted)
+                }
+            }
+            .padding(Theme.Spacing.lg)
+        }
+        .frame(width: 300)
+        .background(Theme.Colors.surface)
+        .accessibilityElement(children: .combine)
+        .task(id: file.fileURL) {
+            let loaded = await loadPreview()
+            guard !Task.isCancelled else { return }
+            previewContent = loaded
+        }
+    }
+
+    @ViewBuilder
+    private var preview: some View {
+        switch previewContent {
+        case .loading:
+            CellularAutomatonLoader.small
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        case .image(let image):
+            Image(platformImage: image)
+                .resizable()
+                .scaledToFit()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        case .text(let text):
+            ScrollView {
+                Text(verbatim: text)
+                    .font(.system(.caption, design: .monospaced))
+                    .foregroundStyle(Theme.Colors.onSurface)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(Theme.Spacing.md)
+            }
+            .scrollIndicators(.hidden)
+        case .unavailable:
+            Image(systemName: file.kind == .html ? "paintbrush.pointed" : "doc")
+                .font(.system(size: 40, weight: .regular))
+                .foregroundStyle(Theme.Colors.onSurfaceMuted)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private func loadPreview() async -> PreviewContent {
+        let file = file
+        guard file.kind != .html, file.kind != .file else { return .unavailable }
+        do {
+            let data = try await FilePreviewSource(file: file, scope: scope).read()
+            return await Task.detached(priority: .utility) {
+                switch file.kind {
+                case .image:
+                    return PlatformImage(data: data).map(PreviewContent.image) ?? .unavailable
+                case .pdf:
+                    let size = CGSize(width: 900, height: 720)
+                    guard let page = PDFDocument(data: data)?.page(at: 0) else { return .unavailable }
+                    return .image(page.thumbnail(of: size, for: .cropBox))
+                case .text:
+                    guard let text = String(data: data, encoding: .utf8) else { return .unavailable }
+                    return .text(String(text.prefix(4_000)))
+                case .html, .file:
+                    return .unavailable
+                }
+            }.value
+        } catch is CancellationError {
+            return .unavailable
+        } catch {
+            Log.ui.error("FileContextMenuPreview.read file=\(file.fileName)", error: error)
+            return .unavailable
+        }
+    }
+}

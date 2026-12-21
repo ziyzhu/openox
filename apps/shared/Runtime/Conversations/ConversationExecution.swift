@@ -53,3 +53,7 @@ protocol ConversationFeedback {
 extension ConversationFeedback {
     func startedConversation(firstSubmissionID: UUID) {}
 }
+
+extension Notification.Name {
+    static let conversationInAppNotification = Notification.Name("Conversation.inAppNotification")
+}

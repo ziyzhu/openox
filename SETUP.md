@@ -87,7 +87,7 @@ bun run build:macos -derivedDataPath "$DERIVED_DATA"
 "$DERIVED_DATA/Build/Products/Debug/Ox.app/Contents/MacOS/Ox"
 ```
 
-The Mac app lives in the menu bar and hosts a Profile for the CLI; it has no chat window. Quit any running copy first. Pass `--allow-connections` or `--disable-connections` to turn remote access on or off; connections need Tailscale.
+The Mac app lives in the menu bar and hosts a Profile for the CLI. Choose **Open Ox** from its menu, or pass `--window`, for the conversation window. Quit any running copy first. Pass `--allow-connections` or `--disable-connections` to turn remote access on or off; connections need Tailscale.
 
 ## Before sending a change
 

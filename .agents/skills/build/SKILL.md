@@ -25,7 +25,7 @@ live in `scripts/`; shared subprocess and generated-file helpers live in
 | `bun run build:provider-schema` | Regenerate provider definitions schema. |
 | `bun run build:services` | Rebuild bundled services and model-action resources. |
 | `bun run generate:ios` / `bun run generate:macos` | Generate Xcode projects from each app's `project.yml`; commit generated iOS changes. |
-| `bun run build:macos` | Generate the native host-only project with XcodeGen and build for macOS 26+. |
+| `bun run build:macos` | Generate the native macOS project with XcodeGen and build for macOS 26+. |
 | `bun run build:ios` | Build the iOS app for a generic Simulator without booting one. |
 | `bun run build:android` | Rebuild agent bundles, assemble the Android debug and release APKs, and run Android Lint; CI runs the same command. |
 | `bun run build:agent` | Rebuild native bundles, the portable prompt renderer, package-owned bundled skills, and TS-owned `ModelGuidance.generated.swift`. |
