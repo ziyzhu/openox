@@ -284,6 +284,15 @@ nonisolated final class DurableRuntime: @unchecked Sendable {
         if open { SuspensionGuard.enter() } else { SuspensionGuard.leave() }
     }
 
+    private func awaitBackgroundTime() {
+        guard !database.inTransaction, Self.background.withLock({ $0 }), SuspensionGuard.isExhausted else { return }
+        let released = database.releaseIdleConnection()
+        let pausedAt = ContinuousClock.now
+        Log.agent.warning("DurableRuntime.paused reason=backgroundTimeExpired connectionReleased=\(released)")
+        while Self.background.withLock({ $0 }), SuspensionGuard.isExhausted { Thread.sleep(forTimeInterval: 0.2) }
+        Log.agent.info("DurableRuntime.resumed pausedMs=\(Int(TurnLatencyTrace.milliseconds(pausedAt.duration(to: .now))))")
+    }
+
     private func releaseIdleConnection() {
         guard Self.background.withLock({ $0 }), active.withLock({ $0.isEmpty }), database.releaseIdleConnection() else { return }
         Log.agent.info("DurableRuntime.connectionReleased")
@@ -418,6 +427,7 @@ nonisolated final class DurableRuntime: @unchecked Sendable {
                 guard let files else { throw failure("Native filesystem is not installed in this runtime") }
                 deliver(id, value: try files.perform(params))
             case "sql":
+                awaitBackgroundTime()
                 SuspensionGuard.enter()
                 defer {
                     guardOpenTransaction()
