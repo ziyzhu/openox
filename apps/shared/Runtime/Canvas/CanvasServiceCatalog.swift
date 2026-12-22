@@ -26,7 +26,7 @@ nonisolated enum CanvasServiceCatalog {
         }
         let violations = JSONSchemaValidator.validate(arguments, against: schema, definitions: [:])
         guard violations.isEmpty else {
-            throw RuntimeError.bridge("\(function): \(Service.InvokeError.describe(violations))\n\nFull help:\n\(help[function]?.stringValue ?? "")")
+            throw RuntimeError.bridge("\(function): \(Service.InvokeError.describe(violations)) Use \(function).help() for its input schema.")
         }
     }
 

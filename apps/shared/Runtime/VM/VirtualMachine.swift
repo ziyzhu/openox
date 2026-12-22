@@ -285,10 +285,6 @@ nonisolated private final class VirtualMachineRuntime: @unchecked Sendable {
         }
         let oxMembers = (rootFragments + nsBlocks).joined(separator: ",\n")
         ctx.evaluateScript("""
-        const __oxHelpDetail = name => {
-          const help = __oxHelpTextCatalog[name];
-          return help == null ? '' : '\\n\\nFull help:\\n' + help;
-        };
         const __oxValueType = value => {
           if (value === null) return 'null';
           if (Array.isArray(value)) return 'array';
@@ -376,10 +372,10 @@ nonisolated private final class VirtualMachineRuntime: @unchecked Sendable {
         };
         const __oxOptions = (value, name) => {
           if (value == null || typeof value !== 'object' || Array.isArray(value)) {
-            throw Object.assign(new TypeError(name + ' expects one options object.' + __oxHelpDetail(name)), { code: 'invalid_argument', recovery: 'Use ' + name + '.help() and pass one options object matching its input schema.' });
+            throw Object.assign(new TypeError(name + ' expects one options object.'), { code: 'invalid_argument', recovery: 'Use ' + name + '.help() and pass one options object matching its input schema.' });
           }
           const error = __oxValidationError(value, __oxHelpCatalog[name]?.inputSchema, '');
-          if (error != null) throw Object.assign(new TypeError(name + ': ' + error + __oxHelpDetail(name)), { code: 'invalid_argument', recovery: 'Correct the reported fields using ' + name + '.help() before calling again.' });
+          if (error != null) throw Object.assign(new TypeError(name + ': ' + error), { code: 'invalid_argument', recovery: 'Correct the reported fields using ' + name + '.help() before calling again.' });
           return value;
         };
         \(OxFileSystem.textPageJS)

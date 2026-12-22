@@ -282,12 +282,18 @@ nonisolated struct AppActionPolicyQuery {
         return .object([
             "defaultPolicy": configuration.defaultPolicy.map { .string($0.rawValue) } ?? .null,
             "resolved": action.map { name in
-                let resolved = configuration.resolve(name, default: actionDefaultPolicy ?? .ask)
+                let resolved = Actions.isAlwaysAllowed(name)
+                    ? (policy: .allow, origin: .actionDefault)
+                    : configuration.resolve(name, default: actionDefaultPolicy ?? .ask)
+                let siteAction = BrowserFunctionCatalog.action(named: name).flatMap { action in
+                    BrowserFunctionCatalog.siteAuthorizedActionIDs.contains(action.id) ? Actions.browserSite("<site>") : nil
+                }
                 return .object([
                     "action": .string(name),
                     "source": .string(ActionPolicyConfiguration.sourceID(for: name)),
                     "policy": .string(resolved.policy.rawValue),
                     "inheritedFrom": .string(resolved.origin.rawValue),
+                    "siteAction": siteAction.map(JSONValue.string) ?? .null,
                 ])
             } ?? .null,
             "overrides": .array(Array(matches.prefix(limit))),

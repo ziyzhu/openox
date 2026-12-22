@@ -38,6 +38,9 @@ nonisolated enum BrowserFunctionCatalog {
 
     static let publicNamespace = "ox.web.browser"
     static let internalDomain = "ios:browser"
+    static let siteAuthorizedActionIDs: Set<String> = [
+        "snapshot", "evaluate", "pdf", "screenshot", "addInitScript", "events", "waitForEvent", "readEventBody",
+    ]
     static let legacyAttachmentApproval = "ox.service.attach:ios:browser"
 
     static let actions: [Action] = [
