@@ -63,7 +63,7 @@ export const AgentSchemas = {
     pendingMessageId: optional(S({ minLength: 1, maxLength: 200, description: "messageId of a conversations.send this client has not seen answered; the result reports whether it arrived." })),
   }),
   AgentOpenResult: object("AgentOpenResult", {
-    messages: A(json(), { description: "pi-ai messages as returned by pi's get_messages; empty when since was given and replay is complete." }),
+    messages: A(json(), { description: "pi-ai messages from the latest user message on, with images as [image] text and without tool details; empty while running, or when since was given and replay is complete." }),
     state: Type.Union([Type.Literal("idle"), Type.Literal("running")]), model: nullable(R("AgentModelRef")),
     thinkingLevel: nullable(S()), title: nullable(S()), seq: I({ minimum: 0, description: "Latest event seq for this conversation." }),
     replay: optional(Type.Union([Type.Literal("complete"), Type.Literal("gap")], { description: "Whether every event after since was still buffered." })),

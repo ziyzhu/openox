@@ -429,9 +429,10 @@ export class AgentServer {
       });
     return new Subscribed((reply) => {
       const replay = opened.events.since(params.since ?? opened.events.seq);
+      const running = this.runState(opened) === "running";
       reply({
-        messages,
-        state: this.runState(opened) === "running" ? "running" : "idle",
+        messages: running ? [] : latestTurn(messages),
+        state: running ? "running" : "idle",
         model: modelRef(state.model),
         thinkingLevel: state.thinkingLevel ?? null,
         title: opened.title,
@@ -968,6 +969,15 @@ export class AgentServer {
     if (conversation.subscribers.size > 0) return;
     this.push.send({ kind, conversation: conversation.id, title: conversation.title ?? "Ox", body });
   }
+}
+
+function latestTurn(messages: unknown[]): unknown[] {
+  const start = messages.findLastIndex((message) => (message as { role?: unknown }).role === "user");
+  return start < 0 ? [] : messages.slice(start).map((message) => {
+    const { details: _, ...rest } = message as { details?: unknown; content?: unknown };
+    if (!Array.isArray(rest.content)) return rest;
+    return { ...rest, content: rest.content.map((block) => block?.type === "image" ? { type: "text", text: "[image]" } : block) };
+  });
 }
 
 function assistantLinks(sessionText: string, cwd: string): Set<string> {
