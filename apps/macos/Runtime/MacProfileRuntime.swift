@@ -4,6 +4,7 @@ import AppKit
 final class MacProfileRuntime: ProfileRuntime {
     static let shared = MacProfileRuntime()
 
+    let visibility: MacWindowVisibility
     private let runtime: SharedProfileRuntime
     private var lifecycleObservers: [NSObjectProtocol] = []
     private var connectionLifecycleTask: Task<Void, Never>?
@@ -16,11 +17,13 @@ final class MacProfileRuntime: ProfileRuntime {
 
     private init() {
         StorageMigrator.migrateApp()
+        let visibility = MacWindowVisibility()
+        self.visibility = visibility
         runtime = SharedProfileRuntime(
             serviceManager: ServiceManager(),
             presentations: .live,
             conversationExecution: MacConversationExecution(),
-            conversationFeedback: MacConversationFeedback(),
+            conversationFeedback: MacConversationFeedback(visibility: visibility),
             executionPolicy: { true }
         )
         let center = NSWorkspace.shared.notificationCenter

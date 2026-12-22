@@ -14,11 +14,12 @@ final class MacConversationWindow: NSObject, NSWindowDelegate {
     private let client: OxClient
     private let access: ConnectionAccess
     private var state = State.closed
-    private let visibility = MacWindowVisibility()
+    private let visibility: MacWindowVisibility
 
-    init(client: OxClient, access: ConnectionAccess) {
+    init(client: OxClient, access: ConnectionAccess, visibility: MacWindowVisibility) {
         self.client = client
         self.access = access
+        self.visibility = visibility
     }
 
     func show() {
@@ -66,6 +67,30 @@ final class MacConversationWindow: NSObject, NSWindowDelegate {
         command.post()
     }
 
+    func close() {
+        guard case .open(let window) = state else { return }
+        dismissSheets()
+        window.close()
+    }
+
+    func applicationResigned() {
+        guard case .open = state else { return }
+        reconcileVisibility()
+        leave()
+    }
+
+    private func leave() {
+        let conversations = client.conversations
+        conversations.notifyPendingInteractions()
+        guard conversations.hasRunningConversation else { return }
+        Task {
+            guard await NativePermission.notifications.state() == .notDetermined else { return }
+            let state = await NativePermission.notifications.request()
+            Log.ui.info("MacConversationWindow.notificationPermission state=\(state)")
+            conversations.notifyPendingInteractions()
+        }
+    }
+
     func dismissSheets() {
         guard case .open(let window) = state else { return }
         var count = 0
@@ -90,15 +115,18 @@ final class MacConversationWindow: NSObject, NSWindowDelegate {
         guard visibility.phase != phase else { return }
         visibility.phase = phase
         Log.ui.info("MacConversationWindow.phase \(phase)")
+        if phase == .background { leave() }
     }
 
     func windowWillClose(_ notification: Notification) {
         guard case .open(let window) = state else { return }
-        window.contentView = nil
         state = .closed
         visibility.phase = .background
+        client.conversations.setTranscriptVisible(false)
+        window.contentView = nil
         NSApplication.shared.setActivationPolicy(.accessory)
         Log.ui.info("MacConversationWindow.close")
+        leave()
     }
 }
 
@@ -141,10 +169,4 @@ private struct MacClientRoot: View {
             }
         }
     }
-}
-
-@MainActor
-@Observable
-final class MacWindowVisibility {
-    var phase = ScenePhase.inactive
 }

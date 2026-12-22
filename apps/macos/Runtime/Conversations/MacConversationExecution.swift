@@ -1,5 +1,6 @@
 import Foundation
 import QuartzCore
+import SwiftUI
 
 @MainActor
 struct MacConversationExecution: ConversationExecution {
@@ -16,13 +17,19 @@ struct MacConversationExecution: ConversationExecution {
 
 @MainActor
 struct MacConversationFeedback: ConversationFeedback {
-    var isBackground: Bool { false }
+    let visibility: MacWindowVisibility
+
+    var isBackground: Bool { visibility.phase != .active }
 
     func notifyAttention(conversationID: UUID, identifier: String, title: String, body: String, isCurrent: @escaping @MainActor () -> Bool) async throws -> Bool {
-        false
+        try await NotificationProvider.shared.deliverIfAuthorized(
+            identifier: identifier, title: title, body: body, conversationID: conversationID, isCurrent: isCurrent
+        )
     }
 
-    func dismissAttention(identifier: String) {}
+    func dismissAttention(identifier: String) {
+        NotificationProvider.shared.dismiss(identifier: identifier)
+    }
 
     func showInApp(conversationID: UUID, title: String, body: String) {
         NotificationCenter.default.post(
@@ -33,6 +40,19 @@ struct MacConversationFeedback: ConversationFeedback {
     }
 
     func notifyCompletion(id: UUID, title: String, body: String) {
-        Log.session.info("Conversation.notify skipped id=\(id) reason=headless")
+        guard isBackground else {
+            showInApp(conversationID: id, title: title, body: body)
+            return
+        }
+        Task {
+            do {
+                let delivered = try await NotificationProvider.shared.deliverIfAuthorized(
+                    identifier: "conversation.\(id.uuidString)", title: title, body: body, conversationID: id
+                )
+                Log.session.info("Conversation.notify id=\(id) delivered=\(delivered)")
+            } catch {
+                Log.session.error("Conversation.notify failed id=\(id)", error: error)
+            }
+        }
     }
 }

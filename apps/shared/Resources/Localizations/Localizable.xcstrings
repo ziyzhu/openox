@@ -7210,6 +7210,18 @@
         }
       }
     },
+    "Keep Running in Menu Bar" : {
+      "comment" : "Button that closes the window and lets running conversations finish.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在菜单栏中继续运行"
+          }
+        }
+      }
+    },
     "Kept on this device" : {
       "comment" : "A label indicating that a Profile is stored on the user's device only.",
       "extractionState" : "stale",
@@ -9943,6 +9955,18 @@
         }
       }
     },
+    "Ox is still working" : {
+      "comment" : "Title of the alert shown when quitting while conversations are running.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ox 仍在工作"
+          }
+        }
+      }
+    },
     "Ox isn't responding right now." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -10832,6 +10856,30 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "问题"
+          }
+        }
+      }
+    },
+    "Quit Anyway" : {
+      "comment" : "Button that quits Ox and stops running conversations.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仍要退出"
+          }
+        }
+      }
+    },
+    "Quitting stops conversations that are still running. Keep Ox in the menu bar to let them finish." : {
+      "comment" : "Message of the alert shown when quitting while conversations are running.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "退出会停止仍在运行的对话。让 Ox 留在菜单栏中，即可等待它们完成。"
           }
         }
       }

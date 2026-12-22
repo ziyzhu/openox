@@ -919,6 +919,15 @@ final class ConversationManager {
         return conversations
     }
 
+    var hasRunningConversation: Bool { conversationsForLifecycle.contains(where: \.isBusy) }
+
+    var hasRunningLocalConversation: Bool {
+        conversationsForLifecycle.contains { conversation in
+            guard conversation.isBusy, case .local = conversation.agentRoute else { return false }
+            return true
+        }
+    }
+
     func suspendModelPreparation() {
         for conversation in conversationsForLifecycle { conversation.suspendModelPreparation() }
     }
