@@ -63,13 +63,14 @@ struct ConversationUsageSheet: View {
     private var agentName: String { conversation.remoteAgentName ?? Device.localAgentName }
 
     private func refresh() async {
-        async let layoutResult = Result { try await conversation.contextLayout() }
+        async let contextLayout = conversation.contextLayout()
         let complete = (try? await conversation.loadCompleteHistory()) != nil
         let usage = ConversationUsage(turns: conversation.turns)
         load = .loaded(usage, complete: complete)
-        switch await layoutResult {
-        case .success(let value): layout = value.categories.isEmpty ? .unavailable : .loaded(value)
-        case .failure(let error):
+        do {
+            let value = try await contextLayout
+            layout = value.categories.isEmpty ? .unavailable : .loaded(value)
+        } catch {
             layout = .unavailable
             Log.ui.info("ConversationUsageSheet.layout unavailable conversation=\(conversation.id)", error: error)
         }
