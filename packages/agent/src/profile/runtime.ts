@@ -229,7 +229,8 @@ export class ProfileRuntime {
         void (async () => {
           await this.options.beforeProgress?.(this.conversations.reference(id));
           await conversation.abort(context);
-        })().catch(error => this.options.onReport?.(error));
+        })().catch(error => this.options.onReport?.(error))
+          .finally(() => { if (this.projections.get(id) === projection) this.projections.delete(id); });
       }
     });
   }
