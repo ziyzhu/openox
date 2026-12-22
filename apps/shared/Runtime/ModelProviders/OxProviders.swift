@@ -101,7 +101,7 @@ nonisolated enum OxProviders {
         installNatives: { context, environment in
             let operation: @convention(block) (String, JSValue, String) -> JSValue = { name, arguments, purpose in
                 let value = jsValueToJSON(arguments) ?? .object([:])
-                return environment.call(suspendingTimeout: true) { try await $0.providerOperation(name: name, arguments: value, purpose: purpose) }
+                return environment.call { try await $0.providerOperation(name: name, arguments: value, purpose: purpose) }
             }
             context.setObject(operation, forKeyedSubscript: "__nativeProviderOperation" as NSString)
         },

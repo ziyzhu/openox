@@ -31,7 +31,7 @@
   { "id": "purpose-required", "fact": "Operational calls require a short purpose", "patterns": ["purpose"] },
   { "id": "batch-reads", "fact": "Batch independent reads and serialize writes", "patterns": ["Promise\\.allSettled|batch", "serializ"] },
   { "id": "self-contained-executions", "fact": "Executions are self-contained; no state on globalThis", "patterns": ["globalThis|self-contained"] },
-  { "id": "execution-timeout", "fact": "States the active execution time limit", "patterns": ["\\{timeoutSeconds\\}"] },
+  { "id": "execution-timeout", "fact": "States that foreground executions have no time limit", "patterns": ["no time limit"] },
   { "id": "fetch-budget", "fact": "States the per-execution fetch and attachment budget", "patterns": ["\\{maxFetches\\}", "\\{maxTransientAttachments\\}"] },
   { "id": "output-limit", "fact": "States the output limit and where full output is saved", "patterns": ["\\{maxLines\\}", "/tmp"] }
 ]

@@ -29,7 +29,6 @@ const commonFunctions = ["ox.fs.read", "ox.fs.edit", "ox.fs.write", "ox.web.sear
 const catalogNamespaces = ["conversation", "provider", "repository", "secret", "service", "user", "web", "fs", "output", "skill", "vision"];
 const catalogSentinel = "\u0000CATALOG\u0000";
 const nativeFacts = [
-  ["timeoutSeconds", "apps/shared/Runtime/VM/VirtualMachine.swift", /defaultTimeout: TimeInterval = ([\d_]+)/],
   ["maxOutputTokens", "apps/shared/Runtime/Conversations/JavaScriptOutputStore.swift", /static let maxOutputTokens = ([\d_]+)/],
   ["maxFetches", "apps/shared/Runtime/Services/Web/WebFunctions.swift", /static let maxFetches = ([\d_]+)/],
   ["maxTransientAttachments", "apps/shared/Runtime/Services/Web/WebFunctions.swift", /static let maxTransientAttachments = ([\d_]+)/],
@@ -40,7 +39,7 @@ const limits = Object.fromEntries(nativeFacts.map(([key, file, pattern]) => {
   return [key, Number(match[1]!.replaceAll("_", ""))];
 })) as Record<typeof nativeFacts[number][0], number>;
 const sentinels: [string, string, string][] = [
-  ["999001", "{timeoutSeconds}", String(limits.timeoutSeconds)], ["999002", "{maxOutputTokens}", String(limits.maxOutputTokens)],
+  ["999002", "{maxOutputTokens}", String(limits.maxOutputTokens)],
   ["999004", "{maxFetches}", countWords[limits.maxFetches] ?? String(limits.maxFetches)],
   ["999005", "{maxTransientAttachments}", countWords[limits.maxTransientAttachments] ?? String(limits.maxTransientAttachments)],
 ];
@@ -80,7 +79,7 @@ function readContracts() {
 export const contracts = readContracts();
 
 function executeTemplate() {
-  const raw = executeGuidance({ catalog: catalogSentinel, timeoutSeconds: 999001, maxOutputTokens: 999002, maxFetches: 999004, maxTransientAttachments: 999005 });
+  const raw = executeGuidance({ catalog: catalogSentinel, maxOutputTokens: 999002, maxFetches: 999004, maxTransientAttachments: 999005 });
   const template = sentinels.reduce((value, [sentinel, placeholder]) => value.replaceAll(sentinel, placeholder), raw);
   const paragraphs: string[] = [];
   let open = false;
@@ -99,7 +98,7 @@ const executeNames = [
   ["handoffs", "Use service handoffs for login"],
   ["batching", "Batch independent reads with Promise.allSettled"],
   ["state", "Each execution is self-contained;"],
-  ["budget", "Service actions and user handoffs do not consume"],
+  ["budget", "Each execution may fetch at most"],
   ["output", "Combined console and return output is limited"],
 ] as const;
 

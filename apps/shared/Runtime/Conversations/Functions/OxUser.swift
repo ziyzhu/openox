@@ -148,12 +148,12 @@ nonisolated enum OxUser {
             }
             let choose: @convention(block) (String, JSValue, String) -> JSValue = { body, options, purpose in
                 let labels = jsValueToJSON(options)?.arrayValue?.compactMap(\.stringValue) ?? []
-                return env.call(suspendingTimeout: true) { try await $0.chooseUser(body: body, options: labels, purpose: purpose) }
+                return env.call { try await $0.chooseUser(body: body, options: labels, purpose: purpose) }
             }
             let input: @convention(block) (String, JSValue, JSValue, String) -> JSValue = { body, fields, link, purpose in
                 let value = jsValueToJSON(fields) ?? .null
                 let linkValue = link.isUndefined || link.isNull ? nil : jsValueToJSON(link)
-                return env.call(suspendingTimeout: true) { try await $0.inputUser(body: body, fields: value, link: linkValue, purpose: purpose) }
+                return env.call { try await $0.inputUser(body: body, fields: value, link: linkValue, purpose: purpose) }
             }
             context.setObject(input as AnyObject, forKeyedSubscript: "__nativeUserInput" as NSString)
             context.setObject(follow as AnyObject, forKeyedSubscript: "__nativeUserFollow" as NSString)

@@ -278,7 +278,7 @@ nonisolated enum OxServices {
 
             let loginBlock: @convention(block) (JSValue, JSValue) -> JSValue = { optionsValue, purposeValue in
                 let fields = jsValueToJSON(optionsValue)?.objectValue ?? [:]
-                return env.call(suspendingTimeout: true) {
+                return env.call {
                     try await $0.loginService(domain: fields["domain"]?.stringValue ?? "", pageID: fields["pageId"]?.stringValue,
                                               account: fields["account"]?.stringValue, purpose: purposeValue.toString()!)
                 }
@@ -292,7 +292,7 @@ nonisolated enum OxServices {
 
             let createBlock: @convention(block) (JSValue, JSValue) -> JSValue = { optionsValue, purposeValue in
                 let fields = jsValueToJSON(optionsValue)?.objectValue ?? [:]
-                return env.call(suspendingTimeout: true) { try await $0.createService(kind: fields["kind"]?.stringValue ?? "", domain: fields["domain"]?.stringValue ?? "", name: fields["name"]?.stringValue ?? "", endpoint: fields["endpoint"]?.stringValue, transport: fields["transport"]?.stringValue, faviconURL: fields["faviconUrl"], purpose: purposeValue.toString()!) }
+                return env.call { try await $0.createService(kind: fields["kind"]?.stringValue ?? "", domain: fields["domain"]?.stringValue ?? "", name: fields["name"]?.stringValue ?? "", endpoint: fields["endpoint"]?.stringValue, transport: fields["transport"]?.stringValue, faviconURL: fields["faviconUrl"], purpose: purposeValue.toString()!) }
             }
             ctx.setObject(createBlock as AnyObject, forKeyedSubscript: "__nativeServiceCreate" as NSString)
 
@@ -301,13 +301,13 @@ nonisolated enum OxServices {
                 let domain = fields.removeValue(forKey: "domain")?.stringValue ?? ""
                 fields.removeValue(forKey: "purpose")
                 let settings = fields
-                return env.call(suspendingTimeout: true) { try await $0.updateService(domain: domain, fields: settings, purpose: purposeValue.toString()!) }
+                return env.call { try await $0.updateService(domain: domain, fields: settings, purpose: purposeValue.toString()!) }
             }
             ctx.setObject(updateBlock as AnyObject, forKeyedSubscript: "__nativeServiceUpdate" as NSString)
 
 
             let deleteBlock: @convention(block) (String, JSValue) -> JSValue = { domain, purposeValue in
-                env.call(suspendingTimeout: true) { try await $0.deleteService(domain: domain, purpose: purposeValue.toString()!) }
+                env.call { try await $0.deleteService(domain: domain, purpose: purposeValue.toString()!) }
             }
             ctx.setObject(deleteBlock as AnyObject, forKeyedSubscript: "__nativeServiceDelete" as NSString)
 

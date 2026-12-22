@@ -20,7 +20,7 @@ nonisolated enum OxFileSystem {
         installNatives: { context, env in
             let operation: @convention(block) (String, JSValue) -> JSValue = { name, arguments in
                 let value = jsValueToJSON(arguments)
-                return env.call(suspendingTimeout: name == "rm") { try await $0.fileSystemOperation(name: name, arguments: value ?? .null) }
+                return env.call { try await $0.fileSystemOperation(name: name, arguments: value ?? .null) }
             }
             context.setObject(operation as AnyObject, forKeyedSubscript: "__nativeFS" as NSString)
         },

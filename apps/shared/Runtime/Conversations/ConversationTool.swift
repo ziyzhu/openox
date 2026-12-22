@@ -50,7 +50,6 @@ nonisolated final class ConversationTool: AgentTool, @unchecked Sendable {
     private static func executeDescription(excluding: Set<String>) -> String {
         ModelGuidance.execute(
             catalog: OxFunctionCatalog.descriptions(excluding: excluding),
-            timeoutSeconds: Int(VirtualMachine.defaultTimeout),
             maxOutputTokens: JavaScriptOutputLimits.maxOutputTokens,
             maxFetches: WebExecutionLimits.maxFetches,
             maxTransientAttachments: WebExecutionLimits.maxTransientAttachments

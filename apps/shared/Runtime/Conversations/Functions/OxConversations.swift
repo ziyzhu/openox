@@ -110,7 +110,7 @@ nonisolated enum OxConversations {
             context.setObject(model, forKeyedSubscript: "__nativeConversationModel" as NSString)
             let setModel: @convention(block) (JSValue, String) -> JSValue = { options, purpose in
                 let value = jsValueToJSON(options) ?? .object([:])
-                return environment.call(suspendingTimeout: true) { try await $0.setAppModel(options: value, purpose: purpose) }
+                return environment.call { try await $0.setAppModel(options: value, purpose: purpose) }
             }
             context.setObject(setModel, forKeyedSubscript: "__nativeConversationSetModel" as NSString)
             let rename: @convention(block) (String, String) -> JSValue = { title, purpose in
@@ -118,12 +118,12 @@ nonisolated enum OxConversations {
             }
             context.setObject(rename, forKeyedSubscript: "__nativeConversationRename" as NSString)
             let delete: @convention(block) (String, String) -> JSValue = { id, purpose in
-                environment.call(suspendingTimeout: true) { try await $0.deleteConversation(id: id, purpose: purpose) }
+                environment.call { try await $0.deleteConversation(id: id, purpose: purpose) }
             }
             context.setObject(delete, forKeyedSubscript: "__nativeConversationDelete" as NSString)
             let start: @convention(block) (JSValue, String) -> JSValue = { options, purpose in
                 let value = jsValueToJSON(options) ?? .object([:])
-                return environment.call(suspendingTimeout: true) { try await $0.startChildConversation(options: value, purpose: purpose) }
+                return environment.call { try await $0.startChildConversation(options: value, purpose: purpose) }
             }
             context.setObject(start, forKeyedSubscript: "__nativeConversationStart" as NSString)
             let send: @convention(block) (String, String, String) -> JSValue = { id, text, purpose in
@@ -132,7 +132,7 @@ nonisolated enum OxConversations {
             context.setObject(send, forKeyedSubscript: "__nativeConversationSend" as NSString)
             let wait: @convention(block) (String, JSValue, String) -> JSValue = { id, timeout, purpose in
                 let seconds = timeout.isNumber ? Int(timeout.toInt32()) : nil
-                return environment.call(suspendingTimeout: true) { try await $0.waitChildConversation(id: id, timeoutSeconds: seconds, purpose: purpose) }
+                return environment.call { try await $0.waitChildConversation(id: id, timeoutSeconds: seconds, purpose: purpose) }
             }
             context.setObject(wait, forKeyedSubscript: "__nativeConversationWait" as NSString)
             let search: @convention(block) (JSValue, String) -> JSValue = { options, purpose in

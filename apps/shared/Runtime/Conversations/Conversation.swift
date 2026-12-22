@@ -357,7 +357,10 @@ final class Conversation: Identifiable {
             defer { finishDebugRun(runID) }
             return try await virtualMachine.run(source: source, bridge: self)
         }
-        activeRun = Run(id: runID, task: Task { _ = try? await task.value }, phase: .thinking, activeSubmission: nil)
+        let cancellableRun = Task {
+            await withTaskCancellationHandler { _ = try? await task.value } onCancel: { task.cancel() }
+        }
+        activeRun = Run(id: runID, task: cancellableRun, phase: .thinking, activeSubmission: nil)
         Log.session.info("Conversation.debugRun start id=\(id) run=\(runID.rawValue.uuidString.prefix(8))")
         return try await task.value
     }
