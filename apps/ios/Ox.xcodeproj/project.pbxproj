@@ -8,14 +8,14 @@
 
 /* Begin PBXBuildFile section */
 		078D31CC15CA4FAA2655E7E9 /* NotificationService.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = BEA37DAE39AC367231BCB4EA /* NotificationService.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		7A10C0DE5EED4B1E9F3A1102 /* SharedAssets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 7A10C0DE5EED4B1E9F3A1101 /* SharedAssets.xcassets */; };
-		7A10C0DE5EED4B1E9F3A1104 /* Pele.bundle in Resources */ = {isa = PBXBuildFile; fileRef = 7A10C0DE5EED4B1E9F3A1103 /* Pele.bundle */; };
 		2B0179CF9E74DF70C5BCC8C6 /* PublicSuffixList.bundle in Resources */ = {isa = PBXBuildFile; fileRef = A68B2CB976BE2F8F9C28EA98 /* PublicSuffixList.bundle */; };
 		32AE50E421DA75E0CBCB73DC /* PiDurable.bundle in Resources */ = {isa = PBXBuildFile; fileRef = D8417D6288F91A6AA8780A6A /* PiDurable.bundle */; };
 		4AE41B77820076A7200AD927 /* ModelServiceActions.json in Resources */ = {isa = PBXBuildFile; fileRef = 844942CC6FDCEC85B2863F2F /* ModelServiceActions.json */; };
 		4E71F5888FFE63C6FD23F95F /* OxServices.bundle in Resources */ = {isa = PBXBuildFile; fileRef = 44B152C53A40EA8362B6BBC5 /* OxServices.bundle */; };
 		72BDD1C2E3958BB9E95E247F /* ShareExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = D4001F235FA20410130AD18D /* ShareExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		77C0325ACDB38FD0BBB8208E /* SwiftGitX in Frameworks */ = {isa = PBXBuildFile; productRef = 5561C9B9D06BCFC5C92474B0 /* SwiftGitX */; };
+		7A10C0DE5EED4B1E9F3A1102 /* SharedAssets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 7A10C0DE5EED4B1E9F3A1101 /* SharedAssets.xcassets */; };
+		7A10C0DE5EED4B1E9F3A1104 /* Pele.bundle in Resources */ = {isa = PBXBuildFile; fileRef = 7A10C0DE5EED4B1E9F3A1103 /* Pele.bundle */; };
 		B221229E2B2969014F27E302 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = D6A88E7FB5AFF9039519B8AC /* InfoPlist.xcstrings */; };
 		E58DA20CEBAD6EC2BCA8158F /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 47A253126D038789F360F9EF /* Localizable.xcstrings */; };
 /* End PBXBuildFile section */
@@ -56,9 +56,9 @@
 		44B152C53A40EA8362B6BBC5 /* OxServices.bundle */ = {isa = PBXFileReference; lastKnownFileType = wrapper.cfbundle; path = OxServices.bundle; sourceTree = "<group>"; };
 		47A253126D038789F360F9EF /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		6399B94936E65C8FA39D8570 /* Local.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Local.xcconfig; sourceTree = "<group>"; };
-		844942CC6FDCEC85B2863F2F /* ModelServiceActions.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ModelServiceActions.json; sourceTree = "<group>"; };
 		7A10C0DE5EED4B1E9F3A1101 /* SharedAssets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = SharedAssets.xcassets; sourceTree = "<group>"; };
 		7A10C0DE5EED4B1E9F3A1103 /* Pele.bundle */ = {isa = PBXFileReference; lastKnownFileType = wrapper.cfbundle; path = Pele.bundle; sourceTree = "<group>"; };
+		844942CC6FDCEC85B2863F2F /* ModelServiceActions.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ModelServiceActions.json; sourceTree = "<group>"; };
 		A68B2CB976BE2F8F9C28EA98 /* PublicSuffixList.bundle */ = {isa = PBXFileReference; lastKnownFileType = wrapper.cfbundle; path = PublicSuffixList.bundle; sourceTree = "<group>"; };
 		BEA37DAE39AC367231BCB4EA /* NotificationService.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = NotificationService.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		D4001F235FA20410130AD18D /* ShareExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ShareExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -88,6 +88,11 @@
 			path = Diagnostics;
 			sourceTree = "<group>";
 		};
+		5C1A9E7B3D2F40618A7B9C0D /* ../shared/Client */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = ../shared/Client;
+			sourceTree = "<group>";
+		};
 		626C2A111EE83A2D056DE6E7 /* Platform */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = Platform;
@@ -96,11 +101,6 @@
 		649115753B6A2203F91A83AB /* ShareExtension */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = ShareExtension;
-			sourceTree = "<group>";
-		};
-		5C1A9E7B3D2F40618A7B9C0D /* ../shared/Client */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			path = ../shared/Client;
 			sourceTree = "<group>";
 		};
 		69FA8C14E36963500A64EE00 /* ../shared/Diagnostics */ = {
