@@ -1001,6 +1001,31 @@ struct ConversationPage: View {
             .padding(.horizontal, 4)
     }
 
+    private func queuedActivityRow(submissionID: UUID, blocks: [ConversationBlock]) -> some View {
+        let running = blocks.last {
+            if case .responseFooter = $0.kind { return false }
+            return true
+        }
+        let trace: ThinkingTrace = if conversation.thinkingActivity != nil, case .thinking(let trace) = running?.kind {
+            trace
+        } else {
+            ThinkingTrace(entries: [], completedAt: nil)
+        }
+        return ThinkingRow(
+            trace: trace,
+            sourceInvocations: [],
+            changedSkills: [],
+            blockID: submissionID,
+            startedAt: running?.createdAt ?? Date(),
+            isLive: true,
+            linkLabel: conversation.remoteLinkLabel
+        )
+        .id("__activity")
+        .transition(.opacity)
+        .padding(.top, ConversationTranscriptMetrics.blockSpacing)
+        .padding(.horizontal, 4)
+    }
+
     @ViewBuilder
     private var turnEndingRow: some View {
         switch conversation.turnEnding {
@@ -1317,7 +1342,9 @@ struct ConversationPage: View {
                         queuedRows(queued[...])
                     } else if let queuedAnchorIndex {
                         queuedRow(queued[queuedAnchorIndex], identified: false)
-                        if sendHandoff == .idle, !conversation.activity.isAwaitingUser { activityBubble }
+                        if sendHandoff == .idle, !conversation.activity.isAwaitingUser {
+                            queuedActivityRow(submissionID: submissionID, blocks: renderedBlocks)
+                        }
                         queuedRows(queued.dropFirst(queuedAnchorIndex + 1))
                     }
                 }
