@@ -2887,6 +2887,18 @@
         }
       }
     },
+    "Cancel queued message" : {
+      "comment" : "Accessibility label for the button that cancels a message queued while the agent is working.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取消排队消息"
+          }
+        }
+      }
+    },
     "Cancel voice input" : {
       "localizations" : {
         "zh-Hans" : {

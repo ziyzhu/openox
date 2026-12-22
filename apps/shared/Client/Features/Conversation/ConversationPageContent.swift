@@ -422,7 +422,6 @@ struct ConversationTranscriptProjection<Content: View>: View {
     let conversation: Conversation
     let transcriptWindow: TranscriptWindow
     let interaction: Conversation.Interaction?
-    let holdsQueuedTurn: Bool
     let content: (ConversationTranscriptProjectionSnapshot) -> Content
 
     @State private var cache = ConversationTranscriptProjectionCache()
@@ -439,7 +438,7 @@ struct ConversationTranscriptProjection<Content: View>: View {
             transcriptRevision: conversation.transcriptRevision,
             totalBlockCount: totalBlockCount,
             requestedSourceRange: requestedSourceRange,
-            thinkingActivity: holdsQueuedTurn ? nil : conversation.thinkingActivity,
+            thinkingActivity: conversation.thinkingActivity,
             isBusy: conversation.isBusy,
             interaction: interaction
         )
