@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum ConversationSendHandoff: Equatable {
-    static let rise = Spring(duration: 0.25, bounce: 0)
+    static let rise = Spring(duration: 0.4, bounce: 0)
     static let reveal = Theme.Animation.press
     static let revealStartOpacity = 0.2
     static let deadline = Duration.seconds(2)

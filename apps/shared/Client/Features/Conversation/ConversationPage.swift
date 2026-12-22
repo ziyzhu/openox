@@ -47,12 +47,17 @@ struct ConversationPage: View {
     @State private var sendHandoff = ConversationSendHandoff.idle
     @State private var composerInputFrame = CGRect.zero
     @State private var sendTranscriptTail: CGFloat = 0
+    @State private var sendHistoryTop: CGFloat = 0
 
     private var holdsTranscript: Bool {
         switch sendHandoff {
         case .waitingForAnchor(let capture), .positioned(let capture, _, _): risesFromComposer(capture)
         case .idle, .animating: false
         }
+    }
+
+    private var holdsHistoryTop: Bool {
+        if case .waitingForAnchor = sendHandoff { true } else { false }
     }
 
     private func risesFromComposer(_ capture: ConversationSendHandoff.Capture) -> Bool {
@@ -1244,6 +1249,9 @@ struct ConversationPage: View {
         scrollToTurn: @escaping (TurnID) async -> Void
     ) -> some View {
         let holdsHistory = holdsTranscript
+        let measuresHistory = sendHandoff == .idle
+        let holdsTop = holdsHistoryTop
+        let historyTop = sendHistoryTop
         let historyTail = sendTranscriptTail
         let footers = TranscriptHover.footers(for: renderedBlocks)
         return VStack(spacing: 0) {
@@ -1277,12 +1285,18 @@ struct ConversationPage: View {
                 }
             }
             .scrollTargetLayout()
+            .onGeometryChange(for: CGFloat?.self) { measuresHistory ? $0.frame(in: .global).minY : nil } action: { top in
+                guard let top else { return }
+                viewportLayout.historyTop = top
+            }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { old, new in
+                viewportLayout.historyHeight = new
                 guard old != new, hasAnchor, let submissionID = latestSubmissionID else { return }
                 scroller.preserveTurn(submissionID)
             }
             .visualEffect { content, geometry in
-                content.offset(y: holdsHistory ? historyTail - geometry.frame(in: .global).maxY : 0)
+                let frame = geometry.frame(in: .global)
+                return content.offset(y: !holdsHistory ? 0 : holdsTop ? historyTop - frame.minY : historyTail - frame.maxY)
             }
             if let submissionID = latestSubmissionID, hasAnchor {
                 VStack(spacing: 0) {
@@ -1368,6 +1382,7 @@ struct ConversationPage: View {
               case .waitingForAnchor(let capture) = sendHandoff,
               capture.submissionID == anchorID else { return }
 
+        if risesFromComposer(capture) { sendTranscriptTail = sendHistoryTop + viewportLayout.historyHeight }
         let offset = risesFromComposer(capture) ? max(0, sendStartTop(capture.origin) - anchorTop) : 0
         sendHandoff = .positioned(capture, offset: offset, anchorTop: anchorTop)
         scroller.beginSendHandoff(anchorID)
@@ -1379,7 +1394,7 @@ struct ConversationPage: View {
     }
 
     private func sendStartTop(_ origin: CGPoint) -> CGFloat {
-        min(sendTranscriptTail, origin.y - ConversationTranscriptMetrics.blockSpacing)
+        max(sendTranscriptTail, origin.y - ConversationTranscriptMetrics.blockSpacing - viewportLayout.anchorContentHeight)
     }
 
     private var sendRiseOffset: CGFloat {
@@ -1408,7 +1423,7 @@ struct ConversationPage: View {
             sendHandoff = .animating(submissionID)
         } completion: {
             guard case .animating(let id) = sendHandoff, id == submissionID else { return }
-            sendHandoff = .idle
+            withAnimation(reduceMotion ? nil : Theme.Animation.standard) { sendHandoff = .idle }
             scroller.endSendHandoff(holdsTurn: holdsQueuedTurn)
             Log.ui.info("ConversationUX.sendHandoff conversation=\(conversation.id) phase=settled submission=\(submissionID)")
         }
@@ -1755,6 +1770,7 @@ struct ConversationPage: View {
         Log.ui.info("ConversationUX.sendHandoff conversation=\(conversation.id) phase=hold submission=\(receipt.id) disposition=\(receipt.disposition.rawValue)")
         releaseAnchorFloor(reason: "send")
         sendTranscriptTail = viewportLayout.transcriptTail
+        sendHistoryTop = viewportLayout.historyTop
         latestSubmissionID = receipt.id
         let origin = composerInputFrame.origin
         let start = start ?? (sendTranscriptTail <= origin.y ? .composer : .history)

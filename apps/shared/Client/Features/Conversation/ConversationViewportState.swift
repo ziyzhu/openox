@@ -8,6 +8,8 @@ final class ConversationViewportLayout {
     var contentFloorHeight: CGFloat = 0
     var anchorFloor: CGFloat = 0
     @ObservationIgnored var transcriptTail: CGFloat = 0
+    @ObservationIgnored var historyTop: CGFloat = 0
+    @ObservationIgnored var historyHeight: CGFloat = 0
     @ObservationIgnored var anchorContentHeight: CGFloat = 0
     @ObservationIgnored private var restingFloorHeight: CGFloat = 0
     @ObservationIgnored private var heldContentHeight: CGFloat = 0
