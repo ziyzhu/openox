@@ -348,9 +348,12 @@ final class ConversationViewportController {
     func promptWillChange(to id: UUID?) {
         guard let frame, !isUserScrolling else { return }
         endBottomPin(reason: "prompt")
-        viewportHold = frame.distanceFromEnd <= Self.jumpThreshold
-            ? .promptBottom(id)
-            : .promptReader(id, top: frame.visualTop)
+        if frame.distanceFromEnd <= Self.jumpThreshold {
+            viewportHold = .promptBottom(id)
+            withoutAnimation { position.scrollTo(edge: .bottom) }
+        } else {
+            viewportHold = .promptReader(id, top: frame.visualTop)
+        }
         Log.ui.info("ConversationUX.intent conversation=\(conversationID) kind=promptViewport phase=begin hold=\(viewportHold?.label ?? "none") \(logSnapshot)")
     }
 
@@ -362,6 +365,9 @@ final class ConversationViewportController {
         }
         commitPendingGeometry()
         applyViewportHold()
+        if case .promptBottom = viewportHold, case .reading = presentation, let frame {
+            position.scrollTo(y: frame.endTop)
+        }
         viewportHold = nil
         Log.ui.info("ConversationUX.intent conversation=\(conversationID) kind=promptViewport phase=end \(logSnapshot)")
     }
