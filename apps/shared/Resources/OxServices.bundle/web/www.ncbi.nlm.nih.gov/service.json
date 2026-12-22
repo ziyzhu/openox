@@ -148,6 +148,74 @@
         "url"
       ],
       "additionalProperties": false
+    },
+    "standardSearchPage": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1
+              },
+              "url": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "snippet": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "data": {
+                "$ref": "#/$defs/record"
+              }
+            },
+            "required": [
+              "title",
+              "url",
+              "snippet",
+              "id",
+              "data"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "nextCursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "scope": {
+          "type": "string",
+          "minLength": 1
+        },
+        "coverage": {
+          "type": "string",
+          "enum": [
+            "complete",
+            "partial",
+            "unknown"
+          ]
+        }
+      },
+      "required": [
+        "items",
+        "nextCursor",
+        "scope",
+        "coverage"
+      ],
+      "additionalProperties": false
     }
   },
   "actions": [
@@ -231,6 +299,39 @@
     },
     {
       "id": "search",
+      "label": "Search PubMed",
+      "description": "Search PubMed articles by best match. Snippets are citations, not abstracts; use getRecord for the abstract and searchDatabase for other Entrez databases.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 10
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$ref": "#/$defs/standardSearchPage"
+      },
+      "requireApproval": false,
+      "requireAuth": false
+    },
+    {
+      "id": "searchDatabase",
       "label": "Search a database",
       "description": "Searches an Entrez database and returns matching records with their title, authors, source, date, and link. PubMed is searched by default.",
       "inputSchema": {
@@ -460,6 +561,10 @@
           "description": "根据输入内容推荐常用的 PubMed 检索短语。"
         },
         "search": {
+          "label": "搜索 PubMed",
+          "description": "按最佳匹配搜索 PubMed 文章。摘录为引文信息而非摘要；使用 getRecord 获取摘要，使用 searchDatabase 搜索其他 Entrez 数据库。"
+        },
+        "searchDatabase": {
           "label": "检索数据库",
           "description": "在 Entrez 数据库中搜索，并返回匹配记录的标题、作者、来源、日期和链接。默认搜索 PubMed。"
         },

@@ -181,27 +181,49 @@ window.ox.install(({ action }) => {
             return { items, nextCursor: null };
         },
     });
+    const searchDatabase = async ({ query, db, cursor, limit, sort } = {}) => {
+        if (!query?.trim())
+            throw new Error("search: query is required");
+        const database = db || "pubmed";
+        const retstart = cursor ? Math.max(0, parseInt(cursor, 10) || 0) : 0;
+        const retmax = Math.min(50, Math.max(1, limit || 10));
+        const data = await eutilsJson("esearch.fcgi", {
+            db: database,
+            term: query,
+            retstart: String(retstart),
+            retmax: String(retmax),
+            ...(sort ? { sort } : {}),
+        });
+        const result = data?.esearchresult;
+        if (!Array.isArray(result?.idlist))
+            throw new Error(`search ${database} returned an unexpected response: ${cleanText(result?.ERROR).slice(0, 200) || "no result list"}`);
+        const count = parseInt(result.count ?? "0", 10) || 0;
+        const items = await summarize(database, result.idlist);
+        const next = retstart + retmax;
+        const nextCursor = next < count && items.length ? String(next) : null;
+        console.log(`search db=${database} start=${retstart} -> ${items.length}/${count}`);
+        return { items, count, nextCursor };
+    };
     action("search", {
+        async invoke({ query, limit, cursor }) {
+            const page = await searchDatabase({ query, limit, cursor, sort: "relevance" });
+            return {
+                items: page.items.map((item) => ({
+                    title: item.title,
+                    url: item.url,
+                    snippet: [item.authors?.slice(0, 3).join(", "), item.source, item.date?.replace(/ 00:00$/, "")].filter(Boolean).join(" · ") || null,
+                    id: item.id,
+                    data: item,
+                })),
+                nextCursor: page.nextCursor,
+                scope: "PubMed articles",
+                coverage: page.nextCursor ? "partial" : "unknown",
+            };
+        },
+    });
+    action("searchDatabase", {
         async invoke({ query, db, cursor, limit } = {}) {
-            if (!query)
-                throw new Error("search: query is required");
-            const database = db || "pubmed";
-            const retstart = cursor ? Math.max(0, parseInt(cursor, 10) || 0) : 0;
-            const retmax = Math.min(50, Math.max(1, limit || 10));
-            const data = await eutilsJson("esearch.fcgi", {
-                db: database,
-                term: query,
-                retstart: String(retstart),
-                retmax: String(retmax),
-            });
-            const result = data?.esearchresult;
-            const ids = Array.isArray(result?.idlist) ? result.idlist : [];
-            const count = parseInt(result?.count ?? "0", 10) || 0;
-            const items = await summarize(database, ids);
-            const next = retstart + retmax;
-            const nextCursor = next < count && items.length ? String(next) : null;
-            console.log(`search db=${database} "${query}" start=${retstart} -> ${items.length}/${count}`);
-            return { items, count, nextCursor };
+            return await searchDatabase({ query, db, cursor, limit });
         },
     });
     action("getRecord", {

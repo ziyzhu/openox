@@ -172,6 +172,161 @@
         "ok"
       ],
       "additionalProperties": false
+    },
+    "searchHit": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "text": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "author": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "createdAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "url": {
+          "type": "string"
+        },
+        "externalUrl": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "storyId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "storyTitle": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "points": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "comments": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "textTruncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "title",
+        "text",
+        "author",
+        "createdAt",
+        "url",
+        "externalUrl",
+        "storyId",
+        "storyTitle",
+        "points",
+        "comments",
+        "textTruncated"
+      ],
+      "additionalProperties": false
+    },
+    "standardSearchPage": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1
+              },
+              "url": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "snippet": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "data": {
+                "$ref": "#/$defs/searchHit"
+              }
+            },
+            "required": [
+              "title",
+              "url",
+              "snippet",
+              "id",
+              "data"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "nextCursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "scope": {
+          "type": "string",
+          "minLength": 1
+        },
+        "coverage": {
+          "type": "string",
+          "enum": [
+            "complete",
+            "partial",
+            "unknown"
+          ]
+        }
+      },
+      "required": [
+        "items",
+        "nextCursor",
+        "scope",
+        "coverage"
+      ],
+      "additionalProperties": false
     }
   },
   "actions": [
@@ -409,7 +564,41 @@
     {
       "id": "search",
       "baseUrl": "https://news.ycombinator.com/robots.txt",
-      "label": "Search stories and comments",
+      "label": "Search stories",
+      "description": "Search Hacker News stories by relevance. Links open the discussion; data.externalUrl is the submitted article. Use searchItems for comments, authors, dates or newest order. The index has a retrieval window and is not a complete archive.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 10
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$ref": "#/$defs/standardSearchPage"
+      },
+      "requireAuth": false,
+      "requireApproval": false
+    },
+    {
+      "id": "searchItems",
+      "baseUrl": "https://news.ycombinator.com/robots.txt",
+      "label": "Search with filters",
       "description": "Search the public HN Algolia index by query, story/comment type, author, inclusive UTC dates and relevance or newest order. Continuation is the source page; the index has a retrieval window and is not a complete archive. complete requires an exhaustive source count and no omitted query hits; empty estimated results are not claimed exhaustive.",
       "inputSchema": {
         "type": "object",
@@ -466,91 +655,7 @@
           "items": {
             "type": "array",
             "items": {
-              "type": "object",
-              "properties": {
-                "id": {
-                  "type": "string"
-                },
-                "type": {
-                  "type": "string"
-                },
-                "title": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "text": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "author": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "createdAt": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "url": {
-                  "type": "string"
-                },
-                "externalUrl": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "storyId": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "storyTitle": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "points": {
-                  "type": [
-                    "integer",
-                    "null"
-                  ]
-                },
-                "comments": {
-                  "type": [
-                    "integer",
-                    "null"
-                  ]
-                },
-                "textTruncated": {
-                  "type": "boolean"
-                }
-              },
-              "required": [
-                "id",
-                "type",
-                "title",
-                "text",
-                "author",
-                "createdAt",
-                "url",
-                "externalUrl",
-                "storyId",
-                "storyTitle",
-                "points",
-                "comments",
-                "textTruncated"
-              ],
-              "additionalProperties": false
+              "$ref": "#/$defs/searchHit"
             }
           },
           "nextCursor": {
@@ -634,6 +739,14 @@
         "listSessions": {
           "label": "列出已登录账号",
           "description": "发现当前已通过身份验证的账号。错误不代表没有账号。"
+        },
+        "search": {
+          "label": "搜索故事",
+          "description": "按相关性搜索 Hacker News 故事。链接打开讨论页，data.externalUrl 为所提交的文章。如需搜索评论、按作者或日期筛选，或按最新排序，请使用 searchItems。索引有检索范围限制，并非完整存档。"
+        },
+        "searchItems": {
+          "label": "筛选搜索",
+          "description": "按关键词、故事或评论类型、作者、UTC 日期范围（含首尾）以及相关性或最新顺序搜索公开的 HN Algolia 索引。续页为来源页码；索引有检索范围限制，并非完整存档。仅当来源计数精确且未遗漏匹配结果时，complete 才为 true；估算的空结果不视为完整。"
         }
       }
     }
