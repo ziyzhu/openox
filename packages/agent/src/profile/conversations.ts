@@ -127,10 +127,12 @@ export class OxConversations {
     const cached = this.transcriptSizes.get(conversation.id);
     if (cached?.newest === newest) return cached.bytes;
     const encoder = new TextEncoder();
-    let bytes = cached && cached.newest < newest ? cached.bytes : 0;
+    const measured = cached && cached.newest < newest ? cached : undefined;
+    const range = measured ? { minEntryId: (measured.newest + 1) as EntryId } : {};
+    let bytes = measured?.bytes ?? 0;
     let cursor: Cursor | undefined;
     do {
-      const page = await conversation.entries(bytes ? { minEntryId: (cached!.newest + 1) as EntryId } : {}, 100, cursor, context);
+      const page = await conversation.entries(range, 100, cursor, context);
       for (const entry of page.items) bytes += encoder.encode(JSON.stringify(entry)).length + 1;
       cursor = page.next;
     } while (cursor);

@@ -50,7 +50,7 @@ export type AgentServeOptions = {
   eventLimits?: EventLimits;
 };
 
-type RunState = "idle" | "running";
+type RunState = "idle" | "starting" | "running";
 type ProcessState =
   | { kind: "stopped" }
   | { kind: "starting"; ready: Promise<PiProcess> }
@@ -490,9 +490,31 @@ export class AgentServer {
       return await conversation.steers.send(() => this.runningPi(conversation.id), { id: params.steerId, message: params.text, images });
     }
     const pi = await this.ensure(conversation);
-    const command = params.delivery === "followUp" ? "follow_up" : "prompt";
-    const data = await pi.command<{ disposition?: string } | undefined>(command, { message: params.text, images });
-    return { disposition: data?.disposition ?? "queued" };
+    if (params.delivery === "followUp") {
+      const data = await pi.command<{ disposition?: string } | undefined>("follow_up", { message: params.text, images });
+      return { disposition: data?.disposition ?? "queued" };
+    }
+    return await this.prompt(conversation, pi, { message: params.text, images });
+  }
+
+  private async prompt(conversation: Conversation, pi: PiProcess, fields: Record<string, unknown>): Promise<{ disposition: string }> {
+    if (this.runState(conversation) === "idle") this.setRun(conversation, pi, "starting");
+    try {
+      const data = await pi.command<{ disposition?: string } | undefined>("prompt", fields);
+      const disposition = data?.disposition ?? "queued";
+      if (disposition === "handled") this.cancelStart(conversation, pi);
+      return { disposition };
+    } catch (error) {
+      this.cancelStart(conversation, pi);
+      throw error;
+    }
+  }
+
+  private cancelStart(conversation: Conversation, pi: PiProcess): void {
+    const process = conversation.process;
+    if (process.kind !== "live" || process.pi !== pi || process.run !== "starting") return;
+    agentLog("run.start_cancelled", { conversation: conversation.id, steering: conversation.steering });
+    this.settle(conversation, pi);
   }
 
   private async readFile(params: AgentFileReadRequest) {
@@ -661,9 +683,9 @@ export class AgentServer {
     }, this.options.idleCloseMs ?? IDLE_CLOSE_MS);
   }
 
-  private runState(conversation: Conversation): RunState | "exited" {
+  private runState(conversation: Conversation): "idle" | "running" | "exited" {
     const process = conversation.process;
-    if (process.kind === "live") return process.run;
+    if (process.kind === "live") return process.run === "idle" ? "idle" : "running";
     return process.kind === "starting" ? "idle" : "exited";
   }
 
@@ -881,7 +903,7 @@ export class AgentServer {
 
   private runningPi(id: string): PiProcess | undefined {
     const process = this.conversations.get(id)?.process;
-    return process?.kind === "live" && process.run === "running" ? process.pi : undefined;
+    return process?.kind === "live" && process.run !== "idle" ? process.pi : undefined;
   }
 
   private returnSteers(conversation: Conversation, pi: PiProcess): void {
@@ -894,10 +916,11 @@ export class AgentServer {
   private setRun(conversation: Conversation, pi: PiProcess, run: RunState): void {
     const process = conversation.process;
     if (process.kind !== "live" || process.pi !== pi || process.run === run) return;
+    const previous = process.run;
     process.run = run;
-    this.notify(conversation, "conversations.changed", { id: conversation.id, state: run, title: conversation.title });
-    if (run === "running") conversation.reply = "";
-    else this.pushUnwatched(conversation, "completed", conversation.reply || "Finished");
+    if (previous === "idle" || run === "idle") this.notify(conversation, "conversations.changed", { id: conversation.id, state: this.runState(conversation), title: conversation.title });
+    if (run !== "idle") conversation.reply = "";
+    else if (previous === "running") this.pushUnwatched(conversation, "completed", conversation.reply || "Finished");
     this.scheduleIdleClose(conversation);
   }
 
