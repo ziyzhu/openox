@@ -32,7 +32,7 @@ final class IOSProfileRuntime: ProfileRuntime {
             presentations: presentations,
             conversationExecution: IOSConversationExecution(),
             conversationFeedback: IOSConversationFeedback(),
-            executionPolicy: { UIApplication.shared.applicationState == .active }
+            executionPolicy: { UIApplication.shared.applicationState != .background }
         )
         recoveryObservers = [
             NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
