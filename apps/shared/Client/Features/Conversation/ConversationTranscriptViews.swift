@@ -391,15 +391,21 @@ private struct ServiceInspectorRow: View {
 }
 
 struct ActivityBubble: View {
+    var label: String?
+
     var body: some View {
         HStack(spacing: Theme.Spacing.sm) {
             NoseSnortIndicator()
-            OxWorkingText()
+            if let label {
+                ShimmerText(text: AttributedString(label), lineLimit: 1)
+            } else {
+                OxWorkingText()
+            }
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, minHeight: 22, alignment: .leading)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(OxWorkingText.accessibilityLabel)
+        .accessibilityLabel(label ?? OxWorkingText.accessibilityLabel)
         .accessibilityIdentifier(A11yID.ConversationControls.activity)
     }
 }

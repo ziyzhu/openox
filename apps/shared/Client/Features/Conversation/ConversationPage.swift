@@ -279,7 +279,8 @@ struct ConversationPage: View {
         return ConversationTranscriptProjection(
             conversation: conversation,
             transcriptWindow: transcriptWindow,
-            interaction: interaction
+            interaction: interaction,
+            holdsQueuedTurn: holdsQueuedTurn
         ) { projection in
             projectedPage(
                 projection,
@@ -741,7 +742,7 @@ struct ConversationPage: View {
     }
 
     private var showsActivity: Bool {
-        guard sendHandoff == .idle else { return false }
+        guard sendHandoff == .idle, !holdsQueuedTurn else { return false }
         return switch conversation.activity {
         case .running(.thinking):
             conversation.thinkingActivity == nil
@@ -988,7 +989,7 @@ struct ConversationPage: View {
     }
 
     private var activityBubble: some View {
-        ActivityBubble()
+        ActivityBubble(label: conversation.remoteLinkLabel)
             .id("__activity")
             .transition(.opacity)
             .padding(.top, ConversationTranscriptMetrics.blockSpacing)
