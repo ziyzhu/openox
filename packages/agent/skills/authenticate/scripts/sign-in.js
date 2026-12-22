@@ -16,10 +16,20 @@ async function describeService(domain) {
     domain: inspected.service.domain,
     id: "web:" + inspected.service.domain,
     kind: inspected.service.kind,
+    signInUrl: inspected.service.signInUrl ?? `https://${inspected.service.domain}/`,
     signIn: standard.includes("listSessions") && standard.includes("login"),
     auth: inspected.auth ?? [],
     accounts: (inspected.secrets ?? []).filter(secret => secret.type === "account"),
   };
+}
+
+function identities(service) {
+  const names = new Map();
+  for (const account of service.accounts) {
+    const name = account.displayName.toLowerCase();
+    names.set(name, [...(names.get(name) ?? []), account]);
+  }
+  return [...names.values()].map(candidates => candidates.find(account => account.serviceID === service.id) ?? candidates[0]);
 }
 
 function savedAccount(service, requested) {
@@ -29,14 +39,8 @@ function savedAccount(service, requested) {
     }
     return requested;
   }
-  const identities = new Map();
-  for (const account of service.accounts) {
-    const name = account.displayName.toLowerCase();
-    identities.set(name, [...(identities.get(name) ?? []), account]);
-  }
-  if (identities.size !== 1) return null;
-  const [candidates] = identities.values();
-  return (candidates.find(account => account.serviceID === service.id) ?? candidates[0]).key;
+  const saved = identities(service);
+  return saved.length === 1 ? saved[0].key : null;
 }
 
 function passwordMethod(service) {
@@ -126,36 +130,55 @@ if (!service.signIn) {
   throw Object.assign(new Error(`${service.domain} has no listSessions and login actions.`), { code: "unsupported" });
 }
 
-const pageId = args?.pageId ?? (await ox.web.browser.newPage({ purpose, url: args?.url ?? `https://${service.domain}/` })).pageId;
+const pageId = args?.pageId ?? (await ox.web.browser.newPage({ purpose, url: args?.url ?? service.signInUrl })).pageId;
 const existing = await sessions(service, pageId);
 if (existing?.length) return outcome("signedIn", "alreadySignedIn", pageId, existing, 0);
 
-const route = await loginRoute(service, args?.account ?? null);
+const handoff = args?.handoff === true;
+const saved = identities(service);
+if (!handoff && !args?.account && saved.length > 1) {
+  return { ...outcome("needsChoice", "severalSavedLogins", pageId, [], 0), accounts: saved.map(({ key, displayName }) => ({ key, displayName })) };
+}
+
+const route = handoff ? null : await loginRoute(service, args?.account ?? null);
 let steps = 0;
 let lastScreen = null;
+let observed = null;
+let blocked = "stepLimit";
 while (route && steps < maxSteps) {
   const step = await nextStep(service, route, pageId);
-  if (!step) break;
+  if (!step) {
+    blocked = "uncoveredPage";
+    break;
+  }
   let result;
   try {
     result = await login(step.target, step.frame, step.input);
   } catch (error) {
     if (error?.code === "permission_denied") throw error;
     notes.push({ step: "login", service: step.target.domain, index: steps, ...describe(error) });
+    blocked = "loginFailed";
     break;
   }
   steps += 1;
   await sleep(settleMilliseconds);
   const found = await sessions(service, pageId);
   if (found?.length) return outcome("signedIn", "automatic", pageId, found, steps);
+  observed = result?.page?.document ?? null;
   const current = screen(result, step.frame);
-  if (current === lastScreen) break;
+  if (current === lastScreen) {
+    blocked = "screenUnchanged";
+    break;
+  }
   lastScreen = current;
 }
+if (route) {
+  const main = (await frames(pageId)).find(frame => frame.isMainFrame);
+  return { ...outcome("blocked", blocked, pageId, [], steps), origin: main?.origin ?? null, screen: observed };
+}
 
-const attempted = notes.some(note => note.step === "login");
 const password = service.auth.find(method => method.type === "password");
-if (steps === 0 && !attempted && password) {
+if (!handoff && password) {
   const frame = serviceFrame(await frames(pageId), service.domain);
   if (frame) {
     try {

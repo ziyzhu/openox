@@ -12,6 +12,7 @@ nonisolated enum OxServices {
             "reloaded": .object(["type": .string("boolean")]), "endpoint": .object(["type": .string("string")]),
             "transport": .object(["type": .string("string")]), "faviconUrl": .object(["type": .array([.string("string"), .string("null")])]),
             "repository": .object(["type": .string("string")]), "repositoryProvenance": .object(["type": .string("string")]),
+            "signInUrl": .object(["type": .string("string"), "description": .string("Page where website sign-in starts.")]),
         ]), "required": .array(["domain", "name", "kind", "login", "attached"].map(JSONValue.string)), "additionalProperties": .bool(false),
     ])
 

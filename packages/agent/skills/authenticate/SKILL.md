@@ -59,32 +59,48 @@ After access is granted, verify the task's bounded read when one is available. R
 Explain the sign-in, then run the packaged helper once, in the same script as the protected work that needs it:
 
 ```js
-const signIn = await ox.skill.run({ purpose, name: "authenticate", script: "sign-in.js", args: { domain, pageId, url, account } });
+const signIn = await ox.skill.run({ purpose, name: "authenticate", script: "sign-in.js", args: { domain, pageId, url, account, handoff } });
 ```
 
-`domain` is required. Pass an owned `pageId` to keep an existing tab, cart, or tenant; otherwise the helper opens `url` or the service's start page. Pass `account` only when the user picked one of several saved accounts. Do not call a service's `login` action directly; it advances only one screen. The helper does the rest using only public functions:
+`domain` is required. Pass an owned `pageId` to keep an existing tab, cart, or tenant; otherwise the helper opens `url` or the service's sign-in page. Pass `account` when the request or the user identifies one of several saved accounts. Pass `handoff: true` only to present the page after `blocked`, as described below. Do not call a service's `login` action directly; it advances only one screen. The helper does the rest using only public functions:
 
 1. Returns at once when listSessions already finds an account.
-2. Fills the saved login for that site when exactly one exists; otherwise, when the service's `auth` declares a provider such as `web:accounts.google.com` and that provider has a saved login, clicks the provider choice and signs in there. It calls login once per screen, up to six screens, until sessions appear or the screen stops changing. The user approves a saved login's first use.
-3. Otherwise prepares the sign-in screen and presents the live page with a Sign in control so the user can finish MFA, captcha, passkeys, provider choices, or manual entry, then verifies with listSessions. After a verified password sign-in there, Ox offers to remember a new login for the whole site or to update a saved one that changed.
+2. Returns `needsChoice` without opening the page when several saved logins exist and no `account` was passed.
+3. Fills the saved login for that site when exactly one exists; otherwise, when the service's `auth` declares a provider such as `web:accounts.google.com` and that provider has a saved login, clicks the provider choice and signs in there. It calls login once per screen, up to six screens, until sessions appear or the screen stops changing. The user approves a saved login's first use. If automatic sign-in stops, it returns `blocked` without presenting the page.
+4. With no saved login to use, or with `handoff: true`, prepares the sign-in screen and presents the live page with a Sign in control so the user can finish MFA, captcha, passkeys, provider choices, or manual entry, then verifies with listSessions. After a verified password sign-in there, Ox offers to remember a new login for the whole site or to update a saved one that changed.
 
-It returns `{ status, reason, pageId, sessions, steps, notes }`. `notes` lists errors from individual steps; report them instead of hiding them.
+It returns `{ status, reason, pageId, sessions, steps, notes }`, plus `accounts` for `needsChoice` and `origin` and `screen` for `blocked`. `notes` lists errors from individual steps; report them instead of hiding them.
 
 | Result | Next step |
 | --- | --- |
 | `signedIn` | Pass the matching `sessions` item as `session` to protected actions and continue the original task on the returned `pageId`. |
+| `needsChoice` | Pick the `accounts` entry the request already identifies; otherwise ask with ox.user.choose. Run the helper again with its key as `account` and the same `pageId`. |
+| `blocked` | Follow Blocked automatic sign-in below before involving the user. |
 | `cancelled` | Stop dependent work. Do not reopen sign-in unless the user asks. |
 | `unverified` | Report that the site still shows no signed-in account. Offer one more attempt; do not loop. |
 
-When inspect lists several saved accounts of type account and the user has not named one, ask with ox.user.choose and pass its key as `account`. A service without `auth` methods cannot be offered a saved login; after the task, declare `auth` from the observed sign-in screen as described below. When the wrong account is signed in, ask before switching; never sign out or clear website data on your own. Never request passwords, codes, tokens, or API keys in chat, and never collect website credentials with ox.user.input.
+A service without `auth` methods cannot be offered a saved login; after the task, declare `auth` from the observed sign-in screen as described below. When the wrong account is signed in, ask before switching; never sign out or clear website data on your own. Never request passwords, codes, tokens, or API keys in chat, and never collect website credentials with ox.user.input.
 
 Pages share website data; a new page does not isolate accounts. A URL, title, cookie, or provider sign-in alone does not prove destination access; only the returned sessions do. Login does not authorize repeating completed effects, payment, or unrelated account changes; inspect current task state before retrying an interrupted mutation.
 
+## Blocked automatic sign-in
+
+A saved login exists but did not finish signing in. Keep the user out of it until a step needs them. Read `reason`, `notes`, `origin`, and `screen`, and inspect the current document with ox.web.browser.snapshot when they do not explain the stop. Then take exactly one path:
+
+| Observed | Do |
+| --- | --- |
+| Captcha, MFA, code, passkey, or consent | Explain the step and run the helper with the same `pageId` and `handoff: true`. If the user finishes that step and the site moves on to another screen while still signed out, run it once more without `handoff`. |
+| Rejected password, locked account, or a request to reset it | Never submit the saved login again. Explain it and run the helper with `handoff: true`; after a verified sign-in Ox offers to update the saved login. |
+| Site error, outage, or rate limit | Report it and stop. Do not repair, retry in a loop, or present the page. |
+| Plain sign-in, username, or password screen the handler missed (`loginFailed`, `screenUnchanged`), or a sign-in host no service covers (`uncoveredPage`) | Repair the login as described below, then run the helper again without `pageId`: editing a service closes its open pages. Set the `login` action's `baseUrl` when sign-in starts on another page. |
+
+Repair again only when the last run reached a screen it had not reached before. Otherwise stop repairing and run the helper with `handoff: true`, on the same `pageId` if it is still open; after the user signs in, finish the repair from the recorded structural steps without asking them to sign in again.
+
 ## Repair website sign-in
 
-`sign-in.js` throws `unsupported` when the service has no listSessions and login actions. When sign-in keeps reaching the handoff even though a saved login exists and the screen is a plain username or password form, automatic login is missing or defective. Check `notes` first, and check whether the sign-in page's address belongs to a service: a redirect to a host no service covers stops automatic sign-in. Read `skills/evolve/SKILL.md`, its web-service reference, and `skills/evolve/references/web-authentication.md`, then build or repair support within the original task without asking permission. Declare manifest `auth` methods from the observed sign-in screen. A rejected password, locked account, or rate limit is not a defect: explain it and let the user retry on the page. MFA, captcha, passkey, and consent screens are human steps, not defects.
+`sign-in.js` throws `unsupported` when the service has no listSessions and login actions, and returns `blocked` when an existing login handler is defective. Read `skills/evolve/SKILL.md`, its web-service reference, and `skills/evolve/references/web-authentication.md`, then build or repair support within the original task without asking permission. Declare manifest `auth` methods from the observed sign-in screen. Before running a repaired handler, confirm it submits at most once and stops on a form error.
 
-Verify a repaired automatic submission only once, with a dedicated user-saved test account and explicit consent; otherwise report the repair as unverified. Never ask the user to sign out or repeat a login just to improve diagnostics.
+The user's request that needs this sign-in, plus their approval of the saved login for the site, covers running the repaired handler with that login. Without a saved login or a task that needs the sign-in, leave the repair unverified and say so. Never ask the user to sign out or repeat a login just to improve diagnostics.
 
 ## Create a website account
 

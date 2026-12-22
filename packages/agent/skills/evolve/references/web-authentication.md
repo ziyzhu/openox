@@ -26,7 +26,7 @@ For protected actions or explicit top-level `session`, Ox runs fresh discovery o
 
 ## Login handler
 
-The login handler returns `null` after one preparation or advancement step; its manifest output schema stays null. Standard input is `{ auth?, account? }`. The host's sign-in flow (in Ox, the authenticate skill's `sign-in.js`) drives it: it calls login with the site's saved account and the advertised password method, waits for the page to settle, calls listSessions, and repeats until sessions appear or the screen stops changing, then presents the page. So each call must advance exactly one screen and return; it must not wait for the final destination. Login never presents a page or verifies authentication.
+The login handler returns `null` after one preparation or advancement step; its manifest output schema stays null. Standard input is `{ auth?, account? }`. The host's sign-in flow (in Ox, the authenticate skill's `sign-in.js`) drives it: it calls login with the site's saved account and the advertised password method, waits for the page to settle, calls listSessions, and repeats until sessions appear. If the handler throws or the screen stops changing, it returns `blocked` for the agent to repair or hand off. So each call must advance exactly one screen and return; it must not wait for the final destination. Login never presents a page or verifies authentication.
 
 Account input is a reference `{ $secret, serviceID }`, never a value. Saved website logins belong to the registrable site, so every service on that site (for example `chase.com` and `secure.chase.com`) may retrieve them with `await context.secret(input.account)`; Ox checks site, frame origin, and permission. Do not compare `input.account.serviceID` with the service's own namespace; treat any account reference as usable. Never log, return, store, or send credentials outside the site's own login form or endpoint.
 
@@ -44,7 +44,7 @@ Trace steps contain event, origin, mainFrame, redacted route patterns, bounded c
 2. Copy only needed usable, waitForStep, typeInto, pageError, and cleanText helpers from references/helpers.js. Use usable rather than getClientRects; use typeInto rather than assigning value. Scope pageError to the relevant form.
 3. Implement login as one step function without code comments. Select chooser rows by exact account identity. Submit at most once and reject current form errors before submission. Return without acting on challenge or consent; the agent presents the owning page. Throw on unknown screens. Do not invent storage submission markers or retry rejected credentials.
 4. Dry-run classification with evaluate and explicit frameId on reachable screens without context.secret or submission.
-5. Verify one automatic attempt only with a dedicated user-saved test account and explicit consent. Never retry rejection or rate limits. Mark generated automatic handlers unverified until that succeeds.
+5. Verify through `sign-in.js`, using the saved login the user approved for that site, only when the current task needs the sign-in. Follow Blocked automatic sign-in in `skills/authenticate/SKILL.md` for when to repair again. Never resubmit after a rejection or rate limit. Mark generated automatic handlers unverified until one attempt succeeds.
 
 ## Recovery
 

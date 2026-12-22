@@ -793,6 +793,10 @@ final class ServiceOperations {
         if service.definition.mcpEndpoint != nil {
             fields["faviconUrl"] = service.definition.faviconURL.map { .string($0.absoluteString) } ?? .null
         }
+        if service.isWebService, let login = service.definition.action(WebSessionContract.loginAction, includingStandard: true),
+           let url = login.baseURL ?? service.definition.baseURL {
+            fields["signInUrl"] = .string(url.absoluteString)
+        }
         return .object(fields)
     }
 
