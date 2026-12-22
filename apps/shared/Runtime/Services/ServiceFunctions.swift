@@ -122,8 +122,8 @@ extension Conversation: OxFunctionBridge {
         try await serviceOperations.listAttachedServices(purpose: purpose)
     }
 
-    public func listServices(kind: String?, purpose: String) async throws -> JSONValue? {
-        try await serviceOperations.listServices(kind: kind, purpose: purpose)
+    public func listServices(kind: String?, action: String?, purpose: String) async throws -> JSONValue? {
+        try await serviceOperations.listServices(kind: kind, action: action, purpose: purpose)
     }
 
     public func inspectService(domain: String, cursor: String?, purpose: String) async throws -> JSONValue? {

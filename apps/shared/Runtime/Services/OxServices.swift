@@ -126,6 +126,7 @@ nonisolated enum OxServices {
                                     "type": .string("string"),
                                     "enum": .array(["web", "api", "ios", "mcp"].map(JSONValue.string)),
                                 ]),
+                                "action": .object(["type": .string("string"), "enum": .array([.string("search")])]),
                             ]),
                             "additionalProperties": .bool(false),
                         ]),
@@ -262,9 +263,10 @@ nonisolated enum OxServices {
             }
             ctx.setObject(listAttachedBlock as AnyObject, forKeyedSubscript: "__nativeServiceListAttached" as NSString)
 
-            let listBlock: @convention(block) (JSValue, JSValue) -> JSValue = { kindValue, purposeValue in
+            let listBlock: @convention(block) (JSValue, JSValue, JSValue) -> JSValue = { kindValue, actionValue, purposeValue in
                 let kind = kindValue.isString ? kindValue.toString() : nil
-                return env.call { try await $0.listServices(kind: kind, purpose: purposeValue.toString()!) }
+                let action = actionValue.isString ? actionValue.toString() : nil
+                return env.call { try await $0.listServices(kind: kind, action: action, purpose: purposeValue.toString()!) }
             }
             ctx.setObject(listBlock as AnyObject, forKeyedSubscript: "__nativeServiceList" as NSString)
 
@@ -314,7 +316,7 @@ nonisolated enum OxServices {
           attach: (value) => { const options = __oxOptions(value, 'ox.service.attach'); return __nativeServiceAttach(String(options.domain), String(options.purpose)); },
           detach: (value) => { const options = __oxOptions(value, 'ox.service.detach'); return __nativeServiceDetach(String(options.domain), String(options.purpose)); },
           listAttached: (value) => { const options = __oxOptions(value, 'ox.service.listAttached'); return __nativeServiceListAttached(String(options.purpose)); },
-          list: (value) => { const options = __oxOptions(value, 'ox.service.list'); return __nativeServiceList(options.kind == null ? null : String(options.kind), String(options.purpose)); },
+          list: (value) => { const options = __oxOptions(value, 'ox.service.list'); return __nativeServiceList(options.kind == null ? null : String(options.kind), options.action == null ? null : String(options.action), String(options.purpose)); },
           inspect: (value) => { const options = __oxOptions(value, 'ox.service.inspect'); return __nativeServiceInspect(String(options.domain), options.cursor ?? null, String(options.purpose)); },
           login: (value) => { const options = __oxOptions(value, 'ox.service.login'); return __nativeServiceLogin(options, String(options.purpose)); },
           validate: (value) => { const options = __oxOptions(value, 'ox.service.validate'); return __nativeServiceValidate(String(options.domain), String(options.purpose)); },

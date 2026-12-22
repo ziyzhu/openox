@@ -48,7 +48,7 @@ extension ServiceOperations {
         let purpose = fields["purpose"]!.stringValue!
         switch function {
         case "ox.service.list":
-            return try await listServices(kind: fields["kind"]?.stringValue, purpose: purpose)
+            return try await listServices(kind: fields["kind"]?.stringValue, action: fields["action"]?.stringValue, purpose: purpose)
         case "ox.service.find":
             return try await findServices(query: fields["query"]?.stringValue ?? "", purpose: purpose)
         case "ox.service.inspect":

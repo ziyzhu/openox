@@ -552,11 +552,17 @@ final class ServiceOperations {
         }
     }
 
-    func listServices(kind: String?, purpose: String) async throws -> JSONValue? {
+    func listServices(kind: String?, action: String?, purpose: String) async throws -> JSONValue? {
         if let kind, !["web", "api", "ios", "mcp"].contains(kind) {
             throw RuntimeError.bridge("ox.service.list: kind must be 'web', 'api', 'ios', or 'mcp'")
         }
-        let args: JSONValue = .object(kind.map { ["kind": .string($0)] } ?? [:])
+        if let action, action != "search" {
+            throw RuntimeError.bridge("ox.service.list: action must be 'search'")
+        }
+        var fields: [String: JSONValue] = [:]
+        fields["kind"] = kind.map(JSONValue.string)
+        fields["action"] = action.map(JSONValue.string)
+        let args: JSONValue = .object(fields)
         return try await tracked(Actions.serviceList, args, purpose: purpose) {
             guard serviceManager.monoRepositoryState == .ready else {
                 throw RuntimeError.bridge("ox.service.list: Ox Server is still loading services. Try again later.")
@@ -579,8 +585,13 @@ final class ServiceOperations {
             }
             let snapshots = entries
                 .filter { kind == nil || $0.objectValue?["kind"]?.stringValue == kind }
+                .filter { entry in
+                    guard let action else { return true }
+                    guard let domain = entry.objectValue?["domain"]?.stringValue, let service = services[domain] else { return false }
+                    return service.definition.standardServiceActions.contains { $0.id == action }
+                }
                 .sorted { ($0.objectValue?["domain"]?.stringValue ?? "") < ($1.objectValue?["domain"]?.stringValue ?? "") }
-            Log.session.info("bridge.service.list kind=\(kind ?? "all") count=\(snapshots.count) invalid=\(snapshots.filter { $0.objectValue?["validationError"] != nil }.count)")
+            Log.session.info("bridge.service.list kind=\(kind ?? "all") action=\(action ?? "any") count=\(snapshots.count) invalid=\(snapshots.filter { $0.objectValue?["validationError"] != nil }.count)")
             return .array(snapshots)
         }
     }
