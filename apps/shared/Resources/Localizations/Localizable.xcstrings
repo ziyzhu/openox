@@ -16,1147 +16,6 @@
         }
       }
     },
-    "%@ billed" : {
-      "comment" : "Cost billed by the provider. The argument is a currency amount.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已计费 %@"
-          }
-        }
-      }
-    },
-    "%@ didn't report usage for this conversation." : {
-      "comment" : "Usage sheet when the agent reports no usage. The argument is the agent name.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ 没有报告此对话的用量。"
-          }
-        }
-      }
-    },
-    "%@ started a download." : {
-      "comment" : "Conversation note when an opened website address is a file download. The argument is the host.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ 开始了一个下载。"
-          }
-        }
-      }
-    },
-    "%lld conversations" : {
-      "comment" : "Background progress subtitle while several conversations keep running.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld conversation"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld conversations"
-                }
-              }
-            }
-          }
-        },
-        "zh-Hans" : {
-          "variations" : {
-            "plural" : {
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld 个对话"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "%lld delegated conversations" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld delegated conversation"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld delegated conversations"
-                }
-              }
-            }
-          }
-        },
-        "zh-Hans" : {
-          "variations" : {
-            "plural" : {
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld 个委派对话"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "%lld executions" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld execution"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld executions"
-                }
-              }
-            }
-          }
-        },
-        "zh-Hans" : {
-          "variations" : {
-            "plural" : {
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld 个执行"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "%lld failed" : {
-      "comment" : "Failed model calls count.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld 次失败"
-          }
-        }
-      }
-    },
-    "%lld need you" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld needs you"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld need you"
-                }
-              }
-            }
-          }
-        },
-        "zh-Hans" : {
-          "variations" : {
-            "plural" : {
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld 个需要你"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "%lld unreported" : {
-      "comment" : "Model calls without usage.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld 次未报告"
-          }
-        }
-      }
-    },
-    "Access token (optional)" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "访问令牌（可选）"
-          }
-        }
-      }
-    },
-    "Add Remote Agent" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "添加远程智能体"
-          }
-        }
-      }
-    },
-    "Add Device" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "添加设备"
-          }
-        }
-      }
-    },
-    "Agent and Model" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "智能体和模型"
-          }
-        }
-      }
-    },
-    "Agent: %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "智能体：%@"
-          }
-        }
-      }
-    },
-    "Allow Connections" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "允许连接"
-          }
-        }
-      }
-    },
-    "Allow microphone access to use voice input." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "请允许访问麦克风，以使用语音输入。"
-          }
-        }
-      }
-    },
-    "App language" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "应用语言"
-          }
-        }
-      }
-    },
-    "By model" : {
-      "comment" : "Usage sheet section with per-model totals.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "按模型"
-          }
-        }
-      }
-    },
-    "Cache writes" : {
-      "comment" : "Tokens written to the prompt cache.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "缓存写入"
-          }
-        }
-      }
-    },
-    "Cached" : {
-      "comment" : "Cached input tokens.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "缓存命中"
-          }
-        }
-      }
-    },
-    "Cancel download" : {
-      "comment" : "Accessibility label for the button that cancels a browser download.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "取消下载"
-          }
-        }
-      }
-    },
-    "Cancel voice input" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "取消语音输入"
-          }
-        }
-      }
-    },
-    "Cancelled downloading “%@”." : {
-      "comment" : "Browser notice when the user cancels a download. The argument is the file name.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已取消下载“%@”。"
-          }
-        }
-      }
-    },
-    "Check a conversation" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "查看对话"
-          }
-        }
-      }
-    },
-    "Chewing on it" : {
-      "comment" : "Rotating ox-themed placeholder shown while the agent is working.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "嚼一嚼"
-          }
-        }
-      }
-    },
-    "Context breakdown" : {
-      "comment" : "Accessibility label for the stacked context bar.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "上下文构成图"
-          }
-        }
-      }
-    },
-    "Context breakdown isn't available for this conversation yet." : {
-      "comment" : "Shown when the context breakdown cannot be loaded.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此对话暂时无法显示上下文构成。"
-          }
-        }
-      }
-    },
-    "Conversations that use it stay in Ox but can't continue until it's added again.\n%@" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "使用它的对话会保留在 Ox 中，但在重新添加前无法继续。\n%@"
-          }
-        }
-      }
-    },
-    "Cost" : {
-      "comment" : "Cost of model calls.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "费用"
-          }
-        }
-      }
-    },
-    "Couldn't Add Agent" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法添加智能体"
-          }
-        }
-      }
-    },
-    "Couldn't Change Agents" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法更改智能体"
-          }
-        }
-      }
-    },
-    "Couldn’t download “%@”. %@" : {
-      "comment" : "Browser notice when a download fails. The arguments are the file name and the reason.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法下载“%1$@”。%2$@"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Couldn’t download “%1$@”. %2$@"
-          }
-        }
-      }
-    },
-    "Default agent" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "默认智能体"
-          }
-        }
-      }
-    },
-    "Default Agent" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "默认智能体"
-          }
-        }
-      }
-    },
-    "Couldn't Add Device" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法添加设备"
-          }
-        }
-      }
-    },
-    "Deleted conversation" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已删除的对话"
-          }
-        }
-      }
-    },
-    "Device" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "设备"
-          }
-        }
-      }
-    },
-    "Downloading %@" : {
-      "comment" : "Accessibility label for a browser download in progress. The argument is the file name.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在下载 %@"
-          }
-        }
-      }
-    },
-    "Downloading speech model… %lld%%" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在下载语音模型… %lld%%"
-          }
-        }
-      }
-    },
-    "Downloads aren’t available in Ox’s browser. The current page has been kept." : {
-      "comment" : "Browser notice when the download handler cannot be installed.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ox 浏览器无法下载。当前页面已保留。"
-          }
-        }
-      }
-    },
-    "Earlier messages couldn't be loaded, so totals cover recent messages only." : {
-      "comment" : "Usage sheet notice.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法加载早前的消息，因此合计仅包含最近的消息。"
-          }
-        }
-      }
-    },
-    "Estimated from text length." : {
-      "comment" : "Footer under the context breakdown.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "根据文本长度估算。"
-          }
-        }
-      }
-    },
-    "From %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "来自 %@"
-          }
-        }
-      }
-    },
-    "From a deleted conversation" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "来自已删除的对话"
-          }
-        }
-      }
-    },
-    "Furrowing" : {
-      "comment" : "Rotating ox-themed placeholder shown while the agent is working.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "开垄中"
-          }
-        }
-      }
-    },
-    "Grazing" : {
-      "comment" : "Rotating ox-themed placeholder shown while the agent is working.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "吃草中"
-          }
-        }
-      }
-    },
-    "Hauling" : {
-      "comment" : "Rotating ox-themed placeholder shown while the agent is working.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "拉车中"
-          }
-        }
-      }
-    },
-    "Message a conversation" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "给对话发消息"
-          }
-        }
-      }
-    },
-    "Model calls" : {
-      "comment" : "Number of model calls.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "模型调用"
-          }
-        }
-      }
-    },
-    "Mulling" : {
-      "comment" : "Rotating ox-themed placeholder shown while the agent is working.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "琢磨中"
-          }
-        }
-      }
-    },
-    "No model calls yet." : {
-      "comment" : "Usage sheet empty state.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "还没有模型调用。"
-          }
-        }
-      }
-    },
-    "Only for private repositories. Use a token that can read the repository contents, such as a GitHub fine-grained token with read-only Contents access. It is saved in Secrets and never sent to the model." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "仅用于私有仓库。请使用可读取仓库内容的令牌，例如具有 Contents 只读权限的 GitHub 细粒度令牌。令牌保存在密钥中，绝不会发送给模型。"
-          }
-        }
-      }
-    },
-    "Open a conversation to save downloads. The current page has been kept." : {
-      "comment" : "Browser notice when a download starts without an open conversation.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "打开一个对话以保存下载内容。当前页面已保留。"
-          }
-        }
-      }
-    },
-    "Replies" : {
-      "comment" : "Context category.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "回复"
-          }
-        }
-      }
-    },
-    "Ruminating" : {
-      "comment" : "Rotating ox-themed placeholder shown while the agent is working.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "反刍中"
-          }
-        }
-      }
-    },
-    "Saved “%@” to the conversation." : {
-      "comment" : "Browser notice when a download is saved. The argument is the file name.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已将“%@”保存到对话。"
-          }
-        }
-      }
-    },
-    "Summarized" : {
-      "comment" : "Number of times earlier messages were summarized.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已总结"
-          }
-        }
-      }
-    },
-    "Summary of earlier" : {
-      "comment" : "Context category for the summary of earlier messages.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "早前内容摘要"
-          }
-        }
-      }
-    },
-    "System prompt" : {
-      "comment" : "Context category.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "系统提示词"
-          }
-        }
-      }
-    },
-    "The conversation is no longer open." : {
-      "comment" : "Reason a finished download could not be saved.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "该对话已不再打开。"
-          }
-        }
-      }
-    },
-    "Tilling" : {
-      "comment" : "Rotating ox-themed placeholder shown while the agent is working.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "耕地中"
-          }
-        }
-      }
-    },
-    "my-mac.tailnet.ts.net" : {
-      "shouldTranslate" : false
-    },
-    "Needs you" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "需要你"
-          }
-        }
-      }
-    },
-    "New conversations use the default agent. Add pi running on another computer with `ox agent serve`, using its Tailscale name such as my-mac.tailnet.ts.net. It keeps Ox's tools and context. Long-press an agent to remove it." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "新对话使用默认智能体。可通过 `ox agent serve` 添加在另一台电脑上运行的 pi，并使用其 Tailscale 名称，例如 my-mac.tailnet.ts.net。它会保留 Ox 的工具和上下文。长按智能体可将其移除。"
-          }
-        }
-      }
-    },
-    "Nothing was sent. Your words are in the draft." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "未发送任何内容，你说的话已保留在草稿中。"
-          }
-        }
-      }
-    },
-    "Off by default. While this Profile is in use, other devices on your Tailscale network can connect to Ox, manage conversations, and run tools. Keep Ox open while connected. Only enable this on a trusted network." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "默认关闭。使用此资料库时，你的 Tailscale 网络中的其他设备可以连接到 Ox、管理对话并运行工具。连接期间请保持 Ox 打开。仅在可信网络中启用。"
-          }
-        }
-      }
-    },
-    "Offline" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "离线"
-          }
-        }
-      }
-    },
-    "Online" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在线"
-          }
-        }
-      }
-    },
-    "Open %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "打开 %@"
-          }
-        }
-      }
-    },
-    "Opens agent and model settings" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "打开智能体和模型设置"
-          }
-        }
-      }
-    },
-    "Ox opens the Profile on this device by default. To use the Profile active on another device running Ox, add that device by its Tailscale address, such as ws://my-mac.tailnet.ts.net:9876. Long-press a device to remove it." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ox 默认打开此设备上的配置档案。要使用另一台运行 Ox 的设备上当前的配置档案，请通过 Tailscale 地址添加该设备，例如 ws://my-mac.tailnet.ts.net:9876。长按设备可将其移除。"
-          }
-        }
-      }
-    },
-    "Parent was deleted" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "上级对话已删除"
-          }
-        }
-      }
-    },
-    "Reachable" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "可连接"
-          }
-        }
-      }
-    },
-    "Recording reached the five-minute limit. Nothing was sent." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "录音已达五分钟上限，未发送任何内容。"
-          }
-        }
-      }
-    },
-    "Release notes are unavailable. Check your connection and try again." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "暂时无法获取更新说明。请检查网络连接后重试。"
-          }
-        }
-      }
-    },
-    "Release to add to draft" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "松开添加到草稿"
-          }
-        }
-      }
-    },
-    "Remove this agent?" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "移除此智能体？"
-          }
-        }
-      }
-    },
-    "Run `ox agent serve` on the computer, then enter the address it prints, or just its Tailscale name. Tailscale names use wss:// and port 9878 by default." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在电脑上运行 `ox agent serve`，然后输入它显示的地址，或直接输入其 Tailscale 名称。Tailscale 名称默认使用 wss:// 和端口 9878。"
-          }
-        }
-      }
-    },
-    "Remove this device?" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "要移除此设备吗？"
-          }
-        }
-      }
-    },
-    "Shows the parent conversation and agent settings" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "显示上级对话和智能体设置"
-          }
-        }
-      }
-    },
-    "Slide up to cancel" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "上滑取消"
-          }
-        }
-      }
-    },
-    "Tap to add to draft" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "轻点添加到草稿"
-          }
-        }
-      }
-    },
-    "Tap to send" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "轻点发送"
-          }
-        }
-      }
-    },
-    "Tap to start, or hold to talk and release to send." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "轻点开始，或按住说话，松开发送。"
-          }
-        }
-      }
-    },
-    "The connection setting couldn't be saved." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法保存连接设置。"
-          }
-        }
-      }
-    },
-    "This conversation" : {
-      "comment" : "Usage sheet section with conversation totals.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此对话"
-          }
-        }
-      }
-    },
-    "This device is already added, or the configuration couldn't be saved." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此设备已添加，或无法保存配置。"
-          }
-        }
-      }
-    },
-    "Tool definitions" : {
-      "comment" : "Context category.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "工具定义"
-          }
-        }
-      }
-    },
-    "Tool results" : {
-      "comment" : "Context category.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "工具结果"
-          }
-        }
-      }
-    },
-    "Transcribing…" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在转文字…"
-          }
-        }
-      }
-    },
-    "Usage" : {
-      "comment" : "Conversation menu item and sheet title for token usage.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "用量"
-          }
-        }
-      }
-    },
-    "Usage · %@" : {
-      "comment" : "Conversation menu item showing how full the context window is. The argument is a percentage.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "用量 · %@"
-          }
-        }
-      }
-    },
-    "Used for new conversations on this device. Existing conversations keep their model." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "用于本设备上的新对话。现有对话会保留各自的模型。"
-          }
-        }
-      }
-    },
-    "Used for new conversations. Existing conversations keep their agent and model." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "用于新对话。现有对话会保留各自的智能体和模型。"
-          }
-        }
-      }
-    },
-    "Voice input" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "语音输入"
-          }
-        }
-      }
-    },
-    "Voice input is ready. Tap or hold the microphone to talk." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "语音输入已就绪。轻点或按住麦克风即可说话。"
-          }
-        }
-      }
-    },
-    "What's in context" : {
-      "comment" : "Usage sheet section breaking the context into categories.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "上下文构成"
-          }
-        }
-      }
-    },
-    "Your messages" : {
-      "comment" : "Context category.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "你的消息"
-          }
-        }
-      }
-    },
     "·" : {
       "comment" : "A period used to separate related items.",
       "isCommentAutoGenerated" : true,
@@ -1310,12 +169,108 @@
         }
       }
     },
+    "%@ billed" : {
+      "comment" : "Cost billed by the provider. The argument is a currency amount.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已计费 %@"
+          }
+        }
+      }
+    },
     "%@ changed after you opened it. Reopen it to see the latest version." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ 在你打开后已被更改。请重新打开以查看最新版本。"
+          }
+        }
+      }
+    },
+    "%@ couldn't sign in to %@: %@. Log in again on that computer with ox agent login, then retry." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ couldn't sign in to %2$@: %3$@. Log in again on that computer with ox agent login, then retry."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ 无法登录 %2$@：%3$@。请在那台电脑上使用 ox agent login 重新登录，然后重试。"
+          }
+        }
+      }
+    },
+    "%@ default model: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ default model: %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ 的默认模型：%2$@"
+          }
+        }
+      }
+    },
+    "%@ didn't report usage for this conversation." : {
+      "comment" : "Usage sheet when the agent reports no usage. The argument is the agent name.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 没有报告此对话的用量。"
+          }
+        }
+      }
+    },
+    "%@ error on %@: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ error on %2$@: %3$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%2$@ 上的 %1$@ 出错：%3$@"
+          }
+        }
+      }
+    },
+    "%@ is unreachable. Make sure ox agent serve is running there, then try again." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法连接 %@。请确认 ox agent serve 正在那台电脑上运行，然后重试。"
+          }
+        }
+      }
+    },
+    "%@ on %@ has reached its usage limit. Try again after the limit resets, or switch this conversation to another model." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ on %2$@ has reached its usage limit. Try again after the limit resets, or switch this conversation to another model."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%2$@ 上的 %1$@ 已达到用量上限。请在上限重置后重试，或为此对话切换到其他模型。"
           }
         }
       }
@@ -1328,6 +283,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@需要临时对话"
+          }
+        }
+      }
+    },
+    "%@ started a download." : {
+      "comment" : "Conversation note when an opened website address is a file download. The argument is the host.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 开始了一个下载。"
           }
         }
       }
@@ -1380,6 +346,17 @@
         }
       }
     },
+    "%@%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@%2$@"
+          }
+        }
+      },
+      "shouldTranslate" : false
+    },
     "%lld" : {
       "isCommentAutoGenerated" : true,
       "localizations" : {
@@ -1402,12 +379,129 @@
         }
       }
     },
+    "%lld conversations" : {
+      "comment" : "Background progress subtitle while several conversations keep running.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld conversation"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld conversations"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld 个对话"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld delegated conversations" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld delegated conversation"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld delegated conversations"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld 个委派对话"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld enabled" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "已启用 %lld 个"
+          }
+        }
+      }
+    },
+    "%lld executions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld execution"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld executions"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld 个执行"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld failed" : {
+      "comment" : "Failed model calls count.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 次失败"
           }
         }
       }
@@ -1491,6 +585,51 @@
         }
       }
     },
+    "%lld more not shown" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "还有 %lld 项未显示"
+          }
+        }
+      }
+    },
+    "%lld need you" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld needs you"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld need you"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld 个需要你"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld Ox conversations" : {
       "comment" : "A string that describes the type of entity, suitable for display in a list or search interface.",
       "extractionState" : "stale",
@@ -1534,6 +673,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld 个服务 · %lld 个技能 · %@"
+          }
+        }
+      }
+    },
+    "%lld unreported" : {
+      "comment" : "Model calls without usage.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 次未报告"
           }
         }
       }
@@ -1582,6 +732,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "−%lld"
+          }
+        }
+      }
+    },
+    "≥ %@" : {
+      "comment" : "Lower bound on cost. The argument is a currency amount.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "≥ %@"
           }
         }
       }
@@ -1698,6 +859,16 @@
         }
       }
     },
+    "Access token (optional)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "访问令牌（可选）"
+          }
+        }
+      }
+    },
     "Account (OAuth)" : {
       "comment" : "A button that allows the user to log in using an OAuth token.",
       "isCommentAutoGenerated" : true,
@@ -1773,6 +944,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "添加"
+          }
+        }
+      }
+    },
+    "Add %@ at %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Add %1$@ at %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加 %1$@（%2$@）"
           }
         }
       }
@@ -1901,6 +1088,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "添加凭据"
+          }
+        }
+      }
+    },
+    "Add Device" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加设备"
           }
         }
       }
@@ -2044,6 +1242,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "添加提醒事项"
+          }
+        }
+      }
+    },
+    "Add Remote Agent" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加远程智能体"
+          }
+        }
+      }
+    },
+    "Add Remote Agent…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加远程智能体…"
           }
         }
       }
@@ -2220,6 +1438,68 @@
         }
       }
     },
+    "Agent" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "智能体"
+          }
+        }
+      }
+    },
+    "Agent and Model" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "智能体和模型"
+          }
+        }
+      }
+    },
+    "Agent default" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "智能体默认"
+          }
+        }
+      }
+    },
+    "Agent for this conversation" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此对话的智能体"
+          }
+        }
+      }
+    },
+    "Agent: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "智能体：%@"
+          }
+        }
+      }
+    },
+    "Agents" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "智能体"
+          }
+        }
+      }
+    },
     "Agents can access logged-in data, send messages, delete data, and spend money without asking. Mistakes may cause permanent data loss or unwanted charges. This approves pending requests and future use of capabilities in all conversations and profiles until turned off. System permissions and private-data consent still apply." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -2359,6 +1639,26 @@
         }
       }
     },
+    "Allow Connections" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "允许连接"
+          }
+        }
+      }
+    },
+    "Allow microphone access to use voice input." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请允许访问麦克风，以使用语音输入。"
+          }
+        }
+      }
+    },
     "Allow Notifications" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2479,6 +1779,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "并将其发送给%@来回答此请求。"
+          }
+        }
+      }
+    },
+    "Answer" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回答"
           }
         }
       }
@@ -2638,6 +1948,16 @@
         }
       }
     },
+    "App language" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "应用语言"
+          }
+        }
+      }
+    },
     "App settings" : {
       "localizations" : {
         "zh-Hans" : {
@@ -2737,6 +2057,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "询问问题"
+          }
+        }
+      }
+    },
+    "Ask for details" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "询问详细信息"
           }
         }
       }
@@ -3368,6 +2698,17 @@
         }
       }
     },
+    "By model" : {
+      "comment" : "Usage sheet section with per-model totals.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按模型"
+          }
+        }
+      }
+    },
     "By running on your device and keeping conversation data in a portable folder." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3386,6 +2727,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "将任意网站变成工具，调用设备能力，并挂载目录。"
+          }
+        }
+      }
+    },
+    "Cache writes" : {
+      "comment" : "Tokens written to the prompt cache.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "缓存写入"
+          }
+        }
+      }
+    },
+    "Cached" : {
+      "comment" : "Cached input tokens.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "缓存命中"
           }
         }
       }
@@ -3447,6 +2810,16 @@
         }
       }
     },
+    "Can't reach the Mac right now. Showing the last known status." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "目前无法连接 Mac。显示的是上次获取的状态。"
+          }
+        }
+      }
+    },
     "Cancel" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3480,6 +2853,17 @@
         }
       }
     },
+    "Cancel download" : {
+      "comment" : "Accessibility label for the button that cancels a browser download.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取消下载"
+          }
+        }
+      }
+    },
     "Cancel editing" : {
       "comment" : "Accessibility label for the button that cancels editing a sent message.",
       "extractionState" : "manual",
@@ -3503,6 +2887,16 @@
         }
       }
     },
+    "Cancel voice input" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取消语音输入"
+          }
+        }
+      }
+    },
     "Canceled a reminder" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3522,6 +2916,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已取消"
+          }
+        }
+      }
+    },
+    "Cancelled downloading “%@”." : {
+      "comment" : "Browser notice when the user cancels a download. The argument is the file name.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已取消下载“%@”。"
           }
         }
       }
@@ -3608,6 +3013,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "角色和记忆都存储在此配置档案中。"
+          }
+        }
+      }
+    },
+    "Check a conversation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查看对话"
           }
         }
       }
@@ -3712,6 +3128,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "结账"
+          }
+        }
+      }
+    },
+    "Chewing on it" : {
+      "comment" : "Rotating ox-themed placeholder shown while the agent is working.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "嚼一嚼"
           }
         }
       }
@@ -4015,6 +3442,16 @@
         }
       }
     },
+    "Conflict" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "冲突"
+          }
+        }
+      }
+    },
     "Conflicts" : {
       "localizations" : {
         "zh-Hans" : {
@@ -4173,13 +3610,34 @@
     },
     "Context" : {
       "comment" : "Label for the \"Context\" field in the Custom LLM Provider Editor.",
-      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "上下文"
+          }
+        }
+      }
+    },
+    "Context breakdown" : {
+      "comment" : "Accessibility label for the stacked context bar.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上下文构成图"
+          }
+        }
+      }
+    },
+    "Context breakdown isn't available for this conversation yet." : {
+      "comment" : "Shown when the context breakdown cannot be loaded.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此对话暂时无法显示上下文构成。"
           }
         }
       }
@@ -4234,6 +3692,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "对话"
+          }
+        }
+      }
+    },
+    "Conversations that use it stay in Ox but can't continue until it's added again.\n%@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用它的对话会保留在 Ox 中，但在重新添加前无法继续。\n%@"
           }
         }
       }
@@ -4326,12 +3794,44 @@
         }
       }
     },
+    "Cost" : {
+      "comment" : "Cost of model calls.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "费用"
+          }
+        }
+      }
+    },
     "Couldn't Access Folder" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法访问文件夹"
+          }
+        }
+      }
+    },
+    "Couldn't Add Agent" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法添加智能体"
+          }
+        }
+      }
+    },
+    "Couldn't Add Device" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法添加设备"
           }
         }
       }
@@ -4401,6 +3901,26 @@
         }
       }
     },
+    "Couldn't branch: %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法创建分支：%@"
+          }
+        }
+      }
+    },
+    "Couldn't Change Agents" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法更改智能体"
+          }
+        }
+      }
+    },
     "Couldn't connect MCP" : {
       "comment" : "An alert title when MCP connection fails.",
       "isCommentAutoGenerated" : true,
@@ -4452,6 +3972,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法删除本地服务"
+          }
+        }
+      }
+    },
+    "Couldn’t download “%@”. %@" : {
+      "comment" : "Browser notice when a download fails. The arguments are the file name and the reason.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Couldn’t download “%1$@”. %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法下载“%1$@”。%2$@"
           }
         }
       }
@@ -4590,17 +4127,6 @@
         }
       }
     },
-    "Couldn't start the microphone. Please try again." : {
-      "comment" : "Shown when the audio session or microphone fails to start for voice input.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法启动麦克风，请重试。"
-          }
-        }
-      }
-    },
     "Couldn’t open %@." : {
       "comment" : "A message that describes why a website couldn't be opened.",
       "isCommentAutoGenerated" : true,
@@ -4627,6 +4153,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法打开 %1$@。%2$@"
+          }
+        }
+      }
+    },
+    "Couldn’t open %@. It couldn’t be found, or it’s on a private network Ox can’t reach." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法打开 %@。找不到该地址，或它位于 Ox 无法访问的专用网络中。"
           }
         }
       }
@@ -4715,6 +4251,27 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法保存笔记"
+          }
+        }
+      }
+    },
+    "Couldn't start the microphone. Please try again." : {
+      "comment" : "Shown when the audio session or microphone fails to start for voice input.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法启动麦克风，请重试。"
+          }
+        }
+      }
+    },
+    "Couldn't Switch Branch" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法切换分支"
           }
         }
       }
@@ -4968,6 +4525,7 @@
       }
     },
     "Day" : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -4979,6 +4537,7 @@
     },
     "Deadline" : {
       "comment" : "A label for the deadline of a schedule.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "zh-Hans" : {
@@ -4996,6 +4555,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "默认"
+          }
+        }
+      }
+    },
+    "Default agent" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "默认智能体"
+          }
+        }
+      }
+    },
+    "Default Agent" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "默认智能体"
           }
         }
       }
@@ -5029,6 +4608,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "默认模型"
+          }
+        }
+      }
+    },
+    "Default: %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "默认：%@"
           }
         }
       }
@@ -5166,6 +4755,7 @@
       }
     },
     "Delete Local service?" : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -5208,12 +4798,32 @@
         }
       }
     },
+    "Delete this execution?" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除此执行任务？"
+          }
+        }
+      }
+    },
     "Delete this file?" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "删除此文件？"
+          }
+        }
+      }
+    },
+    "Delete this Local service?" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除此本地服务？"
           }
         }
       }
@@ -5258,6 +4868,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已删除 %@"
+          }
+        }
+      }
+    },
+    "Deleted conversation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已删除的对话"
           }
         }
       }
@@ -5372,6 +4993,16 @@
         }
       }
     },
+    "Detached" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "游离状态"
+          }
+        }
+      }
+    },
     "Detached %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5412,6 +5043,27 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "开发服务器"
+          }
+        }
+      }
+    },
+    "Device" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设备"
+          }
+        }
+      }
+    },
+    "Diff too large to show in full" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "差异过大，无法完整显示"
           }
         }
       }
@@ -5494,11 +5146,22 @@
       }
     },
     "Disconnect Repository?" : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "断开仓库连接？"
+          }
+        }
+      }
+    },
+    "Disconnect this repository?" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "断开此仓库的连接？"
           }
         }
       }
@@ -5661,6 +5324,7 @@
     },
     "Don't Save" : {
       "comment" : "Button title for not saving the secret entry.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "zh-Hans" : {
@@ -5683,12 +5347,44 @@
         }
       }
     },
+    "Downloading %@" : {
+      "comment" : "Accessibility label for a browser download in progress. The argument is the file name.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在下载 %@"
+          }
+        }
+      }
+    },
+    "Downloading speech model… %lld%%" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在下载语音模型… %lld%%"
+          }
+        }
+      }
+    },
     "Downloading…" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在下载…"
+          }
+        }
+      }
+    },
+    "Downloads aren’t available in Ox’s browser. The current page has been kept." : {
+      "comment" : "Browser notice when the download handler cannot be installed.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ox 浏览器无法下载。当前页面已保留。"
           }
         }
       }
@@ -5746,6 +5442,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "每个操作都有自己的默认设置。此处的选择适用于所有操作，针对服务或单个操作的选择优先。“允许”不适用于默认需要询问的操作；请单独允许这些操作。"
+          }
+        }
+      }
+    },
+    "Earlier messages couldn't be loaded, so totals cover recent messages only." : {
+      "comment" : "Usage sheet notice.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法加载早前的消息，因此合计仅包含最近的消息。"
           }
         }
       }
@@ -5964,14 +5671,36 @@
         }
       }
     },
+    "Estimated from text length." : {
+      "comment" : "Footer under the context breakdown.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "根据文本长度估算。"
+          }
+        }
+      }
+    },
     "Every (seconds)" : {
       "comment" : "A label displayed in a picker that lets the user select the frequency of a schedule.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "间隔（秒）"
+          }
+        }
+      }
+    },
+    "Everything is pushed" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "所有提交均已推送"
           }
         }
       }
@@ -6051,6 +5780,7 @@
     },
     "Expired" : {
       "comment" : "Subtitle for a schedule that has expired.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "zh-Hans" : {
@@ -6482,12 +6212,23 @@
     },
     "Finished" : {
       "comment" : "Subtitle for a completed schedule.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "已结束"
+          }
+        }
+      }
+    },
+    "Folder" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文件夹"
           }
         }
       }
@@ -6583,8 +6324,42 @@
         }
       }
     },
+    "From %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "来自 %@"
+          }
+        }
+      }
+    },
+    "From a deleted conversation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "来自已删除的对话"
+          }
+        }
+      }
+    },
+    "Furrowing" : {
+      "comment" : "Rotating ox-themed placeholder shown while the agent is working.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开垄中"
+          }
+        }
+      }
+    },
     "Future runs will stop. Your conversations will be kept." : {
       "comment" : "A message displayed in a confirmation dialog when deleting a schedule.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "zh-Hans" : {
@@ -6659,6 +6434,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Git 仓库"
+          }
+        }
+      }
+    },
+    "Git repository %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Git 仓库 %@"
           }
         }
       }
@@ -6746,6 +6531,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "知道了"
+          }
+        }
+      }
+    },
+    "Grazing" : {
+      "comment" : "Rotating ox-themed placeholder shown while the agent is working.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "吃草中"
+          }
+        }
+      }
+    },
+    "Hauling" : {
+      "comment" : "Rotating ox-themed placeholder shown while the agent is working.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拉车中"
+          }
+        }
+      }
+    },
+    "Head commit" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HEAD 提交"
           }
         }
       }
@@ -6871,6 +6688,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "隐藏"
+          }
+        }
+      }
+    },
+    "Hide changes" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隐藏更改"
+          }
+        }
+      }
+    },
+    "Hide files" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隐藏文件"
           }
         }
       }
@@ -7066,6 +6903,16 @@
         }
       }
     },
+    "In Use" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用中"
+          }
+        }
+      }
+    },
     "Included with Ox" : {
       "localizations" : {
         "zh-Hans" : {
@@ -7235,8 +7082,19 @@
         }
       }
     },
+    "It stops now and won't run again. This can't be undone." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "它会立即停止，且不会再次运行。此操作无法撤销。"
+          }
+        }
+      }
+    },
     "Its actions and permitted device data become available to this conversation." : {
       "comment" : "Description of a feature that allows a user to share their device data with a conversation.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "zh-Hans" : {
@@ -7271,8 +7129,19 @@
         }
       }
     },
+    "its provider" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "其提供商"
+          }
+        }
+      }
+    },
     "Its remote Actions can receive arguments from this conversation and return data to Ox." : {
       "comment" : "Description of a service that can be attached to a conversation, specifically one that is a Message Control Protocol (MCP) service.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "zh-Hans" : {
@@ -7305,6 +7174,7 @@
       }
     },
     "Just now" : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -7587,6 +7457,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "浅色"
+          }
+        }
+      }
+    },
+    "Link" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "链接"
           }
         }
       }
@@ -7894,6 +7774,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "本地"
+          }
+        }
+      }
+    },
+    "Local Commits" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本地提交"
           }
         }
       }
@@ -8269,6 +8159,7 @@
     },
     "Manage" : {
       "comment" : "A section header that says \"Manage\".",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "zh-Hans" : {
@@ -8369,6 +8260,17 @@
         }
       }
     },
+    "Message a conversation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "给对话发消息"
+          }
+        }
+      }
+    },
     "Message copied" : {
       "comment" : "Toast shown after the user copies a conversation message to the clipboard.",
       "extractionState" : "manual",
@@ -8452,6 +8354,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "模型"
+          }
+        }
+      }
+    },
+    "Model calls" : {
+      "comment" : "Number of model calls.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "模型调用"
           }
         }
       }
@@ -8569,6 +8482,16 @@
         }
       }
     },
+    "More files not shown" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "还有更多文件未显示"
+          }
+        }
+      }
+    },
     "More options" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -8639,6 +8562,17 @@
         }
       }
     },
+    "Mulling" : {
+      "comment" : "Rotating ox-themed placeholder shown while the agent is working.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "琢磨中"
+          }
+        }
+      }
+    },
     "My Skills" : {
       "localizations" : {
         "zh-Hans" : {
@@ -8648,6 +8582,9 @@
           }
         }
       }
+    },
+    "my-mac.tailnet.ts.net" : {
+      "shouldTranslate" : false
     },
     "name" : {
       "comment" : "Placeholder for the skill name field.",
@@ -8744,6 +8681,27 @@
         }
       }
     },
+    "Needs you" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需要你"
+          }
+        }
+      }
+    },
+    "New" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新增"
+          }
+        }
+      }
+    },
     "New accounts can claim 1M free tokens per language model for 90 days. Calls stop at the limit unless you enable postpaid billing." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8775,6 +8733,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "新对话"
+          }
+        }
+      }
+    },
+    "New conversations use the default agent. Add pi running on another computer with `ox agent serve`, using its Tailscale name such as my-mac.tailnet.ts.net. It keeps Ox's tools and context. Long-press an agent to remove it." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新对话使用默认智能体。可通过 `ox agent serve` 添加在另一台电脑上运行的 pi，并使用其 Tailscale 名称，例如 my-mac.tailnet.ts.net。它会保留 Ox 的工具和上下文。长按智能体可将其移除。"
           }
         }
       }
@@ -8838,6 +8806,7 @@
     },
     "Next run" : {
       "comment" : "A label for the next run of a schedule.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "zh-Hans" : {
@@ -8919,6 +8888,16 @@
         }
       }
     },
+    "No file changes" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有文件更改"
+          }
+        }
+      }
+    },
     "No files yet" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -8948,6 +8927,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "暂无日志"
+          }
+        }
+      }
+    },
+    "No model calls yet." : {
+      "comment" : "Usage sheet empty state.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "还没有模型调用。"
           }
         }
       }
@@ -9037,6 +9027,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无文本更改"
+          }
+        }
+      }
+    },
+    "No uncommitted changes" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有未提交的更改"
+          }
+        }
+      }
+    },
+    "No upstream branch" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有上游分支"
           }
         }
       }
@@ -9162,6 +9172,16 @@
         }
       }
     },
+    "Nothing was sent. Your words are in the draft." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未发送任何内容，你说的话已保留在草稿中。"
+          }
+        }
+      }
+    },
     "Notifications" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9231,6 +9251,27 @@
         }
       }
     },
+    "Off by default. While this Profile is in use, other devices on your Tailscale network can connect to Ox, manage conversations, and run tools. Keep Ox open while connected. Only enable this on a trusted network." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "默认关闭。使用此资料库时，你的 Tailscale 网络中的其他设备可以连接到 Ox、管理对话并运行工具。连接期间请保持 Ox 打开。仅在可信网络中启用。"
+          }
+        }
+      }
+    },
+    "Offline" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "离线"
+          }
+        }
+      }
+    },
     "OK" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9272,6 +9313,27 @@
         }
       }
     },
+    "Online" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在线"
+          }
+        }
+      }
+    },
+    "Only for private repositories. Use a token that can read the repository contents, such as a GitHub fine-grained token with read-only Contents access. It is saved in Secrets and never sent to the model." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅用于私有仓库。请使用可读取仓库内容的令牌，例如具有 Contents 只读权限的 GitHub 细粒度令牌。令牌保存在密钥中，绝不会发送给模型。"
+          }
+        }
+      }
+    },
     "Open" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9279,6 +9341,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "待处理"
+          }
+        }
+      }
+    },
+    "Open %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开 %@"
+          }
+        }
+      }
+    },
+    "Open a conversation to save downloads. The current page has been kept." : {
+      "comment" : "Browser notice when a download starts without an open conversation.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开一个对话以保存下载内容。当前页面已保留。"
           }
         }
       }
@@ -9618,6 +9702,17 @@
         }
       }
     },
+    "Opens agent and model settings" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开智能体和模型设置"
+          }
+        }
+      }
+    },
     "Origin" : {
       "localizations" : {
         "zh-Hans" : {
@@ -9867,6 +9962,17 @@
         }
       }
     },
+    "Ox opens the Profile on this device by default. To use the Profile active on another device running Ox, add that device by its Tailscale address, such as ws://my-mac.tailnet.ts.net:9876. Long-press a device to remove it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ox 默认打开此设备上的配置档案。要使用另一台运行 Ox 的设备上当前的配置档案，请通过 Tailscale 地址添加该设备，例如 ws://my-mac.tailnet.ts.net:9876。长按设备可将其移除。"
+          }
+        }
+      }
+    },
     "Ox reads this before every conversation. Keep it short and durable - preferences, who you are, standing instructions. Markdown is fine." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9896,6 +10002,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ox 在你的设备上运行，将对话、凭据和记忆保存在本地。"
+          }
+        }
+      }
+    },
+    "Ox sends protected fields only to %@, and never shows them to the conversation." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ox 仅将受保护的字段发送到 %@，不会在对话中显示。"
           }
         }
       }
@@ -9935,6 +10051,7 @@
       }
     },
     "Ox stopped" : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -10042,6 +10159,17 @@
         }
       }
     },
+    "Parent was deleted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上级对话已删除"
+          }
+        }
+      }
+    },
     "Password" : {
       "localizations" : {
         "zh-Hans" : {
@@ -10063,7 +10191,18 @@
         }
       }
     },
+    "Path" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "路径"
+          }
+        }
+      }
+    },
     "Pause" : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -10074,6 +10213,7 @@
       }
     },
     "Paused" : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -10137,6 +10277,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "PDF 文件过大（%1$lld 字节；上限 %2$lld 字节）。"
+          }
+        }
+      }
+    },
+    "Pending Changes" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "待提交的更改"
           }
         }
       }
@@ -10329,6 +10479,46 @@
         }
       }
     },
+    "Plowed for %lld min %lld seconds" : {
+      "comment" : "Collapsed label summarizing how long the agent spent thinking, in minutes and seconds.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "耕耘了 %lld 分 %lld 秒"
+          }
+        }
+      }
+    },
+    "Plowed for %lld seconds" : {
+      "comment" : "Collapsed label summarizing how long the agent spent thinking, in seconds.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Plowed for %lld second"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Plowed for %lld seconds"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "耕耘了 %lld 秒"
+          }
+        }
+      }
+    },
     "Plowing" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10420,6 +10610,7 @@
     },
     "Preview" : {
       "comment" : "Chip beside the conversation sidebar title marking the app as a preview build.",
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -10537,6 +10728,7 @@
     },
     "Prompt" : {
       "comment" : "A label for a section of a schedule that contains a prompt.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "zh-Hans" : {
@@ -10637,6 +10829,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "完成实名认证后可免费使用 Qwen 3.5 4B。其他 SiliconFlow 模型可能会产生费用。免费模型有固定的速率限制。"
+          }
+        }
+      }
+    },
+    "Reachable" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "可连接"
           }
         }
       }
@@ -11027,6 +11229,16 @@
         }
       }
     },
+    "Recording reached the five-minute limit. Nothing was sent." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "录音已达五分钟上限，未发送任何内容。"
+          }
+        }
+      }
+    },
     "reference" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11060,6 +11272,26 @@
         }
       }
     },
+    "Refresh agents" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "刷新智能体"
+          }
+        }
+      }
+    },
+    "Refreshing agents…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在刷新智能体…"
+          }
+        }
+      }
+    },
     "Region" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11078,6 +11310,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在谈话发生前先演练一遍。"
+          }
+        }
+      }
+    },
+    "Release notes are unavailable. Check your connection and try again." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂时无法获取更新说明。请检查网络连接后重试。"
+          }
+        }
+      }
+    },
+    "Release to add to draft" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "松开添加到草稿"
           }
         }
       }
@@ -11126,6 +11378,7 @@
     },
     "Remember this login for %@? Ox uses it only to sign in there, and never shows it to the conversation." : {
       "comment" : "A description of a login that is being saved. The argument is the name of the target.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "zh-Hans" : {
@@ -11231,6 +11484,7 @@
     },
     "Remove MCP server?" : {
       "comment" : "A confirmation prompt to remove a Minecraft Community Pack (MCP) server.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "zh-Hans" : {
@@ -11324,6 +11578,37 @@
         }
       }
     },
+    "Remove this agent?" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除此智能体？"
+          }
+        }
+      }
+    },
+    "Remove this device?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要移除此设备吗？"
+          }
+        }
+      }
+    },
+    "Remove this MCP server?" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除此 MCP 服务器？"
+          }
+        }
+      }
+    },
     "Remove your %@ API key?" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11393,6 +11678,16 @@
         }
       }
     },
+    "Rename agents" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重命名智能体"
+          }
+        }
+      }
+    },
     "Rename conversation" : {
       "localizations" : {
         "zh-Hans" : {
@@ -11449,6 +11744,7 @@
       }
     },
     "Repeat" : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -11509,6 +11805,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "替换技能"
+          }
+        }
+      }
+    },
+    "Replies" : {
+      "comment" : "Context category.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回复"
           }
         }
       }
@@ -11696,6 +12003,7 @@
     },
     "Retry" : {
       "comment" : "Button that tries a failed action again.",
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -11788,7 +12096,29 @@
         }
       }
     },
+    "Ruminating" : {
+      "comment" : "Rotating ox-themed placeholder shown while the agent is working.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "反刍中"
+          }
+        }
+      }
+    },
+    "Run `ox agent serve` on the computer, then enter the address it prints, or just its Tailscale name. Tailscale names use wss:// and port 9878 by default." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在电脑上运行 `ox agent serve`，然后输入它显示的地址，或直接输入其 Tailscale 名称。Tailscale 名称默认使用 wss:// 和端口 9878。"
+          }
+        }
+      }
+    },
     "Run At" : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -11822,12 +12152,23 @@
     },
     "Runs may be delayed while Ox is in the background." : {
       "comment" : "A description of how the schedule may be delayed when the app is in the background.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ox 在后台时，运行可能会延迟。"
+          }
+        }
+      }
+    },
+    "Runs on %@ with its own tools, plus Ox's tools and context." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 %@ 上运行，使用其自带的工具以及 Ox 的工具和上下文。"
           }
         }
       }
@@ -11856,6 +12197,7 @@
     },
     "Save a login for %@. Ox uses it only to sign in there, and never shows it to the conversation." : {
       "comment" : "A description of a button that saves a secret. The argument is the name of the service to which the secret will be saved.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "zh-Hans" : {
@@ -11890,6 +12232,7 @@
     },
     "Save a token for %@. Ox sends it only to %@, and never shows it to the conversation." : {
       "comment" : "\"token\" is a generic term for a token, such as an authentication token.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "en" : {
@@ -11908,6 +12251,7 @@
     },
     "Save an API key for %@. Ox sends it only to %@, and never shows it to the conversation." : {
       "comment" : "\"Save an API key\" and \"Save a token\" are used to refer to a different thing.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "en" : {
@@ -11977,6 +12321,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已保存"
+          }
+        }
+      }
+    },
+    "Saved “%@” to the conversation." : {
+      "comment" : "Browser notice when a download is saved. The argument is the file name.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已将“%@”保存到对话。"
           }
         }
       }
@@ -12295,6 +12650,7 @@
     },
     "Seconds" : {
       "comment" : "A label for the number of seconds in a schedule.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "zh-Hans" : {
@@ -12536,6 +12892,7 @@
     },
     "Set Up" : {
       "comment" : "The label of a button that, when pressed, prompts the user to set up a feature.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "zh-Hans" : {
@@ -12573,6 +12930,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "分享文件"
+          }
+        }
+      }
+    },
+    "Share image" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "分享图片"
           }
         }
       }
@@ -12654,6 +13021,26 @@
         }
       }
     },
+    "Show changes" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示更改"
+          }
+        }
+      }
+    },
+    "Show files" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示文件"
+          }
+        }
+      }
+    },
     "Show in Files" : {
       "comment" : "A hint that describes how to open a file.",
       "isCommentAutoGenerated" : true,
@@ -12689,7 +13076,19 @@
         }
       }
     },
+    "Shows the parent conversation and agent settings" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示上级对话和智能体设置"
+          }
+        }
+      }
+    },
     "Sign in to %@" : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -12802,6 +13201,17 @@
         }
       }
     },
+    "Slide up to cancel" : {
+      "comment" : "Hint shown next to Release to send while holding to talk.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上滑取消"
+          }
+        }
+      }
+    },
     "social" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12883,6 +13293,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "开始对话"
+          }
+        }
+      }
+    },
+    "Start a new conversation to change agent." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开始新对话以更改智能体。"
           }
         }
       }
@@ -13042,6 +13462,7 @@
     },
     "Stop after" : {
       "comment" : "A label for the deadline of a repeating schedule.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "zh-Hans" : {
@@ -13064,6 +13485,7 @@
     },
     "Stop when" : {
       "comment" : "A label for a condition that a schedule can be stopped when.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "zh-Hans" : {
@@ -13076,6 +13498,7 @@
     },
     "Stop when (optional)" : {
       "comment" : "A label for a text field that lets the user specify a condition for a repeating schedule.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "zh-Hans" : {
@@ -13120,6 +13543,16 @@
         }
       }
     },
+    "Submit" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "提交"
+          }
+        }
+      }
+    },
     "Subscription key" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13152,6 +13585,17 @@
         }
       }
     },
+    "Summarized" : {
+      "comment" : "Number of times earlier messages were summarized.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已总结"
+          }
+        }
+      }
+    },
     "Summary" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13159,6 +13603,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "摘要"
+          }
+        }
+      }
+    },
+    "Summary of earlier" : {
+      "comment" : "Context category for the summary of earlier messages.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "早前内容摘要"
           }
         }
       }
@@ -13248,6 +13703,17 @@
         }
       }
     },
+    "System prompt" : {
+      "comment" : "Context category.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "系统提示词"
+          }
+        }
+      }
+    },
     "Take the tour" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13255,6 +13721,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "了解一下"
+          }
+        }
+      }
+    },
+    "Tap to add to draft" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "轻点添加到草稿"
           }
         }
       }
@@ -13267,6 +13743,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "点按以关闭"
+          }
+        }
+      }
+    },
+    "Tap to send" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "轻点发送"
+          }
+        }
+      }
+    },
+    "Tap to start, or hold to talk and release to send." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "轻点开始，或按住说话，松开发送。"
           }
         }
       }
@@ -13407,6 +13903,57 @@
         }
       }
     },
+    "The agent" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "智能体"
+          }
+        }
+      }
+    },
+    "The agent finished or restarted while Ox was away, so the end of this reply couldn't be shown. Send a message to continue." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ox 离开期间，智能体已完成或重新启动，因此无法显示此回复的结尾。发送消息以继续。"
+          }
+        }
+      }
+    },
+    "The agent's model request failed" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "智能体的模型请求失败"
+          }
+        }
+      }
+    },
+    "The connection setting couldn't be saved." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法保存连接设置。"
+          }
+        }
+      }
+    },
+    "The conversation is no longer open." : {
+      "comment" : "Reason a finished download could not be saved.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "该对话已不再打开。"
+          }
+        }
+      }
+    },
     "The Free Models Router automatically chooses a compatible model at no token charge. Availability and rate limits can vary. Other OpenRouter models may charge your account." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13483,6 +14030,16 @@
         }
       }
     },
+    "There's no reply to branch from yet." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "还没有可用于创建分支的回复。"
+          }
+        }
+      }
+    },
     "These files belong to you. Copy the complete folder to back up or transfer this repository." : {
       "comment" : "Tooltip text for the \"Location\" row in the repository detail view.",
       "isCommentAutoGenerated" : true,
@@ -13550,6 +14107,43 @@
         }
       }
     },
+    "This conversation" : {
+      "comment" : "Usage sheet section with conversation totals.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此对话"
+          }
+        }
+      }
+    },
+    "This conversation hasn't reached the agent yet." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此对话尚未发送到智能体。"
+          }
+        }
+      }
+    },
+    "This conversation is too long for %@ on %@: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "This conversation is too long for %1$@ on %2$@: %3$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此对话过长，超出了 %2$@ 上的 %1$@ 的限制：%3$@"
+          }
+        }
+      }
+    },
     "This conversation won’t be saved by Ox or synced with iCloud. Temporary mode changes Ox’s storage only; your selected model’s data policy still applies." : {
       "comment" : "A description of the temporary conversation mode, emphasizing that the conversation is not saved or synced with iCloud and that only Ox's storage is modified.",
       "isCommentAutoGenerated" : true,
@@ -13578,6 +14172,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "此设备没有相机。"
+          }
+        }
+      }
+    },
+    "This device is already added, or the configuration couldn't be saved." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此设备已添加，或无法保存配置。"
           }
         }
       }
@@ -13649,17 +14254,6 @@
         }
       }
     },
-    "This Mac" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此 Mac"
-          }
-        }
-      }
-    },
     "This isn't a valid Profile backup." : {
       "localizations" : {
         "zh-Hans" : {
@@ -13701,6 +14295,27 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "不支持此链接。"
+          }
+        }
+      }
+    },
+    "This Mac" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 Mac"
+          }
+        }
+      }
+    },
+    "This message didn't reach the agent. Send it again." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此消息未送达智能体。请重新发送。"
           }
         }
       }
@@ -13904,42 +14519,13 @@
         }
       }
     },
-    "Plowed for %lld min %lld seconds" : {
-      "comment" : "Collapsed label summarizing how long the agent spent thinking, in minutes and seconds.",
+    "Tilling" : {
+      "comment" : "Rotating ox-themed placeholder shown while the agent is working.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "耕耘了 %lld 分 %lld 秒"
-          }
-        }
-      }
-    },
-    "Plowed for %lld seconds" : {
-      "comment" : "Collapsed label summarizing how long the agent spent thinking, in seconds.",
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Plowed for %lld second"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Plowed for %lld seconds"
-                }
-              }
-            }
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "耕耘了 %lld 秒"
+            "value" : "耕地中"
           }
         }
       }
@@ -13966,6 +14552,17 @@
         }
       }
     },
+    "Tool definitions" : {
+      "comment" : "Context category.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "工具定义"
+          }
+        }
+      }
+    },
     "Tool help" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13973,6 +14570,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "工具帮助"
+          }
+        }
+      }
+    },
+    "Tool results" : {
+      "comment" : "Context category.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "工具结果"
           }
         }
       }
@@ -13994,6 +14602,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在转文字并发送…"
+          }
+        }
+      }
+    },
+    "Transcribing…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在转文字…"
           }
         }
       }
@@ -14333,6 +14951,26 @@
         }
       }
     },
+    "Update ox on %@ to branch this conversation." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请更新 %@ 上的 ox，以便为此对话创建分支。"
+          }
+        }
+      }
+    },
+    "Update ox on this Mac to see live repository status." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请更新这台 Mac 上的 ox，以查看仓库的实时状态。"
+          }
+        }
+      }
+    },
     "Update Ox to Continue" : {
       "localizations" : {
         "zh-Hans" : {
@@ -14423,6 +15061,28 @@
         }
       }
     },
+    "Usage" : {
+      "comment" : "Conversation menu item and sheet title for token usage.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用量"
+          }
+        }
+      }
+    },
+    "Usage · %@" : {
+      "comment" : "Conversation menu item showing how full the context window is. The argument is a percentage.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用量 · %@"
+          }
+        }
+      }
+    },
     "Use" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14506,6 +15166,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "使用此密钥"
+          }
+        }
+      }
+    },
+    "Used for new conversations on %@. Agent default follows the model set on that computer. Existing conversations keep their model." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用于 %@ 上的新对话。“智能体默认”会使用那台电脑上设置的模型。现有对话会保留各自的模型。"
+          }
+        }
+      }
+    },
+    "Used for new conversations on this device. Existing conversations keep their model." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用于本设备上的新对话。现有对话会保留各自的模型。"
+          }
+        }
+      }
+    },
+    "Used for new conversations. Existing conversations keep their agent and model." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用于新对话。现有对话会保留各自的智能体和模型。"
           }
         }
       }
@@ -14839,7 +15529,28 @@
         }
       }
     },
+    "Voice input" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "语音输入"
+          }
+        }
+      }
+    },
+    "Voice input is ready. Tap or hold the microphone to talk." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "语音输入已就绪。轻点或按住麦克风即可说话。"
+          }
+        }
+      }
+    },
     "Wait for browser interaction" : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -15195,6 +15906,17 @@
         }
       }
     },
+    "What's in context" : {
+      "comment" : "Usage sheet section breaking the context into categories.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上下文构成"
+          }
+        }
+      }
+    },
     "What's New" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15415,6 +16137,17 @@
         }
       }
     },
+    "Your messages" : {
+      "comment" : "Context category.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的消息"
+          }
+        }
+      }
+    },
     "Yours" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15422,17 +16155,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "属于你"
-          }
-        }
-      }
-    },
-    "≥ %@" : {
-      "comment" : "Lower bound on cost. The argument is a currency amount.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "≥ %@"
           }
         }
       }
