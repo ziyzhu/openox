@@ -33,11 +33,18 @@ final class ProfileServer {
     private var listenerRetryAt = Date.distantPast
     private var listenerRetryDelay: TimeInterval = 1
     private var connections: [ObjectIdentifier: Client] = [:]
+    private(set) static weak var current: ProfileServer?
+
+    var endpoint: String? {
+        guard !listeners.isEmpty, let address = ingress?.addresses.first else { return nil }
+        return "ws://\(address):\(port.rawValue)"
+    }
 
     init(runtime: any ProfileRuntime, access: ConnectionAccess, port: NWEndpoint.Port = defaultPort) {
         self.runtime = runtime
         self.access = access
         self.port = port
+        Self.current = self
         access.onChange = { [weak self] in
             self?.reconcile()
         }

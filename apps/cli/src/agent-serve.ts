@@ -61,6 +61,7 @@ type Conversation = {
   origin: Origin;
   context: AgentContext;
   tools: AgentTool[];
+  profileEndpoint?: string;
   title: string | null;
   subscribers: Set<AgentSocket>;
   process: ProcessState;
@@ -94,8 +95,8 @@ type PiSessionManager = {
 };
 type ModelList = { models: AgentModel[]; current: AgentModelRef | null; thinkingLevel: string | null };
 type Handler = (params: never, socket: AgentSocket) => Promise<unknown>;
-type NewParams = { cwd?: string | null; model?: AgentModelRef | null; thinkingLevel?: string | null; context: AgentContext; tools: AgentTool[] };
-type OpenParams = { id: string; context: AgentContext; tools: AgentTool[]; since?: number; runningToolCalls?: string[]; omitMessages?: boolean; pendingMessageId?: string };
+type NewParams = { cwd?: string | null; model?: AgentModelRef | null; thinkingLevel?: string | null; context: AgentContext; tools: AgentTool[]; profileEndpoint?: string };
+type OpenParams = { id: string; context: AgentContext; tools: AgentTool[]; profileEndpoint?: string; since?: number; runningToolCalls?: string[]; omitMessages?: boolean; pendingMessageId?: string };
 type SendParams = {
   id: string;
   text: string;
@@ -389,6 +390,7 @@ export class AgentServer {
     const id = Bun.randomUUIDv7();
     const cwd = params.cwd ? await this.folder(params.cwd) : this.home;
     const conversation = this.register(id, cwd, "ox", params.context, params.tools.map(canonical), null);
+    conversation.profileEndpoint = params.profileEndpoint;
     this.subscribe(conversation, socket);
     try {
       const pi = await this.launch(conversation, ["--session-id", id], { [ORIGIN_ENVIRONMENT]: "ox" });
@@ -416,6 +418,7 @@ export class AgentServer {
       conversation = this.register(params.id, file.cwd, file.origin, params.context, params.tools.map(canonical), file.title || null);
     }
     const opened = conversation;
+    opened.profileEndpoint = params.profileEndpoint;
     clearTimeout(opened.idleTimer);
     const transcript = params.omitMessages !== true && (params.since === undefined || !opened.events.covers(params.since));
     const [{ messages }, state] = await this.ensure(opened)
@@ -705,10 +708,11 @@ export class AgentServer {
     const pi: PiProcess = new PiProcess(
       this.options.pi,
       [...sessionArguments, "-e", this.extensionPath, ...approvalArguments(this.options.approval)],
-      { cwd: conversation.cwd, env: { ...env, [BRIDGE_ENVIRONMENT]: `${this.bridgeURL}/${token}` }, label: conversation.id },
+      { cwd: conversation.cwd, env: { ...env, ...(conversation.profileEndpoint ? { OX_PROFILE_ENDPOINT: conversation.profileEndpoint } : {}), [BRIDGE_ENVIRONMENT]: `${this.bridgeURL}/${token}` }, label: conversation.id },
       (record) => this.receivePi(conversation, pi, record),
     );
     this.tokens.set(token, conversation.id);
+    agentLog("pi.launch", { conversation: conversation.id, pid: pi.pid, profileEndpoint: conversation.profileEndpoint !== undefined });
     void pi.exited.then((exit) => this.exited(conversation, pi, token, exit));
     const ready = withTimeout(pi.command<PiState>("get_state"), STARTUP_TIMEOUT_MS, "pi did not start in time").then((state) => {
       if (conversation.process.kind === "starting" && conversation.process.ready === ready) {

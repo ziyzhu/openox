@@ -19,6 +19,7 @@ const object = <P extends Record<string, TSchema>>(name: string, properties: P, 
   Type.Object(properties, { $id: name, additionalProperties: true, ...options });
 const json = () => Type.Unknown();
 const conversationId = () => S({ minLength: 1, maxLength: 200 });
+const profileEndpoint = () => optional(S({ pattern: "^wss?://[^\\s]+$", maxLength: 2048, description: "Where the calling Profile accepts connections; the ox CLI in this conversation targets it by default." }));
 
 export const AgentSchemas = {
   AgentEmptyRequest: object("AgentEmptyRequest", {}, { additionalProperties: false }),
@@ -49,12 +50,13 @@ export const AgentSchemas = {
   AgentConversationsResult: object("AgentConversationsResult", { conversations: A(R("AgentConversationRow")) }),
   AgentNewRequest: object("AgentNewRequest", {
     cwd: nullable(S({ minLength: 1, maxLength: 4096, description: "Any folder on the agent's machine; relative paths and ~ resolve against the agent's cwd." })), model: nullable(R("AgentModelRef")), thinkingLevel: nullable(S()), context: R("AgentContext"), tools: A(R("AgentTool")),
+    profileEndpoint: profileEndpoint(),
   }),
   AgentNewResult: object("AgentNewResult", {
     id: conversationId(), model: nullable(R("AgentModelRef")), cwd: optional(S({ description: "The conversation's working folder on the agent's machine." })),
   }),
   AgentOpenRequest: object("AgentOpenRequest", {
-    id: conversationId(), context: R("AgentContext"), tools: A(R("AgentTool")),
+    id: conversationId(), context: R("AgentContext"), tools: A(R("AgentTool")), profileEndpoint: profileEndpoint(),
     since: optional(I({ minimum: 0, description: "Replay buffered conversations.event notifications with seq greater than this before live events." })),
     runningToolCalls: optional(A(S(), { description: "tools.call request ids this client is still running for the conversation; the agent fails its other outstanding calls as lost." })),
     omitMessages: optional(B({ description: "Leave messages empty; for a client that already holds the transcript." })),
