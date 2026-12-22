@@ -109,6 +109,7 @@ type SendParams = {
 const DIALOG_METHODS = new Set(["select", "confirm", "input", "editor"]);
 const IDLE_CLOSE_MS = 10 * 60 * 1000;
 const SOCKET_IDLE_SECONDS = 30;
+const SOCKET_BUFFER_BYTES = 64 * 1024 * 1024;
 const REMEMBERED_DELIVERIES = 32;
 const STARTUP_TIMEOUT_MS = 120 * 1000;
 const ABORT_TIMEOUT_MS = 5 * 1000;
@@ -212,6 +213,7 @@ export class AgentServer {
       websocket: {
         data: {} as AgentSocket["data"],
         idleTimeout: SOCKET_IDLE_SECONDS,
+        backpressureLimit: SOCKET_BUFFER_BYTES,
         open: (socket) => agentLog("connection.open", { connection: socket.data.id, via: socket.data.via }),
         message: (socket, message) => this.receive(socket, typeof message === "string" ? message : new TextDecoder().decode(message)),
         close: (socket, code) => this.disconnect(socket, code),
