@@ -24,16 +24,38 @@ nonisolated final class FileTool: AgentTool, @unchecked Sendable {
     var executionMode: AgentToolExecutionMode { operation == .read ? .parallel : .sequential }
 
     private static let parameters: [Operation: JSONValue] = Dictionary(uniqueKeysWithValues: Operation.allCases.map { operation in
-        if operation == .write { return (operation, ModelGuidance.writeToolParameters) }
+        if operation == .write { return (operation, withoutPurpose(ModelGuidance.writeToolParameters)) }
         guard let schema = ModelGuidance.fileSystemSchemas.first(where: { $0.0 == operation.functionName })?.1.objectValue?["inputSchema"] else {
             preconditionFailure("Missing filesystem schema for \(operation.rawValue)")
         }
-        return (operation, schema)
+        return (operation, withoutPurpose(schema))
     })
 
+    private static func withoutPurpose(_ schema: JSONValue) -> JSONValue {
+        guard var fields = schema.objectValue, var properties = fields["properties"]?.objectValue else { return schema }
+        properties.removeValue(forKey: "purpose")
+        fields["properties"] = .object(properties)
+        fields["required"] = .array((fields["required"]?.arrayValue ?? []).filter { $0 != .string("purpose") })
+        fields.removeValue(forKey: "additionalProperties")
+        return .object(fields)
+    }
+
+    private func purpose(for path: String) -> String {
+        let file = (path as NSString).lastPathComponent
+        var label = switch operation {
+        case .read: L10n.string("Read \(file)", comment: "Step label for reading a file; the argument is its name.")
+        case .write: L10n.string("Write \(file)", comment: "Step label for writing a file; the argument is its name.")
+        case .edit: L10n.string("Edit \(file)", comment: "Step label for editing a file; the argument is its name.")
+        }
+        while label.utf16.count > 80 { label.removeLast() }
+        return label
+    }
+
     func execute(toolCallId: String, args: JSONValue) async throws -> ToolResult {
-        let fields = (args.objectValue ?? [:]).filter { $0.value != .null }
-        Log.session.info("tool.\(operation.rawValue) id=\(toolCallId) path=\(LogPrivacy.text(fields["path"]?.stringValue ?? "", limit: 200))")
+        var fields = (args.objectValue ?? [:]).filter { $0.value != .null }
+        let path = fields["path"]?.stringValue ?? ""
+        fields["purpose"] = .string(purpose(for: path))
+        Log.session.info("tool.\(operation.rawValue) id=\(toolCallId) path=\(LogPrivacy.text(path, limit: 200))")
         return await run(.object(fields))
     }
 

@@ -436,12 +436,22 @@ private struct TraceRow: View {
                 VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                     NavigationLink(value: invocation) {
                         HStack(alignment: .center, spacing: Theme.Spacing.sm) {
-                            Text(InvocationFormat.humanLabel(invocation))
-                                .font(Theme.Fonts.bodyMd)
-                                .foregroundStyle(Theme.Colors.onSurface)
-                                .lineLimit(3)
-                                .truncationMode(.tail)
-                                .contentTransition(.opacity)
+                            VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                                Text(InvocationFormat.humanLabel(invocation))
+                                    .font(Theme.Fonts.bodyMd)
+                                    .foregroundStyle(Theme.Colors.onSurface)
+                                    .lineLimit(3)
+                                    .truncationMode(.tail)
+                                    .contentTransition(.opacity)
+                                if let failure = InvocationFormat.failureSummary(invocation) {
+                                    Text(verbatim: failure)
+                                        .font(Theme.Fonts.caption)
+                                        .foregroundStyle(Theme.Colors.error)
+                                        .lineLimit(2)
+                                        .truncationMode(.tail)
+                                        .multilineTextAlignment(.leading)
+                                }
+                            }
                             Spacer(minLength: 0)
                             Image(systemName: "chevron.right")
                                 .font(Theme.Icons.sm)
@@ -905,6 +915,13 @@ private struct InvocationDetailView: View {
 
 private enum InvocationFormat {
     static func humanLabel(_ invocation: Invocation) -> String { invocation.purpose }
+
+    static func failureSummary(_ invocation: Invocation) -> String? {
+        guard case .failed(let error) = invocation.outcome else { return nil }
+        return error.split(whereSeparator: \.isNewline).lazy
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .first { !$0.isEmpty }
+    }
 
     private static func displayName(_ name: String) -> String {
         let prefix = "ox.service.invoke("
