@@ -81,8 +81,14 @@ async function sessions(service, pageId) {
   }
 }
 
+function sorted(value) {
+  if (Array.isArray(value)) return value.map(sorted);
+  if (!value || typeof value !== "object") return value;
+  return Object.fromEntries(Object.keys(value).sort().map(key => [key, sorted(value[key])]));
+}
+
 function screen(result, frame) {
-  return JSON.stringify([frame.origin, result?.page?.document ?? null]);
+  return JSON.stringify([frame.origin, sorted(result?.page?.document ?? null)]);
 }
 
 async function nextStep(service, route, pageId) {
@@ -161,7 +167,7 @@ if (steps === 0 && !attempted && password) {
   }
 }
 
-const presented = await ox.web.browser.showPage({ purpose, pageId });
+const presented = await ox.web.browser.showPage({ purpose, pageId, signIn: service.domain });
 if (presented.status !== "completed") return outcome("cancelled", "cancelled", pageId, [], steps);
 await sleep(settleMilliseconds);
 const found = await sessions(service, pageId);

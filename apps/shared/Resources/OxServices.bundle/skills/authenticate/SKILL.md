@@ -66,7 +66,7 @@ const signIn = await ox.skill.run({ purpose, name: "authenticate", script: "sign
 
 1. Returns at once when listSessions already finds an account.
 2. Fills the saved login for that site when exactly one exists; otherwise, when the service's `auth` declares a provider such as `web:accounts.google.com` and that provider has a saved login, clicks the provider choice and signs in there. It calls login once per screen, up to six screens, until sessions appear or the screen stops changing. The user approves a saved login's first use.
-3. Otherwise prepares the sign-in screen and presents the live page with a Sign in control so the user can finish MFA, captcha, passkeys, provider choices, or manual entry, then verifies with listSessions. After a verified manual sign-in on a password site without a saved login, Ox offers to remember it for the whole site.
+3. Otherwise prepares the sign-in screen and presents the live page with a Sign in control so the user can finish MFA, captcha, passkeys, provider choices, or manual entry, then verifies with listSessions. After a verified password sign-in there, Ox offers to remember a new login for the whole site or to update a saved one that changed.
 
 It returns `{ status, reason, pageId, sessions, steps, notes }`. `notes` lists errors from individual steps; report them instead of hiding them.
 

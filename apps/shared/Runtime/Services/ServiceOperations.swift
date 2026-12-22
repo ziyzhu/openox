@@ -624,17 +624,25 @@ final class ServiceOperations {
         return try Self.encodeToJSON(results)
     }
 
-    func showBrowserPage(pageID: String, purpose: String) async throws -> JSONValue {
-        let (result, login) = try await presentBrowserPage(pageID: pageID, purpose: purpose)
-        if let login, login.values["password"] != nil, result.objectValue?["status"]?.stringValue == "completed" {
-            _ = await offerToRemember(login)
+    func showBrowserPage(pageID: String, signIn domain: String?, purpose: String) async throws -> JSONValue {
+        let signIn: Service? = if let domain { try await signInService(domain) } else { nil }
+        let (result, login) = try await presentBrowserPage(pageID: pageID, signIn: signIn, purpose: purpose)
+        guard let login, login.values["password"] != nil, result.objectValue?["status"]?.stringValue == "completed" else { return result }
+        if let signIn {
+            let page = try await native.livePage(pageID)
+            try await settle(page)
+            guard try await currentSessions(service: signIn, page: page, purpose: purpose)?.isEmpty == false else {
+                Log.service.info("Service.login remember skipped domain=\(signIn.domain) reason=unverified")
+                return result
+            }
         }
+        _ = await offerToRemember(login)
         return result
     }
 
-    func presentBrowserPage(pageID: String, purpose: String) async throws -> (JSONValue, LoginCapture.Captured?) {
+    func presentBrowserPage(pageID: String, signIn: Service?, purpose: String) async throws -> (JSONValue, LoginCapture.Captured?) {
         let page = try await native.livePage(pageID)
-        let service = page.lastInvocation.flatMap { serviceManager.service(domain: $0.domain) } ?? serviceManager.browserService
+        let service = signIn ?? page.lastInvocation.flatMap { serviceManager.service(domain: $0.domain) } ?? serviceManager.browserService
         guard page.secretAttempt?.holdsValues != true,
               let action = await service.inspectionAction() else { throw Service.EvalError.notReady }
         let browser = try await native.browserSession(arguments: ["pageId": .string(pageID)])
@@ -653,7 +661,8 @@ final class ServiceOperations {
             throw error
         }
         let owner = serviceManager.services.first { $0.servicePages.contains { $0 === page } } ?? serviceManager.browserService
-        let isLogin = page.lastInvocation?.actionID == WebSessionContract.loginAction && WebSessionContract.isEnabled(service.definition)
+        let isLogin = signIn != nil
+            || page.lastInvocation?.actionID == WebSessionContract.loginAction && WebSessionContract.isEnabled(service.definition)
         defer { lease.release() }
         let handoff = ServiceHandoffSession(
             service: owner,

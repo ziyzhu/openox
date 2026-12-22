@@ -105,7 +105,8 @@ extension Conversation {
             }
             if action == "showPage" {
                 let fields = arguments.objectValue ?? [:]
-                return try await self.serviceOperations.showBrowserPage(pageID: fields["pageId"]?.stringValue ?? "", purpose: purpose)
+                return try await self.serviceOperations.showBrowserPage(pageID: fields["pageId"]?.stringValue ?? "",
+                                                                         signIn: fields["signIn"]?.stringValue, purpose: purpose)
             }
             guard let implementation = service.iOSService else { throw Service.InvokeError.unknown(name) }
             let result = await implementation.invoke(

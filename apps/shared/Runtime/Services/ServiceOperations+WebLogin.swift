@@ -11,15 +11,8 @@ extension ServiceOperations {
     private static let automaticLoginSteps = 6
 
     func loginWebService(domain: String, pageID: String?, account: String?, purpose: String) async throws -> JSONValue? {
-        let service = try await resolveService(domain)
-        guard service.isWebService else {
-            throw OxFunctionError(code: "invalid_argument", message: "ox.service.login signs in to websites; \(service.domain) is not a web service.",
-                                  recovery: "Use the service's standard setup action: configureCredentials, authorize, or requestPermission.")
-        }
-        guard WebSessionContract.isEnabled(service.definition), let baseURL = service.definition.baseURL else {
-            throw OxFunctionError(code: "unsupported", message: "\(service.domain) has no listSessions and login actions.",
-                                  recovery: "Build them through Evolve, then call ox.service.login again.")
-        }
+        let service = try await signInService(domain)
+        guard let baseURL = service.definition.baseURL else { throw Service.EvalError.notReady }
         let args: JSONValue = .object(["domain": .string(service.domain), "pageId": pageID.map(JSONValue.string) ?? .null,
                                        "account": account.map(JSONValue.string) ?? .null])
         return try await recorded(Actions.serviceLogin, args, purpose: purpose) {
@@ -29,6 +22,19 @@ extension ServiceOperations {
             let page = try await loginPage(pageID: pageID, baseURL: startURL, purpose: purpose)
             return try await runWebLogin(service: service, page: page, account: account, purpose: purpose)
         }
+    }
+
+    func signInService(_ domain: String) async throws -> Service {
+        let service = try await resolveService(domain)
+        guard service.isWebService else {
+            throw OxFunctionError(code: "invalid_argument", message: "\(service.domain) is not a web service, so it has no website sign-in.",
+                                  recovery: "Use the service's standard setup action: configureCredentials, authorize, or requestPermission.")
+        }
+        guard WebSessionContract.isEnabled(service.definition) else {
+            throw OxFunctionError(code: "unsupported", message: "\(service.domain) has no listSessions and login actions.",
+                                  recovery: "Build them through Evolve, then sign in again.")
+        }
+        return service
     }
 
     private func loginPage(pageID: String?, baseURL: URL, purpose: String) async throws -> BrowserSession {
@@ -73,10 +79,7 @@ extension ServiceOperations {
             }
         }
         Log.service.info("Service.login handoff domain=\(service.domain) page=\(page.logLabel) route=\(route?.service.domain ?? "none") steps=\(steps)")
-        if service.owns(page), page.lastInvocation?.actionID != WebSessionContract.loginAction || page.lastInvocation?.domain != service.domain {
-            page.lastInvocation = (UUID(), service.domain, WebSessionContract.loginAction, Date())
-        }
-        let (presented, captured) = try await presentBrowserPage(pageID: page.id.uuidString, purpose: purpose)
+        let (presented, captured) = try await presentBrowserPage(pageID: page.id.uuidString, signIn: service, purpose: purpose)
         guard presented.objectValue?["status"]?.stringValue == "completed" else {
             return loginOutcome(.cancelled, service: service, page: page, sessions: [], steps: steps, reason: "cancelled")
         }
@@ -157,12 +160,12 @@ extension ServiceOperations {
         return "\(page.page.url?.host ?? "")\(page.page.url?.path ?? "")|\(document.jsonString())"
     }
 
-    private func settle(_ page: BrowserSession) async throws {
+    func settle(_ page: BrowserSession) async throws {
         try await Task.sleep(for: .milliseconds(800))
         try? await page.waitForNavigationReady(timeout: 10)
     }
 
-    private func currentSessions(service: Service, page: BrowserSession, purpose: String) async throws -> [JSONValue]? {
+    func currentSessions(service: Service, page: BrowserSession, purpose: String) async throws -> [JSONValue]? {
         guard page.isOpen, let frameID = try await serviceFrame(service: service, page: page) else { return nil }
         do {
             return try await invokeAction(service: service, actionID: WebSessionContract.listAction, args: .object([:]),
