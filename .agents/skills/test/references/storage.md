@@ -953,13 +953,22 @@ first synchronization: it adds every record of the Profile's `secrets.json` as a
 This Device Only item, keeps an item that already exists, then deletes the file.
 Later runs find no file. A binding whose entry has not arrived is ignored until it does.
 
-`secret:`, `secret-entry:` and `secret-binding:` items of a Profile synchronize
-through iCloud Keychain once the user saves an exported copy of it: each device-only
-item is added as a synchronizable After First Unlock item, verified, and the
-device-only item removed. From then on new items of that Profile are created
-synchronizable; other Profiles stay device-only. Managed OAuth accounts, the push key
-and website state never synchronize. An entry whose value has not arrived shows as
-syncing. There is no way to stop synchronizing a Profile short of deleting it. Older
+`secret:`, `secret-entry:`, `secret-binding:` and managed OAuth items
+(`oauth:model-provider:`, `oauth:mcp-service:`, `oauth:api-service:`) of a Profile
+synchronize through iCloud Keychain once the user saves an exported copy of it: each
+device-only item is added as a synchronizable After First Unlock item, verified, and
+the device-only item removed. From then on new items of that Profile are created
+synchronizable; other Profiles stay device-only. The push key and website state never
+synchronize. An entry whose value has not arrived shows as syncing.
+
+Synchronized items are read from Keychain on every use rather than from the process
+cache, and a model-provider sign-in is reloaded before each refresh, so a device uses
+a token another device already renewed. A rejected refresh of a synchronized sign-in
+is remembered in memory only: this device asks to sign in again without saving the
+signed-out state, and resumes when a different item arrives. A device-only sign-in
+still saves the signed-out state. Two devices refreshing the same sign-in at the same
+moment can still invalidate one of them. Signing out removes the synchronized item on
+every device. There is no way to stop synchronizing a Profile short of deleting it. Older
 builds and macOS do not read the Keychain index, so they list no secrets for a
 Profile opened by this build; downgrade is not secret-compatible.
 `StorageMigrator` converts predecessor `vault.index` metadata and `vault:<key>`
@@ -1050,7 +1059,7 @@ user data needed for diagnosis but never credentials or reusable secrets.
 | Secret values | Keychain | This device only; iCloud Keychain after the Profile is exported | Sign out generated entry, delete any entry, or delete the Profile |
 | Secret metadata and bindings | Keychain on iOS; Configuration/profiles/<Profile UUID>/secrets.json on macOS | Same as secret values on iOS; device backup policy on macOS | Sign out, delete entry, or delete the Profile |
 | Allow Connections | Configuration/profiles/<Profile UUID>/connections.json | Device backup policy | Turn off, or delete the Profile |
-| Managed provider OAuth | Keychain | System policy | Sign out |
+| Managed provider, MCP and API OAuth | Keychain | System policy; iCloud Keychain after the Profile is exported | Sign out, or delete the Profile |
 | Service website state | Domain website store | Local persistent state | Sign out service family |
 | Remote MCP endpoints and transports | <Profile>/repositories/Local | Profile policy | Disconnect the MCP server |
 | Scheduled skill definitions | Application Support | Device backup policy | Delete the schedule or app |

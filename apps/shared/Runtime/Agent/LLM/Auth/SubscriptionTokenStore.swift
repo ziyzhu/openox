@@ -14,6 +14,7 @@ nonisolated final class SubscriptionTokenStore<Tokens: Codable & Sendable>: @unc
         var loaded = false
         var generation: UInt64 = 0
         var refresh: Refresh?
+        var rejected: String?
     }
 
     private let key: String
@@ -25,16 +26,49 @@ nonisolated final class SubscriptionTokenStore<Tokens: Codable & Sendable>: @unc
 
     func current() -> Tokens? {
         state.withLock { state in
+            if let rejected = state.rejected, let raw = Credentials.secret(for: key), raw != rejected {
+                state.rejected = nil
+                state.loaded = false
+            }
             if !state.loaded {
-                if let raw = Credentials.secret(for: key),
-                   let data = raw.data(using: .utf8),
-                   let tokens = try? JSONDecoder().decode(Tokens.self, from: data) {
-                    state.cached = tokens
-                }
+                state.cached = Credentials.secret(for: key).flatMap(Self.decoded)
                 state.loaded = true
             }
             return state.cached
         }
+    }
+
+    func reloaded() -> Tokens? {
+        state.withLock { state in
+            guard state.refresh == nil, state.rejected == nil else { return state.cached }
+            do {
+                state.cached = try Credentials.secretChecked(for: key).flatMap(Self.decoded)
+                state.loaded = true
+            } catch {
+                Log.network.error("SubscriptionTokenStore.reload failed account=\(key)", error: error)
+            }
+            return state.cached
+        }
+    }
+
+    func expire(_ tokens: Tokens, from refresh: Refresh) {
+        guard (try? Credentials.isSynced(key)) == true else {
+            persist(tokens, expectedGeneration: refresh.generation)
+            return
+        }
+        state.withLock { state in
+            guard state.generation == refresh.generation else { return }
+            state.refresh = nil
+            state.generation &+= 1
+            state.rejected = Credentials.secret(for: key) ?? ""
+            state.cached = tokens
+            state.loaded = true
+        }
+        Log.network.info("SubscriptionTokenStore.expire account=\(key) saved=false")
+    }
+
+    private static func decoded(_ raw: String) -> Tokens? {
+        try? JSONDecoder().decode(Tokens.self, from: Data(raw.utf8))
     }
 
     @discardableResult
@@ -44,6 +78,7 @@ nonisolated final class SubscriptionTokenStore<Tokens: Codable & Sendable>: @unc
             let task = state.refresh?.task
             state.refresh = nil
             state.generation &+= 1
+            state.rejected = nil
             state.cached = tokens
             state.loaded = true
             store(tokens)

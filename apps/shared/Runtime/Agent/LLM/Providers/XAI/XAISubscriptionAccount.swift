@@ -13,12 +13,12 @@ nonisolated final class XAISubscriptionAccount: SubscriptionAccount, @unchecked 
     var accountLabel: String? { store.current().flatMap(XAIOAuth.email(from:)) }
 
     func validToken(forceRefresh: Bool = false) async throws -> String {
-        guard let tokens = store.current() else { throw XAIError(message: "Not logged in to xAI") }
-        if (forceRefresh || tokens.expiresAt <= Date().addingTimeInterval(Self.refreshSkew)),
-           !tokens.refreshToken.isEmpty {
-            return try await refresh(tokens, forceRefresh: forceRefresh)
-        }
-        return tokens.accessToken
+        guard let cached = store.current() else { throw XAIError(message: "Not logged in to xAI") }
+        guard forceRefresh || cached.expiresAt <= Date().addingTimeInterval(Self.refreshSkew), !cached.refreshToken.isEmpty else { return cached.accessToken }
+        guard let tokens = store.reloaded() else { throw XAIError(message: "Not logged in to xAI") }
+        let renewed = tokens.accessToken != cached.accessToken && tokens.expiresAt > Date().addingTimeInterval(Self.refreshSkew)
+        guard !renewed, !tokens.refreshToken.isEmpty else { return tokens.accessToken }
+        return try await refresh(tokens, forceRefresh: forceRefresh)
     }
 
     private func refresh(_ tokens: XAITokens, forceRefresh: Bool) async throws -> String {

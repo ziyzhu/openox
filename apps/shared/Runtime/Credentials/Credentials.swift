@@ -7,7 +7,8 @@ nonisolated enum Credentials {
 
     private static let service = AppConfiguration.keychainService
     private static let cache = Mutex<[String: String]>([:])
-    private static let travelingFamilies = ["secret:", "secret-entry:", "secret-binding:"]
+    private static let secretFamilies = ["secret:", "secret-entry:", "secret-binding:"]
+    private static let travelingFamilies = secretFamilies + ["oauth:model-provider:", "oauth:mcp-service:", "oauth:api-service:"]
 
     static func key(for clientID: String) -> String? {
         Secret.providerKey(for: clientID)
@@ -26,7 +27,14 @@ nonisolated enum Credentials {
     }
 
     static func secret(for account: String) -> String? {
-        cache.withLock { cache in
+        guard !travels(account) else {
+            do { return try secretChecked(for: account) }
+            catch {
+                Log.agent.error("Credentials.read failed account=\(account)", error: error)
+                return nil
+            }
+        }
+        return cache.withLock { cache in
             let key = scoped(account)
             if let cached = cache[key] { return cached.isEmpty ? nil : cached }
             do {
@@ -303,7 +311,7 @@ nonisolated enum Credentials {
         guard updated == errSecItemNotFound else { return updated }
         let synced = travels(account) && StorageRoot.currentScope?.profileID.map(hasSyncedAccounts(of:)) == true
         var add = rawQuery(scoped(account), synced ? .cloud : .device).merging(data) { _, new in new }
-        add[kSecAttrAccessible as String] = synced || !inTravelingFamily(account)
+        add[kSecAttrAccessible as String] = synced || !secretFamilies.contains(where: account.hasPrefix)
             ? kSecAttrAccessibleAfterFirstUnlock : kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         return SecItemAdd(add as CFDictionary, nil)
     }

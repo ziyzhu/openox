@@ -277,7 +277,11 @@ final class APIServiceAuthorization {
                 try persist(result)
                 return result
             } catch APIServiceError.authorizationRequired {
-                if Self.refreshTasks[account]?.id == id { clear() }
+                if Self.refreshTasks[account]?.id == id {
+                    let synced = (try? Credentials.isSynced(account)) == true
+                    if synced { rejectedCredential = credential } else { clear() }
+                    Log.service.info("APIServiceAuthorization.refresh authorization-required saved=\(!synced)")
+                }
                 throw APIServiceError.authorizationRequired
             }
         }

@@ -75,9 +75,11 @@ nonisolated final class ProviderOAuthAccount: SubscriptionAccount, @unchecked Se
     var accountLabel: String? { store.current()?.idToken.flatMap(OAuthSupport.jwtClaims)?["email"] as? String }
 
     func accessToken(forceRefresh: Bool) async throws -> String {
-        guard let tokens = store.current() else { throw RuntimeError.bridge("Not authenticated with \(providerName)") }
+        guard let cached = store.current() else { throw RuntimeError.bridge("Not authenticated with \(providerName)") }
+        guard forceRefresh || cached.expiresAt.map({ $0 <= Date().addingTimeInterval(60) }) ?? false else { return cached.accessToken }
+        guard let tokens = store.reloaded() else { throw RuntimeError.bridge("Not authenticated with \(providerName)") }
         let expiring = tokens.expiresAt.map { $0 <= Date().addingTimeInterval(60) } ?? false
-        guard forceRefresh || expiring else { return tokens.accessToken }
+        if tokens.accessToken != cached.accessToken, !expiring { return tokens.accessToken }
         guard let refreshToken = tokens.refreshToken, !refreshToken.isEmpty else {
             if expiring || forceRefresh { throw RuntimeError.bridge("Authentication expired; reconnect to \(providerName)") }
             return tokens.accessToken
