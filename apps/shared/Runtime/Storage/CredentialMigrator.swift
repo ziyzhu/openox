@@ -40,8 +40,7 @@ nonisolated enum CredentialMigrator {
             if let current = try Credentials.secretChecked(for: destination) {
                 guard current == value else { throw StorageMigrationError.collision(destination) }
             } else {
-                try Credentials.setSecretChecked(value, for: destination,
-                                                 accessibility: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly)
+                try Credentials.setSecretChecked(value, for: destination)
                 guard try Credentials.secretChecked(for: destination) == value else {
                     throw StorageMigrationError.invalidApplicationStorage("secret credential")
                 }
@@ -71,6 +70,15 @@ nonisolated enum CredentialMigrator {
         try index.save(to: destination)
         try FileManager.default.removeItem(at: legacy)
         Log.app.info("StorageMigrator.credentialScope profile=\(profileID) accounts=\(moved) entries=\(index.entries.count) conflictsKeptProfile=\(conflicts)")
+    }
+
+    static func itemizeSecretIndex(_ profileID: UUID) throws {
+        let source = AppStoragePaths.profileConfiguration(profileID).appendingPathComponent("secrets.json", isDirectory: false)
+        guard Device.syncsKeychain, FileManager.default.fileExists(atPath: source.path) else { return }
+        let legacy = try SecretIndex.load(from: source)
+        let kept = try Credentials.addItems(legacy.encodedItems(), to: profileID)
+        try FileManager.default.removeItem(at: source)
+        Log.app.info("StorageMigrator.secretItems profile=\(profileID) entries=\(legacy.entries.count) bindings=\(legacy.bindings.count) keptExisting=\(kept)")
     }
 
     static func adoptConfigurationIntoProfile(_ scope: ProfileScope) throws {
@@ -110,13 +118,13 @@ nonisolated enum CredentialMigrator {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         if exists {
-            let current = try SecretIndex.load()
+            let current = try SecretIndex.load(from: AppStoragePaths.secretIndex)
             if let migrated, try encoder.encode(current) != encoder.encode(migrated) {
                 throw StorageMigrationError.collision("secret index")
             }
         } else if let next = migrated {
-            try next.save()
-            guard try encoder.encode(SecretIndex.load()) == encoder.encode(next) else {
+            try next.save(to: AppStoragePaths.secretIndex)
+            guard try encoder.encode(SecretIndex.load(from: AppStoragePaths.secretIndex)) == encoder.encode(next) else {
                 throw StorageMigrationError.invalidApplicationStorage("secret index publication")
             }
             Log.app.info("StorageMigrator.secretFile done version=1")

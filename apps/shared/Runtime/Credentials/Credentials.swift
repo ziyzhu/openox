@@ -3,9 +3,11 @@ import Security
 import Synchronization
 
 nonisolated enum Credentials {
+    private enum Copy { case device, cloud, any }
+
     private static let service = AppConfiguration.keychainService
-    private static let accessibility = kSecAttrAccessibleAfterFirstUnlock
     private static let cache = Mutex<[String: String]>([:])
+    private static let travelingFamilies = ["secret:", "secret-entry:", "secret-binding:"]
 
     static func key(for clientID: String) -> String? {
         Secret.providerKey(for: clientID)
@@ -53,12 +55,8 @@ nonisolated enum Credentials {
     }
 
     static func setSecretChecked(_ secret: String, for account: String) throws {
-        try setSecretChecked(secret, for: account, accessibility: accessibility)
-    }
-
-    static func setSecretChecked(_ secret: String, for account: String, accessibility: CFString) throws {
         try cache.withLock { cache in
-            let status = write(account, secret, accessibility: accessibility)
+            let status = write(account, secret)
             guard status == errSecSuccess else {
                 throw keychainError(status)
             }
@@ -67,7 +65,48 @@ nonisolated enum Credentials {
     }
 
     static func secretChecked(for account: String) throws -> String? {
-        var request = query(account)
+        guard travels(account) else { return try read(scoped(account), .device) }
+        return try values(account: scoped(account))[scoped(account)]
+    }
+
+    static func secretsChecked(prefix: String) throws -> [String: String] {
+        guard let scope = scopePrefix() else { return [:] }
+        var found: [String: String] = [:]
+        for (account, value) in try values(account: nil) where account.hasPrefix(scope + prefix) {
+            found[String(account.dropFirst(scope.count))] = value
+        }
+        return found
+    }
+
+    private static func values(account: String?) throws -> [String: String] {
+        var request = rawQuery(account ?? "", .any)
+        if account == nil { request.removeValue(forKey: kSecAttrAccount as String) }
+        request[kSecMatchLimit as String] = kSecMatchLimitAll
+        request[kSecReturnAttributes as String] = true
+        request[kSecReturnData as String] = true
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(request as CFDictionary, &result)
+        if status == errSecItemNotFound { return [:] }
+        guard status == errSecSuccess else { throw keychainError(status) }
+        var found: [String: (value: String, synced: Bool)] = [:]
+        for item in (result as? [[String: Any]]) ?? [] {
+            guard let name = item[kSecAttrAccount as String] as? String, let data = item[kSecValueData as String] as? Data,
+                  let value = String(data: data, encoding: .utf8) else { continue }
+            let synced = (item[kSecAttrSynchronizable as String] as? NSNumber)?.boolValue ?? false
+            if synced || found[name] == nil { found[name] = (value, synced) }
+        }
+        return found.mapValues(\.value)
+    }
+
+    static func isSynced(_ account: String) throws -> Bool {
+        guard travels(account) else { return false }
+        let status = SecItemCopyMatching(rawQuery(scoped(account), .cloud) as CFDictionary, nil)
+        guard status == errSecSuccess || status == errSecItemNotFound else { throw keychainError(status) }
+        return status == errSecSuccess
+    }
+
+    private static func read(_ account: String, _ copy: Copy) throws -> String? {
+        var request = rawQuery(account, copy)
         request[kSecReturnData as String] = true
         request[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: CFTypeRef?
@@ -91,14 +130,14 @@ nonisolated enum Credentials {
     }
 
     static func deleteSecretChecked(for account: String) throws {
-        let status = SecItemDelete(query(account) as CFDictionary)
+        let status = SecItemDelete(rawQuery(scoped(account), located(account)) as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else { throw keychainError(status) }
         cache.withLock { $0[scoped(account)] = "" }
     }
 
     static func clearSecret(for account: String) {
         cache.withLock { cache in
-            let status = SecItemDelete(query(account) as CFDictionary)
+            let status = SecItemDelete(rawQuery(scoped(account), located(account)) as CFDictionary)
             guard status == errSecSuccess || status == errSecItemNotFound else {
                 Log.agent.error("Credentials.clear failed account=\(account) status=\(status)")
                 return
@@ -108,16 +147,30 @@ nonisolated enum Credentials {
         }
     }
 
-    private static func query(_ account: String) -> [String: Any] {
-        rawQuery(scoped(account))
+    private static func travels(_ account: String) -> Bool {
+        Device.syncsKeychain && scopePrefix() != nil && inTravelingFamily(account)
     }
 
-    private static func rawQuery(_ account: String) -> [String: Any] {
-        [
+    private static func inTravelingFamily(_ account: String) -> Bool {
+        travelingFamilies.contains(where: account.hasPrefix)
+    }
+
+    private static func located(_ account: String) -> Copy {
+        travels(account) ? .any : .device
+    }
+
+    private static func rawQuery(_ account: String, _ copy: Copy) -> [String: Any] {
+        var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
         ]
+        switch copy {
+        case .device: break
+        case .cloud: query[kSecAttrSynchronizable as String] = true
+        case .any: query[kSecAttrSynchronizable as String] = kSecAttrSynchronizableAny
+        }
+        return query
     }
 
     private static let deviceAccounts: Set<String> = ["remote-agent-push-key"]
@@ -137,42 +190,93 @@ nonisolated enum Credentials {
     }
 
     private static func allAccounts() throws -> [String] {
-        let request: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecMatchLimit as String: kSecMatchLimitAll,
-            kSecReturnAttributes as String: true,
-        ]
+        try accounts(in: Device.syncsKeychain ? .any : .device)
+    }
+
+    private static func accounts(in copy: Copy) throws -> [String] {
+        var request = rawQuery("", copy)
+        request.removeValue(forKey: kSecAttrAccount as String)
+        request[kSecMatchLimit as String] = kSecMatchLimitAll
+        request[kSecReturnAttributes as String] = true
         var result: CFTypeRef?
         let status = SecItemCopyMatching(request as CFDictionary, &result)
         if status == errSecItemNotFound { return [] }
         guard status == errSecSuccess else { throw keychainError(status) }
-        return ((result as? [[String: Any]]) ?? []).compactMap { $0[kSecAttrAccount as String] as? String }
+        return Array(Set(((result as? [[String: Any]]) ?? []).compactMap { $0[kSecAttrAccount as String] as? String }))
+    }
+
+    static func addItems(_ items: [String: String], to profileID: UUID) throws -> Int {
+        var kept = 0
+        for (name, value) in items {
+            let account = "\(profileID.uuidString)/\(name)"
+            if try read(account, .cloud) ?? read(account, .device) != nil {
+                kept += 1
+                continue
+            }
+            var add = rawQuery(account, .device)
+            add[kSecValueData as String] = Data(value.utf8)
+            add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+            let added = SecItemAdd(add as CFDictionary, nil)
+            guard added == errSecSuccess else { throw keychainError(added) }
+            guard try read(account, .device) == value else {
+                throw RuntimeError.bridge("A secret entry could not be moved into Keychain")
+            }
+        }
+        cache.withLock { $0.removeAll() }
+        return kept
+    }
+
+    static func hasSyncedAccounts(of profileID: UUID) -> Bool {
+        guard Device.syncsKeychain else { return false }
+        return ((try? accounts(in: .cloud)) ?? []).contains { self.profileID(of: $0) == profileID }
+    }
+
+    static func syncAccounts(of profileID: UUID) throws {
+        guard Device.syncsKeychain else { return }
+        let prefix = "\(profileID.uuidString)/"
+        let local = try accounts(in: .device).filter { $0.hasPrefix(prefix) && inTravelingFamily(String($0.dropFirst(prefix.count))) }
+        for account in local {
+            guard let value = try read(account, .device) else { continue }
+            if try read(account, .cloud) == nil {
+                var add = rawQuery(account, .cloud)
+                add[kSecValueData as String] = Data(value.utf8)
+                add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+                let added = SecItemAdd(add as CFDictionary, nil)
+                guard added == errSecSuccess else { throw keychainError(added) }
+                guard try read(account, .cloud) == value else {
+                    throw RuntimeError.bridge("A credential could not be saved to iCloud Keychain")
+                }
+            }
+            let removed = SecItemDelete(rawQuery(account, .device) as CFDictionary)
+            guard removed == errSecSuccess || removed == errSecItemNotFound else { throw keychainError(removed) }
+        }
+        cache.withLock { $0.removeAll() }
+        Log.app.info("Credentials.sync profile=\(profileID) accounts=\(local.count)")
     }
 
     static func adoptUnscopedAccounts(into profileID: UUID) throws -> Int {
         let unscoped = try allAccounts().filter { self.profileID(of: $0) == nil && !deviceAccounts.contains($0) }
         for account in unscoped {
-            var read = rawQuery(account)
+            var read = rawQuery(account, .device)
             read[kSecReturnData as String] = true
             read[kSecMatchLimit as String] = kSecMatchLimitOne
             var result: CFTypeRef?
             let status = SecItemCopyMatching(read as CFDictionary, &result)
             guard status == errSecSuccess, let data = result as? Data else { throw keychainError(status) }
             let destination = "\(profileID.uuidString)/\(account)"
-            var add = rawQuery(destination)
+            var add = rawQuery(destination, .device)
             add[kSecValueData as String] = data
-            add[kSecAttrAccessible as String] = accessibility
+            add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
             let added = SecItemAdd(add as CFDictionary, nil)
             guard added == errSecSuccess || added == errSecDuplicateItem else { throw keychainError(added) }
-            var verify = rawQuery(destination)
+            var verify = rawQuery(destination, .device)
             verify[kSecReturnData as String] = true
             verify[kSecMatchLimit as String] = kSecMatchLimitOne
             var copied: CFTypeRef?
             guard SecItemCopyMatching(verify as CFDictionary, &copied) == errSecSuccess, copied as? Data == data || added == errSecDuplicateItem else {
                 throw RuntimeError.bridge("A credential could not be moved into the Profile")
             }
-            let removed = SecItemDelete(rawQuery(account) as CFDictionary)
+            let removed = SecItemDelete(rawQuery(account, .device) as CFDictionary)
             guard removed == errSecSuccess || removed == errSecItemNotFound else { throw keychainError(removed) }
         }
         cache.withLock { $0.removeAll() }
@@ -181,30 +285,27 @@ nonisolated enum Credentials {
     }
 
     static func removeAccounts(of profileID: UUID) throws {
-        let owned = try allAccounts().filter { self.profileID(of: $0) == profileID }
-        for account in owned {
-            let status = SecItemDelete(rawQuery(account) as CFDictionary)
-            guard status == errSecSuccess || status == errSecItemNotFound else { throw keychainError(status) }
+        var removed = 0
+        for copy in Device.syncsKeychain ? [Copy.device, .cloud] : [.device] {
+            for account in try accounts(in: copy) where self.profileID(of: account) == profileID {
+                let status = SecItemDelete(rawQuery(account, copy) as CFDictionary)
+                guard status == errSecSuccess || status == errSecItemNotFound else { throw keychainError(status) }
+                removed += 1
+            }
         }
         cache.withLock { $0.removeAll() }
-        Log.app.info("Credentials.removeProfile profile=\(profileID) accounts=\(owned.count)")
+        Log.app.info("Credentials.removeProfile profile=\(profileID) accounts=\(removed)")
     }
 
-    private static func write(_ account: String, _ key: String, accessibility: CFString = accessibility) -> OSStatus {
-        let data = Data(key.utf8)
-        let attributes: [String: Any] = [
-            kSecValueData as String: data,
-            kSecAttrAccessible as String: accessibility,
-        ]
-        let status = SecItemCopyMatching(query(account) as CFDictionary, nil)
-        if status == errSecSuccess {
-            return SecItemUpdate(query(account) as CFDictionary, attributes as CFDictionary)
-        } else if status == errSecItemNotFound {
-            var add = query(account)
-            add.merge(attributes) { _, new in new }
-            return SecItemAdd(add as CFDictionary, nil)
-        }
-        return status
+    private static func write(_ account: String, _ key: String) -> OSStatus {
+        let data: [String: Any] = [kSecValueData as String: Data(key.utf8)]
+        let updated = SecItemUpdate(rawQuery(scoped(account), located(account)) as CFDictionary, data as CFDictionary)
+        guard updated == errSecItemNotFound else { return updated }
+        let synced = travels(account) && StorageRoot.currentScope?.profileID.map(hasSyncedAccounts(of:)) == true
+        var add = rawQuery(scoped(account), synced ? .cloud : .device).merging(data) { _, new in new }
+        add[kSecAttrAccessible as String] = synced || !inTravelingFamily(account)
+            ? kSecAttrAccessibleAfterFirstUnlock : kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        return SecItemAdd(add as CFDictionary, nil)
     }
 
     private static func keychainError(_ status: OSStatus) -> NSError {

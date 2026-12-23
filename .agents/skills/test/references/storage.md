@@ -14,7 +14,7 @@ types remain authoritative in their `Codable` implementations.
 │   ├── Application Support/
 │   │   ├── Configuration/
 │   │   │   ├── settings.json               format-1 app language selection
-│   │   │   ├── profiles/<Profile UUID>/secrets.json  version-1 Secret metadata/bindings of that Profile; no secret values
+│   │   │   ├── profiles/<Profile UUID>/secrets.json  macOS only: version-1 Secret metadata/bindings of that Profile; no secret values
 │   │   │   ├── profiles/<Profile UUID>/connections.json format-1 allowConnections of that Profile; defaults off
 │   │   │   ├── mounted-repositories.json   version-1 bindings to Files grants
 │   │   │   ├── external-profiles.json      selected Profile bookmarks/display names
@@ -323,7 +323,7 @@ MCP definitions that they cannot update.
 
 ## Shared preferences
 
-Language remains an app-wide JSON file under Application Support/Configuration and Allow Connections is device-local per Profile, with internal state in Application Support/state.json. Secret metadata is device-local and scoped by Profile UUID; Keychain values and device-bound bookmarks are not exported. ApplicationStorageMigrator converts predecessor JSON catalogs and preferences, including the actual `chatgpt.agentHostID` key. Ignored `chatgpt.installationId`, `api.url`, retired voice/theme keys, and framework preferences are not activated or swept.
+Language remains an app-wide JSON file under Application Support/Configuration and Allow Connections is device-local per Profile, with internal state in Application Support/state.json. Secret metadata is scoped by Profile UUID; Keychain values and device-bound bookmarks are not in exported copies. ApplicationStorageMigrator converts predecessor JSON catalogs and preferences, including the actual `chatgpt.agentHostID` key. Ignored `chatgpt.installationId`, `api.url`, retired voice/theme keys, and framework preferences are not activated or swept.
 
 Startup adopts the legacy global policy, service preferences, provider catalog, and remote agent configuration into the active Profile's state directory. It verifies new copies before removing their sources; an existing Profile file takes precedence over its global predecessor. The optional app-state flag suppresses the old global policy, service preference, and provider migrations after adoption. A Profile without one of these files uses defaults: no providers or default model, ask-by-default policies, no service names, no remote agents. The service manager, provider registry and remote agent directory reload them after startup preparation and on every Profile switch. Profile packages include these four files. Older builds do not read them from Profile storage; downgrade is not configuration-compatible.
 
@@ -919,8 +919,8 @@ active and see unprefixed accounts. The first Profile step,
 (copy, verify, delete) and merges `Configuration/secrets.json` into
 `Configuration/profiles/<Profile UUID>/secrets.json`, keeping the Profile's entry
 when keys collide. Later launches find nothing to move. Other Profiles start
-without credentials. Deleting a local or iCloud Profile removes its accounts and
-its configuration folder. Older builds read only unprefixed accounts and the
+without credentials. Deleting a local or iCloud Profile removes its accounts,
+including synchronized ones on every device, and its configuration folder. Older builds read only unprefixed accounts and the
 app-wide index, so after a downgrade credentials appear missing until they are
 entered again.
 
@@ -938,11 +938,30 @@ older build's value into the active Profile.
 Reusable credentials use generic-password Keychain accounts `secret:<key>` under
 the bundle-derived `<application bundle identifier>.llm` service. Each item is a
 validated flat UTF-8 JSON object of string fields (16 KiB maximum). New items use After First Unlock
-This Device Only accessibility. `Configuration/secrets.json` is a version-1
-JSON `SecretIndex` with entries (key, display name, origin, use policy) and
-bindings (consumer kind and ID, key, destination, configuration fingerprint,
-required fields). Values are absent from the index. A missing Keychain item
-keeps its metadata but cannot authenticate. Unknown index versions fail closed.
+This Device Only accessibility. The version-1 `SecretIndex` has entries (key,
+display name, origin, use policy) and bindings (consumer kind and ID, key,
+destination, configuration fingerprint, required fields); values are absent from it.
+A missing Keychain item keeps its metadata but cannot authenticate. Unknown index
+versions fail closed. macOS keeps the index in
+`Configuration/profiles/<Profile UUID>/secrets.json`.
+
+iOS keeps the index in Keychain, one item per record: `secret-entry:<key>` holds one
+entry and `secret-binding:<consumer kind>:<consumer ID>` one binding, each as the
+sorted-key JSON of that record, so devices merge records instead of replacing a list.
+`profile.secretItems` runs at startup, on Profile activation and before a Profile's
+first synchronization: it adds every record of the Profile's `secrets.json` as a
+This Device Only item, keeps an item that already exists, then deletes the file.
+Later runs find no file. A binding whose entry has not arrived is ignored until it does.
+
+`secret:`, `secret-entry:` and `secret-binding:` items of a Profile synchronize
+through iCloud Keychain once the user saves an exported copy of it: each device-only
+item is added as a synchronizable After First Unlock item, verified, and the
+device-only item removed. From then on new items of that Profile are created
+synchronizable; other Profiles stay device-only. Managed OAuth accounts, the push key
+and website state never synchronize. An entry whose value has not arrived shows as
+syncing. There is no way to stop synchronizing a Profile short of deleting it. Older
+builds and macOS do not read the Keychain index, so they list no secrets for a
+Profile opened by this build; downgrade is not secret-compatible.
 `StorageMigrator` converts predecessor `vault.index` metadata and `vault:<key>`
 Keychain accounts into `secret.index` and `secret:<key>` before credentials are
 read. It renames each binding's `vaultKey` field to `secretKey`, verifies copied
@@ -1028,8 +1047,8 @@ user data needed for diagnosis but never credentials or reusable secrets.
 | Shared files | Profile directory | Profile policy | Delete file, folder, or Profile |
 | Provider overrides and default selection | Application Support/providers.json | Device backup policy | Delete provider, reset default, or delete app |
 | Discovered models and model capabilities | Caches | Purgeable local cache | System eviction or refresh |
-| Secret values | Keychain | This device only | Sign out generated entry or delete any entry |
-| Secret metadata and bindings | Configuration/profiles/<Profile UUID>/secrets.json | Device backup policy | Sign out, delete entry, or delete the Profile |
+| Secret values | Keychain | This device only; iCloud Keychain after the Profile is exported | Sign out generated entry, delete any entry, or delete the Profile |
+| Secret metadata and bindings | Keychain on iOS; Configuration/profiles/<Profile UUID>/secrets.json on macOS | Same as secret values on iOS; device backup policy on macOS | Sign out, delete entry, or delete the Profile |
 | Allow Connections | Configuration/profiles/<Profile UUID>/connections.json | Device backup policy | Turn off, or delete the Profile |
 | Managed provider OAuth | Keychain | System policy | Sign out |
 | Service website state | Domain website store | Local persistent state | Sign out service family |

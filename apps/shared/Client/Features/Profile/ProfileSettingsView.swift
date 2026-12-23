@@ -14,6 +14,7 @@ struct ProfileSettingsView: View {
     @State private var nameDraft = ""
     @State private var operationErrorMessage: String?
     @State private var confirmingDelete = false
+    @State private var deletesSyncedSecrets = false
     @State private var exportFolder: URL?
     @State private var presentingExport = false
     @State private var showingFiles = false
@@ -93,6 +94,10 @@ struct ProfileSettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .fileMover(isPresented: $presentingExport, file: exportFolder) { result in
             if case .failure(let error) = result { operationErrorMessage = error.localizedDescription }
+            if case .success = result, let profile {
+                do { try storage.syncSecrets(of: profile) }
+                catch { operationErrorMessage = String(localized: "Copy saved, but its secrets couldn't sync. Enter them again on your other device.") }
+            }
             if case .success(let url) = result,
                url.standardizedFileURL.resolvingSymlinksInPath().pathComponents.starts(with: ProfileRepository.localDocuments().standardizedFileURL.resolvingSymlinksInPath().pathComponents) {
                 operationErrorMessage = String(localized: "This backup is saved inside Ox and will be removed if you delete the app. Export another copy to iCloud Drive or a location outside Ox.")
@@ -155,16 +160,21 @@ struct ProfileSettingsView: View {
                     dismiss()
                 }
             }
+            .accessibilityIdentifier("settings.profileDelete.confirm")
             Button("Cancel", role: .cancel) {}
         } message: {
-            if profile?.location == .external {
-                Text("This closes the Profile in Ox. Its folder and contents stay in Files.")
-            } else if profile?.location == .iCloud {
-                Text("This removes it from iCloud and all your devices — conversations, files, voice and memory. This can't be undone.")
-            } else {
-                Text("This removes it from this device — conversations, files, voice and memory. This can't be undone.")
-            }
+            Text(verbatim: deleteMessage)
         }
+    }
+
+    private var deleteMessage: String {
+        let consequence = switch profile?.location {
+        case .external?: String(localized: "This closes the Profile in Ox. Its folder and contents stay in Files.")
+        case .iCloud?: String(localized: "This removes it from iCloud and all your devices — conversations, files, voice and memory. This can't be undone.")
+        case .local?, nil: String(localized: "This removes it from this device — conversations, files, voice and memory. This can't be undone.")
+        }
+        guard deletesSyncedSecrets else { return consequence }
+        return String(localized: "\(consequence) Its secrets are deleted from all your devices.")
     }
 
     private func rename(_ profile: Profile, to name: String) {
@@ -287,7 +297,7 @@ struct ProfileSettingsView: View {
     }
 
     private func exportSection(for profile: Profile) -> some View {
-        SettingsSection(footer: "Export to iCloud Drive or another location outside Ox to keep a copy after deleting the app. Credentials and device permissions aren't included.", layout: .row) {
+        SettingsSection(footer: "Export to iCloud Drive or another location outside Ox to keep a copy after deleting the app. Secrets sync through iCloud Keychain instead.", layout: .row) {
             Button {
                 Task {
                     do {
@@ -320,6 +330,7 @@ struct ProfileSettingsView: View {
 
     private func deleteSection(for profile: Profile) -> some View {
         Button(role: .destructive) {
+            deletesSyncedSecrets = profile.location != .external && Credentials.hasSyncedAccounts(of: profile.id)
             confirmingDelete = true
         } label: {
             Text(profile.location == .external ? "Close Profile" : "Delete Profile")

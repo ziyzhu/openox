@@ -5895,16 +5895,6 @@
         }
       }
     },
-    "Export to iCloud Drive or another location outside Ox to keep a copy after deleting the app. Credentials and device permissions aren't included." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "导出到 iCloud 云盘或 Ox 以外的位置，即可在删除应用后保留副本。备份不包含凭据和设备权限。"
-          }
-        }
-      }
-    },
     "Extra high" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16190,6 +16180,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "属于你"
+          }
+        }
+      }
+    },
+    "Export to iCloud Drive or another location outside Ox to keep a copy after deleting the app. Secrets sync through iCloud Keychain instead." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导出到 iCloud 云盘或 Ox 以外的位置，即可在删除应用后保留副本。密钥改由 iCloud 钥匙串同步。"
+          }
+        }
+      }
+    },
+    "%@ Its secrets are deleted from all your devices." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@该档案的密钥会从你的所有设备中删除。"
+          }
+        }
+      }
+    },
+    "Copy saved, but its secrets couldn't sync. Enter them again on your other device." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "副本已保存，但密钥未能同步。请在其他设备上重新输入。"
+          }
+        }
+      }
+    },
+    "Syncing" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在同步"
           }
         }
       }

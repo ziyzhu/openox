@@ -63,7 +63,7 @@ struct SecretSettingsView: View {
                         .foregroundStyle(Theme.Colors.onSurface)
                         .lineLimit(1)
                     Group {
-                        if !available { Text("Unavailable") }
+                        if !available { Text(Secret.isArriving(key: entry.key) ? "Syncing" : "Unavailable") }
                         else if let type = entry.type {
                             HStack(spacing: 0) {
                                 Text(type.title)

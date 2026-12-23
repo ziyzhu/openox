@@ -77,7 +77,16 @@ nonisolated struct SecretIndex: Codable, Sendable {
     var bindings: [SecretBinding] = []
 
     static func load() throws -> Self {
-        try load(from: AppStoragePaths.secretIndex)
+        guard isItemized else { return try load(from: AppStoragePaths.secretIndex) }
+        var value = Self()
+        value.entries = try items(prefix: entryPrefix).sorted { $0.key < $1.key }
+        let keys = Set(value.entries.map(\.key))
+        let bindings: [SecretBinding] = try items(prefix: bindingPrefix)
+        value.bindings = bindings.filter { keys.contains($0.secretKey) }
+        if value.bindings.count != bindings.count {
+            Log.app.info("SecretIndex.load awaitingEntries bindings=\(bindings.count - value.bindings.count)")
+        }
+        return value
     }
 
     static func load(from url: URL) throws -> Self {
@@ -88,7 +97,16 @@ nonisolated struct SecretIndex: Codable, Sendable {
     }
 
     func save() throws {
-        try save(to: AppStoragePaths.secretIndex)
+        guard Self.isItemized else { return try save(to: AppStoragePaths.secretIndex) }
+        try validate()
+        let stored = try Self.load().encodedItems()
+        let next = try encodedItems()
+        for (account, item) in next where stored[account] != item {
+            try Credentials.setSecretChecked(item, for: account)
+        }
+        for account in stored.keys where next[account] == nil {
+            try Credentials.deleteSecretChecked(for: account)
+        }
     }
 
     func save(to url: URL) throws {
@@ -97,6 +115,53 @@ nonisolated struct SecretIndex: Codable, Sendable {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try encoder.encode(self).write(to: url, options: .atomic)
+    }
+
+    static let valuePrefix = "secret:"
+    private static let entryPrefix = "secret-entry:"
+    private static let bindingPrefix = "secret-binding:"
+    private static var isItemized: Bool { Device.syncsKeychain && StorageRoot.currentScope?.profileID != nil }
+
+    static func entry(_ key: String) throws -> SecretEntry? {
+        guard isItemized else { return try load().entries.first { $0.key == key } }
+        return try item(entryPrefix + key)
+    }
+
+    static func binding(_ kind: SecretConsumerKind, _ id: String) throws -> SecretBinding? {
+        guard isItemized else { return try load().bindings.first { $0.consumerKind == kind && $0.consumerID == id } }
+        return try item("\(bindingPrefix)\(kind.rawValue):\(id)")
+    }
+
+    static func isArriving(_ key: String) throws -> Bool {
+        try isItemized && Credentials.isSynced(entryPrefix + key) && Credentials.secretChecked(for: valuePrefix + key) == nil
+    }
+
+    private static func item<Item: Decodable>(_ account: String) throws -> Item? {
+        guard let raw = try Credentials.secretChecked(for: account) else { return nil }
+        return try JSONDecoder().decode(Item.self, from: Data(raw.utf8))
+    }
+
+    private static func items<Item: Decodable>(prefix: String) throws -> [Item] {
+        try Credentials.secretsChecked(prefix: prefix).values.compactMap { raw in
+            do { return try JSONDecoder().decode(Item.self, from: Data(raw.utf8)) }
+            catch {
+                Log.app.error("SecretIndex.load skipped family=\(prefix) reason=undecodable", error: error)
+                return nil
+            }
+        }
+    }
+
+    func encodedItems() throws -> [String: String] {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        var items: [String: String] = [:]
+        for entry in entries {
+            items[Self.entryPrefix + entry.key] = String(decoding: try encoder.encode(entry), as: UTF8.self)
+        }
+        for binding in bindings {
+            items["\(Self.bindingPrefix)\(binding.consumerKind.rawValue):\(binding.consumerID)"] = String(decoding: try encoder.encode(binding), as: UTF8.self)
+        }
+        return items
     }
 
     mutating func adopt(_ other: SecretIndex) -> Int {
@@ -151,11 +216,15 @@ nonisolated enum Secret {
     }
 
     static func entry(key: String) throws -> SecretEntry? {
-        try index().entries.first { $0.key == key }
+        try SecretIndex.entry(key)
     }
 
     static func binding(kind: SecretConsumerKind, id: String) throws -> SecretBinding? {
-        try index().bindings.first { $0.consumerKind == kind && $0.consumerID == id }
+        try SecretIndex.binding(kind, id)
+    }
+
+    static func isArriving(key: String) -> Bool {
+        (try? SecretIndex.isArriving(key)) ?? false
     }
 
     static func bindings(for key: String) throws -> [SecretBinding] {
@@ -202,8 +271,7 @@ nonisolated enum Secret {
                                                   origin: origin, usePolicy: usePolicy,
                                                   type: inferred, serviceID: serviceID))
             }
-            try Credentials.setSecretChecked(value, for: "secret:\(key)",
-                                             accessibility: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly)
+            try Credentials.setSecretChecked(value, for: "secret:\(key)")
             guard try Credentials.secretChecked(for: "secret:\(key)") == value else {
                 throw RuntimeError.bridge("Secret entry could not be verified")
             }
@@ -291,8 +359,7 @@ nonisolated enum Secret {
             }
             let data = try JSONSerialization.data(withJSONObject: values, options: [.sortedKeys])
             let value = String(decoding: data, as: UTF8.self)
-            try Credentials.setSecretChecked(value, for: "secret:\(key)",
-                                             accessibility: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly)
+            try Credentials.setSecretChecked(value, for: "secret:\(key)")
             current.entries[position].type = type
             try save(current)
             Log.app.info("Secret.mapFields key=\(key) type=\(type.rawValue)")
@@ -376,10 +443,7 @@ nonisolated enum Secret {
     }
 
     static func providerKey(for credentialID: String) -> String? {
-        guard let current = try? index(),
-              let binding = current.bindings.first(where: {
-                  $0.consumerKind == .provider && $0.consumerID == credentialID
-              }) else { return nil }
+        guard let binding = try? binding(kind: .provider, id: credentialID) else { return nil }
         if credentialID.hasPrefix("custom:") {
             guard let catalog = try? ProviderCatalog.load(),
                   let definition = catalog.providers.first(where: { $0.id == credentialID }),
