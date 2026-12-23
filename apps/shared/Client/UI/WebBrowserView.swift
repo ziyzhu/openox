@@ -71,6 +71,7 @@ struct WebBrowserView: View {
     var errorMessage: String? = nil
     var startPage: AnyView? = nil
     var showsBrowserBar = true
+    var sitsAbovePanel = false
     var close: (accessibilityIdentifier: String, action: @MainActor () -> Void)? = nil
     let navigate: @MainActor (URL) async -> Bool
     let goBack: @MainActor () -> Void
@@ -102,7 +103,7 @@ struct WebBrowserView: View {
                 .safeAreaBar(edge: .bottom, spacing: 0) {
                     if showsBrowserBar {
                         browserBar
-                            .padding(.bottom, isCompact ? -min(20, geometry.safeAreaInsets.bottom) : 0)
+                            .padding(.bottom, isCompact && !sitsAbovePanel ? -min(20, geometry.safeAreaInsets.bottom) : 0)
                     }
                 }
         }
@@ -157,6 +158,17 @@ struct WebBrowserView: View {
     private var websiteContent: some View {
         WebContentView(page: page)
             .scrollEdgeEffectStyle(.soft, for: [.top, .bottom])
+            .overlay(alignment: .top) {
+                if let loadingProgress {
+                    Rectangle()
+                        .fill(Theme.Colors.primary.dynamic)
+                        .frame(height: 3)
+                        .scaleEffect(x: loadingProgress, y: 1, anchor: .leading)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                        .transition(.opacity)
+                }
+            }
             .simultaneousGesture(DragGesture().onChanged { _ in scrollChrome.beginScrolling() })
             .webViewOnScrollGeometryChange(for: CGFloat.self) { geometry in
                 let maximum = max(0, geometry.contentSize.height + geometry.contentInsets.top + geometry.contentInsets.bottom - geometry.containerSize.height)
@@ -194,36 +206,37 @@ struct WebBrowserView: View {
     }
 
     private var expandedBar: some View {
-        HStack(spacing: isCompact ? 0 : 8) {
-            if !addressFocused, !page.backForwardList.backList.isEmpty || !page.backForwardList.forwardList.isEmpty {
-                HStack(spacing: 0) {
+        HStack(spacing: 8) {
+            if !addressFocused {
+                HStack(spacing: 8) {
+                    if let close {
+                        Button(action: close.action) {
+                            controlSymbol("xmark")
+                        }
+                        .accessibilityLabel("Close")
+                        .accessibilityIdentifier(close.accessibilityIdentifier)
+                        .glassEffect(.regular.interactive(), in: Circle())
+                        .glassEffectID("close", in: barNamespace)
+                    }
                     if !page.backForwardList.backList.isEmpty {
                         Button(action: goBack) {
-                            controlSymbol("chevron.left", width: page.backForwardList.forwardList.isEmpty ? 48 : 40, font: .system(size: 21))
+                            controlSymbol("chevron.left", font: .system(size: 21))
                         }
                         .accessibilityLabel(A11yLabel.back)
                         .accessibilityIdentifier(identifier("back"))
-                    }
-                    if !page.backForwardList.forwardList.isEmpty {
-                        Button(action: goForward) {
-                            controlSymbol("chevron.right", width: 40, font: .system(size: 21))
-                        }
-                        .accessibilityLabel(A11yLabel.forward)
-                        .accessibilityIdentifier(identifier("forward"))
+                        .opacity(isCompact ? 0 : 1)
+                        .glassEffect(isCompact ? .identity : .regular.interactive(), in: Circle())
+                        .glassEffectID("navigation", in: barNamespace)
+                        .animation(chromeFade, value: isCompact)
+                        .allowsHitTesting(!isCompact)
+                        .accessibilityHidden(isCompact)
+                        .transition(reduceMotion ? .identity : .opacity)
                     }
                 }
-                .opacity(isCompact ? 0 : 1)
-                .glassEffect(isCompact ? .identity : .regular.interactive(), in: Capsule())
-                .glassEffectID("navigation", in: barNamespace)
-                .glassEffectTransition(.identity)
-                .animation(chromeFade, value: isCompact)
-                .scaleEffect(isCompact ? 0.65 : 1)
-                .frame(width: isCompact ? 0 : page.backForwardList.forwardList.isEmpty ? 48 : page.backForwardList.backList.isEmpty ? 40 : 80)
-                .allowsHitTesting(!isCompact)
-                .accessibilityHidden(isCompact)
-                .transition(reduceMotion ? .identity : .opacity)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             addressBar
+                .layoutPriority(1)
             if addressFocused {
                 Button { addressFocused = false } label: {
                     controlSymbol("xmark")
@@ -234,46 +247,60 @@ struct WebBrowserView: View {
                 .glassEffectID("cancelEditing", in: barNamespace)
                 .glassEffectTransition(reduceMotion ? .identity : .materialize)
                 .transition(.identity)
-            } else if shareURL != nil || close != nil {
-                Menu {
-                    if let shareURL {
-                        ShareLink(item: shareURL) {
-                            Label("Share", systemImage: "square.and.arrow.up")
-                        }
-                        .accessibilityIdentifier(identifier("share"))
-                        Button {
-                            PlatformInput.openExternally(shareURL)
-                        } label: {
-                            Label("Open in Safari", systemImage: "safari")
-                        }
-                        .accessibilityIdentifier(identifier("openInSafari"))
-                        Divider()
-                    }
-                    if let close {
-                        Button(action: close.action) {
-                            Label("Close", systemImage: "xmark")
-                        }
-                        .accessibilityIdentifier(close.accessibilityIdentifier)
-                    }
-                } label: {
-                    controlSymbol("ellipsis")
+            } else {
+                Button(action: reloadOrStop) {
+                    controlSymbol(page.isLoading ? "xmark" : "arrow.clockwise")
                 }
-                .accessibilityLabel(A11yLabel.more)
-                .accessibilityIdentifier(identifier("more"))
+                .accessibilityLabel(page.isLoading ? A11yLabel.stop : String(localized: "Reload"))
+                .accessibilityIdentifier(identifier("reloadOrStop"))
+                .disabled(currentURL == nil)
                 .opacity(isCompact ? 0 : 1)
                 .glassEffect(isCompact ? .identity : .regular.interactive(), in: Circle())
-                .glassEffectID("more", in: barNamespace)
-                .glassEffectTransition(.identity)
+                .glassEffectID("reload", in: barNamespace)
                 .animation(chromeFade, value: isCompact)
-                .scaleEffect(isCompact ? 0.65 : 1)
-                .frame(width: isCompact ? 0 : 48)
                 .allowsHitTesting(!isCompact)
                 .accessibilityHidden(isCompact)
-                .transition(reduceMotion ? .identity : .opacity)
+                .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
         .frame(maxWidth: .infinity)
         .buttonStyle(.plain)
+    }
+
+    @ViewBuilder private var pageMenu: some View {
+        if let shareURL {
+            Menu {
+                ShareLink(item: shareURL) {
+                    Label("Share", systemImage: "square.and.arrow.up")
+                }
+                .accessibilityIdentifier(identifier("share"))
+                Button {
+                    PlatformInput.openExternally(shareURL)
+                } label: {
+                    Label("Open in Safari", systemImage: "safari")
+                }
+                .accessibilityIdentifier(identifier("openInSafari"))
+                Button {
+                    PlatformPasteboard.string = shareURL.absoluteString
+                    Log.webView.info("WebBrowser.copyLink mode=\(mode.accessibilityPrefix) host=\(shareURL.host ?? "?")")
+                } label: {
+                    Label("Copy Link", systemImage: "square.on.square")
+                }
+                .accessibilityIdentifier(identifier("copyLink"))
+                if !page.backForwardList.forwardList.isEmpty {
+                    Divider()
+                    Button(action: goForward) {
+                        Label("Forward", systemImage: "chevron.right")
+                    }
+                    .accessibilityIdentifier(identifier("forward"))
+                }
+            } label: {
+                controlSymbol("ellipsis", width: 36, font: .body.weight(.semibold))
+                    .rotationEffect(.degrees(90))
+            }
+            .accessibilityLabel(A11yLabel.more)
+            .accessibilityIdentifier(identifier("more"))
+        }
     }
 
     private func controlSymbol(_ name: String, width: CGFloat = 48, font: Font = .title3) -> some View {
@@ -284,7 +311,8 @@ struct WebBrowserView: View {
     }
 
     private var domainLabel: some View {
-        let host = currentURL?.host(percentEncoded: false) ?? fallbackHost
+        let fullHost = currentURL?.host(percentEncoded: false) ?? fallbackHost
+        let host = fullHost.hasPrefix("www.") ? String(fullHost.dropFirst(4)) : fullHost
         return Text(host.isEmpty ? String(localized: "Website address") : host)
             .foregroundStyle(host.isEmpty ? Theme.Colors.onSurfaceMuted : Theme.Colors.onSurface)
             .lineLimit(1)
@@ -292,8 +320,6 @@ struct WebBrowserView: View {
 
     private var addressBar: some View {
         HStack(spacing: 0) {
-            Spacer(minLength: 0)
-                .frame(width: isCompact || addressFocused ? 0 : 40)
             Button {
                 if case .compact(let anchor) = scrollChrome {
                     scrollChrome = .revealed(anchor: anchor)
@@ -303,9 +329,10 @@ struct WebBrowserView: View {
                 }
             } label: {
                 domainLabel
-                    .font(isCompact ? Font.footnote.weight(.medium) : Theme.Fonts.bodyMd)
-                    .padding(.horizontal, isCompact ? 24 : 0)
-                    .frame(maxWidth: isCompact ? nil : .infinity, minHeight: 44)
+                    .font(isCompact ? Font.footnote.weight(.medium) : Theme.Fonts.bodyMd.weight(.medium))
+                    .padding(.leading, isCompact ? 24 : addressFocused ? 0 : 20)
+                    .padding(.trailing, isCompact ? 24 : shareURL == nil ? 20 : 0)
+                    .frame(maxWidth: addressFocused ? .infinity : nil, minHeight: 44)
                     .contentShape(Rectangle())
             }
             .disabled(!isCompact && !mode.allowsAddressEditing)
@@ -332,7 +359,7 @@ struct WebBrowserView: View {
                     .accessibilityHidden(!addressFocused)
                     .allowsHitTesting(addressFocused)
             }
-            if addressFocused, !address.isEmpty {
+            if addressFocused {
                 Button {
                     address = ""
                 } label: {
@@ -341,37 +368,16 @@ struct WebBrowserView: View {
                 }
                 .accessibilityLabel("Clear address")
                 .accessibilityIdentifier(identifier("clearAddress"))
-            } else if !addressFocused {
-                Button(action: reloadOrStop) {
-                    controlSymbol(page.isLoading ? "xmark" : "arrow.clockwise", width: 40)
-                }
-                .accessibilityLabel(page.isLoading ? A11yLabel.stop : String(localized: "Reload"))
-                .accessibilityIdentifier(identifier("reloadOrStop"))
-                .disabled(currentURL == nil)
-                .opacity(isCompact ? 0 : 1)
-                .animation(chromeFade, value: isCompact)
-                .frame(width: isCompact ? 0 : 40)
-                .allowsHitTesting(!isCompact)
-                .accessibilityHidden(isCompact)
-            } else {
-                Spacer(minLength: 0)
-                    .frame(width: 40)
+                .opacity(address.isEmpty ? 0 : 1)
+                .allowsHitTesting(!address.isEmpty)
+                .accessibilityHidden(address.isEmpty)
+            } else if !isCompact {
+                pageMenu
             }
         }
-        .padding(.leading, isCompact ? 0 : addressFocused ? 16 : 4)
+        .padding(.leading, addressFocused ? 16 : 0)
         .padding(.trailing, isCompact ? 0 : 4)
         .frame(minHeight: isCompact ? 44 : 48)
-        .overlay(alignment: .bottomLeading) {
-            if let loadingProgress {
-                Rectangle()
-                    .fill(Theme.Colors.primary.dynamic)
-                    .frame(height: 2)
-                    .scaleEffect(x: loadingProgress, y: 1, anchor: .leading)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-                    .transition(.opacity)
-            }
-        }
         .clipShape(Capsule().inset(by: isCompact ? 8 : 0))
         .glassEffect(.regular.interactive(), in: Capsule().inset(by: isCompact ? 8 : 0))
         .glassEffectID("address", in: barNamespace)
