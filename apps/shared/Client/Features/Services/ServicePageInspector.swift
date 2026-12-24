@@ -9,11 +9,13 @@ struct ServicePageInspector: View {
     @Environment(\.dismiss) private var dismiss
     @State private var page: WebPage?
     @State private var servicePage: BrowserSession?
-    @State private var handoffPanelHeight: CGFloat?
+    @State private var handoffHeaderHeight: CGFloat?
+    @State private var handoffActionsHeight: CGFloat?
+    @State private var handoffPanelCollapsed = false
 
     @ViewBuilder private var handoffPanel: some View {
         if let handoff, showsHandoffPanel {
-            VStack(alignment: .leading, spacing: Theme.Spacing.md) {
+            VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: Theme.Spacing.md) {
                     ServiceAvatar(service: service, size: 44, shape: .roundedRect(Theme.Radius.sm))
                     VStack(alignment: .leading, spacing: 2) {
@@ -25,6 +27,13 @@ struct ServicePageInspector: View {
                             .foregroundStyle(Theme.Colors.onSurfaceMuted)
                     }
                 }
+                .padding(.bottom, Theme.Spacing.md)
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded(.up) } action: { handoffHeaderHeight = $0 }
+                .frame(height: handoffPanelCollapsed ? 0 : handoffHeaderHeight, alignment: .top)
+                .clipped()
+                .opacity(handoffPanelCollapsed ? 0 : 1)
+                .accessibilityHidden(handoffPanelCollapsed)
                 ServiceHandoffActions(
                     cancelAccessibilityIdentifier: "serviceHandoff.cancel",
                     doneAccessibilityIdentifier: A11yID.ServiceHandoff.done,
@@ -37,14 +46,14 @@ struct ServicePageInspector: View {
                         dismiss()
                     }
                 )
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded(.up) } action: { handoffActionsHeight = $0 }
+                .frame(height: handoffActionsHeight, alignment: .top)
             }
             .padding(.horizontal, Theme.Spacing.md)
-            .padding(.top, Theme.Spacing.lg)
+            .padding(.top, handoffPanelCollapsed ? Theme.Spacing.sm : Theme.Spacing.lg)
             .padding(.bottom, Theme.Spacing.sm)
             .frame(maxWidth: .infinity, alignment: .topLeading)
-            .fixedSize(horizontal: false, vertical: true)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded(.up) } action: { handoffPanelHeight = $0 }
-            .frame(height: handoffPanelHeight, alignment: .top)
             .background {
                 UnevenRoundedRectangle(topLeadingRadius: Theme.Radius.lg, topTrailingRadius: Theme.Radius.lg)
                     .fill(Theme.Colors.surface.dynamic)
@@ -64,7 +73,7 @@ struct ServicePageInspector: View {
                     page: page,
                     mode: .inspection,
                     fallbackHost: service.domain,
-                    sitsAbovePanel: showsHandoffPanel,
+                    panelCollapsed: showsHandoffPanel ? $handoffPanelCollapsed : nil,
                     close: (A11yID.ServiceInspector.close, { dismiss() }),
                     navigate: { url in
                         guard let servicePage else { return false }
