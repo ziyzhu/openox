@@ -15,7 +15,7 @@ struct ServicePageInspector: View {
         if let handoff, showsHandoffPanel {
             VStack(alignment: .leading, spacing: Theme.Spacing.md) {
                 HStack(spacing: Theme.Spacing.md) {
-                    ServiceAvatar(service: service, size: 40, shape: .roundedRect(Theme.Radius.sm))
+                    ServiceAvatar(service: service, size: 44, shape: .roundedRect(Theme.Radius.sm))
                     VStack(alignment: .leading, spacing: 2) {
                         Text(handoff.title)
                             .font(Theme.Fonts.title)
@@ -38,7 +38,7 @@ struct ServicePageInspector: View {
                     }
                 )
             }
-            .padding(.horizontal, Theme.Spacing.lg)
+            .padding(.horizontal, Theme.Spacing.md)
             .padding(.top, Theme.Spacing.lg)
             .padding(.bottom, Theme.Spacing.sm)
             .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -46,12 +46,12 @@ struct ServicePageInspector: View {
             .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded(.up) } action: { handoffPanelHeight = $0 }
             .frame(height: handoffPanelHeight, alignment: .top)
             .background {
-                UnevenRoundedRectangle(topLeadingRadius: Theme.Radius.xl, topTrailingRadius: Theme.Radius.xl)
+                UnevenRoundedRectangle(topLeadingRadius: Theme.Radius.lg, topTrailingRadius: Theme.Radius.lg)
                     .fill(Theme.Colors.surface.dynamic)
                     .shadow(color: .black.opacity(0.12), radius: 12, y: -2)
                     .ignoresSafeArea(edges: .bottom)
             }
-            .padding(.top, -Theme.Radius.xl)
+            .padding(.top, -Theme.Radius.lg)
         }
     }
 
@@ -87,7 +87,7 @@ struct ServicePageInspector: View {
                         }
                     }
                 )
-                .safeAreaPadding(.bottom, showsHandoffPanel ? Theme.Radius.xl : 0)
+                .safeAreaPadding(.bottom, showsHandoffPanel ? Theme.Radius.lg : 0)
             } else {
                 CellularAutomatonLoader()
             }

@@ -77,6 +77,7 @@ struct WebBrowserView: View {
     let goBack: @MainActor () -> Void
     let goForward: @MainActor () -> Void
     let reloadOrStop: @MainActor () -> Void
+    private static let controlInset: CGFloat = 3
     @State private var address = ""
     @State private var addressError: AddressError?
     @State private var loadingProgress: Double?
@@ -197,35 +198,35 @@ struct WebBrowserView: View {
     private var shareURL: URL? { mode.allowsSharing ? currentURL : nil }
 
     private var browserBar: some View {
-        GlassEffectContainer(spacing: 8) {
+        GlassEffectContainer(spacing: Theme.Spacing.xs) {
             expandedBar
         }
-        .padding(.horizontal, 20)
-        .padding(.top, 8)
-        .padding(.bottom, Theme.Spacing.sm)
+        .padding(.horizontal, Theme.Spacing.md - Self.controlInset)
+        .padding(.top, Theme.Spacing.sm)
+        .padding(.bottom, Theme.Spacing.xs)
     }
 
     private var expandedBar: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Theme.Spacing.xs) {
             if !addressFocused {
-                HStack(spacing: 8) {
+                HStack(spacing: Theme.Spacing.xs) {
                     if let close {
                         Button(action: close.action) {
                             controlSymbol("xmark")
                         }
                         .accessibilityLabel("Close")
                         .accessibilityIdentifier(close.accessibilityIdentifier)
-                        .glassEffect(.regular.interactive(), in: Circle())
+                        .glassEffect(.regular.interactive(), in: Circle().inset(by: Self.controlInset))
                         .glassEffectID("close", in: barNamespace)
                     }
                     if !page.backForwardList.backList.isEmpty {
                         Button(action: goBack) {
-                            controlSymbol("chevron.left", font: .system(size: 21))
+                            controlSymbol("chevron.left")
                         }
                         .accessibilityLabel(A11yLabel.back)
                         .accessibilityIdentifier(identifier("back"))
                         .opacity(isCompact ? 0 : 1)
-                        .glassEffect(isCompact ? .identity : .regular.interactive(), in: Circle())
+                        .glassEffect(isCompact ? .identity : .regular.interactive(), in: Circle().inset(by: Self.controlInset))
                         .glassEffectID("navigation", in: barNamespace)
                         .animation(chromeFade, value: isCompact)
                         .allowsHitTesting(!isCompact)
@@ -243,7 +244,7 @@ struct WebBrowserView: View {
                 }
                 .accessibilityLabel("Cancel")
                 .accessibilityIdentifier(identifier("cancelEditing"))
-                .glassEffect(.regular.interactive(), in: Circle())
+                .glassEffect(.regular.interactive(), in: Circle().inset(by: Self.controlInset))
                 .glassEffectID("cancelEditing", in: barNamespace)
                 .glassEffectTransition(reduceMotion ? .identity : .materialize)
                 .transition(.identity)
@@ -255,7 +256,7 @@ struct WebBrowserView: View {
                 .accessibilityIdentifier(identifier("reloadOrStop"))
                 .disabled(currentURL == nil)
                 .opacity(isCompact ? 0 : 1)
-                .glassEffect(isCompact ? .identity : .regular.interactive(), in: Circle())
+                .glassEffect(isCompact ? .identity : .regular.interactive(), in: Circle().inset(by: Self.controlInset))
                 .glassEffectID("reload", in: barNamespace)
                 .animation(chromeFade, value: isCompact)
                 .allowsHitTesting(!isCompact)
@@ -303,10 +304,11 @@ struct WebBrowserView: View {
         }
     }
 
-    private func controlSymbol(_ name: String, width: CGFloat = 48, font: Font = .title3) -> some View {
+    private func controlSymbol(_ name: String, width: CGFloat = 44, font: Font = .body.weight(.medium)) -> some View {
         Image(systemName: name)
             .font(font)
-            .frame(width: width, height: 48)
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            .frame(width: width, height: 44)
             .contentShape(Rectangle())
     }
 
@@ -329,9 +331,9 @@ struct WebBrowserView: View {
                 }
             } label: {
                 domainLabel
-                    .font(isCompact ? Font.footnote.weight(.medium) : Theme.Fonts.bodyMd.weight(.medium))
-                    .padding(.leading, isCompact ? 24 : addressFocused ? 0 : 20)
-                    .padding(.trailing, isCompact ? 24 : shareURL == nil ? 20 : 0)
+                    .font(isCompact ? Font.footnote.weight(.medium) : Font.callout.weight(.medium))
+                    .padding(.leading, isCompact ? 24 : addressFocused ? 0 : 24)
+                    .padding(.trailing, isCompact ? 24 : shareURL == nil ? 24 : 0)
                     .frame(maxWidth: addressFocused ? .infinity : nil, minHeight: 44)
                     .contentShape(Rectangle())
             }
@@ -376,10 +378,10 @@ struct WebBrowserView: View {
             }
         }
         .padding(.leading, addressFocused ? 16 : 0)
-        .padding(.trailing, isCompact ? 0 : 4)
-        .frame(minHeight: isCompact ? 44 : 48)
-        .clipShape(Capsule().inset(by: isCompact ? 8 : 0))
-        .glassEffect(.regular.interactive(), in: Capsule().inset(by: isCompact ? 8 : 0))
+        .padding(.trailing, isCompact ? 0 : addressFocused ? 4 : shareURL == nil ? 0 : 8)
+        .frame(minHeight: 44)
+        .clipShape(Capsule().inset(by: isCompact ? 8 : Self.controlInset))
+        .glassEffect(.regular.interactive(), in: Capsule().inset(by: isCompact ? 8 : Self.controlInset))
         .glassEffectID("address", in: barNamespace)
         .glassEffectTransition(reduceMotion ? .identity : .matchedGeometry)
     }
