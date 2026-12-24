@@ -32,11 +32,6 @@ struct WebBrowserView: View {
         }
     }
 
-    private struct ScrollPosition: Hashable {
-        let offset: CGFloat
-        let maximum: CGFloat
-    }
-
     private enum ScrollChrome {
         case expanded(anchor: CGFloat)
         case compact(anchor: CGFloat)
@@ -47,8 +42,7 @@ struct WebBrowserView: View {
             return false
         }
 
-        mutating func update(_ position: ScrollPosition) {
-            let offset = position.offset
+        mutating func update(offset: CGFloat) {
             if offset < 16 {
                 self = .expanded(anchor: offset)
                 return
@@ -56,9 +50,10 @@ struct WebBrowserView: View {
             switch self {
             case .expanded(let anchor):
                 let anchor = min(anchor, offset)
-                self = offset - anchor >= 48 && position.maximum >= 240 ? .compact(anchor: offset) : .expanded(anchor: anchor)
-            case .compact:
-                self = .compact(anchor: offset)
+                self = offset - anchor >= 48 ? .compact(anchor: offset) : .expanded(anchor: anchor)
+            case .compact(let anchor):
+                let anchor = max(anchor, offset)
+                self = anchor - offset >= 24 ? .expanded(anchor: offset) : .compact(anchor: anchor)
             case .revealed:
                 self = .revealed(anchor: offset)
             }
@@ -76,7 +71,7 @@ struct WebBrowserView: View {
     var errorMessage: String? = nil
     var startPage: AnyView? = nil
     var showsBrowserBar = true
-    var panelCollapsed: Binding<Bool>? = nil
+    var sitsAbovePanel = false
     var close: (accessibilityIdentifier: String, action: @MainActor () -> Void)? = nil
     let navigate: @MainActor (URL) async -> Bool
     let goBack: @MainActor () -> Void
@@ -109,17 +104,12 @@ struct WebBrowserView: View {
                 .safeAreaBar(edge: .bottom, spacing: 0) {
                     if showsBrowserBar {
                         browserBar
-                            .padding(.bottom, isCompact && panelCollapsed == nil ? -min(20, geometry.safeAreaInsets.bottom) : 0)
+                            .padding(.bottom, isCompact && !sitsAbovePanel ? -min(20, geometry.safeAreaInsets.bottom) : 0)
                     }
                 }
         }
             .animation(chromeAnimation, value: addressFocused)
             .animation(chromeAnimation, value: scrollChrome.isCompact)
-            .onChange(of: isCompact) { _, compact in
-                guard let panelCollapsed else { return }
-                withAnimation(chromeAnimation) { panelCollapsed.wrappedValue = compact }
-                Log.webView.info("WebBrowser.panel collapsed=\(compact) mode=\(mode.accessibilityPrefix)")
-            }
             .task {
                 guard showsBrowserBar, currentURL == nil, startPage != nil, mode.allowsAddressEditing else { return }
                 addressFocused = true
@@ -181,13 +171,13 @@ struct WebBrowserView: View {
                 }
             }
             .simultaneousGesture(DragGesture().onChanged { _ in scrollChrome.beginScrolling() })
-            .webViewOnScrollGeometryChange(for: ScrollPosition.self) { geometry in
+            .webViewOnScrollGeometryChange(for: CGFloat.self) { geometry in
                 let maximum = max(0, geometry.contentSize.height + geometry.contentInsets.top + geometry.contentInsets.bottom - geometry.containerSize.height)
                 let offset = min(maximum, max(0, geometry.contentOffset.y + geometry.contentInsets.top))
-                return ScrollPosition(offset: (offset / 8).rounded(.down) * 8, maximum: maximum)
-            } action: { _, position in
+                return (offset / 8).rounded(.down) * 8
+            } action: { _, offset in
                 guard showsBrowserBar, !addressFocused, !page.isLoading else { return }
-                scrollChrome.update(position)
+                scrollChrome.update(offset: offset)
             }
     }
 
