@@ -420,7 +420,7 @@ extension Conversation {
         folderFiles = folder
     }
 
-    private func resolveFolderFiles() async -> [FileItem]? {
+    func resolveFolderFiles() async -> [FileItem]? {
         _ = try? await durablePreparation?.value
         guard let route = durableRoute else { return nil }
         let prefix = "conversations/\(route.conversationID)/"

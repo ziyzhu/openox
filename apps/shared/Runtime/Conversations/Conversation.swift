@@ -41,6 +41,22 @@ final class Conversation: Identifiable {
         !isTemporary && transcript.isEmpty && (storedTurns ?? []).isEmpty && history.partial == nil && queuedMessages.isEmpty && !isBusy
             && parentID == nil
     }
+    var holdsOnlyScriptRuns: Bool {
+        guard !isTemporary, !isBusy, parentID == nil, childIDs.isEmpty, customTitle == nil, !isFavorite,
+              history.partial == nil, queuedMessages.isEmpty, !turns.isEmpty else { return false }
+        return (turns + (storedTurns ?? [])).allSatisfy { turn in
+            guard case .agent(let agent, _) = turn else { return false }
+            return agent.steps.allSatisfy { step in
+                guard case .execute(let execution) = step.kind else { return false }
+                return execution.effects.allSatisfy { effect in
+                    switch effect {
+                    case .invocation, .progress: true
+                    default: false
+                    }
+                }
+            }
+        }
+    }
     let providerSessionID: UUID
 
     func installDurableRoute(_ route: DurableConversationRoute?) throws {

@@ -1296,7 +1296,19 @@ final class ConversationManager {
         records[id] = record
         recentlyUsed.removeAll { $0 == id }
         Log.session.info("ConversationManager.evict id=\(id)")
+        if conversation.holdsOnlyScriptRuns { deleteScriptRuns(conversation, id: id) }
         return true
+    }
+
+    private func deleteScriptRuns(_ conversation: Conversation, id: ConversationID) {
+        let scope = repositoryScope
+        Task { [weak self] in
+            guard let files = await conversation.resolveFolderFiles() else { return }
+            guard let self, self.repositoryScope == scope, self.currentId != id.rawValue,
+                  let record = self.records[id], case .unloaded = record.hydration else { return }
+            Log.session.info("ConversationManager.scriptRuns id=\(id) files=\(files.count) deleted=\(files.isEmpty)")
+            if files.isEmpty { self.delete(id.rawValue) }
+        }
     }
 
 }
