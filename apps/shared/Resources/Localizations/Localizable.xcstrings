@@ -3783,16 +3783,6 @@
         }
       }
     },
-    "Copy Link" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "拷贝链接"
-          }
-        }
-      }
-    },
     "Copy message" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6230,16 +6220,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在查找路线…"
-          }
-        }
-      }
-    },
-    "Finish the step on the page, then tap Done." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在页面上完成此步骤，然后轻点“完成”。"
           }
         }
       }
