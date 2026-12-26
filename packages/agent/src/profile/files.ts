@@ -62,8 +62,6 @@ export class ProfileFiles {
   records(paths: string[]) { return this.physicalStore().records(paths); }
   discard(reference: string, conversation: number) { return this.physicalStore().discard(reference, conversation); }
   writeStaged(...args: Parameters<ProfileFileStore["writeStaged"]>) { return this.physicalStore().writeStaged(...args); }
-  importBinary(...args: Parameters<ProfileFileStore["importBinary"]>) { return this.physicalStore().importBinary(...args); }
-  importConversationFiles(...args: Parameters<ProfileFileStore["importConversationFiles"]>) { return this.physicalStore().importConversationFiles(...args); }
   listFiles(prefix = "") { return this.physicalStore().listFiles(prefix); }
   info(path: string) { return this.physicalStore().info(path); }
   list(path: string) { return this.physicalStore().list(path); }

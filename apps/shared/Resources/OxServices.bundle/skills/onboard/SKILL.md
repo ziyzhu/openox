@@ -31,4 +31,4 @@ Before proposing direct memory changes, read live `MEMORY.md`. Preserve unrelate
 
 Verify the chosen outcome using its workflow: read back saved memory, inspect fresh authentication or service state, and distinguish provider configuration from successful live inference. Explain billable inference or data sent to a provider before a requested live check. Do not send private memory to another provider merely to test setup.
 
-Summarize what is complete, what still needs the user's action, and any concrete blocker. Offer at most one relevant next step. Do not automatically switch models, connect additional accounts, create schedules, or enable unrelated capabilities.
+Summarize what is complete, what still needs the user's action, and any concrete blocker. Offer at most one relevant next step. Do not automatically switch models, connect additional accounts, or enable unrelated capabilities.
