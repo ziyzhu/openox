@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { mkdir, open, readFile, realpath, rename, stat } from "node:fs/promises";
 import { homedir, hostname } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
@@ -74,6 +74,7 @@ type Conversation = {
   steers: SteerQueue;
   events: EventLog;
   deliveries: Map<string, Promise<{ disposition: string }>>;
+  runPrompt?: { messageId?: string; digest: string; at: number };
   reply: string;
   layout?: AgentContextLayout;
   idleTimer?: ReturnType<typeof setTimeout>;
@@ -500,7 +501,18 @@ export class AgentServer {
       const data = await pi.command<{ disposition?: string } | undefined>("follow_up", { message: params.text, images });
       return { disposition: data?.disposition ?? "queued" };
     }
+    const digest = createHash("sha256").update(JSON.stringify([params.text, images ?? []])).digest("hex");
+    if (this.runState(conversation) === "idle") conversation.runPrompt = { messageId: params.messageId, digest, at: Date.now() };
+    else this.logBusyPrompt(conversation, params, digest);
     return await this.prompt(conversation, pi, { message: params.text, images });
+  }
+
+  private logBusyPrompt(conversation: Conversation, params: SendParams, digest: string): void {
+    const running = conversation.runPrompt;
+    agentLog("conversation.send_busy", {
+      conversation: conversation.id, messageId: params.messageId, characters: params.text.length, images: params.images?.length ?? 0,
+      runningMessageId: running?.messageId, runningMs: running && Date.now() - running.at, samePrompt: running && running.digest === digest,
+    });
   }
 
   private async prompt(conversation: Conversation, pi: PiProcess, fields: Record<string, unknown>): Promise<{ disposition: string }> {

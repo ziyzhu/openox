@@ -206,6 +206,7 @@ extension Conversation {
                 request["id"] = .string(conversationID)
                 request["context"] = session.context
                 request["messageId"] = .string(UUID().uuidString)
+                if session.joinsRunningTurn { request["delivery"] = .string("steer") }
                 session.undelivered = .object(request)
             }
             client.setToolHandler({ [weak self] params in
@@ -227,13 +228,28 @@ extension Conversation {
         do {
             let sent = try await session.client.call("conversations.send", message)
             session.undelivered = nil
-            return sent.objectValue?["disposition"]?.stringValue == "handled" ? ConversationRunResult(outcome: .completed) : nil
+            let disposition = sent.objectValue?["disposition"]?.stringValue
+            if message.objectValue?["delivery"]?.stringValue == "steer" {
+                Log.session.info("Conversation.remote join id=\(id) disposition=\(disposition ?? "unknown")")
+                if disposition == "idle" { return await promptRemote(message, session: session) }
+                if disposition == "queued" { session.joining = message }
+            }
+            return disposition == "handled" ? ConversationRunResult(outcome: .completed) : nil
         } catch RemoteAgentError.disconnected(let reason) where session.phase == .running {
             Log.session.info("Conversation.remote send deferred id=\(id) reason=\(LogPrivacy.text(reason, limit: 200))")
             return nil
         } catch {
             return session.phase == .running ? remoteFailure(error) : ConversationRunResult(outcome: .aborted)
         }
+    }
+
+    private func promptRemote(_ message: JSONValue, session: RemoteSession) async -> ConversationRunResult? {
+        guard var request = message.objectValue else { return nil }
+        request["delivery"] = nil
+        request["messageId"] = .string(UUID().uuidString)
+        session.joining = nil
+        session.undelivered = .object(request)
+        return await deliverRemote(session)
     }
 
     private func finishRemote(_ result: ConversationRunResult) async -> ConversationRunResult {
@@ -298,6 +314,7 @@ extension Conversation {
             request["profileEndpoint"] = ProfileServer.current?.endpoint.map(JSONValue.string)
             let opened = try await client.call("conversations.open", .object(request)).objectValue ?? [:]
             client.markOpen(conversationID, seq: opened["seq"]?.intValue ?? binding.lastSeq ?? 0)
+            session.joinsRunningTurn = opened["state"]?.stringValue == "running"
             client.markApplied(Self.remoteSelection(opened), for: conversationID)
             return conversationID
         }
@@ -462,6 +479,7 @@ extension Conversation {
                     if case .messageStart(.user) = event {
                         let isPrompt = attach ? events.lastAssistant == nil : !promptSeen
                         promptSeen = true
+                        session.joining = nil
                         if !isPrompt { await deliverSteer() }
                     }
                     if let held = heldGeneration {
@@ -477,6 +495,11 @@ extension Conversation {
                 }
                 if case .settled(let aborted) = progress {
                     if aborted || session.phase == .stopping { return ConversationRunResult(outcome: .aborted) }
+                    if let message = session.joining {
+                        Log.session.info("Conversation.remote join missed id=\(id) conversation=\(conversationID)")
+                        if let result = await promptRemote(message, session: session) { return result }
+                        continue
+                    }
                     if let assistant = events.lastAssistant, assistant.stopReason == .error {
                         return remoteModelFailure(assistant)
                     }
@@ -1009,6 +1032,8 @@ final class RemoteSession {
     var context: JSONValue = .object([:])
     var tools: JSONValue = .array([])
     var undelivered: JSONValue?
+    var joinsRunningTurn = false
+    var joining: JSONValue?
     var work: Task<ConversationRunResult, Never>?
     enum Phase { case running, stopping, detached }
 
