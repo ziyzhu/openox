@@ -139,6 +139,8 @@ targets:
         type: syncedFolder
       - path: Resources
         type: syncedFolder
+      - path: ../shared/Client
+        type: syncedFolder
       - path: ../shared/Runtime
         type: syncedFolder
       - path: ../shared/Platform
@@ -154,6 +156,10 @@ targets:
       - path: ../shared/Resources/PublicSuffixList.bundle
         type: file
         buildPhase: resources
+      - path: ../shared/Resources/Pele.bundle
+        type: file
+        buildPhase: resources
+      - path: ../shared/Resources/SharedAssets.xcassets
       - path: ../shared/Resources/Localizations
       - path: ../shared/Resources/ModelServiceActions.json
     preBuildScripts:

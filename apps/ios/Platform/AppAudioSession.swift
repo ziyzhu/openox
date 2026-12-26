@@ -1,5 +1,6 @@
 import AVFAudio
-import Foundation
+import SwiftUI
+import UIKit
 import Synchronization
 
 nonisolated enum AppAudioSession {
@@ -84,5 +85,45 @@ nonisolated enum AppAudioSession {
         try session.setActive(true)
         activeOwner.withLock { $0 = owner }
         Log.ui.info("AudioSession.activated owner=\(owner) reconfigured=\(reconfigured) configure=\(started.duration(to: configured)) activate=\(configured.duration(to: .now))")
+    }
+
+    static func observeCaptureInterruptions(_ handler: @escaping @Sendable (String) -> Void) {
+        let center = NotificationCenter.default
+        center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { notification in
+            guard let raw = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+                  AVAudioSession.InterruptionType(rawValue: raw) == .began else { return }
+            handler("audioInterruption")
+        }
+        center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { _ in
+            handler("mediaServicesReset")
+        }
+        center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { notification in
+            guard let raw = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
+                  let reason = AVAudioSession.RouteChangeReason(rawValue: raw),
+                  reason == .newDeviceAvailable || reason == .oldDeviceUnavailable else { return }
+            handler("routeChange")
+        }
+        center.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { _ in
+            handler("resignActive")
+        }
+    }
+}
+
+extension View {
+    func onAudioCaptureInterruption(perform action: @escaping (String) -> Void) -> some View {
+        onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { notification in
+            guard let raw = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+                  AVAudioSession.InterruptionType(rawValue: raw) == .began else { return }
+            action("audioInterruption")
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.mediaServicesWereResetNotification)) { _ in
+            action("mediaServicesReset")
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { notification in
+            guard let raw = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
+                  let reason = AVAudioSession.RouteChangeReason(rawValue: raw),
+                  reason == .oldDeviceUnavailable || reason == .newDeviceAvailable else { return }
+            action(reason == .newDeviceAvailable ? "routeNewDevice" : "routeOldDeviceUnavailable")
+        }
     }
 }

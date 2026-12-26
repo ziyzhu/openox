@@ -10,7 +10,6 @@ nonisolated enum OxFunctionCatalog {
         ("user", ModelGuidance.text("namespace.user")),
         ("web", ModelGuidance.text("namespace.web")),
         ("fs", ModelGuidance.text("namespace.fs")),
-        ("output", ModelGuidance.text("namespace.output")),
         ("skill", ModelGuidance.text("namespace.skill")),
         ("vision", ModelGuidance.text("namespace.vision")),
     ]

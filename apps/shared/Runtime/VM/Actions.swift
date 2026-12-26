@@ -113,6 +113,23 @@ nonisolated enum Actions {
     ]
     static let retired = [widgetShoveler, widgetVideo, widgetImage, conversationRead, skillCreate, skillCopy, skillDelete, serviceSignIn]
 
+    static func enforced(for function: String) -> String {
+        switch function {
+        case "ox.conversation.model": appModel
+        case "ox.conversation.setModel": appSetModel
+        case "ox.conversation.rename": appRenameConversation
+        case "ox.repository.list": appRepositories
+        case "ox.fs.ls": fsList
+        case "ox.fs.find": fsGlob
+        case "ox.skill.run": fsRead
+        default: function
+        }
+    }
+
+    static func isAlwaysAllowed(_ function: String) -> Bool {
+        function == "ox.provider.schema" || BrowserFunctionCatalog.action(named: function) != nil
+    }
+
     static func browserSite(_ site: String) -> String { "\(BrowserFunctionCatalog.publicNamespace):\(site)" }
 
     static func browserSite(of action: String) -> String? {
@@ -123,7 +140,7 @@ nonisolated enum Actions {
     static func defaultPolicy(for action: String) -> ActionPolicy {
         guard builtIn.contains(action) else { return .ask }
         let asking = [
-            fsRm, providerGenerate, providerSave, providerDeauthenticate, appLogs, appSetAgents, appSetDefaultModel,
+            fsRm, providerGenerate, providerSave, providerDeauthenticate, appLogs, appSetAgents, appSetModel, appSetDefaultModel,
             repositoryConnect, repositoryDisconnect,
         ]
         return action.hasSuffix(".delete") || asking.contains(action) ? .ask : .allow

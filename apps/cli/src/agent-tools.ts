@@ -15,7 +15,6 @@ type Link =
 type ToolCall = {
   link: Link;
   request: string;
-  host: BridgeTarget["host"];
   conversationId: string;
   toolCallId: string;
   name: string;
@@ -66,12 +65,7 @@ export class ToolBridge {
       agentLog("tool.unmatched_response", { connection: socket.data.id });
       return;
     }
-    const sender = call.link.kind === "sent" && call.link.socket === socket;
-    if (!sender && (call.link.kind === "waiting" || call.host() !== socket)) {
-      agentLog("tool.foreign_response", { connection: socket.data.id, conversation: call.conversationId, name: call.name });
-      return;
-    }
-    if (!sender) agentLog("tool.reattached_response", { connection: socket.data.id, conversation: call.conversationId, name: call.name });
+    if (call.link.kind !== "sent" || call.link.socket !== socket) agentLog("tool.reattached_response", { connection: socket.data.id, conversation: call.conversationId, name: call.name });
     const error = message.error as { message?: unknown } | undefined;
     if (error) this.finish(id, { content: [{ type: "text", text: String(error.message ?? "Tool call failed") }], isError: true }, "error");
     else if (!Value.Check(AgentSchemas, AgentSchemas.AgentToolCallResult, message.result)) {
@@ -151,10 +145,6 @@ export class ToolBridge {
   }
 
   private call(target: BridgeTarget, toolCallId: string, name: string, args: unknown, signal: AbortSignal): Response {
-    if (!target.tools.some(tool => tool.name === name)) {
-      agentLog("tool.call", { conversation: target.id, name, durationMs: 0, outcome: "unavailable" });
-      return new Response(`${JSON.stringify({ type: "result", ...unavailable })}\n`);
-    }
     const id = `tool-${randomUUID()}`;
     const started = performance.now();
     let controller!: ReadableStreamDefaultController<Uint8Array>;
@@ -176,7 +166,7 @@ export class ToolBridge {
     const call: ToolCall = {
       link: { kind: "waiting", expires: setTimeout(() => this.finish(id, unavailable, "unavailable"), WAITING_GRACE_MS) },
       request: JSON.stringify({ jsonrpc: "2.0", id, method: "tools.call", params: { id: target.id, toolCallId, name, args } }),
-      host: target.host, conversationId: target.id, toolCallId, name, started, write, close,
+      conversationId: target.id, toolCallId, name, started, write, close,
     };
     this.calls.set(id, call);
     signal.addEventListener("abort", () => this.finish(id, undefined, "cancelled"), { once: true });

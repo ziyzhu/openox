@@ -3,7 +3,6 @@ import { providerIdentity } from "./provider-prompts";
 
 export const guidanceTexts: Record<string, string> = {
   ...functionGuidance,
-  "namespace.output": "Retrieve complete captured JavaScript output.",
   "provider.claude-subscription.identity": providerIdentity("claude-subscription"),
   "output.cacheExceeded": "Output exceeds the 32 MiB output storage limit.",
   "output.expired": "This saved JavaScript output is no longer available; older output is removed when newer output needs space. Rerun only read-only or confirmed safe operations, filtering results before printing.",

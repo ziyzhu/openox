@@ -38,6 +38,9 @@ nonisolated enum BrowserFunctionCatalog {
 
     static let publicNamespace = "ox.web.browser"
     static let internalDomain = "ios:browser"
+    static let siteAuthorizedActionIDs: Set<String> = [
+        "snapshot", "evaluate", "pdf", "screenshot", "addInitScript", "events", "waitForEvent", "readEventBody",
+    ]
     static let legacyAttachmentApproval = "ox.service.attach:ios:browser"
 
     static let actions: [Action] = [
@@ -125,7 +128,10 @@ nonisolated enum BrowserFunctionCatalog {
             id: "showPage",
             label: "Show Page",
             description: "Present the exact live page with Done/Cancel after pausing event recording and clearing the init script. Await user interaction and return its status in the same execution. Completed acknowledges interaction, not task success.",
-            inputSchema: object(["pageId": pageID], required: ["pageId"]),
+            inputSchema: object([
+                "pageId": pageID,
+                "signIn": string(description: "Website service domain the user is signing in to. Lets Ox offer to remember the login.", minimum: 1, maximum: 253),
+            ], required: ["pageId"]),
             outputSchema: object([
                 "status": .object([
                     "type": .string("string"),

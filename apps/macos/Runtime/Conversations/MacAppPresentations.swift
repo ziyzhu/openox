@@ -4,6 +4,8 @@ import WebKit
 
 @MainActor
 final class MacAppPresentations: ServiceHandoffPresenting, ProviderAuthenticating {
+    static let shared = MacAppPresentations()
+
     private let windows = MacServiceWindows()
 
     var presentations: AppPresentations {

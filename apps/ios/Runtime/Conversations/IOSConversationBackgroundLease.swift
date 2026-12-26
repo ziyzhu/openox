@@ -223,6 +223,7 @@ final class IOSConversationBackgroundLease: ConversationBackgroundLease {
         task.progress.completedUnitCount = Crew.total
         task.setTaskCompleted(success: true)
         state = .idle
+        SuspensionGuard.uncover(expired: false)
         Log.session.info("ConversationBackground.finish task=\(identifier) runs=\(crew.joined.count) elapsedMs=\(Self.elapsedMs(since: crew.submittedAt))")
     }
 
@@ -296,6 +297,7 @@ final class IOSConversationBackgroundLease: ConversationBackgroundLease {
 
     private func start(_ task: any ContinuedProcessing, _ crew: Crew) {
         state = .running(task, crew)
+        SuspensionGuard.cover()
         task.expirationHandler = { [weak self, identifier] in
             Log.session.warning("ConversationBackground.expirationSignal task=\(identifier)")
             Task { @MainActor in self?.expire() }
@@ -330,6 +332,7 @@ final class IOSConversationBackgroundLease: ConversationBackgroundLease {
     }
 
     private func expire() {
+        SuspensionGuard.uncover(expired: true)
         if case .paused(let task, let crew, let release) = state {
             release.cancel()
             Log.session.info("ConversationBackground.expire task=\(identifier) members=0 awaiting=\(crew.awaiting.count) state=paused")

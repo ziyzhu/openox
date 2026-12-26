@@ -56,6 +56,10 @@ final class SharedProfileRuntime {
         StorageRoot.shared.profileDidChange = { [weak self] in
             try await self?.refreshProfile()
         }
+        StorageRoot.shared.profileExported = { profileID in
+            StorageMigrator.migrateSecretItems(of: profileID)
+            try Credentials.syncAccounts(of: profileID)
+        }
         StorageRoot.shared.profileDeleted = { [weak self] profileID in
             do {
                 try Credentials.removeAccounts(of: profileID)
@@ -79,6 +83,7 @@ final class SharedProfileRuntime {
 
     private func refreshProfile() async throws {
         let startedAt = Date()
+        if let profileID = StorageRoot.shared.activeId { StorageMigrator.migrateSecretItems(of: profileID) }
         Self.reloadProfileConfiguration(services: services)
         conversations.reset()
         UserMemory.shared.reload()

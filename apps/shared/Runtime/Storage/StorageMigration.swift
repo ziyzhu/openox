@@ -74,6 +74,7 @@ nonisolated enum StorageMigrator {
     private static func migrateProfile(_ scope: ProfileScope, services: ServiceManager) async {
         if let profileID = scope.profileID {
             attempt("profile.credentialScope") { try CredentialMigrator.adoptIntoProfile(profileID) }
+            migrateSecretItems(of: profileID)
             attempt("profile.connectionScope") { try ApplicationStorageMigrator.adoptLegacyConnections(into: profileID) }
             attempt("profile.configuration") {
                 try CredentialMigrator.adoptConfigurationIntoProfile(scope)
@@ -93,6 +94,10 @@ nonisolated enum StorageMigrator {
             attempt("profile.apiServiceOAuth") { try CredentialMigrator.migrateAPIServiceOAuthAccounts(manifests: manifests, legacyAccounts: legacyAccounts) }
             attempt("profile.apiServiceCredentials") { try CredentialMigrator.migrateSecretAPIServiceCredentials(manifests: manifests, legacyAccounts: legacyAccounts) }
         } catch { logDeferred("profile.apiServiceCredentials", error) }
+    }
+
+    static func migrateSecretItems(of profileID: UUID) {
+        attempt("profile.secretItems") { try CredentialMigrator.itemizeSecretIndex(profileID) }
     }
 
     private static func attempt(_ step: String, _ body: () throws -> Void) {

@@ -41,6 +41,22 @@ final class Conversation: Identifiable {
         !isTemporary && transcript.isEmpty && (storedTurns ?? []).isEmpty && history.partial == nil && queuedMessages.isEmpty && !isBusy
             && parentID == nil
     }
+    var holdsOnlyScriptRuns: Bool {
+        guard !isTemporary, !isBusy, parentID == nil, childIDs.isEmpty, customTitle == nil, !isFavorite,
+              history.partial == nil, queuedMessages.isEmpty, !turns.isEmpty else { return false }
+        return (turns + (storedTurns ?? [])).allSatisfy { turn in
+            guard case .agent(let agent, _) = turn else { return false }
+            return agent.steps.allSatisfy { step in
+                guard case .execute(let execution) = step.kind else { return false }
+                return execution.effects.allSatisfy { effect in
+                    switch effect {
+                    case .invocation, .progress: true
+                    default: false
+                    }
+                }
+            }
+        }
+    }
     let providerSessionID: UUID
 
     func installDurableRoute(_ route: DurableConversationRoute?) throws {
@@ -357,7 +373,10 @@ final class Conversation: Identifiable {
             defer { finishDebugRun(runID) }
             return try await virtualMachine.run(source: source, bridge: self)
         }
-        activeRun = Run(id: runID, task: Task { _ = try? await task.value }, phase: .thinking, activeSubmission: nil)
+        let cancellableRun = Task {
+            await withTaskCancellationHandler { _ = try? await task.value } onCancel: { task.cancel() }
+        }
+        activeRun = Run(id: runID, task: cancellableRun, phase: .thinking, activeSubmission: nil)
         Log.session.info("Conversation.debugRun start id=\(id) run=\(runID.rawValue.uuidString.prefix(8))")
         return try await task.value
     }
@@ -702,8 +721,13 @@ final class Conversation: Identifiable {
     var queuedMessages: [QueuedMessage] { submissions.queuedMessages }
 
     func anchor(forSubmissionID submissionID: UUID) -> SubmissionAnchor? {
-        if let blockID = document.firstBlockID(forSubmissionID: submissionID) { return .turn(blockID: blockID, submissionID: submissionID) }
-        return queuedMessages.contains { $0.id == submissionID } ? .queued(submissionID: submissionID) : nil
+        if let blockID = document.firstBlockID(forSubmissionID: submissionID) {
+            return .turn(blockID: blockID, submissionID: submissionID)
+        }
+        if queuedMessages.contains(where: { $0.id == submissionID }) {
+            return .queued(submissionID)
+        }
+        return nil
     }
 
     private enum RunPhase: Equatable {
@@ -1627,7 +1651,7 @@ final class Conversation: Identifiable {
     }
 
     func deliverSteer() async {
-        guard let submission = submissions.beginSteerDelivery() else {
+        guard let submission = submissions.takeSteering() else {
             Log.session.warning("Conversation.steer unmatched id=\(id)")
             return
         }
@@ -1638,7 +1662,6 @@ final class Conversation: Identifiable {
         }
         if document.hasOpenAgentTurn { document.apply(.finishAgentTurn(.completed(at: at))) }
         await recordRemoteTurns(.reply)
-        submissions.remove(submission.id)
         document.apply(.appendUser(intent: submission.text, attachments: submission.attachments, at: at, submissionID: submission.id))
         submission.latency.mark(.posted)
         markActivity(at)

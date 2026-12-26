@@ -141,18 +141,18 @@ extension Scenario {
         switch ctx.turn {
         case 0:
             return [.tool(name: "write", args: .object([
-                "path": .string("artifacts/agent-note.md"), "purpose": .string("Create agent note"),
+                "path": .string("artifacts/agent-note.md"),
                 "content": .string(#"<svg xmlns="http://www.w3.org/2000/svg" width="120" height="40"><text x="8" y="26">Hello</text></svg>"#),
             ]))]
         case 1:
             return [.tool(name: "edit", args: .object([
-                "path": .string("artifacts/agent-note.md"), "purpose": .string("Edit agent note"),
+                "path": .string("artifacts/agent-note.md"),
                 "edits": .array([.object(["oldText": .string("Hello"), "newText": .string("Hello, Ox!")])]),
             ]))]
         case 2:
             return [execute(#"await ox.fs.move({ from: "artifacts/agent-note.md", to: "artifacts/agent-image.svg", purpose: "Rename agent note" });"#)]
         case 3:
-            return [.tool(name: "read", args: .object(["path": .string("artifacts/agent-image.svg"), "purpose": .string("Read agent image")]))]
+            return [.tool(name: "read", args: .object(["path": .string("artifacts/agent-image.svg")]))]
         default:
             guard let text = ctx.resultText("read"), text.contains("Hello, Ox!") else {
                 return [.say("The file workflow failed."), .stop(.stop)]

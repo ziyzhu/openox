@@ -20,18 +20,24 @@ final class MacApplication: NSObject, NSApplicationDelegate {
     private var runtime: MacProfileRuntime?
     private var transport: ProfileServer?
     private var menu: MacMenu?
+    private var conversations: MacConversationWindow?
     private var startup: Task<Void, Never>?
     private var termination: Task<Void, Never>?
     private var signals: [DispatchSourceSignal] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let runtime = MacProfileRuntime()
+        let runtime = MacProfileRuntime.shared
         let access = ConnectionAccess()
         let transport = ProfileServer(runtime: runtime, access: access)
         self.runtime = runtime
         self.transport = transport
-        menu = MacMenu(runtime: runtime, access: access)
+        let conversations = MacConversationWindow(client: OxClient(runtime: runtime), access: access)
+        self.conversations = conversations
+        menu = MacMenu(runtime: runtime, access: access, conversations: conversations)
         PerfMonitor.shared.start(host: Device.hostKind, mode: Device.hostMode)
+        #if DEBUG
+        MacWindowSnapshot.install()
+        #endif
         for number in [SIGINT, SIGTERM] {
             signal(number, SIG_IGN)
             let source = DispatchSource.makeSignalSource(signal: number, queue: .main)
@@ -51,10 +57,16 @@ final class MacApplication: NSObject, NSApplicationDelegate {
                 if ProcessInfo.processInfo.arguments.contains("--disable-connections") { access.allowsConnections = false }
                 transport.reconcile()
                 Log.app.info("MacApp prepared connectionsEnabled=\(access.allowsConnections)")
+                if ProcessInfo.processInfo.arguments.contains("--window") { conversations.show() }
             } catch {
                 Log.app.error("MacApp preparation failed", error: error)
             }
         }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        conversations?.show()
+        return false
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -62,6 +74,7 @@ final class MacApplication: NSObject, NSApplicationDelegate {
         Log.app.info("MacApp termination requested")
         startup?.cancel()
         transport?.stop()
+        conversations?.dismissSheets()
         termination = Task {
             let flushed = await runtime?.conversations.stopAllAndFlush() ?? true
             Log.app.info("MacApp terminating flushed=\(flushed)")

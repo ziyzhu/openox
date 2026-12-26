@@ -122,6 +122,7 @@ enum RemoteMCPOAuth {
     private static let redirectURI = "http://localhost:49213/oauth/callback"
     private static let maxResponseBytes = 1 * 1_024 * 1_024
     private static var refreshTasks: [String: Task<String?, Error>] = [:]
+    private static var rejectedRefreshTokens: [String: String] = [:]
 
     static func accessToken(endpoint: URL, forceRefresh: Bool = false) async throws -> String? {
         let key = account(endpoint: endpoint)
@@ -132,15 +133,21 @@ enum RemoteMCPOAuth {
         guard let credential = load(endpoint: endpoint), let tokens = credential.tokens else { return nil }
         guard forceRefresh || tokens.needsRefresh else { return tokens.accessToken }
         guard let refreshToken = tokens.refreshToken else { return forceRefresh ? nil : tokens.accessToken }
+        guard rejectedRefreshTokens[key] != refreshToken else { return nil }
         let task = Task {
             var refreshed = credential
             do {
                 refreshed.tokens = try await Self.refresh(refreshToken: refreshToken, credential: credential)
             } catch RemoteMCPError.authorizationRequired(let challenge) {
                 try Task.checkCancellation()
-                refreshed.tokens = nil
-                Self.save(refreshed, endpoint: endpoint)
-                Log.service.info("RemoteMCPOAuth.refresh authorization-required endpoint=\(LogPrivacy.url(endpoint.absoluteString))")
+                let synced = (try? Credentials.isSynced(key)) == true
+                if synced {
+                    Self.rejectedRefreshTokens[key] = refreshToken
+                } else {
+                    refreshed.tokens = nil
+                    Self.save(refreshed, endpoint: endpoint)
+                }
+                Log.service.info("RemoteMCPOAuth.refresh authorization-required endpoint=\(LogPrivacy.url(endpoint.absoluteString)) saved=\(!synced)")
                 throw RemoteMCPError.authorizationRequired(challenge)
             }
             try Task.checkCancellation()
@@ -155,6 +162,7 @@ enum RemoteMCPOAuth {
 
     private static func cancelRefresh(endpoint: URL) {
         refreshTasks.removeValue(forKey: account(endpoint: endpoint))?.cancel()
+        rejectedRefreshTokens[account(endpoint: endpoint)] = nil
     }
 
     static func authorize(endpoint: URL, challenge: RemoteMCPAuthorizationChallenge) async throws -> String {

@@ -1,6 +1,7 @@
 import UIKit
 
 enum Device {
+    nonisolated static let syncsKeychain = true
     static let hostKind = "ios"
     static var hostMode: String {
         #if targetEnvironment(simulator)

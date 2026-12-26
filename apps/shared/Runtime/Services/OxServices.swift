@@ -12,6 +12,7 @@ nonisolated enum OxServices {
             "reloaded": .object(["type": .string("boolean")]), "endpoint": .object(["type": .string("string")]),
             "transport": .object(["type": .string("string")]), "faviconUrl": .object(["type": .array([.string("string"), .string("null")])]),
             "repository": .object(["type": .string("string")]), "repositoryProvenance": .object(["type": .string("string")]),
+            "signInUrl": .object(["type": .string("string"), "description": .string("Page where website sign-in starts.")]),
         ]), "required": .array(["domain", "name", "kind", "login", "attached"].map(JSONValue.string)), "additionalProperties": .bool(false),
     ])
 
@@ -126,6 +127,7 @@ nonisolated enum OxServices {
                                     "type": .string("string"),
                                     "enum": .array(["web", "api", "ios", "mcp"].map(JSONValue.string)),
                                 ]),
+                                "action": .object(["type": .string("string"), "enum": .array([.string("search")])]),
                             ]),
                             "additionalProperties": .bool(false),
                         ]),
@@ -262,9 +264,10 @@ nonisolated enum OxServices {
             }
             ctx.setObject(listAttachedBlock as AnyObject, forKeyedSubscript: "__nativeServiceListAttached" as NSString)
 
-            let listBlock: @convention(block) (JSValue, JSValue) -> JSValue = { kindValue, purposeValue in
+            let listBlock: @convention(block) (JSValue, JSValue, JSValue) -> JSValue = { kindValue, actionValue, purposeValue in
                 let kind = kindValue.isString ? kindValue.toString() : nil
-                return env.call { try await $0.listServices(kind: kind, purpose: purposeValue.toString()!) }
+                let action = actionValue.isString ? actionValue.toString() : nil
+                return env.call { try await $0.listServices(kind: kind, action: action, purpose: purposeValue.toString()!) }
             }
             ctx.setObject(listBlock as AnyObject, forKeyedSubscript: "__nativeServiceList" as NSString)
 
@@ -276,7 +279,7 @@ nonisolated enum OxServices {
 
             let loginBlock: @convention(block) (JSValue, JSValue) -> JSValue = { optionsValue, purposeValue in
                 let fields = jsValueToJSON(optionsValue)?.objectValue ?? [:]
-                return env.call(suspendingTimeout: true) {
+                return env.call {
                     try await $0.loginService(domain: fields["domain"]?.stringValue ?? "", pageID: fields["pageId"]?.stringValue,
                                               account: fields["account"]?.stringValue, purpose: purposeValue.toString()!)
                 }
@@ -290,7 +293,7 @@ nonisolated enum OxServices {
 
             let createBlock: @convention(block) (JSValue, JSValue) -> JSValue = { optionsValue, purposeValue in
                 let fields = jsValueToJSON(optionsValue)?.objectValue ?? [:]
-                return env.call(suspendingTimeout: true) { try await $0.createService(kind: fields["kind"]?.stringValue ?? "", domain: fields["domain"]?.stringValue ?? "", name: fields["name"]?.stringValue ?? "", endpoint: fields["endpoint"]?.stringValue, transport: fields["transport"]?.stringValue, faviconURL: fields["faviconUrl"], purpose: purposeValue.toString()!) }
+                return env.call { try await $0.createService(kind: fields["kind"]?.stringValue ?? "", domain: fields["domain"]?.stringValue ?? "", name: fields["name"]?.stringValue ?? "", endpoint: fields["endpoint"]?.stringValue, transport: fields["transport"]?.stringValue, faviconURL: fields["faviconUrl"], purpose: purposeValue.toString()!) }
             }
             ctx.setObject(createBlock as AnyObject, forKeyedSubscript: "__nativeServiceCreate" as NSString)
 
@@ -299,13 +302,13 @@ nonisolated enum OxServices {
                 let domain = fields.removeValue(forKey: "domain")?.stringValue ?? ""
                 fields.removeValue(forKey: "purpose")
                 let settings = fields
-                return env.call(suspendingTimeout: true) { try await $0.updateService(domain: domain, fields: settings, purpose: purposeValue.toString()!) }
+                return env.call { try await $0.updateService(domain: domain, fields: settings, purpose: purposeValue.toString()!) }
             }
             ctx.setObject(updateBlock as AnyObject, forKeyedSubscript: "__nativeServiceUpdate" as NSString)
 
 
             let deleteBlock: @convention(block) (String, JSValue) -> JSValue = { domain, purposeValue in
-                env.call(suspendingTimeout: true) { try await $0.deleteService(domain: domain, purpose: purposeValue.toString()!) }
+                env.call { try await $0.deleteService(domain: domain, purpose: purposeValue.toString()!) }
             }
             ctx.setObject(deleteBlock as AnyObject, forKeyedSubscript: "__nativeServiceDelete" as NSString)
 
@@ -314,7 +317,7 @@ nonisolated enum OxServices {
           attach: (value) => { const options = __oxOptions(value, 'ox.service.attach'); return __nativeServiceAttach(String(options.domain), String(options.purpose)); },
           detach: (value) => { const options = __oxOptions(value, 'ox.service.detach'); return __nativeServiceDetach(String(options.domain), String(options.purpose)); },
           listAttached: (value) => { const options = __oxOptions(value, 'ox.service.listAttached'); return __nativeServiceListAttached(String(options.purpose)); },
-          list: (value) => { const options = __oxOptions(value, 'ox.service.list'); return __nativeServiceList(options.kind == null ? null : String(options.kind), String(options.purpose)); },
+          list: (value) => { const options = __oxOptions(value, 'ox.service.list'); return __nativeServiceList(options.kind == null ? null : String(options.kind), options.action == null ? null : String(options.action), String(options.purpose)); },
           inspect: (value) => { const options = __oxOptions(value, 'ox.service.inspect'); return __nativeServiceInspect(String(options.domain), options.cursor ?? null, String(options.purpose)); },
           login: (value) => { const options = __oxOptions(value, 'ox.service.login'); return __nativeServiceLogin(options, String(options.purpose)); },
           validate: (value) => { const options = __oxOptions(value, 'ox.service.validate'); return __nativeServiceValidate(String(options.domain), String(options.purpose)); },

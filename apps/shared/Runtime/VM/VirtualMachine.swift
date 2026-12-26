@@ -50,7 +50,7 @@ nonisolated public struct VirtualMachineOutput: Sendable {
 }
 
 public actor VirtualMachine {
-    nonisolated public static let defaultTimeout: TimeInterval = 60
+    nonisolated private static let apiRequestTimeout: TimeInterval = 60
     nonisolated public let fileSystem = VirtualFileSystem()
 
     private let runtime: VirtualMachineRuntime
@@ -60,7 +60,7 @@ public actor VirtualMachine {
     }
 
     func runAPI(source: String, request: @escaping APIRequest) async throws -> VirtualMachineOutput {
-        try await runtime.run(source: source, bridge: nil, request: request, timeout: Self.defaultTimeout)
+        try await runtime.run(source: source, bridge: nil, request: request, timeout: Self.apiRequestTimeout)
     }
 
     public enum Error: LocalizedError {
@@ -85,7 +85,7 @@ public actor VirtualMachine {
     public func run(
         source: String,
         bridge: any OxFunctionBridge,
-        timeout: TimeInterval = VirtualMachine.defaultTimeout,
+        timeout: TimeInterval? = nil,
         imageOutput: (@MainActor @Sendable (TransientAttachment) throws -> Void)? = nil
     ) async throws -> VirtualMachineOutput {
         try await runtime.run(source: source, bridge: bridge, timeout: timeout, imageOutput: imageOutput)
@@ -109,7 +109,7 @@ nonisolated private final class VirtualMachineRuntime: @unchecked Sendable {
         startedThread.withLock { $0 }?.stop()
     }
 
-    func run(source: String, bridge: (any OxFunctionBridge)?, request: APIRequest? = nil, timeout: TimeInterval,
+    func run(source: String, bridge: (any OxFunctionBridge)?, request: APIRequest? = nil, timeout: TimeInterval?,
              imageOutput: (@MainActor @Sendable (TransientAttachment) throws -> Void)? = nil) async throws -> VirtualMachineOutput {
         let handle = RunHandle()
         let environment = RunEnvironment(bridge: bridge, handle: handle, request: request, imageOutput: imageOutput, execution: Execution.currentID)
@@ -124,15 +124,17 @@ nonisolated private final class VirtualMachineRuntime: @unchecked Sendable {
                     return
                 }
 
-                handle.timeoutTask = Task {
-                    while !Task.isCancelled {
-                        let remaining = handle.remainingTimeout(timeout, started: started)
-                        guard remaining > 0 else {
-                            Log.agent.error("snippet timed out after \(Int(timeout))s ms=\(elapsedMs()) bridgeLogs=\(handle.snapshotLogs().count)")
-                            handle.settle(.failure(VirtualMachine.Error.timeout(timeout, logs: handle.snapshotLogs())))
-                            return
+                if let timeout {
+                    handle.timeoutTask = Task {
+                        while !Task.isCancelled {
+                            let remaining = handle.remainingTimeout(timeout, started: started)
+                            guard remaining > 0 else {
+                                Log.agent.error("snippet timed out after \(Int(timeout))s ms=\(elapsedMs()) bridgeLogs=\(handle.snapshotLogs().count)")
+                                handle.settle(.failure(VirtualMachine.Error.timeout(timeout, logs: handle.snapshotLogs())))
+                                return
+                            }
+                            try? await Task.sleep(for: .seconds(remaining))
                         }
-                        try? await Task.sleep(for: .seconds(remaining))
                     }
                 }
 
@@ -283,10 +285,6 @@ nonisolated private final class VirtualMachineRuntime: @unchecked Sendable {
         }
         let oxMembers = (rootFragments + nsBlocks).joined(separator: ",\n")
         ctx.evaluateScript("""
-        const __oxHelpDetail = name => {
-          const help = __oxHelpTextCatalog[name];
-          return help == null ? '' : '\\n\\nFull help:\\n' + help;
-        };
         const __oxValueType = value => {
           if (value === null) return 'null';
           if (Array.isArray(value)) return 'array';
@@ -374,10 +372,10 @@ nonisolated private final class VirtualMachineRuntime: @unchecked Sendable {
         };
         const __oxOptions = (value, name) => {
           if (value == null || typeof value !== 'object' || Array.isArray(value)) {
-            throw Object.assign(new TypeError(name + ' expects one options object.' + __oxHelpDetail(name)), { code: 'invalid_argument', recovery: 'Use ' + name + '.help() and pass one options object matching its input schema.' });
+            throw Object.assign(new TypeError(name + ' expects one options object.'), { code: 'invalid_argument', recovery: 'Use ' + name + '.help() and pass one options object matching its input schema.' });
           }
           const error = __oxValidationError(value, __oxHelpCatalog[name]?.inputSchema, '');
-          if (error != null) throw Object.assign(new TypeError(name + ': ' + error + __oxHelpDetail(name)), { code: 'invalid_argument', recovery: 'Correct the reported fields using ' + name + '.help() before calling again.' });
+          if (error != null) throw Object.assign(new TypeError(name + ': ' + error), { code: 'invalid_argument', recovery: 'Correct the reported fields using ' + name + '.help() before calling again.' });
           return value;
         };
         \(OxFileSystem.textPageJS)

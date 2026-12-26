@@ -103,7 +103,7 @@ export async function check(): Promise<string> {
   const failures: string[] = [];
   let count = 0;
   for (const path of new Set(stdout.split("\0"))) {
-    if (!sourceFile.test(path) || path === "apps/ios/Resources/Pele.bundle/pele.js") continue;
+    if (!sourceFile.test(path) || path === "apps/shared/Resources/Pele.bundle/pele.js") continue;
     const file = Bun.file(join(ROOT, path));
     if (!await file.exists()) continue;
     count++;

@@ -291,10 +291,12 @@ extension Conversation {
         let tools = session.tools
         if let conversationID = binding.conversationID {
             guard !client.isOpen(conversationID) else { return conversationID }
-            let opened = try await client.call("conversations.open", .object([
+            var request: [String: JSONValue] = [
                 "id": .string(conversationID), "context": context, "tools": tools, "runningToolCalls": client.runningToolCalls(conversationID),
                 "omitMessages": .bool(true),
-            ])).objectValue ?? [:]
+            ]
+            request["profileEndpoint"] = ProfileServer.current?.endpoint.map(JSONValue.string)
+            let opened = try await client.call("conversations.open", .object(request)).objectValue ?? [:]
             client.markOpen(conversationID, seq: opened["seq"]?.intValue ?? binding.lastSeq ?? 0)
             client.markApplied(Self.remoteSelection(opened), for: conversationID)
             return conversationID
@@ -303,6 +305,7 @@ extension Conversation {
         if let folder = binding.folder { request["cwd"] = .string(folder) }
         if let model = binding.model { request["model"] = .object(["provider": .string(model.provider), "id": .string(model.id)]) }
         if let thinkingLevel = binding.thinkingLevel { request["thinkingLevel"] = .string(thinkingLevel) }
+        request["profileEndpoint"] = ProfileServer.current?.endpoint.map(JSONValue.string)
         let created = try await client.call("conversations.new", .object(request)).objectValue ?? [:]
         guard let conversationID = created["id"]?.stringValue else { throw RemoteAgentError.invalidResponse("conversations.new") }
         guard session.phase == .running else {
@@ -652,6 +655,7 @@ extension Conversation {
                     "runningToolCalls": session.client.runningToolCalls(conversationID),
                 ]
                 if let since { request["since"] = .int(since) }
+                request["profileEndpoint"] = ProfileServer.current?.endpoint.map(JSONValue.string)
                 if let messageID = session.undelivered?.objectValue?["messageId"] { request["pendingMessageId"] = messageID }
                 let opened = try await session.client.call("conversations.open", .object(request), timeout: .seconds(15))
                 session.reachedAgent()

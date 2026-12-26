@@ -1714,6 +1714,51 @@
       "auth": {
         "kind": "bearer"
       },
+      "id": "stepfun-step-plan",
+      "models": [],
+      "name": "StepFun Step Plan",
+      "options": {
+        "cacheRouting": "x-session-id",
+        "cachesSystemPrompt": false,
+        "maxTokensField": "max_tokens",
+        "reasoningFormat": "provider-default"
+      },
+      "url": "https://api.stepfun.com/step_plan/v1"
+    },
+    "discovery": {
+      "catalog": "stepfun-step-plan",
+      "format": "openai",
+      "rules": [
+        {
+          "match": "*",
+          "options": {
+            "replayReasoning": true
+          }
+        },
+        {
+          "match": "*",
+          "outputTokens": 16384
+        }
+      ]
+    },
+    "legacyCredentialID": "stepfun-step-plan",
+    "legacyID": "stepfun-step-plan",
+    "presentation": {
+      "credentialKind": "subscription-key",
+      "iconURL": "https://openox.ai/assets/services/model-providers/stepfun/favicon.png",
+      "inferenceLocation": "remote",
+      "regions": [
+        "china"
+      ],
+      "website": "https://platform.stepfun.com/step-plan"
+    }
+  },
+  {
+    "definition": {
+      "api": "openai-chat-completions",
+      "auth": {
+        "kind": "bearer"
+      },
       "id": "siliconflow",
       "models": [],
       "name": "SiliconFlow API",

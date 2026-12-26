@@ -6,10 +6,12 @@ final class MacMenu: NSObject, NSMenuDelegate {
     private let access: ConnectionAccess
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let windows = MacServiceWindows()
+    private let conversations: MacConversationWindow
 
-    init(runtime: MacProfileRuntime, access: ConnectionAccess) {
+    init(runtime: MacProfileRuntime, access: ConnectionAccess, conversations: MacConversationWindow) {
         self.runtime = runtime
         self.access = access
+        self.conversations = conversations
         super.init()
         let icon = NSImage(named: "OxMenuIcon")
         icon?.size = NSSize(width: 18, height: 18)
@@ -34,6 +36,10 @@ final class MacMenu: NSObject, NSMenuDelegate {
         let heading = NSMenuItem(title: status, action: nil, keyEquivalent: "")
         heading.isEnabled = false
         menu.addItem(heading)
+        let open = NSMenuItem(title: "Open Ox", action: #selector(showConversations), keyEquivalent: "o")
+        open.target = self
+        open.setAccessibilityIdentifier("mac-menu-open")
+        menu.addItem(open)
         menu.addItem(.separator())
         menu.addItem(profilesItem())
         let connections = NSMenuItem(title: "Allow connections", action: #selector(toggleConnections), keyEquivalent: "")
@@ -147,32 +153,100 @@ final class MacMenu: NSObject, NSMenuDelegate {
         access.allowsConnections.toggle()
     }
 
+    @objc private func showConversations() {
+        Log.ui.info("MacMenu.openConversations")
+        conversations.show()
+    }
+
     @objc private func openPage(_ sender: NSMenuItem) {
         guard let selection = sender.representedObject as? MacServiceWindows.Selection else { return }
         windows.open(selection)
     }
 
+    @objc private func newConversation() { conversations.perform(.newConversation) }
+    @objc private func openSettings() { conversations.perform(.openSettings) }
+    @objc private func toggleSidebar() { conversations.perform(.toggleSidebar) }
+    @objc private func searchConversations() { conversations.perform(.searchConversations) }
+
+    private func item(_ title: String, _ action: Selector?, _ key: String = "", _ modifiers: NSEvent.ModifierFlags = .command, own: Bool = false, symbol: String? = nil) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+        item.keyEquivalentModifierMask = modifiers
+        if own { item.target = self }
+        if let symbol { item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) }
+        return item
+    }
+
+    private func alternate(_ item: NSMenuItem) -> NSMenuItem {
+        item.isHidden = true
+        item.allowsKeyEquivalentWhenHidden = true
+        return item
+    }
+
+    private func submenu(_ title: String, _ items: [NSMenuItem]) -> NSMenuItem {
+        let menu = NSMenu(title: title)
+        items.forEach(menu.addItem)
+        let holder = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        holder.submenu = menu
+        return holder
+    }
+
     private func installApplicationMenu() {
-        let menu = NSMenu()
-        let application = NSMenuItem()
-        let actions = NSMenu()
-        actions.addItem(NSMenuItem(title: "Quit Ox", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
-        application.submenu = actions
-        menu.addItem(application)
-        let edit = NSMenuItem(title: "Edit", action: nil, keyEquivalent: "")
-        let editing = NSMenu(title: "Edit")
-        for (title, action, key) in [("Cut", #selector(NSText.cut(_:)), "x"), ("Copy", #selector(NSText.copy(_:)), "c"), ("Paste", #selector(NSText.paste(_:)), "v"), ("Select All", #selector(NSText.selectAll(_:)), "a")] {
-            editing.addItem(NSMenuItem(title: title, action: action, keyEquivalent: key))
-        }
-        edit.submenu = editing
-        menu.addItem(edit)
-        let window = NSMenuItem(title: "Window", action: nil, keyEquivalent: "")
-        let windowActions = NSMenu(title: "Window")
-        windowActions.addItem(NSMenuItem(title: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"))
-        windowActions.addItem(NSMenuItem(title: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m"))
-        window.submenu = windowActions
-        menu.addItem(window)
-        NSApplication.shared.windowsMenu = windowActions
-        NSApplication.shared.mainMenu = menu
+        let application = NSApplication.shared
+        let services = NSMenu(title: "Services")
+        let servicesItem = NSMenuItem(title: "Services", action: nil, keyEquivalent: "")
+        servicesItem.submenu = services
+        let window = submenu("Window", [
+            item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"),
+            item("Zoom", #selector(NSWindow.performZoom(_:))),
+            .separator(),
+            item("Bring All to Front", #selector(NSApplication.arrangeInFront(_:))),
+        ])
+        let help = submenu("Help", [])
+        let main = NSMenu()
+        [
+            submenu("Ox", [
+                item("About Ox", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
+                .separator(),
+                item("Settings…", #selector(openSettings), ",", own: true, symbol: "gearshape"),
+                .separator(),
+                servicesItem,
+                .separator(),
+                item("Hide Ox", #selector(NSApplication.hide(_:)), "h"),
+                item("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),
+                item("Show All", #selector(NSApplication.unhideAllApplications(_:))),
+                .separator(),
+                item("Quit Ox", #selector(NSApplication.terminate(_:)), "q"),
+            ]),
+            submenu("File", [
+                item("New Conversation", #selector(newConversation), "n", own: true, symbol: "square.and.pencil"),
+                .separator(),
+                item("Close Window", #selector(NSWindow.performClose(_:)), "w"),
+            ]),
+            submenu("Edit", [
+                item("Undo", Selector(("undo:")), "z"),
+                item("Redo", Selector(("redo:")), "z", [.command, .shift]),
+                .separator(),
+                item("Cut", #selector(NSText.cut(_:)), "x"),
+                item("Copy", #selector(NSText.copy(_:)), "c"),
+                item("Paste", #selector(NSText.paste(_:)), "v"),
+                item("Delete", #selector(NSText.delete(_:))),
+                item("Select All", #selector(NSText.selectAll(_:)), "a"),
+                .separator(),
+                item("Find Conversations…", #selector(searchConversations), "f", own: true, symbol: "magnifyingglass"),
+            ]),
+            submenu("View", [
+                item("Show Conversations", #selector(showConversations), "0", own: true),
+                item("Toggle Sidebar", #selector(toggleSidebar), "b", own: true, symbol: "sidebar.left"),
+                alternate(item("Toggle Sidebar", #selector(toggleSidebar), "s", [.command, .control], own: true)),
+                .separator(),
+                item("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control]),
+            ]),
+            window,
+            help,
+        ].forEach(main.addItem)
+        application.servicesMenu = services
+        application.windowsMenu = window.submenu
+        application.helpMenu = help.submenu
+        application.mainMenu = main
     }
 }

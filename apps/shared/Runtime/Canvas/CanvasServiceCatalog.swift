@@ -26,7 +26,7 @@ nonisolated enum CanvasServiceCatalog {
         }
         let violations = JSONSchemaValidator.validate(arguments, against: schema, definitions: [:])
         guard violations.isEmpty else {
-            throw RuntimeError.bridge("\(function): \(Service.InvokeError.describe(violations))\n\nFull help:\n\(help[function]?.stringValue ?? "")")
+            throw RuntimeError.bridge("\(function): \(Service.InvokeError.describe(violations)) Use \(function).help() for its input schema.")
         }
     }
 
@@ -48,7 +48,7 @@ extension ServiceOperations {
         let purpose = fields["purpose"]!.stringValue!
         switch function {
         case "ox.service.list":
-            return try await listServices(kind: fields["kind"]?.stringValue, purpose: purpose)
+            return try await listServices(kind: fields["kind"]?.stringValue, action: fields["action"]?.stringValue, purpose: purpose)
         case "ox.service.find":
             return try await findServices(query: fields["query"]?.stringValue ?? "", purpose: purpose)
         case "ox.service.inspect":

@@ -15,8 +15,10 @@ final class ChatGPTSubscriptionAccount: SubscriptionAccount, @unchecked Sendable
     var accountLabel: String? { store.current()?.email }
 
     func validToken(forceRefresh: Bool = false) async throws -> String {
-        guard let tokens = store.current(), tokens.canInvoke else { throw ChatGPTAuthError(message: "Log in to ChatGPT and allow OpenOx to use your plan.") }
-        guard forceRefresh || tokens.expiresAt <= Date().addingTimeInterval(300) else { return tokens.accessToken }
+        guard let cached = store.current(), cached.canInvoke else { throw ChatGPTAuthError(message: "Log in to ChatGPT and allow OpenOx to use your plan.") }
+        guard forceRefresh || cached.expiresAt <= Date().addingTimeInterval(300) else { return cached.accessToken }
+        guard let tokens = store.reloaded(), tokens.canInvoke else { throw ChatGPTAuthError(message: "Log in to ChatGPT and allow OpenOx to use your plan.") }
+        if tokens.accessToken != cached.accessToken, tokens.expiresAt > Date().addingTimeInterval(300) { return tokens.accessToken }
         guard !tokens.refreshToken.isEmpty else { throw ChatGPTAuthError(message: "ChatGPT session expired. Log in again.", sessionExpired: true) }
         let refresh = store.refreshTask(source: tokens.refreshToken) { try await ChatGPTOAuth.refresh(tokens) }
         Log.network.info("ChatGPTAccount.refresh started force=\(forceRefresh)")
@@ -34,7 +36,7 @@ final class ChatGPTSubscriptionAccount: SubscriptionAccount, @unchecked Sendable
             throw CancellationError()
         } catch {
             if let authError = error as? ChatGPTAuthError, authError.sessionExpired {
-                store.persist(Self.signedOut(tokens), expectedGeneration: refresh.generation)
+                store.expire(Self.signedOut(tokens), from: refresh)
             } else {
                 store.clear(refresh)
             }

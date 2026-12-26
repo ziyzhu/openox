@@ -21,6 +21,7 @@ const object = <P extends Record<string, TSchema>>(name: string, properties: P, 
   Type.Object(properties, { $id: name, additionalProperties: true, ...options });
 const json = () => Type.Unknown();
 const conversationId = () => S({ minLength: 1, maxLength: 200 });
+const profileEndpoint = () => optional(S({ pattern: "^wss?://[^\\s]+$", maxLength: 2048, description: "Where the calling Profile accepts connections; the ox CLI in this conversation targets it by default." }));
 
 export const AgentSchemas = {
   AgentEmptyRequest: object("AgentEmptyRequest", {}, { additionalProperties: false }),
@@ -53,12 +54,13 @@ export const AgentSchemas = {
   AgentConversationsResult: object("AgentConversationsResult", { conversations: A(R("AgentConversationRow")) }),
   AgentNewRequest: object("AgentNewRequest", {
     cwd: nullable(S({ minLength: 1, maxLength: 4096, description: "Any folder on the agent's machine; relative paths and ~ resolve against the agent's cwd." })), model: nullable(R("AgentModelRef")), thinkingLevel: nullable(S()), context: R("AgentContext"), tools: A(R("AgentTool")),
+    profileEndpoint: profileEndpoint(),
   }),
   AgentNewResult: object("AgentNewResult", {
     id: conversationId(), model: nullable(R("AgentModelRef")), cwd: optional(S({ description: "The conversation's working folder on the agent's machine." })),
   }),
   AgentOpenRequest: object("AgentOpenRequest", {
-    id: conversationId(), context: R("AgentContext"), tools: A(R("AgentTool")),
+    id: conversationId(), context: R("AgentContext"), tools: A(R("AgentTool")), profileEndpoint: profileEndpoint(),
     since: optional(I({ minimum: 0, description: "Replay buffered conversations.event notifications with seq greater than this before live events." })),
     runningToolCalls: optional(A(S(), { description: "tools.call request ids this client is still running for the conversation; the agent fails its other outstanding calls as lost." })),
     omitMessages: optional(B({ description: "Leave messages empty; for a client that already holds the transcript." })),
@@ -66,7 +68,7 @@ export const AgentSchemas = {
     pendingMessageId: optional(S({ minLength: 1, maxLength: 200, description: "messageId of a conversations.send this client has not seen answered; the result reports whether it arrived." })),
   }),
   AgentOpenResult: object("AgentOpenResult", {
-    messages: A(json(), { description: "pi-ai messages as returned by pi's get_messages; empty when since was given and replay is complete." }),
+    messages: A(json(), { description: "pi-ai messages from the latest user message on, with images as [image] text and without tool details; empty while running, or when since was given and replay is complete." }),
     state: Type.Union([Type.Literal("idle"), Type.Literal("running")]), model: nullable(R("AgentModelRef")),
     thinkingLevel: nullable(S()), title: nullable(S()), seq: I({ minimum: 0, description: "Latest event seq for this conversation." }),
     replay: optional(Type.Union([Type.Literal("complete"), Type.Literal("gap")], { description: "Whether every event after since was still buffered." })),

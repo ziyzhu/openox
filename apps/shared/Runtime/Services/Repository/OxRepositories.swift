@@ -240,7 +240,7 @@ nonisolated enum OxRepositories {
             ctx.setObject(conflictsBlock as AnyObject, forKeyedSubscript: "__nativeRepositoryConflicts" as NSString)
 
             let resolveBlock: @convention(block) (String, String, JSValue) -> JSValue = { service, repository, purposeValue in
-                env.call(suspendingTimeout: true) {
+                env.call {
                     try await $0.resolveRepositoryConflict(service: service, repository: repository, purpose: purposeValue.toString()!)
                 }
             }
@@ -249,18 +249,18 @@ nonisolated enum OxRepositories {
             let connectRepositoryBlock: @convention(block) (String, JSValue, JSValue, JSValue) -> JSValue = { origin, commitValue, tokenValue, purposeValue in
                 let commit = commitValue.isString ? commitValue.toString() : nil
                 let token = tokenValue.isString ? tokenValue.toString() : nil
-                return env.call(suspendingTimeout: true) { try await $0.connectRepository(origin: origin, commit: commit, token: token, purpose: purposeValue.toString()!) }
+                return env.call { try await $0.connectRepository(origin: origin, commit: commit, token: token, purpose: purposeValue.toString()!) }
             }
             ctx.setObject(connectRepositoryBlock as AnyObject, forKeyedSubscript: "__nativeRepositoryConnect" as NSString)
 
             let syncRepositoryBlock: @convention(block) (String, JSValue) -> JSValue = { repository, purposeValue in
-                env.call(suspendingTimeout: true) { try await $0.syncRepository(repository: repository, purpose: purposeValue.toString()!) }
+                env.call { try await $0.syncRepository(repository: repository, purpose: purposeValue.toString()!) }
             }
             ctx.setObject(syncRepositoryBlock as AnyObject, forKeyedSubscript: "__nativeRepositorySync" as NSString)
 
             let enableRepositoryBlock: @convention(block) (String, JSValue, Bool, String) -> JSValue = { repository, serviceValue, enabled, purpose in
                 let service = serviceValue.isString ? serviceValue.toString() : nil
-                return env.call(suspendingTimeout: true) {
+                return env.call {
                     if let service {
                         return try await $0.enableService(service, repository: repository, enabled: enabled, purpose: purpose)
                     }
@@ -270,14 +270,14 @@ nonisolated enum OxRepositories {
             ctx.setObject(enableRepositoryBlock as AnyObject, forKeyedSubscript: "__nativeRepositoryEnable" as NSString)
 
             let disconnectRepositoryBlock: @convention(block) (String, JSValue) -> JSValue = { repository, purposeValue in
-                env.call(suspendingTimeout: true) { try await $0.disconnectRepository(repository: repository, purpose: purposeValue.toString()!) }
+                env.call { try await $0.disconnectRepository(repository: repository, purpose: purposeValue.toString()!) }
             }
             ctx.setObject(disconnectRepositoryBlock as AnyObject, forKeyedSubscript: "__nativeRepositoryDisconnect" as NSString)
 
             let exportRepositoryBlock: @convention(block) (String, JSValue, JSValue, JSValue) -> JSValue = { name, servicesValue, skillsValue, purposeValue in
                 let services = jsValueToJSON(servicesValue)?.arrayValue?.compactMap(\.stringValue) ?? []
                 let skills = jsValueToJSON(skillsValue)?.arrayValue?.compactMap(\.stringValue) ?? []
-                return env.call(suspendingTimeout: true) {
+                return env.call {
                     try await $0.exportRepository(name: name, services: services, skills: skills, purpose: purposeValue.toString()!)
                 }
             }

@@ -552,11 +552,17 @@ final class ServiceOperations {
         }
     }
 
-    func listServices(kind: String?, purpose: String) async throws -> JSONValue? {
+    func listServices(kind: String?, action: String?, purpose: String) async throws -> JSONValue? {
         if let kind, !["web", "api", "ios", "mcp"].contains(kind) {
             throw RuntimeError.bridge("ox.service.list: kind must be 'web', 'api', 'ios', or 'mcp'")
         }
-        let args: JSONValue = .object(kind.map { ["kind": .string($0)] } ?? [:])
+        if let action, action != "search" {
+            throw RuntimeError.bridge("ox.service.list: action must be 'search'")
+        }
+        var fields: [String: JSONValue] = [:]
+        fields["kind"] = kind.map(JSONValue.string)
+        fields["action"] = action.map(JSONValue.string)
+        let args: JSONValue = .object(fields)
         return try await tracked(Actions.serviceList, args, purpose: purpose) {
             guard serviceManager.monoRepositoryState == .ready else {
                 throw RuntimeError.bridge("ox.service.list: Ox Server is still loading services. Try again later.")
@@ -579,8 +585,13 @@ final class ServiceOperations {
             }
             let snapshots = entries
                 .filter { kind == nil || $0.objectValue?["kind"]?.stringValue == kind }
+                .filter { entry in
+                    guard let action else { return true }
+                    guard let domain = entry.objectValue?["domain"]?.stringValue, let service = services[domain] else { return false }
+                    return service.definition.standardServiceActions.contains { $0.id == action }
+                }
                 .sorted { ($0.objectValue?["domain"]?.stringValue ?? "") < ($1.objectValue?["domain"]?.stringValue ?? "") }
-            Log.session.info("bridge.service.list kind=\(kind ?? "all") count=\(snapshots.count) invalid=\(snapshots.filter { $0.objectValue?["validationError"] != nil }.count)")
+            Log.session.info("bridge.service.list kind=\(kind ?? "all") action=\(action ?? "any") count=\(snapshots.count) invalid=\(snapshots.filter { $0.objectValue?["validationError"] != nil }.count)")
             return .array(snapshots)
         }
     }
@@ -613,17 +624,25 @@ final class ServiceOperations {
         return try Self.encodeToJSON(results)
     }
 
-    func showBrowserPage(pageID: String, purpose: String) async throws -> JSONValue {
-        let (result, login) = try await presentBrowserPage(pageID: pageID, purpose: purpose)
-        if let login, login.values["password"] != nil, result.objectValue?["status"]?.stringValue == "completed" {
-            _ = await offerToRemember(login)
+    func showBrowserPage(pageID: String, signIn domain: String?, purpose: String) async throws -> JSONValue {
+        let signIn: Service? = if let domain { try await signInService(domain) } else { nil }
+        let (result, login) = try await presentBrowserPage(pageID: pageID, signIn: signIn, purpose: purpose)
+        guard let login, login.values["password"] != nil, result.objectValue?["status"]?.stringValue == "completed" else { return result }
+        if let signIn {
+            let page = try await native.livePage(pageID)
+            try await settle(page)
+            guard try await currentSessions(service: signIn, page: page, purpose: purpose)?.isEmpty == false else {
+                Log.service.info("Service.login remember skipped domain=\(signIn.domain) reason=unverified")
+                return result
+            }
         }
+        _ = await offerToRemember(login)
         return result
     }
 
-    func presentBrowserPage(pageID: String, purpose: String) async throws -> (JSONValue, LoginCapture.Captured?) {
+    func presentBrowserPage(pageID: String, signIn: Service?, purpose: String) async throws -> (JSONValue, LoginCapture.Captured?) {
         let page = try await native.livePage(pageID)
-        let service = page.lastInvocation.flatMap { serviceManager.service(domain: $0.domain) } ?? serviceManager.browserService
+        let service = signIn ?? page.lastInvocation.flatMap { serviceManager.service(domain: $0.domain) } ?? serviceManager.browserService
         guard page.secretAttempt?.holdsValues != true,
               let action = await service.inspectionAction() else { throw Service.EvalError.notReady }
         let browser = try await native.browserSession(arguments: ["pageId": .string(pageID)])
@@ -642,7 +661,8 @@ final class ServiceOperations {
             throw error
         }
         let owner = serviceManager.services.first { $0.servicePages.contains { $0 === page } } ?? serviceManager.browserService
-        let isLogin = page.lastInvocation?.actionID == WebSessionContract.loginAction && WebSessionContract.isEnabled(service.definition)
+        let isLogin = signIn != nil
+            || page.lastInvocation?.actionID == WebSessionContract.loginAction && WebSessionContract.isEnabled(service.definition)
         defer { lease.release() }
         let handoff = ServiceHandoffSession(
             service: owner,
@@ -772,6 +792,10 @@ final class ServiceOperations {
         var fields = try Self.serviceSnapshotFields(service, attached: attachedDomains().contains(service.domain))
         if service.definition.mcpEndpoint != nil {
             fields["faviconUrl"] = service.definition.faviconURL.map { .string($0.absoluteString) } ?? .null
+        }
+        if service.isWebService, let login = service.definition.action(WebSessionContract.loginAction, includingStandard: true),
+           let url = login.baseURL ?? service.definition.baseURL {
+            fields["signInUrl"] = .string(url.absoluteString)
         }
         return .object(fields)
     }

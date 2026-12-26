@@ -24,12 +24,13 @@ targets:
         basedOnDependencyAnalysis: false
     sources:
       - path: Client
+      - path: Platform
+      - path: ../shared/Client
       - path: Runtime
       - path: Resources
       - path: Diagnostics
       - path: ../shared/Runtime
-      - path: ../shared/Platform/Models
-      - path: ../shared/Platform/Markdown
+      - path: ../shared/Platform
       - path: ../shared/Diagnostics
       - path: ../shared/Resources/OxServices.bundle
         type: file
@@ -40,6 +41,10 @@ targets:
       - path: ../shared/Resources/PublicSuffixList.bundle
         type: file
         buildPhase: resources
+      - path: ../shared/Resources/Pele.bundle
+        type: file
+        buildPhase: resources
+      - path: ../shared/Resources/SharedAssets.xcassets
       - path: ../shared/Resources/Localizations
       - path: ../shared/Resources/ModelServiceActions.json
     info:

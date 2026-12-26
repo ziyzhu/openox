@@ -95,7 +95,7 @@ nonisolated enum OxSearch {
             let search: @convention(block) (JSValue) -> JSValue = { value in
                 let arguments = jsValueToJSON(value) ?? .object([:])
                 let purpose = arguments.objectValue?["purpose"]?.stringValue ?? ""
-                return environment.call(suspendingTimeout: true) {
+                return environment.call {
                     try await $0.searchWeb(arguments: arguments, purpose: purpose)
                 }
             }

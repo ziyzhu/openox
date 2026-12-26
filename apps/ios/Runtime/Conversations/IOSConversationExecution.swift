@@ -23,8 +23,6 @@ struct IOSConversationExecution: ConversationExecution {
 
 @MainActor
 struct IOSConversationFeedback: ConversationFeedback {
-    static let inAppNotification = Notification.Name("Conversation.inAppNotification")
-
     var isBackground: Bool { UIApplication.shared.applicationState == .background }
 
     func notifyAttention(conversationID: UUID, identifier: String, title: String, body: String, isCurrent: @escaping @MainActor () -> Bool) async throws -> Bool {
@@ -41,7 +39,7 @@ struct IOSConversationFeedback: ConversationFeedback {
 
     func showInApp(conversationID: UUID, title: String, body: String) {
         NotificationCenter.default.post(
-            name: Self.inAppNotification,
+            name: .conversationInAppNotification,
             object: conversationID,
             userInfo: ["title": title, "body": body]
         )

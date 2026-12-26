@@ -51,7 +51,7 @@ nonisolated enum OxSecret {
         installNatives: { context, environment in
             let operation: @convention(block) (String, JSValue, String) -> JSValue = { name, arguments, purpose in
                 let value = jsValueToJSON(arguments) ?? .object([:])
-                return environment.call(suspendingTimeout: name != "list") {
+                return environment.call {
                     try await $0.secretOperation(name: name, arguments: value, purpose: purpose)
                 }
             }

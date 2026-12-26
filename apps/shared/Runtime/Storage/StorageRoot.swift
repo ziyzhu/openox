@@ -44,6 +44,7 @@ final class StorageRoot {
     var beforeProfileChange: (@MainActor () async throws -> Void)?
     var profileDidChange: (@MainActor () async throws -> Void)?
     var profileDeleted: (@MainActor (UUID) async -> Void)?
+    var profileExported: (@MainActor (UUID) throws -> Void)?
 
     private static let defaultName = "Default"
 
@@ -243,6 +244,14 @@ final class StorageRoot {
             return migrated
         } catch {
             Log.app.error("StorageRoot.open name=\(url.lastPathComponent) failed", error: error)
+            throw error
+        }
+    }
+
+    func syncSecrets(of profile: Profile) throws {
+        do { try profileExported?(profile.id) }
+        catch {
+            Log.app.error("StorageRoot.export secretsNotSynced profile=\(profile.id)", error: error)
             throw error
         }
     }

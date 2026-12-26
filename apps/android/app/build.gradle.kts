@@ -276,7 +276,7 @@ abstract class PeleBundleTask : DefaultTask() {
 }
 
 val peleBundle = tasks.register<PeleBundleTask>("peleBundle") {
-    script.set(rootProject.layout.projectDirectory.file("../ios/Resources/Pele.bundle/pele.js"))
+    script.set(rootProject.layout.projectDirectory.file("../shared/Resources/Pele.bundle/pele.js"))
 }
 
 androidComponents {

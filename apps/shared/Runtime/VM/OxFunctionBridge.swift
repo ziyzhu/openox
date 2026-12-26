@@ -24,7 +24,7 @@ public protocol OxFunctionBridge: AnyObject {
     func attachService(domain: String, purpose: String) async throws -> JSONValue?
     func detachService(domain: String, purpose: String) async throws -> JSONValue?
     func listAttachedServices(purpose: String) async throws -> JSONValue?
-    func listServices(kind: String?, purpose: String) async throws -> JSONValue?
+    func listServices(kind: String?, action: String?, purpose: String) async throws -> JSONValue?
     func inspectService(domain: String, cursor: String?, purpose: String) async throws -> JSONValue?
     func validateService(domain: String, purpose: String) async throws -> JSONValue?
     func createService(kind: String, domain: String, name: String, endpoint: String?, transport: String?, faviconURL: JSONValue?, purpose: String) async throws -> JSONValue?

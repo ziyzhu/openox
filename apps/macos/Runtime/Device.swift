@@ -1,6 +1,7 @@
 import Foundation
 
 nonisolated enum Device {
+    static let syncsKeychain = false
     static let hostKind = "macos"
     static let hostMode = "desktop"
     static let id = ProcessInfo.processInfo.hostName

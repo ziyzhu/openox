@@ -24,7 +24,13 @@ struct MacConversationFeedback: ConversationFeedback {
 
     func dismissAttention(identifier: String) {}
 
-    func showInApp(conversationID: UUID, title: String, body: String) {}
+    func showInApp(conversationID: UUID, title: String, body: String) {
+        NotificationCenter.default.post(
+            name: .conversationInAppNotification,
+            object: conversationID,
+            userInfo: ["title": title, "body": body]
+        )
+    }
 
     func notifyCompletion(id: UUID, title: String, body: String) {
         Log.session.info("Conversation.notify skipped id=\(id) reason=headless")

@@ -84,7 +84,7 @@ extension Conversation {
 
     private func appFileText(path: String, action: String? = nil) async throws -> String {
         let purpose = "Read app configuration"
-        if let action {
+        if let action = action.map(Actions.enforced(for:)) {
             let query = try AppActionPolicyQuery(options: .object(["action": .string(action)]))
             try await requireApproval(action: Actions.appActionPolicies, purpose: purpose)
             return try Self.appConfigurationText(query.read(serviceManager.actionPolicies, actionDefaultPolicy: serviceManager.defaultPolicy(for: action)))

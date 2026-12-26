@@ -49,7 +49,7 @@ nonisolated enum OxActions {
                 let purpose = purposeValue.toString()!
                 let session = sessionValue.isNull || sessionValue.isUndefined ? nil : jsValueToJSON(sessionValue)
                 let frameID = frameValue.isNull || frameValue.isUndefined ? nil : frameValue.toString()
-                return env.call(suspendingTimeout: true) { try await $0.invokeAction(name: name, args: args, session: session, pageURL: nil, frameID: frameID, purpose: purpose) }
+                return env.call { try await $0.invokeAction(name: name, args: args, session: session, pageURL: nil, frameID: frameID, purpose: purpose) }
             }
             ctx.setObject(invokeBlock as AnyObject, forKeyedSubscript: "__nativeAction" as NSString)
         },

@@ -8,7 +8,7 @@ import { OxProviders } from "../ModelProviders/OxProviders";
 type Schema = Record<string, unknown>;
 type SearchDocument = { name: string; description: string; text: string; namespaceText: string };
 
-const namespaceDescriptions: [string, string][] = ["conversation", "provider", "repository", "secret", "service", "user", "web", "fs", "output", "skill", "schedule", "vision"]
+const namespaceDescriptions: [string, string][] = ["conversation", "provider", "repository", "secret", "service", "user", "web", "fs", "skill", "schedule", "vision"]
   .map(namespace => [namespace, guidanceText("namespace." + namespace)]);
 
 const suspendingTimeout = new Set([
