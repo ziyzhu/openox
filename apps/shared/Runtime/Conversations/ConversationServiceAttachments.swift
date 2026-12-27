@@ -60,10 +60,8 @@ final class ConversationServiceAttachments {
             candidate = try await serviceManager.serviceForAttachment(domain: candidate.domain)
         }
         let service = try await serviceManager.selectServiceForAttachment(candidate)
-        if let index = services.firstIndex(where: { $0.domain == service.domain }) {
-            var updated = services
-            updated[index] = service
-            replace(updated)
+        if services.contains(where: { $0.domain == service.domain }) {
+            replace(services)
         }
         loadedDomains.insert(service.domain)
         if conversation.isSelected {
@@ -184,9 +182,9 @@ final class ConversationServiceAttachments {
         return normalized
     }
 
-    private func replace(_ replacement: [Service]) {
+    private func replace(_ supplied: [Service]) {
+        let replacement = supplied.compactMap { serviceManager.service(domain: $0.domain) }
         assert(Set(replacement.map(\.domain)).count == replacement.count)
-        assert(replacement.allSatisfy { serviceManager.service(domain: $0.domain) === $0 })
         loadedDomains.formUnion(replacement.map(\.domain))
         let unchanged = replacement.count == services.count
             && zip(replacement, services).allSatisfy { pair in pair.0 === pair.1 }
