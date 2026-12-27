@@ -45,6 +45,7 @@ export class AgentClient {
   }
 
   request<T = Record<string, unknown>>(method: string, params: Record<string, unknown> = {}, timeoutMs = 30000): Promise<T> {
+    if (this.socket.readyState !== WebSocket.OPEN) return Promise.reject(new Error("Agent connection closed before request"));
     const id = `client-${++this.sequence}`;
     return new Promise<T>((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -66,7 +67,12 @@ export class AgentClient {
   close(): void { this.socket.close(); }
 
   private receive(raw: string): void {
-    const message = JSON.parse(raw) as Record<string, unknown>;
+    let message: Record<string, unknown>;
+    try {
+      const value: unknown = JSON.parse(raw);
+      if (!value || typeof value !== "object" || Array.isArray(value)) return;
+      message = value as Record<string, unknown>;
+    } catch { return; }
     if (typeof message.method === "string" && message.id !== undefined) void this.answer(message.id, message.method, message.params as Record<string, unknown>);
     else if (typeof message.method === "string") this.onNotification(message.method, message.params as Record<string, unknown>);
     else {
