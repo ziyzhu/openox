@@ -6,6 +6,9 @@ nonisolated enum SimEnv {
     static let debugEndpoint = endpoint("OX_DEBUG_ENDPOINT")
     static let iCloudDisabled = argument("--disable-icloud")
     static let mockLLMDisabled = argument("--disable-mock-llm")
+    #if DEBUG
+    static let browserSitesAllowed = argument("--allow-browser-sites")
+    #endif
     static let backgroundLeaseSimulated = argument("--simulate-background-lease")
     static let backgroundLeaseExpiry = (Int(ProcessInfo.processInfo.environment["OX_BACKGROUND_LEASE_EXPIRY_SECONDS"] ?? "")).map { Duration.seconds($0) }
     static let cloudOnlyFiles = values("OX_CLOUD_ONLY_ARTIFACTS")

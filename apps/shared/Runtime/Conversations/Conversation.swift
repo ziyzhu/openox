@@ -603,7 +603,7 @@ final class Conversation: Identifiable {
                 return answer == Self.abortedAnswer ? nil : answer
             },
             authorizeBrowserSite: { [unowned self] site, purpose in
-                try await requireApproval(action: Actions.browserSite(site), defaultPolicy: .ask, purpose: purpose)
+                try await requireApproval(action: Actions.browserSite(site), defaultPolicy: Actions.browserSiteDefaultPolicy, purpose: purpose)
             },
             userHost: userBrowseHost
         )

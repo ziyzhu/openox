@@ -132,6 +132,14 @@ nonisolated enum Actions {
 
     static func browserSite(_ site: String) -> String { "\(BrowserFunctionCatalog.publicNamespace):\(site)" }
 
+    static var browserSiteDefaultPolicy: ActionPolicy {
+        #if DEBUG && targetEnvironment(simulator)
+        SimEnv.browserSitesAllowed ? .allow : .ask
+        #else
+        .ask
+        #endif
+    }
+
     static func browserSite(of action: String) -> String? {
         let prefix = browserSite("")
         return action.hasPrefix(prefix) ? String(action.dropFirst(prefix.count)) : nil
