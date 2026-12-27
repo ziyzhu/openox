@@ -18,7 +18,6 @@ struct SettingsSelectionPickerView<Value: Hashable>: View {
     @Binding var selection: Value
     var onSelect: ((Value) -> Void)? = nil
     var searchAccessibilityIdentifier: String? = nil
-    @Environment(\.dismiss) private var dismiss
     @State private var query = ""
 
     var body: some View {
@@ -62,19 +61,17 @@ struct SettingsSelectionPickerView<Value: Hashable>: View {
         .settingsSurface()
     }
 
-    private func select(_ value: Value) {
-        if let onSelect {
-            onSelect(value)
-        } else {
-            selection = value
-            dismiss()
-        }
-    }
-
     @ViewBuilder
     private func optionRow(_ option: SettingsSelectionOption<Value>) -> some View {
         if option.children.isEmpty {
-            Button { select(option.value) } label: {
+            SettingsSelectionButton {
+                if let onSelect {
+                    onSelect(option.value)
+                    return false
+                }
+                selection = option.value
+                return true
+            } label: {
                 optionLabel(option)
             }
             .buttonStyle(.plain)
@@ -86,7 +83,7 @@ struct SettingsSelectionPickerView<Value: Hashable>: View {
                     title: LocalizedStringKey(option.title),
                     options: option.children,
                     selection: $selection,
-                    onSelect: select
+                    onSelect: onSelect
                 )
             } label: {
                 optionLabel(option)
@@ -132,5 +129,15 @@ struct SettingsSelectionPickerView<Value: Hashable>: View {
         .padding(.vertical, SettingsLayout.rowVerticalInset)
         .frame(minHeight: 44)
         .contentShape(Rectangle())
+    }
+}
+
+private struct SettingsSelectionButton<Label: View>: View {
+    let select: () -> Bool
+    @ViewBuilder let label: () -> Label
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        Button { if select() { dismiss() } } label: { label() }
     }
 }
