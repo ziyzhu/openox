@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { basename, resolve } from "node:path";
 import { promisify } from "node:util";
 import { expandHome } from "./agent-sessions.ts";
@@ -93,13 +94,23 @@ function changeLetter(xy: string): string {
 
 function parseNumstat(output: string | undefined): Map<string, { added: number | null; deleted: number | null }> {
   const counts = new Map<string, { added: number | null; deleted: number | null }>();
-  for (const line of output?.split("\n") ?? []) {
+  for (const line of output?.split("\0") ?? []) {
     const [added, deleted, ...path] = line.split("\t");
     if (!path.length) continue;
-    const name = path.join("\t").replace(/^.*=> /, "").replace(/[{}]/g, "");
+    const name = path.join("\t");
     counts.set(name, { added: added === "-" ? null : Number(added), deleted: deleted === "-" ? null : Number(deleted) });
   }
   return counts;
+}
+
+async function diffFromHead(root: string, args: string[]) {
+  const current = await git(root, ["diff", "HEAD", ...args]);
+  if (current !== undefined) return current;
+  if ((await git(root, ["rev-parse", "--verify", "-q", "HEAD"]))?.trim()) return undefined;
+  const objectFormat = (await git(root, ["rev-parse", "--show-object-format"]))?.trim();
+  if (objectFormat !== "sha1" && objectFormat !== "sha256") return undefined;
+  const emptyTree = createHash(objectFormat).update("tree 0\0").digest("hex");
+  return git(root, ["diff", emptyTree, ...args]);
 }
 
 export async function repositoryStatus(root: string): Promise<GitStatus | undefined> {
@@ -108,7 +119,7 @@ export async function repositoryStatus(root: string): Promise<GitStatus | undefi
   const parsed = parseStatus(status);
   const [log, numstat, branchList] = await Promise.all([
     parsed.upstream ? git(root, ["log", `--max-count=${COMMIT_LIMIT}`, "--format=%h%x09%aI%x09%s", "@{upstream}..HEAD"]) : Promise.resolve(""),
-    parsed.entries.length ? git(root, ["diff", "HEAD", "--numstat", "--no-renames"]) : Promise.resolve(""),
+    parsed.entries.length ? diffFromHead(root, ["--numstat", "--no-renames", "-z"]) : Promise.resolve(""),
     git(root, ["for-each-ref", `--count=${BRANCH_LIMIT}`, "--sort=-committerdate", "--format=%(refname:short)", "refs/heads"]),
   ]);
   const counts = parseNumstat(numstat);
@@ -155,8 +166,8 @@ export async function commitFiles(root: string, sha: string): Promise<GitCommitF
 }
 
 export async function repositoryDiff(root: string, path: string, untracked: boolean): Promise<GitDiff | undefined> {
-  const args = untracked ? ["diff", "--no-index", "--no-color", "--", "/dev/null", path] : ["diff", "HEAD", "--no-color", "--no-renames", "--", path];
-  return limitDiff(await git(root, args));
+  return limitDiff(untracked ? await git(root, ["diff", "--no-index", "--no-color", "--", "/dev/null", path])
+    : await diffFromHead(root, ["--no-color", "--no-renames", "--", path]));
 }
 
 export async function commitDiff(root: string, sha: string, path: string): Promise<GitDiff | undefined> {
