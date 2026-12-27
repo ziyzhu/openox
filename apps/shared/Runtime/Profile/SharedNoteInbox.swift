@@ -52,7 +52,7 @@ nonisolated enum SharedNoteInbox {
     private static func pendingPayloads() throws -> [(directory: URL, file: URL)] {
         let manager = FileManager.default
         let pending = try pendingDirectory()
-        try manager.createDirectory(at: pending, withIntermediateDirectories: true)
+        guard manager.fileExists(atPath: pending.path) else { return [] }
         return try manager.contentsOfDirectory(
             at: pending,
             includingPropertiesForKeys: [.isDirectoryKey],
