@@ -106,7 +106,7 @@ export async function buildWindows() {
     cp(join(root, "../shared/Runtime/Canvas/CanvasSDK.js"), join(output, "canvas-sdk.js")),
     cp(join(root, "../shared/Runtime/Services/Web/ServiceActionRuntime.js"), join(output, "service-runtime.js")),
     cp(join(root, "Runtime/Services/Web/BrowserPageState.page.js"), join(output, "browser-page-state.js")),
-    cp(join(root, "Runtime/Services/Web/BrowserEventLog.page.js"), join(output, "browser-event-log.js")),
+    cp(join(root, "../shared/Runtime/Services/Web/BrowserEventLog.js"), join(output, "browser-event-log.js")),
     cp(join(root, "../shared/Resources/PublicSuffixList.bundle"), join(output, "public-suffix-list"), { recursive: true }),
     cp(require.resolve("quickjs-wasi/quickjs.wasm"), join(output, "quickjs.wasm")),
     cp(join(root, "../shared/Resources/OxServices.bundle"), join(output, "catalog"), { recursive: true }),
