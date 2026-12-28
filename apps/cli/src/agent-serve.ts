@@ -74,6 +74,7 @@ type Conversation = {
   steers: SteerQueue;
   events: EventLog;
   deliveries: Map<string, Promise<{ disposition: string }>>;
+  stops: Map<string, Promise<Record<string, never>>>;
   runPrompt?: { messageId?: string; digest: string; at: number };
   reply: string;
   layout?: AgentContextLayout;
@@ -113,6 +114,7 @@ const IDLE_CLOSE_MS = 10 * 60 * 1000;
 const SOCKET_IDLE_SECONDS = 30;
 const SOCKET_BUFFER_BYTES = 64 * 1024 * 1024;
 const REMEMBERED_DELIVERIES = 32;
+const REMEMBERED_STOPS = 32;
 const STARTUP_TIMEOUT_MS = 120 * 1000;
 const ABORT_TIMEOUT_MS = 5 * 1000;
 const MODELS_CACHE_MS = 60 * 1000;
@@ -160,7 +162,7 @@ export class AgentServer {
     "conversations.close": (params: { id: string }, socket) => this.close(params.id, socket),
     "conversations.send": (params: SendParams) => this.send(params),
     "conversations.unsteer": (params: { id: string; steerIds: string[] }) => this.known(params.id).steers.withdraw(() => this.runningPi(params.id), params.steerIds),
-    "conversations.stop": (params: { id: string }) => this.abort(params.id),
+    "conversations.stop": (params: { id: string; stopId?: string }) => this.stopRun(params.id, params.stopId),
     "conversations.respond": (params: AgentRespondRequest) => this.respond(params),
     "conversations.setModel": (params: { id: string; provider: string; model: string }) =>
       this.command(params.id, "set_model", { provider: params.provider, modelId: params.model }),
@@ -595,14 +597,32 @@ export class AgentServer {
     return { path };
   }
 
-  private async abort(id: string) {
-    const process = this.conversations.get(id)?.process;
-    if (process?.kind !== "live") return {};
+  private stopRun(id: string, stopId?: string): Promise<Record<string, never>> {
+    const conversation = this.conversations.get(id);
+    if (!conversation) return Promise.resolve({});
+    if (stopId === undefined) return this.abort(conversation);
+    const stopped = conversation.stops.get(stopId);
+    if (stopped) {
+      agentLog("conversation.stop_repeated", { conversation: id });
+      return stopped;
+    }
+    const stop = this.abort(conversation);
+    conversation.stops.set(stopId, stop);
+    for (const oldest of conversation.stops.keys()) {
+      if (conversation.stops.size <= REMEMBERED_STOPS) break;
+      conversation.stops.delete(oldest);
+    }
+    return stop;
+  }
+
+  private async abort(conversation: Conversation): Promise<Record<string, never>> {
+    const process = conversation.process;
+    if (process.kind !== "live") return {};
     const started = performance.now();
     try {
       await withTimeout(process.pi.command("abort"), ABORT_TIMEOUT_MS, "pi did not stop in time");
     } catch (error) {
-      agentLog("pi.abort_failed", { conversation: id, pid: process.pi.pid, durationMs: Math.round(performance.now() - started), error: (error as Error).message });
+      agentLog("pi.abort_failed", { conversation: conversation.id, pid: process.pi.pid, durationMs: Math.round(performance.now() - started), error: (error as Error).message });
       void process.pi.shutdown();
     }
     return {};
@@ -664,7 +684,7 @@ export class AgentServer {
       id, cwd, origin, context, tools, title, subscribers: new Set(), process: { kind: "stopped" }, prompts: new Map(), activeTools: new Set(), steering: 0,
       gitCommands: new Map(), repositories: new Map(), gitRefresh: Promise.resolve(),
       steers: new SteerQueue(id),
-      events: new EventLog(this.options.eventLimits ?? DEFAULT_EVENT_LIMITS), deliveries: new Map(), reply: "",
+      events: new EventLog(this.options.eventLimits ?? DEFAULT_EVENT_LIMITS), deliveries: new Map(), stops: new Map(), reply: "",
     };
     this.conversations.set(id, conversation);
     return conversation;

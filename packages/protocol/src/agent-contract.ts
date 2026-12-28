@@ -70,6 +70,10 @@ export const AgentSchemas = {
     delivered: optional(B({ description: "Whether the send named by pendingMessageId reached this agent; absent when none was named." })),
   }),
   AgentConversationRequest: object("AgentConversationRequest", { id: conversationId() }),
+  AgentStopRequest: object("AgentStopRequest", {
+    id: conversationId(),
+    stopId: optional(S({ minLength: 1, maxLength: 200, description: "Client id for this stop; sending the same id again returns the first stop's result instead of stopping a later run." })),
+  }),
   AgentForkRequest: object("AgentForkRequest", {
     id: conversationId(),
     through: I({ minimum: 0, description: "Timestamp (ms) of the last assistant message to keep; the fork keeps the conversation's current branch up to the next user message." }),
@@ -196,7 +200,7 @@ export const AgentMethods = {
   "conversations.close": method("AgentConversationRequest", "AgentEmptyResult"),
   "conversations.send": method("AgentSendRequest", "AgentSendResult"),
   "conversations.unsteer": method("AgentUnsteerRequest", "AgentUnsteerResult"),
-  "conversations.stop": method("AgentConversationRequest", "AgentEmptyResult"),
+  "conversations.stop": method("AgentStopRequest", "AgentEmptyResult"),
   "conversations.respond": method("AgentRespondRequest", "AgentEmptyResult"),
   "conversations.setModel": method("AgentSetModelRequest", "AgentEmptyResult"),
   "conversations.setThinking": method("AgentSetThinkingRequest", "AgentEmptyResult"),

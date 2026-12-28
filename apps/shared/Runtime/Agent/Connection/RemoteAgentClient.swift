@@ -82,7 +82,7 @@ final class RemoteAgentClient {
     private var toolTasks: [String: [String: Task<JSONValue, Never>]] = [:]
     private var opened: [String: Int] = [:]
     private var applied: [String: RemoteAgentSelection] = [:]
-    private var pendingStops: Set<String> = []
+    private var pendingStops: [String: String] = [:]
     var keepAlive: @MainActor () -> Bool = { false }
     var onConnect: (@MainActor () -> Void)?
     var onDisconnect: (@MainActor (String) -> Void)?
@@ -209,19 +209,28 @@ final class RemoteAgentClient {
     }
 
     func stop(_ conversationID: String) async {
-        pendingStops.insert(conversationID)
+        pendingStops[conversationID] = UUID().uuidString
         await deliverStop(conversationID)
     }
 
     func deliverStop(_ conversationID: String) async {
-        guard pendingStops.contains(conversationID) else { return }
+        guard let stopID = pendingStops[conversationID] else { return }
         do {
-            _ = try await call("conversations.stop", .object(["id": .string(conversationID)]), timeout: .seconds(15))
-            pendingStops.remove(conversationID)
+            _ = try await call("conversations.stop", .object(["id": .string(conversationID), "stopId": .string(stopID)]), timeout: .seconds(15))
+            settleStop(stopID, for: conversationID)
             Log.agent.info("RemoteAgent.stop delivered endpoint=\(endpoint.absoluteString) conversation=\(conversationID)")
+        } catch RemoteAgentError.remote(let message, let code) {
+            settleStop(stopID, for: conversationID)
+            Log.agent.warning("RemoteAgent.stop rejected endpoint=\(endpoint.absoluteString) conversation=\(conversationID) code=\(code ?? 0) reason=\(LogPrivacy.text(message, limit: 200))")
         } catch {
             Log.agent.warning("RemoteAgent.stop pending endpoint=\(endpoint.absoluteString) conversation=\(conversationID)", error: error)
         }
+    }
+
+    func hasPendingStop(_ conversationID: String) -> Bool { pendingStops[conversationID] != nil }
+
+    private func settleStop(_ stopID: String, for conversationID: String) {
+        if pendingStops[conversationID] == stopID { pendingStops[conversationID] = nil }
     }
 
     func isOpen(_ conversationID: String) -> Bool { opened[conversationID] != nil }
@@ -277,7 +286,7 @@ final class RemoteAgentClient {
         waiters.removeAll()
         for resume in waiting.values { resume(()) }
         onConnect?()
-        for conversationID in pendingStops { Task { await deliverStop(conversationID) } }
+        for conversationID in pendingStops.keys { Task { await deliverStop(conversationID) } }
     }
 
     private func heard(_ task: URLSessionWebSocketTask) {

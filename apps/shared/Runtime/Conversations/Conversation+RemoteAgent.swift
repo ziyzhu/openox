@@ -191,7 +191,6 @@ extension Conversation {
                 setRemoteLink(.connecting)
                 let conversationID = try await prepareRemote(binding, session: session)
                 setRemoteLink(nil)
-                await client.deliverStop(conversationID)
                 guard session.phase == .running else { return ConversationRunResult(outcome: .aborted) }
                 session.conversationID = conversationID
             case .attach(_, let seq):
@@ -291,6 +290,10 @@ extension Conversation {
             do {
                 let conversationID = try await openRemote(binding, session: session)
                 try await applyRemoteSelection(client: session.client, conversationID: conversationID)
+                await session.client.deliverStop(conversationID)
+                guard !session.client.hasPendingStop(conversationID), session.client.isOpen(conversationID) else {
+                    throw RemoteAgentError.disconnected("The agent hasn't confirmed the last stop")
+                }
                 session.reachedAgent()
                 return conversationID
             } catch RemoteAgentError.disconnected(let reason) where session.phase == .running {
