@@ -43,6 +43,14 @@ nonisolated enum WebSessionContract {
         return url
     }
 
+    static func mayBeStale(_ discovery: Result<JSONValue, Error>) -> Bool {
+        switch discovery {
+        case .success(let sessions): sessions.arrayValue?.isEmpty == true
+        case .failure(Service.InvokeError.denied), .failure(is CancellationError): false
+        case .failure: true
+        }
+    }
+
     static func validateSessions(_ value: JSONValue, domain: String) throws {
         guard let sessions = value.arrayValue else {
             throw RuntimeError.bridge("listSessions must return an array")
@@ -72,7 +80,13 @@ extension Service {
               action.id != WebSessionContract.loginAction else { return session }
         var selected = session
         if selected == nil {
-            let discovered = try await invokeAction(WebSessionContract.listAction, args: .object([:]), pageURL: pageURL, in: page, scopeID: scopeID, approve: approve).get()
+            let reusesPage = page == nil && pageURL == nil && scopeID == nil && !servicePages.isEmpty
+            var discovery = await invokeAction(WebSessionContract.listAction, args: .object([:]), pageURL: pageURL, in: page, scopeID: scopeID, approve: approve)
+            if action.requireAuth, reusesPage, WebSessionContract.mayBeStale(discovery), await reload() != nil {
+                Log.service.info("Service.session reloaded domain=\(domain) action=\(action.id)")
+                discovery = await invokeAction(WebSessionContract.listAction, args: .object([:]), approve: approve)
+            }
+            let discovered = try discovery.get()
             selected = discovered.arrayValue?.first
             Log.service.info("Service.session default domain=\(domain) action=\(action.id) available=\(discovered.arrayValue?.count ?? 0) selected=\(selected != nil)")
         }
