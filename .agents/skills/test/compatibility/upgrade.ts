@@ -11,10 +11,10 @@ const FILE = "artifacts/agent-image.svg";
 const FILE_TEXT = "Hello, Ox!";
 const RELEASE = /^ios-v(\d+\.\d+\.\d+)$/;
 const IDENTITY = /^ai\.openox\.compat\.r[0-9a-f]{12}$/;
-const usage = `Usage: bun run compat record --tag ios-vX.Y.Z
+const usage = `Usage: bun run compat record (--tag ios-vX.Y.Z | --missing)
        bun run compat verify [--app <Ox.app>] [--keep]
        bun run compat coverage
-record    Build a released tag for macOS, drive it with Mock through that tag's CLI, and add an immutable corpus entry.
+record    Build a released tag for macOS, drive it with Mock through that tag's CLI, and add an immutable corpus entry; --missing does so for every unrecorded release.
 verify    Replay every corpus entry through the current macOS build twice and require complete, unchanged data.
 coverage  Require a corpus entry for every ios-v* release tag.`;
 
@@ -347,12 +347,22 @@ async function recordedTags(): Promise<string[]> {
   return (await readdir(CORPUS).catch(() => [])).filter(name => name.endsWith(".json")).map(name => name.slice(0, -5)).sort((a, b) => Bun.semver.order(version(a), version(b)));
 }
 
-async function coverage(): Promise<void> {
+async function releases(): Promise<{ tags: string[]; missing: string[] }> {
   const recorded = await recordedTags();
   const tags = (await output(["git", "tag", "--list", "ios-v*"])).split("\n").filter(tag => RELEASE.test(tag));
   if (!tags.length) throw new Error("No ios-v* tags are available; fetch tags before checking coverage");
-  const missing = tags.filter(tag => !recorded.includes(tag));
-  if (missing.length) throw new Error(`released but not recorded: ${missing.join(", ")}; run bun run compat record --tag <tag> for each`);
+  return { tags, missing: tags.filter(tag => !recorded.includes(tag)) };
+}
+
+async function recordMissing(): Promise<void> {
+  const { missing } = await releases();
+  console.log(`record missing=${missing.join(",") || "none"}`);
+  for (const tag of missing) await record(tag);
+}
+
+async function coverage(): Promise<void> {
+  const { tags, missing } = await releases();
+  if (missing.length) throw new Error(`released but not recorded: ${missing.join(", ")}; run bun run compat record --missing`);
   console.log(`PASS storage corpus covers ${tags.length} releases`);
 }
 
@@ -378,6 +388,7 @@ const [command, ...rest] = Bun.argv.slice(2);
 const option = (name: string) => { const index = rest.indexOf(name); return index < 0 ? undefined : rest[index + 1]; };
 try {
   if (command === "record" && option("--tag")) await record(option("--tag")!);
+  else if (command === "record" && rest.includes("--missing")) await recordMissing();
   else if (command === "verify") await verify(option("--app"), rest.includes("--keep"));
   else if (command === "coverage") await coverage();
   else { console.log(usage); process.exitCode = command === "-h" || command === "--help" ? 0 : 1; }
