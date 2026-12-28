@@ -69,10 +69,7 @@ struct MarkdownFileView: View {
                         Log.ui.info("MarkdownFileView.dismissTextSelection filename=\(file.fileName)")
                     }
                 case .editing:
-                    TextEditor(text: $draft)
-                        .font(Theme.Fonts.bodyMd)
-                        .foregroundStyle(Theme.Colors.onSurface)
-                        .scrollContentBackground(.hidden)
+                    PlainTextEditor(text: $draft)
                         .frame(maxWidth: Theme.ContainerWidth.readable)
                         .padding(.horizontal, Theme.Spacing.lg)
                         .padding(.vertical, Theme.Spacing.md)
