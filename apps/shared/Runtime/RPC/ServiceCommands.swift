@@ -87,9 +87,7 @@ extension ProfileProtocol {
         }
         Log.agent.debug("ProfileRPC.services.invoke id=\(reply.id) \(domain):\(action)")
         withService(domain: domain, serviceManager: serviceManager, reply: reply) { svc in
-            guard let conversation = conversationManager.current else {
-                return .failure(RuntimeError.bridge("session unavailable"))
-            }
+            let conversation = conversationManager.current ?? conversationManager.vmScratchConversation()
             if command.session != nil || command.pageUrl != nil {
                 guard svc.isWebService else {
                     return .failure(RuntimeError.bridge("Session routing is supported only for web services"))
@@ -124,9 +122,6 @@ extension ProfileProtocol {
                 return await apiService.invoke(service: svc, actionID: action, args: args,
                     approve: approve)
             case .iOS(let iOSService):
-                guard let session = conversationManager.current else {
-                    return .failure(RuntimeError.bridge("session unavailable"))
-                }
                 return await iOSService.invoke(
                     service: svc,
                     actionID: action,
@@ -134,7 +129,7 @@ extension ProfileProtocol {
                     purpose: "Ox Client invocation",
                     approve: approve,
                     nativeInvocation: { serviceID, actionID, args, purpose in
-                        try await session.debugInvokeIOSService(serviceID, actionID: actionID, args: args, purpose: purpose)
+                        try await conversation.debugInvokeIOSService(serviceID, actionID: actionID, args: args, purpose: purpose)
                     }
                 )
             case .mcp(let mcpService):
