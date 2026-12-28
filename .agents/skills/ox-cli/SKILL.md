@@ -13,13 +13,13 @@ description: Use the terminal as an Ox Client. Connect to a Profile open in Ox; 
 | --- | --- | --- |
 | Headless: `--repository <path-or-url> service invoke --headless` | Public web actions, servers, and CI | Web services only; no sign-in, DOM, or storage |
 | iOS simulator Profile | Developing and testing services | Has only the accounts and data set up on that simulator; some hardware is missing |
-| Mac Profile | Anything headless cannot run, with the user's accounts on that Mac | Native services are limited to notifications, calendar, reminders, contacts, and location |
+| Current Mac Profile | Anything headless cannot run, with the user's accounts on this Mac | Native services are limited to notifications, calendar, reminders, contacts, and location |
 | iPhone Profile | The user's accounts on that iPhone, native iOS services, and device-only bugs | Personal data; Ox must stay open |
 | Android Profile (in progress) | Android-specific web service behavior | No API, MCP, or native services yet |
 
 1. Start headless.
-2. If the action needs sign-in, a DOM, storage, or a non-web service, use the user's Mac Profile. If it is signed out, start the service's standard sign-in action from a conversation VM, ask the user to finish on the Mac, then verify the session before continuing.
-3. Use a simulator, iPhone, or Android Profile only when the user asks for it or a skill they invoked requires it. If the Mac is unreachable or cannot run the service, say so and ask; do not switch devices.
+2. If the action needs sign-in, a DOM, storage, or a non-web service, use the Profile on the Mac you are running on: `--profile "ws://$(tailscale ip -4):9876"`. `profile discover` lists other devices but omits this Mac, so never take a Mac from its output. Confirm the device name with `profile describe`. If the service is signed out, start the service's standard sign-in action from a conversation VM, ask the user to finish on the Mac, then verify the session before continuing.
+3. Use a simulator, iPhone, or Android Profile only when the user asks for it or a skill they invoked requires it. If this Mac is unreachable or cannot run the service, say so and ask; do not switch devices, including to another Mac.
 
 A failure for any other reason is not a cause to move from headless to the Mac: diagnose it, and never replay an action that may have changed something. Approval rules apply everywhere. Sign-ins and credentials belong to the Profile's device; do not assume one device has another's. For headless commands, see [live services](references/live-services.md#run-web-services-headless).
 
