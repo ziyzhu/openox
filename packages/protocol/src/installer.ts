@@ -30,8 +30,10 @@ export function inspectInstaller(source: string, service: InstallerTarget): stri
       },
     },
   };
+  const ignore = () => {};
+  const silent = { log: ignore, info: ignore, warn: ignore, error: ignore, debug: ignore };
   try {
-    new Function("window", source)(window);
+    new Function("window", "console", source)(window, silent);
   } catch (error) {
     return [`actions failed to register: ${(error as Error).message}`];
   }

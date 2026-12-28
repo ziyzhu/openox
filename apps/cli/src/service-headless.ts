@@ -2,6 +2,7 @@ import vm from "node:vm";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { join } from "node:path";
 import { readFile } from "node:fs/promises";
+import { parseHTML } from "linkedom";
 import Schema from "typebox/schema";
 import runtimeSource from "../../shared/Runtime/Services/Web/ServiceActionRuntime.js" with { type: "text" };
 import { inspectInstaller } from "@openox/protocol/installer";
@@ -84,6 +85,10 @@ export const log = (event: string, fields: Record<string, string | number | unde
 
 const message = (error: unknown) => String((error as Error)?.message ?? error);
 
+const actionFailure = (action: string, reason: string) => /\b(document|localStorage|sessionStorage|navigator) is not defined/.test(reason)
+  ? `${action} needs a browser page; run it in a Profile instead`
+  : reason;
+
 function schemaErrors(schema: JSONSchema, definitions: ServiceManifest["$defs"], value: unknown): string[] {
   const validator = Schema.Compile({ ...schema, ...(definitions ? { $defs: definitions } : {}) } as never);
   if (validator.Check(value)) return [];
@@ -99,9 +104,15 @@ function frozenLocation(baseUrl: string) {
   });
 }
 
-function guardedFetch(domain: string, userAgent: string, instance: () => Instance): typeof fetch {
+class HeadlessDOMParser {
+  parseFromString(markup: string) {
+    return parseHTML(/<html[\s>]/i.test(markup) ? markup : `<!doctype html><html><head></head><body>${markup}</body></html>`).document;
+  }
+}
+
+function guardedFetch(domain: string, baseUrl: string, userAgent: string, instance: () => Instance): typeof fetch {
   return (async (input: RequestInfo | URL, init: RequestInit = {}) => {
-    const url = new URL(input instanceof Request ? input.url : String(input));
+    const url = new URL(input instanceof Request ? input.url : String(input), baseUrl);
     if (url.protocol !== "https:" && !(url.protocol === "http:" && LOOPBACK_HOSTS.has(url.hostname))) {
       throw new TypeError(`headless fetch requires HTTPS: ${url.host}`);
     }
@@ -136,14 +147,14 @@ function createInstance(manifest: ServiceManifest, source: string, userAgent: st
     log("console", { service: manifest.domain, level, message: JSON.stringify(values.map(value => typeof value === "string" ? value : message(value)).join(" ")) });
   instance.context = vm.createContext({
     location: frozenLocation(manifest.baseUrl),
-    fetch: guardedFetch(manifest.domain, userAgent, () => instance),
+    fetch: guardedFetch(manifest.domain, manifest.baseUrl, userAgent, () => instance),
     console: { log: consoleLog("log"), info: consoleLog("info"), warn: consoleLog("warn"), error: consoleLog("error"), debug: consoleLog("debug") },
     webkit: { messageHandlers: { oxConsole: { postMessage: (entry: { level?: string; msg?: string }) => consoleLog(entry?.level ?? "log")(entry?.msg ?? "") } } },
     setTimeout: (handler: () => void, delay?: number) => track(setTimeout(handler, delay)),
     setInterval: (handler: () => void, delay?: number) => track(setInterval(handler, delay)),
     clearTimeout, clearInterval, queueMicrotask, structuredClone, atob, btoa, crypto,
     URL, URLSearchParams, AbortController, AbortSignal, Headers, Request, Response, FormData, Blob,
-    TextEncoder, TextDecoder,
+    TextEncoder, TextDecoder, DOMParser: HeadlessDOMParser,
     addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => true, postMessage: () => {},
   });
   vm.runInContext("globalThis.window = globalThis; globalThis.self = globalThis;", instance.context);
@@ -276,7 +287,7 @@ export class HeadlessHost {
       });
       const call = instance.runtime;
       const result = await Promise.race([invocationCookies.run(new CookieJar(), () => call.callServiceAction(request.action, args)), timeout])
-        .catch(error => { throw error instanceof HeadlessError ? error : new HeadlessError("ACTION_FAILED", message(error)); });
+        .catch(error => { throw error instanceof HeadlessError ? error : new HeadlessError("ACTION_FAILED", actionFailure(request.action, message(error))); });
       const value = JSON.parse(JSON.stringify(result ?? null));
       const outputErrors = schemaErrors(action.outputSchema, manifest.$defs, value);
       if (outputErrors.length) throw new HeadlessError("INVALID_OUTPUT", `invalid output: ${outputErrors.join("; ")}`);

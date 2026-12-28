@@ -17,7 +17,7 @@ description: Access and search websites from the terminal, including signed-in o
 | iPhone Profile | The user's accounts on that iPhone, native iOS services, and device-only bugs | Personal data; Ox must stay open |
 | Android Profile (in progress) | Android-specific web service behavior | No API, MCP, or native services yet |
 
-1. Start headless when a repository you can open declares the action and it needs no page. The app's built-in bundle is rejected with `reserved system skill name`, and most search actions need a DOM; use the Mac for those.
+1. Start headless when a repository you can open declares the action; Ox's built-in services are in `apps/shared/Resources/OxServices.bundle` of the openox checkout. Search works headless for Bing, Wikipedia, Hacker News, and PubMed; use the Mac for other sites, and whenever headless reports that an action needs a browser page or the site blocks it. If the CLI rejects the built-in services with `reserved system skill name`, it is outdated.
 2. If the action needs sign-in, a DOM, storage, or a non-web service, use the Profile on the Mac you are running on: `--profile "ws://$(tailscale ip -4):9876"`. `profile discover` lists other devices but omits this Mac, so never take a Mac from its output. Confirm the device name with `profile describe`. If a website is signed out, follow [Sign in](#sign-in).
 3. Use a simulator, iPhone, or Android Profile only when the user asks for it or a skill they invoked requires it. If this Mac is unreachable or cannot run the service, say so and ask; do not switch devices, including to another Mac.
 

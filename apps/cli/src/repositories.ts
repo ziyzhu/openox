@@ -102,7 +102,7 @@ export async function withRepository<T>(
 ): Promise<T> {
   const selected = await checkout(origin);
   try {
-    return await operation(selected.root, await readRepository(selected.root));
+    return await operation(selected.root, await readRepository(selected.root, "built-in"));
   } finally {
     await selected.dispose();
   }
@@ -134,15 +134,15 @@ async function validateServiceTree(path: string): Promise<void> {
   }
 }
 
-export async function readRepository(root: string): Promise<RepositoryPackage> {
+export async function readRepository(root: string, source: "built-in" | "external" = "external"): Promise<RepositoryPackage> {
   const packagePath = existsSync(join(root, "repository.json"))
     ? join(root, "repository.json")
     : join(root, "ox.json");
   await regularFile(packagePath, 512_000);
   const raw = JSON.parse(await readFile(packagePath, "utf8")) as Record<string, unknown>;
-  const repository = validateRepositoryPackage(raw);
+  const repository = validateRepositoryPackage(raw, source);
   if ("error" in repository) throw new Error(repository.error);
-  const skillResult = readSkills(root, repository.skills);
+  const skillResult = readSkills(root, repository.skills, source);
   if (!skillResult.ok) throw new Error(skillResult.error);
   const identities = new Set<string>();
   const problems: string[] = [];
