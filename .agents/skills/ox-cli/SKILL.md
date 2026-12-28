@@ -7,6 +7,18 @@ description: Use the terminal as an Ox Client. Connect to a Profile open in Ox; 
 
 `ox` is a terminal Client. Check `ox --help` and the relevant action’s `--help`. Commands stay two levels deep: `ox <namespace> <action>`.
 
+## Choose where to run a service
+
+| Run in | Use for | Limits |
+| --- | --- | --- |
+| Headless: `--repository <path-or-url> service invoke --headless` | Public web actions, servers, and CI | Web services only; no sign-in, DOM, or storage |
+| iOS simulator Profile | Developing and testing services | Has only the accounts and data set up on that simulator; some hardware is missing |
+| Mac Profile | The user's accounts on that Mac | Native services are limited to notifications, calendar, reminders, contacts, and location |
+| iPhone Profile | The user's accounts on that iPhone, native iOS services, and device-only bugs | Personal data; Ox must stay open |
+| Android Profile (in progress) | Android-specific web service behavior | No API, MCP, or native services yet |
+
+Prefer headless when the action supports it, then a simulator. Use the user's Mac or iPhone only when the task needs its accounts, data, or hardware, or the user names it. Sign-ins and credentials belong to the Profile's device; do not assume one device has another's. Never switch to a personal device just because an action failed elsewhere. For headless commands, see [live services](references/live-services.md#run-web-services-headless).
+
 ## Choose a Profile and resource
 
 Run `ox profile discover` to discover simulators and Tailscale peers with a Profile open in Ox (`--all` includes unavailable candidates). For live work, select the intended Profile with `--profile <ws-url>` or `OX_PROFILE_ENDPOINT`. A connection reaches only the Profile active on that device, and only while its Allow Connections is on. A `ws://` endpoint without a port uses 9876; `wss://` uses 443. For simulator UI work, follow [simulator setup](../setup/references/simulator.md) and use the reserved device’s explicit UDID.
