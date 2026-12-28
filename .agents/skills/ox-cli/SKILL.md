@@ -44,6 +44,8 @@ Tell the user which site needs sign-in, that an Ox window will open on this Mac,
 ox --profile "$E" vm call ox.service.login --args '{"domain":"<domain>","purpose":"Sign in"}' --timeout 600000
 ```
 
+`service invoke` never signs in by itself. `ox.service.login` fills in a saved login when exactly one matches (pass `account` to choose among several) and otherwise opens the window. The first use of a saved login waits for the user's approval, so the call can look stuck: tell the user beforehand that Ox may ask to use a saved login, and if the call has not returned after about 30 seconds, remind them to check Ox on this Mac. Never answer that approval for them. If you stop waiting, say that the request may still be pending in Ox.
+
 Continue only on `signedIn`. On `cancelled`, stop and do not reopen it. On `unverified`, ask the user. If the function is unknown, Ox is outdated: open the login page with `ox.web.browser.newPage`, present it with `ox.web.browser.showPage`, then confirm with the service's `listSessions`. API, MCP, and native services use their own standard setup actions. Never ask for credentials in chat.
 
 ## Choose a Profile and resource
