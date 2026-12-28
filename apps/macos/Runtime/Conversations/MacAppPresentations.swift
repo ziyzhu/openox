@@ -37,8 +37,8 @@ final class MacAppPresentations: ServiceHandoffPresenting, ProviderAuthenticatin
     func present(session: ServiceHandoffSession) async -> ServiceHandoffSession.Outcome {
         let owner = MacInteractionWindow(
             title: "\(session.navigationTitle) — Ox",
-            view: WebView(session.page).accessibilityIdentifier("mac-service-handoff-page")
-        ) { session.dismissPresentation() }
+            view: MacServiceHandoffView(session: session)
+        ) { session.cancel() }
         defer { owner.dismiss() }
         Log.service.info("MacPresentation.handoff domain=\(session.serviceDomain)")
         return await session.run()
@@ -81,5 +81,36 @@ final class MacAppPresentations: ServiceHandoffPresenting, ProviderAuthenticatin
             session.complete(.failed)
         }
         return await session.run()
+    }
+}
+
+private struct MacServiceHandoffView: View {
+    let session: ServiceHandoffSession
+
+    var body: some View {
+        VStack(spacing: 0) {
+            WebBrowserView(
+                page: session.page,
+                mode: .handoff,
+                fallbackHost: session.serviceDomain,
+                navigate: { session.navigate(to: $0) },
+                goBack: { session.goBack() },
+                goForward: { session.goForward() },
+                reloadOrStop: {
+                    if session.page.isLoading {
+                        session.page.stopLoading()
+                    } else {
+                        session.reload()
+                    }
+                }
+            )
+            ServiceHandoffActions(
+                cancelAccessibilityIdentifier: "serviceHandoff.cancel",
+                doneAccessibilityIdentifier: A11yID.ServiceHandoff.done,
+                cancel: { session.cancel() },
+                done: { session.dismissPresentation() }
+            )
+            .padding([.horizontal, .bottom], 20)
+        }
     }
 }
