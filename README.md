@@ -32,7 +32,10 @@ Watch Ox use LinkedIn to find jobs, build an integration with Workday on the fly
 
 ## Download
 
-Run Ox on your iPhone with **Ox for iOS**, available on the [App Store](https://apps.apple.com/us/app/ox-self-evolving-agent/id6802224502).
+Run Ox on your iPhone or iPad with **Ox for iOS**, available on the [App Store](https://apps.apple.com/us/app/ox-self-evolving-agent/id6802224502).
+
+- **Ox app:** iPhone and iPad, iOS/iPadOS 26 or later
+- **ox CLI:** macOS and Linux (glibc)
 
 To build and run your own Ox from this repository, follow [SETUP.md](SETUP.md).
 
