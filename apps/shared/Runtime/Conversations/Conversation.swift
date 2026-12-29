@@ -367,7 +367,10 @@ final class Conversation: Identifiable {
     @ObservationIgnored let virtualMachine: VirtualMachine
 
     func runDebugSnippet(_ source: String) async throws -> VirtualMachineOutput {
-        guard !isBusy else { return try await virtualMachine.run(source: source, bridge: self) }
+        guard !isBusy else {
+            defer { settleIdleTurn() }
+            return try await virtualMachine.run(source: source, bridge: self)
+        }
         let runID = RunID()
         let task = Task { @MainActor [weak self] in
             guard let self else { throw CancellationError() }
@@ -385,6 +388,7 @@ final class Conversation: Identifiable {
     private func finishDebugRun(_ runID: RunID) {
         guard activeRun?.id == runID else { return }
         activeRun = nil
+        settleIdleTurn()
         Log.session.info("Conversation.debugRun finish id=\(id) run=\(runID.rawValue.uuidString.prefix(8))")
         if !submissions.isEmpty { startWorker() }
     }
@@ -1234,9 +1238,17 @@ final class Conversation: Identifiable {
     private func finishStandaloneExecution(_ id: StepID, output: String = "", isError: Bool = false) {
         finishExecution(id, output: output, isError: isError)
         guard !isBusy else { return }
-        let outcome: TurnOutcome = isError
-            ? .failed(at: Date(), message: output)
-            : .completed(at: Date())
+        closeOpenTurn(isError ? .failed(at: Date(), message: output) : .completed(at: Date()))
+    }
+
+    private func settleIdleTurn() {
+        guard !isBusy, document.hasOpenAgentTurn else { return }
+        if let id = document.openExecutionID { finishExecution(id, output: "", isError: false) }
+        closeOpenTurn(.completed(at: Date()))
+        Log.session.info("Conversation.idleTurn settled id=\(id)")
+    }
+
+    private func closeOpenTurn(_ outcome: TurnOutcome) {
         if document.hasOpenGeneration { document.apply(.finishGeneration(outcome)) }
         if document.hasOpenAgentTurn { document.apply(.finishAgentTurn(outcome)) }
         requestPersistence(.agentTurnFinished)
@@ -1691,6 +1703,7 @@ final class Conversation: Identifiable {
         submissionID: SubmissionID
     ) -> SubmissionReceipt {
         publishFollowIntents([])
+        settleIdleTurn()
         if document.turns.isEmpty, submissions.isEmpty, parentID == nil {
             feedback.startedConversation(firstSubmissionID: submissionID.rawValue)
         }
