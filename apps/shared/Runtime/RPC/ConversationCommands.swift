@@ -113,13 +113,16 @@ extension ProfileProtocol {
         default:
             return reply.failure("provide both providerId and modelId")
         }
-        var conversation = conversationManager.startNewConversation()
-        if conversation.isTemporary != (command.temporary ?? false) {
+        let conversation: Conversation
+        if command.temporary == true {
+            conversationManager.startNewConversation()
             conversationManager.toggleTemporaryConversation()
-            guard let current = conversationManager.current, current.isTemporary == (command.temporary ?? false) else {
+            guard let current = conversationManager.current, current.isTemporary else {
                 return reply.failure("could not create the requested conversation mode")
             }
             conversation = current
+        } else {
+            conversation = conversationManager.makeBackgroundConversation()
         }
         if let selection {
             conversation.switchModel(

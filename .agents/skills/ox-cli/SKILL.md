@@ -67,7 +67,7 @@ ox --profile "$ENDPOINT" profile providers
 ox --profile "$ENDPOINT" conversation new --json
 ```
 
-Set `CONVERSATION` to the returned full conversation ID. To choose a model, pass both `--provider <id>` and `--model <id>` when creating the conversation. `--attach <domain,...>` is optional.
+Set `CONVERSATION` to the returned full conversation ID. To choose a model, pass both `--provider <id>` and `--model <id>` when creating the conversation. `--attach <domain,...>` is optional. `new` leaves the conversation open in Ox alone; add `--open` to switch to the new one. `--temporary` always switches, because a temporary conversation ends when it is closed.
 
 ```sh
 ox --profile "$ENDPOINT" --conversation "$CONVERSATION" conversation send 'Your request' --json

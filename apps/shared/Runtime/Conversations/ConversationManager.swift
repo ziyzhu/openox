@@ -459,6 +459,14 @@ final class ConversationManager {
         return conversation
     }
 
+    func makeBackgroundConversation() -> Conversation {
+        ensureRepositoryScope()
+        let conversation = makeConversation()
+        register(conversation, as: ConversationID(conversation.id))
+        trimHydrated()
+        return conversation
+    }
+
     func makeChildConversation(parentID: UUID, in scope: ProfileScope) async throws -> Conversation {
         ensureRepositoryScope()
         guard scope == repositoryScope, scope == storage.scope, contains(parentID) else {
@@ -1273,9 +1281,9 @@ final class ConversationManager {
     }
 
     private func trimHydrated() {
-        while loadedConversations.count > Self.maxHydratedConversations {
+        while loadedConversations.count(where: { !$0.isUnsentDraft }) > Self.maxHydratedConversations {
             guard let candidate = records
-                .filter({ $0.key.rawValue != currentId && $0.value.hydration.conversation.map { !$0.isBusy } == true })
+                .filter({ $0.key.rawValue != currentId && $0.value.hydration.conversation.map { !$0.isBusy && !$0.isUnsentDraft } == true })
                 .min(by: { (recentlyUsed.firstIndex(of: $0.key) ?? -1) < (recentlyUsed.firstIndex(of: $1.key) ?? -1) }) else {
                 Log.session.warning("ConversationManager.evict deferred loaded=\(loadedConversations.count)")
                 return
@@ -1285,7 +1293,7 @@ final class ConversationManager {
     }
 
     func releaseInactive() {
-        let inactive = records.filter { $0.key.rawValue != currentId && $0.value.hydration.conversation.map { !$0.isBusy && !$0.isTemporary } == true }.map(\.key)
+        let inactive = records.filter { $0.key.rawValue != currentId && $0.value.hydration.conversation.map { !$0.isBusy && !$0.isTemporary && !$0.isUnsentDraft } == true }.map(\.key)
         let released = inactive.filter { evict($0) }.count
         Log.session.info("ConversationManager.releaseInactive released=\(released) deferred=\(inactive.count - released) loaded=\(loadedConversations.count)")
     }

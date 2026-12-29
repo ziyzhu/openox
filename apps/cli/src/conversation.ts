@@ -22,7 +22,7 @@ type ConversationOptions = {
 
 export const SUBS: Record<string, SubCommand> = {
   list: { desc: "List conversations in the Profile (--json)", fn: listConversations },
-  new: { desc: "Start a conversation and make it active, optionally temporary or on a chosen model", fn: newConversation },
+  new: { desc: "Start a conversation in the background, optionally temporary, on a chosen model, or opened in Ox", fn: newConversation },
   open: { desc: "Load a saved conversation and make it active (--conversation <id>)", fn: openConversation },
   respond: { desc: "Answer a pending choice or approval using its prompt id", fn: respondConversation },
   send: { desc: "Send a message through the real conversation turn and wait for its outcome", fn: sendConversation },
@@ -98,7 +98,9 @@ async function newConversation(args: string[], context: CliContext): Promise<voi
     ...(options.provider ? { providerId: options.provider, modelId: options.model } : {}),
     ...(options.agent ? { agentEndpoint: options.agent } : {}),
   });
-  if (options.attach.length) await requireEndpoint("debug.conversations.attachServices", context, options.timeoutMs, { domains: options.attach });
+  const created = { ...context, conversation: String(result.conversationId) };
+  if (options.attach.length) await requireEndpoint("conversations.setServices", created, options.timeoutMs, { domains: options.attach });
+  if (options.open) await requireEndpoint("conversations.open", created, options.timeoutMs);
   if (options.json) console.log(JSON.stringify({ ...result, attached: options.attach }, null, 2));
   else console.log(result.conversationId);
 }
@@ -205,11 +207,12 @@ function parseListOptions(args: string[], command: "list" | "stop" | "open" = "l
   return { timeoutMs, json, active, search, limit };
 }
 
-function parseNewOptions(args: string[]): { timeoutMs: number; json: boolean; temporary: boolean; provider: string; model: string; agent: string; attach: string[] } {
+function parseNewOptions(args: string[]): { timeoutMs: number; json: boolean; temporary: boolean; open: boolean; provider: string; model: string; agent: string; attach: string[] } {
   let timeoutMs = 30000;
   let agent = "";
   let json = false;
   let temporary = false;
+  let open = false;
   let provider = "";
   let model = "";
   const attach: string[] = [];
@@ -217,6 +220,7 @@ function parseNewOptions(args: string[]): { timeoutMs: number; json: boolean; te
     const argument = args[index]!;
     if (argument === "--json") json = true;
     else if (argument === "--temporary") temporary = true;
+    else if (argument === "--open") open = true;
     else if (argument === "--provider") provider = requiredValue(args[++index], "--provider");
     else if (argument.startsWith("--provider=")) provider = argument.slice(11);
     else if (argument === "--model") model = requiredValue(args[++index], "--model");
@@ -228,13 +232,15 @@ function parseNewOptions(args: string[]): { timeoutMs: number; json: boolean; te
     else if (argument === "--timeout") timeoutMs = positiveNumber(args[++index], "--timeout");
     else if (argument.startsWith("--timeout=")) timeoutMs = positiveNumber(argument.slice(10), "--timeout");
     else if (argument === "-h" || argument === "--help") {
-      console.log("Usage: ox [--profile <ws-url>] conversation new [--temporary] [--agent <ws-url>] [--provider <id> --model <id>] [--attach <domain,...>] [--json] [--timeout 30000]");
+      console.log("Usage: ox [--profile <ws-url>] conversation new [--open] [--temporary] [--agent <ws-url>] [--provider <id> --model <id>] [--attach <domain,...>] [--json] [--timeout 30000]");
       console.log("       Prints the new conversation id; use ox profile providers for provider and model ids.");
+      console.log("       The conversation open in Ox stays open unless you pass --open; --temporary always opens the new one.");
+      console.log("       Pass the printed id as --conversation; commands without it use the conversation open in Ox.");
       console.log("       --agent runs it on a remote agent added with ox profile agents add; --provider/--model then pick that agent's model.");
       process.exit(0);
     } else fail(`unknown option: ${argument}`);
   }
-  return { timeoutMs, json, temporary, provider, model, agent, attach: attach.filter(Boolean) };
+  return { timeoutMs, json, temporary, open, provider, model, agent, attach: attach.filter(Boolean) };
 }
 
 function parseSendOptions(args: string[]): { timeoutMs: number; json: boolean; wait: boolean; text: string } {
