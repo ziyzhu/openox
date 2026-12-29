@@ -29,11 +29,12 @@ export function providerFunctions(host: OxFunctionHost, providers: Providers, lo
     },
     "ox.provider.validate": async options => ({ id: providers.validate(options.provider).id, valid: true }),
     "ox.provider.save": async (options, call) => {
-      const { id } = providers.validate(options.provider);
-      await approved("ox.provider.save", { ...options, id }, call);
+      const { id, url } = providers.validate(options.provider);
+      await host.approveBuiltIn("ox.provider.save", call, `${String(options.purpose)}\nServer: ${new URL(url).origin}`, { id, url });
+      call.signal.throwIfAborted();
       await providers.save(options.provider);
       call.signal.throwIfAborted();
-      return { id: (options.provider as { id: string }).id, saved: true };
+      return { id, saved: true };
     },
     "ox.provider.delete": async (options, call) => {
       await approved("ox.provider.delete", options, call);

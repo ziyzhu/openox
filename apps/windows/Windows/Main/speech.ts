@@ -1,6 +1,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { createInterface } from "node:readline";
 import { Log } from "../../Diagnostics/Logging";
+import { powershell } from "../Shared/system";
 
 const source = `$ErrorActionPreference='Stop'
 [Console]::OutputEncoding=New-Object Text.UTF8Encoding $false
@@ -59,7 +60,7 @@ export class SpeechRecording {
 
   warm() {
     if (this.closed || this.standby && this.standby.exitCode === null && !this.standby.killed) return;
-    const child = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(source, "utf16le").toString("base64")], { windowsHide: true });
+    const child = spawn(powershell, ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(source, "utf16le").toString("base64")], { windowsHide: true });
     child.stdin.on("error", () => {});
     child.stderr.resume();
     child.on("error", () => {});

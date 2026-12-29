@@ -243,7 +243,7 @@ export class AppFiles {
     if (moved && !selection) throw new Error("Choose a default model instead of removing it");
     const model = moved && selection ? providers.require({ provider: selection.providerID, id: selection.modelID }) : undefined;
     if (removed.length) await this.access.approve("ox.provider.delete", "Remove provider definitions", { providers: removed.map(item => item.id) });
-    if (changed.length) await this.access.approve("ox.provider.save", "Update provider definitions", { providers: changed });
+    if (changed.length) await this.access.approve("ox.provider.save", ["Update provider definitions", ...changed.map(({ url }) => `Server: ${new URL(url).origin}`)].join("\n"), { providers: changed });
     if (model) await this.access.approve("ox.app.setDefaultModel", "Change default model", selection);
     unchanged();
     for (const item of removed) await providers.remove(item.id);

@@ -59,7 +59,11 @@ export async function confined(root: string, input: string) {
   let path = root;
   for (const part of parts) {
     path = join(path, part);
-    if ((await exists(path))?.isSymbolicLink()) throw new Error("Symbolic links and junctions are outside this folder grant");
+    const entry = await exists(path);
+    if (entry?.isSymbolicLink()) throw new Error("Symbolic links and junctions are outside this folder grant");
+    if (entry && /~\d/.test(part) && basename(await realpath(path)).toLowerCase() !== part.toLowerCase()) {
+      throw new FileError("permission_denied", "Use the full file name instead of its Windows short name", input);
+    }
   }
   return path;
 }

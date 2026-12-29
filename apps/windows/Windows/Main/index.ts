@@ -7,6 +7,7 @@ import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { DesktopHost } from "./desktop";
 import { applicationModelID } from "./workspace";
+import { registry } from "../Shared/system";
 import { SmokeFixtures } from "./smoke-fixtures";
 import { DurableRuntime } from "../../Runtime/Durable/DurableRuntime";
 import { receiveAPIAccountCallback } from "../../Runtime/Services/APIServiceLogin";
@@ -167,7 +168,7 @@ else {
 
   async function ownsRegistrations() {
     if (existsSync(join(dirname(process.execPath), "Uninstall OpenOx.exe"))) return true;
-    const { stdout } = await promisify(execFile)("reg.exe", ["query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\OpenOx", "/v", "InstallLocation"], { windowsHide: true })
+    const { stdout } = await promisify(execFile)(registry, ["query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\OpenOx", "/v", "InstallLocation"], { windowsHide: true })
       .catch(() => ({ stdout: "" }));
     const location = /InstallLocation\s+REG_\w+\s+(.+)/.exec(stdout)?.[1]?.trim();
     return !location || !existsSync(join(location, "OpenOx.exe"));

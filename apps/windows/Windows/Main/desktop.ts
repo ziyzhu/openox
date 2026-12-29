@@ -12,6 +12,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { mediaType as mime } from "./media";
 import { isAgentDownload, linkedFiles, messageFilePath, opensInApp } from "../Shared/files";
+import { powershell, registry } from "../Shared/system";
 import { exportAppleConversation, importApplePackage, type ImportedFile } from "../../Runtime/Profile/ConversationPackage";
 import { LogFile } from "../../Diagnostics/LogFile";
 import { ImagePreparer } from "../../Runtime/Files/ImageEncoding";
@@ -1684,7 +1685,7 @@ export class DesktopHost {
     notificationState: async () => {
       if (process.platform !== "win32") return "on";
       const values = await Promise.all([["PushNotifications", "ToastEnabled"], ["Notifications\\Settings\\" + applicationModelID, "Enabled"]].map(([key, value]) =>
-        promisify(execFile)("reg.exe", ["query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\" + key, "/v", value!], { windowsHide: true }).then(({ stdout }) => /0x0\s*$/m.test(stdout), () => false)));
+        promisify(execFile)(registry, ["query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\" + key, "/v", value!], { windowsHide: true }).then(({ stdout }) => /0x0\s*$/m.test(stdout), () => false)));
       return values.some(Boolean) ? "blocked" : "on";
     },
     notificationSettings: () => shell.openExternal("ms-settings:notifications"),
@@ -1697,7 +1698,7 @@ export class DesktopHost {
     speechLanguages: async () => {
       if (process.platform !== "win32") return [];
       const script = "Add-Type -AssemblyName System.Speech;[System.Speech.Recognition.SpeechRecognitionEngine]::InstalledRecognizers()|ForEach-Object{$_.Culture.Name}";
-      const { stdout } = await promisify(execFile)("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], { windowsHide: true, timeout: 18000 });
+      const { stdout } = await promisify(execFile)(powershell, ["-NoProfile", "-NonInteractive", "-Command", script], { windowsHide: true, timeout: 18000 });
       return [...new Set(stdout.split(/\r?\n/).map(line => line.trim()).filter(Boolean))];
     },
     speechStart: async ({ id, locale }) => {

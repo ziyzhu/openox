@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { shell } from "electron";
+import { powershell } from "../Shared/system";
 
 type Point = { latitude: number; longitude: number };
 type Place = Point & { id: string; name: string | null; address: string | null; city: string | null; country: string | null; countryCode: string | null;
@@ -25,7 +26,7 @@ try {
 } finally { \$watcher.Dispose() }`;
   let answer: Partial<Location>;
   try {
-    const result = await promisify(execFile)("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(source, "utf16le").toString("base64")],
+    const result = await promisify(execFile)(powershell, ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(source, "utf16le").toString("base64")],
       { windowsHide: true, timeout: 18000 });
     answer = JSON.parse(result.stdout) as Partial<Location>;
   } catch { throw new Error("Windows could not determine your location. Check Location access in Windows Privacy & security settings."); }

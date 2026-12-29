@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { Log, errorText } from "../../../Diagnostics/Logging";
 import { bytesHash } from "../../Storage/StorageRoot";
+import { powershell } from "../../../Windows/Shared/system";
 
 type Recognition = { language: string; text: string };
 type Analysis = { pixelWidth: number; pixelHeight: number; recognizedText: string; recognizedTextTruncated: boolean; classifications: { label: string; confidence: number }[] };
@@ -48,7 +49,7 @@ async function analyzeUncached(data: Uint8Array): Promise<Analysis> {
   try {
     const path = join(folder, "image");
     await writeFile(path, data);
-    const { stdout } = await promisify(execFile)("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(source, "utf16le").toString("base64")],
+    const { stdout } = await promisify(execFile)(powershell, ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(source, "utf16le").toString("base64")],
       { windowsHide: true, timeout: 60_000, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, OX_IMAGE: path } });
     const { width, height, results } = JSON.parse(stdout) as { width: number; height: number; results: Recognition[] };
     const text = detected(results);

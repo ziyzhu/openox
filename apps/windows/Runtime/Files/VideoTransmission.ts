@@ -5,6 +5,7 @@ import { basename, extname, join } from "node:path";
 import { Log, errorText } from "../../Diagnostics/Logging";
 import type { DurableRuntime, JSONObject } from "../Durable/DurableRuntime";
 import { fileBytes } from "../Storage/StorageRoot";
+import { powershell } from "../../Windows/Shared/system";
 
 export type TransmittedFile = { path: string; name: string; source: { kind: "original" } | { kind: "compressed"; directory: string } };
 
@@ -35,7 +36,7 @@ $task=$progress.Invoke($null,@($prepared.TranscodeAsync()));$task.Wait()
 
 function export720p(input: string, output: string) {
   return new Promise<void>((resolve, reject) => {
-    const child = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-OutputFormat", "Text", "-EncodedCommand", Buffer.from(exporter, "utf16le").toString("base64")],
+    const child = spawn(powershell, ["-NoProfile", "-NonInteractive", "-OutputFormat", "Text", "-EncodedCommand", Buffer.from(exporter, "utf16le").toString("base64")],
       { windowsHide: true, env: { ...process.env, OX_VIDEO_INPUT: input, OX_VIDEO_OUTPUT: output } });
     let failure = "";
     child.stdout.resume();

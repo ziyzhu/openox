@@ -1,8 +1,8 @@
 import { BlockList, isIP, type Socket } from "node:net";
 import { networkInterfaces, type NetworkInterfaceInfo } from "node:os";
 import { execFile } from "node:child_process";
-import { join } from "node:path";
 import { promisify } from "node:util";
+import { powershell } from "../Windows/Shared/system";
 
 const tailnet = new BlockList();
 tailnet.addSubnet("100.64.0.0", 10, "ipv4");
@@ -39,7 +39,6 @@ export function acceptsIngress(ingress: ServerIngress, socket: Pick<Socket, "loc
 export async function verifyIngress(ingress: ServerIngress) {
   if (ingress.kind === "debug-loopback") return true;
   if (process.platform !== "win32") return false;
-  const executable = join(process.env.SystemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
   const command = `$ErrorActionPreference = 'Stop'
     $connected = @(Get-NetIPInterface | Where-Object { $_.ConnectionState -eq 'Connected' })
     if (@($connected | Where-Object { $_.WeakHostReceive -ne 'Disabled' -or $_.WeakHostSend -ne 'Disabled' }).Count -gt 0) { '[]'; exit }
@@ -50,7 +49,7 @@ export async function verifyIngress(ingress: ServerIngress) {
     })
     ConvertTo-Json -InputObject $safe -Compress`;
   try {
-    const { stdout } = await promisify(execFile)(executable, ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", command],
+    const { stdout } = await promisify(execFile)(powershell, ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", command],
       { timeout: 6000, windowsHide: true, maxBuffer: 32768 });
     const adapters: unknown = JSON.parse(stdout);
     return Array.isArray(adapters) && adapters.includes(ingress.interface);

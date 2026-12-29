@@ -754,7 +754,9 @@ export class Providers {
   async save(value: unknown) {
     const checked = this.validate(value);
     const definition = this.native.has(checked.id) ? { ...checked, models: [] } : checked;
-    if (this.native.has(definition.id) && new URL(this.definition(definition.id).url).origin !== new URL(definition.url).origin) await this.vault.delete(definition.id);
+    const known = [...Object.values(this.saved), ...this.custom, ...this.defaults()].find(item => item.id === definition.id);
+    const previous = known?.url ?? this.models.getProvider(definition.id)?.baseUrl ?? "";
+    if (URL.parse(previous)?.origin !== new URL(definition.url).origin) await this.vault.delete(definition.id);
     const next = { ...this.saved, [definition.id]: definition };
     await jsonWrite(this.definitionsPath, next);
     this.saved = next;

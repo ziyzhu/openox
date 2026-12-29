@@ -90,7 +90,8 @@ const labels: Readonly<Record<string, string>> = {
   "ox.user.follow": "Suggest next steps",
   "ox.user.progress": "Report progress",
 };
-const asking = new Set(["ox.fs.rm", "ox.provider.generate", "ox.provider.save", "ox.provider.deauthenticate", "ox.repository.connect", "ox.repository.disconnect", "ox.repository.sync", "ox.repository.export"]);
+const asking = new Set(["ox.fs.rm", "ox.provider.generate", "ox.provider.save", "ox.provider.deauthenticate", "ox.app.logs", "ox.app.setAgents", "ox.app.setModel", "ox.app.setDefaultModel",
+  "ox.repository.connect", "ox.repository.disconnect", "ox.repository.sync", "ox.repository.export"]);
 
 export const Actions = {
   builtIn: Object.keys(labels),
