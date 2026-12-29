@@ -26,21 +26,21 @@ extension NativeServiceOperations {
         default:
             let session = try await browserSession(arguments: fields)
             guard let selectedPage = session.page else { throw Service.EvalError.notReady }
-            let operationID = UUID()
-            selectedPage.activeBrowserOperations.insert(operationID)
-            defer {
-                selectedPage.activeBrowserOperations.remove(operationID)
-                selectedPage.lastActiveAt = Date()
+            return try await selectedPage.runOperation(actionID, interruptible: actionID != "waitForEvent") {
+                try await self.performBrowserOperation(actionID, fields: fields, session: session, purpose: purpose, on: selectedPage)
             }
-            if ["evaluate", "pdf", "screenshot", "waitForURL", "waitForEvent"].contains(actionID) {
-                return try await performBrowserOperation(actionID, fields: fields, session: session, purpose: purpose)
-            }
-            guard let page = session.page, let action = await serviceManager.browserService.inspectionAction() else {
-                throw Service.EvalError.notReady
-            }
-            return try await serviceManager.actionScheduler.schedule(action, on: page, kind: .navigation, name: "ox.web.browser.\(actionID)") { _ in
-                try await self.performBrowserOperation(actionID, fields: fields, session: session, purpose: purpose)
-            }
+        }
+    }
+
+    private func performBrowserOperation(_ actionID: String, fields: [String: JSONValue], session: ServiceBrowserActionSession, purpose: String?, on page: BrowserSession) async throws -> JSONValue {
+        if ["evaluate", "pdf", "screenshot", "waitForURL", "waitForEvent"].contains(actionID) {
+            return try await performBrowserOperation(actionID, fields: fields, session: session, purpose: purpose)
+        }
+        guard let action = await serviceManager.browserService.inspectionAction() else {
+            throw Service.EvalError.notReady
+        }
+        return try await serviceManager.actionScheduler.schedule(action, on: page, kind: .navigation, name: "ox.web.browser.\(actionID)") { _ in
+            try await self.performBrowserOperation(actionID, fields: fields, session: session, purpose: purpose)
         }
     }
 

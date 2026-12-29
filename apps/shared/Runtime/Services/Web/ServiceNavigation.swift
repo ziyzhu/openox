@@ -305,6 +305,7 @@ extension BrowserSession {
             let phase = session.navigationPhase.logLabel
             guard transitionNavigation(event, on: session) else { return }
             session.events.append("crash")
+            session.interruptOperations(with: OxFunctionError(code: "page_crashed", message: "The page's web process ended before the operation finished.", recovery: "Reload the page or navigate it again. Do not replay uncertain writes."))
             let message = "Service.navigation event=process-terminated domain=\(domain) session=\(session.logLabel) phase=\(phase) active=\(active) queued=\(queued)"
             if active == 0, queued == 0 {
                 Log.webView.info(message)

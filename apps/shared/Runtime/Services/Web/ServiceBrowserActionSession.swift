@@ -331,6 +331,9 @@ final class ServiceBrowserActionSession {
     private func trust(_ site: String, _ authorizeSite: (String) async throws -> Void) async throws {
         let blocked = service.manager.actionPolicy(for: Actions.browserSite(site), default: .ask) == .block
         guard blocked || !trustedSites.contains(site) else { return }
+        let page = page
+        page?.pendingPermissions += 1
+        defer { page?.pendingPermissions -= 1 }
         try await authorizeSite(site)
         trustedSites.insert(site)
         Log.webView.info("Service.browserSession event=trust owner=\(id) site=\(site)")

@@ -97,10 +97,12 @@ extension Conversation {
                 let fields = arguments.objectValue ?? [:]
                 let session = try await self.nativeServiceOperations.browserSession(arguments: fields)
                 guard let page = session.page, let inspection = await service.inspectionAction() else { throw Service.EvalError.notReady }
-                return try await self.serviceManager.actionScheduler.schedule(inspection, on: page, name: name) { _ in
-                    try await session.pageState(selector: fields["selector"]?.stringValue, frameID: fields["frameId"]?.stringValue,
-                                                attached: self.attachedServices,
-                                                authorizeSite: { site in try await self.nativeServiceOperations.authorizeBrowserSite(site, purpose) })
+                return try await page.runOperation(action) {
+                    try await self.serviceManager.actionScheduler.schedule(inspection, on: page, name: name) { _ in
+                        try await session.pageState(selector: fields["selector"]?.stringValue, frameID: fields["frameId"]?.stringValue,
+                                                    attached: self.attachedServices,
+                                                    authorizeSite: { site in try await self.nativeServiceOperations.authorizeBrowserSite(site, purpose) })
+                    }
                 }
             }
             if action == "showPage" {

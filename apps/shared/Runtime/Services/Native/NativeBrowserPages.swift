@@ -9,12 +9,7 @@ extension NativeServiceOperations {
             throw RuntimeError.bridge("ox.web.browser.newPage requires an absolute public HTTPS URL. Simulator builds also allow loopback HTTP.")
         }
         let page = try await openAgentPage(url: url, networkContent: networkContent, userHost: userHost)
-        let operationID = UUID()
-        page.activeBrowserOperations.insert(operationID)
-        defer {
-            page.activeBrowserOperations.remove(operationID)
-            page.lastActiveAt = Date()
-        }
+        page.lastActiveAt = Date()
         page.frameTargets[page.mainFrameID].map(page.observe)
         Log.webView.info("Browser.open owner=\(id) page=\(page.logLabel) networkContent=\(networkContent.rawValue) userHost=\(userHost != nil)")
         return .object(["pageId": .string(page.id.uuidString), "mainFrameId": .string(page.mainFrameID)])
@@ -58,16 +53,18 @@ extension NativeServiceOperations {
         let live: [(Date, String, JSONValue)] = pages.map { page in
             let owned = page.scopeID == id
             let url = owned ? page.page.url?.absoluteString : page.page.url.flatMap(Self.origin)
+            let busyReason = page.busyReason
+            let reason: [String: JSONValue] = busyReason.map { ["busyReason": .string($0.rawValue)] } ?? [:]
             return (page.lastActiveAt, page.id.uuidString, .object([
                 "pageId": .string(page.id.uuidString),
                 "url": url.map(JSONValue.string) ?? .null,
                 "title": .string(owned ? page.page.title : ""),
                 "isLoading": .bool(page.page.isLoading),
-                "busy": .bool(!page.isIdle),
+                "busy": .bool(busyReason != nil),
                 "owned": .bool(owned),
                 "dormant": .bool(false),
                 "lastActiveAt": timestamp(page.lastActiveAt),
-            ]))
+            ].merging(reason) { value, _ in value }))
         }
         let dormant: [(Date, String, JSONValue)] = serviceManager.browserSessions.dormantPages.values.filter { $0.scopeID == id }.map { page in
             (page.lastActiveAt, page.id.uuidString, .object([
@@ -88,16 +85,10 @@ extension NativeServiceOperations {
 
     func listBrowserFrames(pageID: String, attached: [Service] = []) async throws -> JSONValue {
         let page = try await livePage(pageID)
-        let operationID = UUID()
-        page.activeBrowserOperations.insert(operationID)
-        defer {
-            page.activeBrowserOperations.remove(operationID)
-            page.lastActiveAt = Date()
-        }
         guard page.secretAttempt?.holdsValues != true else {
             throw OxFunctionError(code: "page_locked", message: "The page holds a saved secret.", recovery: "Wait for the secret operation to finish.")
         }
-        let frames = try await page.discoverFrames()
+        let frames = try await page.runOperation("frames") { try await page.discoverFrames() }
         frames.forEach(page.observe)
         return .object([
             "frames": page.frameMetadata(frames, services: serviceManager.services, attached: Set(attached.map(\.domain))),

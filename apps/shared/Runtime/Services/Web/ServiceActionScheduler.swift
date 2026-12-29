@@ -210,6 +210,10 @@ final class ServiceActionScheduler {
         }
     }
 
+    func isPresenting(_ page: BrowserSession) -> Bool {
+        queues[ObjectIdentifier(page)]?.reservation != nil
+    }
+
     func isIdle(_ page: BrowserSession) -> Bool {
         queues[ObjectIdentifier(page)]?.isIdle ?? true
     }

@@ -109,7 +109,8 @@ final class BrowserSession: NSObject {
     var scopeID: UUID?
     var userHost: String?
     var lastActiveAt = Date()
-    var activeBrowserOperations: Set<UUID> = []
+    private var operations: [UUID: Operation] = [:]
+    var pendingPermissions = 0
     let page: WebPage
     let navigationDecider: NavigationDecider
     let dialogPresenter: DialogPresenter
@@ -161,6 +162,18 @@ final class BrowserSession: NSObject {
         events.install(on: controller)
         controller.addScriptMessageHandler(SecretBridge(page: self), contentWorld: .page, name: SecretBridge.channelName)
         Log.webView.info("BrowserSession.created session=\(logLabel)")
+    }
+
+    private struct Operation {
+        let cancel: (() -> Void)?
+        var interruption: (any Error)?
+    }
+
+    enum BusyReason: String {
+        case awaitingUser = "awaiting_user"
+        case awaitingPermission = "awaiting_permission"
+        case running
+        case loading
     }
 
     enum NavigationCommand {
@@ -249,15 +262,44 @@ final class BrowserSession: NSObject {
 
     var logLabel: String { String(id.uuidString.prefix(8)) }
     var isReady: Bool { if case .ready = navigationPhase { true } else { false } }
-    var isIdle: Bool {
-        guard openingTask == nil, !page.isLoading, secretAttempt == nil,
-              pendingEvaluations.isEmpty, activeBrowserOperations.isEmpty,
-              manager.actionScheduler.isIdle(self) else { return false }
+    var isIdle: Bool { busyReason == nil }
+    var busyReason: BusyReason? {
+        if manager.actionScheduler.isPresenting(self) { return .awaitingUser }
+        if pendingPermissions > 0 { return .awaitingPermission }
+        guard secretAttempt == nil, pendingEvaluations.isEmpty, operations.isEmpty,
+              manager.actionScheduler.isIdle(self) else { return .running }
+        guard openingTask == nil, !page.isLoading else { return .loading }
         switch navigationPhase {
-        case .ready, .unavailable: return true
-        case .pending, .reserved, .navigating, .settling, .verifying: return false
+        case .ready, .unavailable: return nil
+        case .pending, .reserved, .navigating, .settling, .verifying: return .loading
         }
     }
+
+    func runOperation<Value>(
+        _ name: String,
+        interruptible: Bool = true,
+        _ body: @escaping @MainActor () async throws -> Value
+    ) async throws -> Value {
+        let id = UUID()
+        let task = Task { @MainActor in try await body() }
+        operations[id] = Operation(cancel: interruptible ? { task.cancel() } : nil)
+        Log.webView.info("Browser.operation start id=\(id.uuidString.prefix(8)) name=\(name) page=\(logLabel)")
+        let result = await withTaskCancellationHandler { await task.result } onCancel: { task.cancel() }
+        let interruption = operations.removeValue(forKey: id)?.interruption
+        lastActiveAt = Date()
+        Log.webView.info("Browser.operation end id=\(id.uuidString.prefix(8)) name=\(name) page=\(logLabel) interrupted=\(interruption != nil)")
+        if case .failure = result, let interruption { throw interruption }
+        return try result.get()
+    }
+
+    func interruptOperations(with error: any Error) {
+        for (id, operation) in operations {
+            guard let cancel = operation.cancel else { continue }
+            operations[id]?.interruption = error
+            cancel()
+        }
+    }
+
     func finishEvaluation(_ id: UUID, with result: Result<Any?, any Error>) {
         guard let pending = pendingEvaluations.removeValue(forKey: id) else { return }
         pending.timeout.cancel()
