@@ -19,6 +19,7 @@ extension Conversation {
               Set(options).count == options.count else {
             throw RuntimeError.bridge("ox.user.choose: options must contain 2-4 unique labels")
         }
+        try requireInteraction(Actions.userChoose, available: presentsInteractions)
         return try await tracked(Actions.userChoose, .object([
             "body": .string(body),
             "options": .array(options.map(JSONValue.string)),
@@ -35,6 +36,7 @@ extension Conversation {
         let request = UserInputRequest(body: body, fields: try UserInputField.parse(value), link: try UserInputLink.parse(link))
         var args: [String: JSONValue] = ["body": .string(body), "fields": value]
         if let link { args["link"] = link }
+        try requireInteraction(Actions.userInput, available: presentsInteractions || presentations.userInput != nil)
         return try await tracked(Actions.userInput, .object(args), purpose: purpose) {
             guard let values = await presentInput(request) else {
                 Log.session.info("Conversation.inputUser id=\(id) fields=\(request.fields.count) outcome=cancelled")
@@ -42,6 +44,11 @@ extension Conversation {
             }
             return try request.resolve(values, scope: id)
         }
+    }
+
+    func requireInteraction(_ action: String, available: Bool) throws {
+        guard !available else { return }
+        throw OxFunctionError(code: "interaction_required", message: "\(action): this script has no conversation to ask in.", recovery: "Rerun with --conversation <id> to ask in that conversation.")
     }
 
     func presentInput(_ request: UserInputRequest) async -> [String: String]? {

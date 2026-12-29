@@ -100,7 +100,8 @@ final class Conversation: Identifiable {
     let retention: ConversationRetention
     var remoteAgent: RemoteAgentBinding? { didSet { if remoteAgent != oldValue { onPersistableChange?() } } }
 
-    var isTemporary: Bool { retention == .temporary }
+    var isTemporary: Bool { retention != .persisted }
+    var presentsInteractions: Bool { retention != .scratch }
     var canChangeRetention: Bool { transcript.isEmpty && queuedMessages.isEmpty && !isBusy }
 
     func switchModel(to client: any ProviderClient, model: ProviderModel, selection: ModelSelection) {
@@ -378,7 +379,7 @@ final class Conversation: Identifiable {
         }
         activeRun = Run(id: runID, task: cancellableRun, phase: .thinking, activeSubmission: nil)
         Log.session.info("Conversation.debugRun start id=\(id) run=\(runID.rawValue.uuidString.prefix(8))")
-        return try await task.value
+        return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
     }
 
     private func finishDebugRun(_ runID: RunID) {
@@ -508,6 +509,10 @@ final class Conversation: Identifiable {
             native: nativeServiceOperations,
             presentServiceHandoff: { [weak self] service, page, session in
                 guard let self else { return .failed }
+                guard presentsInteractions || presentations.browser != nil else {
+                    Log.session.warning("Conversation.handoff refused id=\(id) domain=\(service.domain) reason=no-visible-conversation")
+                    return .failed
+                }
                 while handoffSession != nil {
                     Log.session.info("Conversation.handoff waiting domain=\(service.domain) queued=\(handoffWaiters.count + 1)")
                     await withCheckedContinuation { self.handoffWaiters.append($0) }
@@ -2198,7 +2203,7 @@ final class Conversation: Identifiable {
             fileRoots: fileSystemMounts.compactMap { $0.objectValue?["path"]?.stringValue }.filter { !$0.isEmpty },
             grantedFolders: grantedFolders,
             filePaths: referencedFiles.compactMap(\.virtualPath),
-            isTemporary: retention == .temporary,
+            isTemporary: isTemporary,
             responseLanguage: AppLocale.shared.responseLanguage,
             children: conversationManager?.children(of: self) ?? [],
             deviceID: Device.qualifiedID,

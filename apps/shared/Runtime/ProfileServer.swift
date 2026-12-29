@@ -18,7 +18,11 @@ final class ProfileServer {
         let ingress: ServerIngress
         let address: String
         let download: FileDownload
-        var pending = 0
+        var requests: [UUID: Task<Void, Never>] = [:]
+
+        func abandonRequests() {
+            for request in requests.values { request.cancel() }
+        }
     }
 
     private let runtime: any ProfileRuntime
@@ -152,7 +156,10 @@ final class ProfileServer {
     }
 
     func disconnectClients() {
-        for client in connections.values { client.connection.cancel() }
+        for client in connections.values {
+            client.abandonRequests()
+            client.connection.cancel()
+        }
         connections.removeAll()
     }
 
@@ -193,7 +200,7 @@ final class ProfileServer {
                     guard self.hasCurrentIngress(client) else { connection.cancel(); return }
                     self.receive(on: connection)
                     Log.app.info("ProfileServer connected mode=\(ingress.description) clients=\(self.connections.count)")
-                case .failed, .cancelled: self.connections.removeValue(forKey: key)
+                case .failed, .cancelled: self.connections.removeValue(forKey: key)?.abandonRequests()
                 default: break
                 }
             }
@@ -215,16 +222,15 @@ final class ProfileServer {
             guard error == nil, metadata?.opcode != .close else { connection.cancel(); return }
             Task { @MainActor in
                 let key = ObjectIdentifier(connection)
-                guard var client = self.connections[key] else { connection.cancel(); return }
+                guard let client = self.connections[key] else { connection.cancel(); return }
                 if let data, !data.isEmpty {
-                    guard data.count <= 96 * 1024 * 1024, client.pending < 16 else {
+                    guard data.count <= 96 * 1024 * 1024, client.requests.count < 16 else {
                         Log.app.warning("ProfileServer request limit exceeded")
                         connection.cancel()
                         return
                     }
-                    client.pending += 1
-                    self.connections[key] = client
-                    ProfileProtocol.handle(data, runtime: self.runtime, admit: {
+                    let requestID = UUID()
+                    self.connections[key]?.requests[requestID] = ProfileProtocol.handle(data, runtime: self.runtime, admit: {
                         guard self.connections[key] != nil,
                               self.hasCurrentIngress(client) else {
                             return "Profile unavailable; turn on Allow Connections for the active Profile, open Ox and reconnect"
@@ -234,7 +240,7 @@ final class ProfileServer {
                         }
                         return nil
                     }, download: client.download, finished: {
-                        self.connections[key]?.pending -= 1
+                        self.connections[key]?.requests[requestID] = nil
                     }) { reply in
                         self.send(reply, on: connection)
                     }

@@ -211,6 +211,7 @@ enum RuntimeError: LocalizedError {
 enum ConversationRetention: Equatable {
     case persisted
     case temporary
+    case scratch
 }
 
 nonisolated struct FollowIntent: Equatable, Identifiable, Sendable {

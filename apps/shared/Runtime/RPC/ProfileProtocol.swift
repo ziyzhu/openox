@@ -13,7 +13,7 @@ enum ProfileProtocol {
         download: FileDownload,
         finished: @escaping @MainActor () -> Void = {},
         reply: @escaping @MainActor (Data) -> Void
-    ) {
+    ) -> Task<Void, Never> {
         Task { @MainActor in
             defer { finished() }
             let response = await ProfileRPC.handle(data, runtime: runtime, download: download, admit: admit)

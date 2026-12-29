@@ -120,13 +120,18 @@ final class ConversationInteractionGate {
     }
 
     func waitForServiceControl(_ control: PendingServiceControl) async -> JSONValue? {
-        await withCheckedContinuation { continuation in
-            let run = conversation.backgroundRun
-            guard conversation.isBusy || run != nil else {
-                continuation.resume(returning: nil)
-                return
+        guard canPresent("serviceControl") else { return nil }
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                let run = conversation.backgroundRun
+                guard !Task.isCancelled, conversation.isBusy || run != nil else {
+                    continuation.resume(returning: nil)
+                    return
+                }
+                enqueue(.serviceControl(control, continuation, backgroundRun: run))
             }
-            enqueue(.serviceControl(control, continuation, backgroundRun: run))
+        } onCancel: {
+            Task { @MainActor [weak self] in self?.cancel(id: control.id) }
         }
     }
 
@@ -218,6 +223,10 @@ final class ConversationInteractionGate {
         cancel(reason: "backgroundRun") { $0.backgroundRun == run }
     }
 
+    private func cancel(id: UUID) {
+        cancel(reason: "task") { $0.id == id }
+    }
+
     func cancelServiceInteractions(domains: Set<String>) {
         guard !domains.isEmpty else { return }
         cancel(reason: "domains=\(domains.sorted().joined(separator: ","))") { $0.serviceDomain.map(domains.contains) == true }
@@ -280,15 +289,30 @@ final class ConversationInteractionGate {
     }
 
     private func waitForPrompt(_ prompt: PendingPrompt) async -> PromptResult {
-        await withCheckedContinuation { continuation in
-            let run = conversation.backgroundRun
-            if !conversation.isBusy, run == nil {
-                Log.session.error("Conversation prompt outside run id=\(conversation.id) block=\(prompt.id)")
-                continuation.resume(returning: .cancelled)
-            } else {
-                enqueue(.prompt(prompt, continuation, backgroundRun: run))
+        guard canPresent(prompt.kind.rawValue) else { return .cancelled }
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                let run = conversation.backgroundRun
+                if Task.isCancelled {
+                    continuation.resume(returning: .cancelled)
+                } else if !conversation.isBusy, run == nil {
+                    Log.session.error("Conversation prompt outside run id=\(conversation.id) block=\(prompt.id)")
+                    continuation.resume(returning: .cancelled)
+                } else {
+                    enqueue(.prompt(prompt, continuation, backgroundRun: run))
+                }
             }
+        } onCancel: {
+            Task { @MainActor [weak self] in self?.cancel(id: prompt.id) }
         }
+    }
+
+    private func canPresent(_ kind: String) -> Bool {
+        guard conversation.presentsInteractions else {
+            Log.session.warning("Conversation.interaction refused id=\(conversation.id) kind=\(kind) reason=no-visible-conversation")
+            return false
+        }
+        return true
     }
 
     func requireApproval(
@@ -308,6 +332,8 @@ final class ConversationInteractionGate {
         case .approved: return
         case .denied: throw OxFunctionError(code: "permission_denied", message: "\(action): the user declined.", recovery: "Stop. Do not repeat the action unless the user asks.")
         case .blocked: throw OxFunctionError(code: "permission_denied", message: "\(action): the user blocked this Action in Settings.", recovery: "Do not bypass the policy. Ask the user to change it in Settings only if they want to allow this action.")
+        case .stopped where !conversation.presentsInteractions && !Task.isCancelled:
+            throw OxFunctionError(code: "permission_required", message: "\(action): needs the user's permission, and this script has no conversation to ask in.", recovery: "Rerun with --conversation <id> to ask in that conversation, or have the user allow this Action in Settings.")
         case .stopped: throw OxFunctionError(code: "cancelled", message: "\(action): the user stopped before answering.", recovery: "Stop. Do not reopen the request unless the user asks.")
         }
     }

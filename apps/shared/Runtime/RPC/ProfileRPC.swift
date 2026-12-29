@@ -55,8 +55,9 @@ enum ProfileRPC {
         if let message = admit() {
             return fields["id"] == nil ? nil : failure(id: fields["id"] ?? .null, code: -32001, message: message)
         }
-        let response: JSONValue = await withCheckedContinuation { continuation in
-            let reply = Reply(requestID: fields["id"] ?? .null, method: name) { continuation.resume(returning: $0) }
+        let reply = Reply(requestID: fields["id"] ?? .null, method: name)
+        let response: JSONValue = await withTaskCancellationHandler { await withCheckedContinuation { continuation in
+            reply.completion = { continuation.resume(returning: $0) }
             guard let method = ProfileProtocol.Method(rawValue: name) else {
                 reply.failure("Method not found", code: -32601)
                 return
@@ -73,6 +74,8 @@ enum ProfileRPC {
                     reply.failure("Invalid params", code: -32602)
                 }
             }
+        } } onCancel: {
+            Task { @MainActor in reply.abandon() }
         }
         return fields["id"] == nil ? nil : response
     }
@@ -93,20 +96,28 @@ enum ProfileRPC {
     final class Reply {
         private let requestID: JSONValue
         private let method: String
-        private var completion: ((JSONValue) -> Void)?
+        fileprivate var completion: ((JSONValue) -> Void)?
+        var onAbandon: (() -> Void)?
         private let startedAt = ContinuousClock.now
         var id: String { requestID.jsonString() }
         let logRequest: LogRequest?
 
-        init(requestID: JSONValue, method: String, completion: @escaping (JSONValue) -> Void) {
+        init(requestID: JSONValue, method: String) {
             self.requestID = requestID
             self.method = method
-            self.completion = completion
             switch requestID {
             case .string(let value): logRequest = LogRequest(id: String(value.prefix(64)))
             case .int(let value): logRequest = LogRequest(id: String(value))
             default: logRequest = nil
             }
+        }
+
+        func abandon() {
+            guard completion != nil, let onAbandon else { return }
+            LogContext.$request.withValue(logRequest) {
+                Log.app.info("ProfileRPC.abandoned method=\(method)")
+            }
+            onAbandon()
         }
 
         func success() { success(JSONValue.object([:])) }
@@ -150,6 +161,7 @@ enum ProfileRPC {
                 return
             }
             self.completion = nil
+            onAbandon = nil
             let error = value.objectValue?["error"]?.objectValue
             let code = error?["code"]?.intValue ?? 0
             let durationMs = TurnLatencyTrace.milliseconds(startedAt.duration(to: .now))

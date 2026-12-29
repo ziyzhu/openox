@@ -995,7 +995,7 @@ final class ConversationManager {
         ensureRepositoryScope()
         if let vmScratch, vmScratch.scope == repositoryScope { return vmScratch }
         vmScratch?.release()
-        let conversation = makeConversation(retention: .temporary)
+        let conversation = makeConversation(retention: .scratch)
         vmScratch = conversation
         return conversation
     }

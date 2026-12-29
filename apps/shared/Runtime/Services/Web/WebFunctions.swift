@@ -104,6 +104,7 @@ extension Conversation {
                 }
             }
             if action == "showPage" {
+                try requireInteraction(name, available: presentsInteractions || presentations.browser != nil)
                 let fields = arguments.objectValue ?? [:]
                 return try await self.serviceOperations.showBrowserPage(pageID: fields["pageId"]?.stringValue ?? "",
                                                                          signIn: fields["signIn"]?.stringValue, purpose: purpose)

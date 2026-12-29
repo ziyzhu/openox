@@ -147,7 +147,7 @@ extension ProfileProtocol {
         case .found(let resolved?): session = resolved
         }
         Log.agent.debug("ProfileProtocol.\(logLabel) id=\(id) session=\(session.id.uuidString)")
-        Task { @MainActor in
+        let task = Task { @MainActor in
             do {
                 let result = try await session.runDebugSnippet(source)
                 reply.success(VMControlResult(
@@ -162,6 +162,7 @@ extension ProfileProtocol {
                 ))
             }
         }
+        reply.onAbandon = { task.cancel() }
     }
 
     @MainActor
