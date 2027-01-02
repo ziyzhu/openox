@@ -37,6 +37,8 @@ Run Ox on your iPhone or iPad with **Ox for iOS**, available on the [App Store](
 - **Ox app:** iPhone and iPad, iOS/iPadOS 26 or later
 - **ox CLI:** macOS and Linux (glibc)
 
+Run Ox on Windows with the [Windows desktop app](apps/windows/README.md).
+
 To build and run your own Ox from this repository, follow [SETUP.md](SETUP.md).
 
 ## How it works

@@ -235,7 +235,8 @@ final class OxDemoPlayback {
         catalog = built
         let bundle = Bundle.main.url(forResource: "OxDemoArtwork", withExtension: "bundle")
         artwork = Dictionary(uniqueKeysWithValues: names.keys.compactMap { domain in
-            guard let url = bundle?.appendingPathComponent("\(domain).png"),
+            let file = domain.replacingOccurrences(of: ":", with: "-") + ".png"
+            guard let url = bundle?.appendingPathComponent(file),
                   let data = try? Data(contentsOf: url) else { return nil }
             return (domain, data)
         })

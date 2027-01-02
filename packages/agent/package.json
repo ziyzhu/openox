@@ -5,7 +5,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./ios": "./src/adapters/ios/index.ts",
-    "./storage-diagnostics": "./src/adapters/ios/storage-diagnostics.ts"
+    "./storage-diagnostics": "./src/adapters/ios/storage-diagnostics.ts",
+    "./web-extraction": "./src/core/web-extraction.ts"
   },
   "scripts": {
     "build": "bun build.ts",

@@ -19,7 +19,7 @@ export interface FileRequest {
   glob?: string; ignoreCase?: boolean; literal?: boolean; context?: number;
 }
 type SearchMatch = { path: string; line: number; text: string; before: string[]; after: string[] };
-type FilePosition = { path: string; line?: number; size?: number; mtimeMs?: number };
+type FilePosition = { path: string; line?: number; size?: number; mtimeMs?: number; revision?: string };
 type Candidates = { paths: string[]; truncated: boolean; diagnostics: { path: string; message: string }[]; nextPath: string | null };
 const maximumFiles = 1_000;
 const maximumEntries = 10_000;
@@ -49,15 +49,17 @@ function cursorPosition(env: MountedExecutionEnv, operation: FileOperation, args
     const value = JSON.parse(args.cursor);
     if (value.query !== cursorQuery(env, operation, args) || typeof value.path !== "string" || value.path.length > 4_096
       || canonical(value.path) !== value.path || (args.path && value.path !== args.path && !value.path.startsWith(args.path + "/"))
-      || Object.keys(value).some(key => !["query", "path", "line", "size", "mtimeMs"].includes(key))) throw new Error();
+      || Object.keys(value).some(key => !["query", "path", "line", "size", "mtimeMs", "revision"].includes(key))) throw new Error();
     if (value.line !== undefined && (operation !== "grep" || !Number.isSafeInteger(value.line) || value.line < 0
-      || !Number.isSafeInteger(value.size) || value.size < 0 || !Number.isFinite(value.mtimeMs))) throw new Error();
+      || !Number.isSafeInteger(value.size) || value.size < 0 || !Number.isFinite(value.mtimeMs)
+      || value.revision !== undefined && (typeof value.revision !== "string" || value.revision.length > 256))) throw new Error();
     return value;
   } catch { throw new FileError("invalid", "Invalid filesystem cursor or changed query; restart without cursor", args.path); }
 }
 function nextCursor(env: MountedExecutionEnv, operation: FileOperation, args: FileRequest, position: FilePosition | null) {
   if (position === null) return null;
-  const cursor = JSON.stringify({ query: cursorQuery(env, operation, args), path: position.path, line: position.line, size: position.size, mtimeMs: position.mtimeMs });
+  const cursor = JSON.stringify({ query: cursorQuery(env, operation, args), path: position.path, line: position.line, size: position.size,
+    mtimeMs: position.mtimeMs, revision: position.revision });
   if (cursor.length > 65_536) throw new FileError("invalid", "Filesystem cursor exceeds its safety limit; narrow the search", args.path);
   return cursor;
 }
@@ -263,9 +265,10 @@ async function fileCandidates(env: MountedExecutionEnv, root: FileInfo, excluded
 }
 const remoteBase = (base: string) => base === "services" || base.startsWith("services/");
 async function searchFile(env: MountedExecutionEnv, path: string, remainingBytes: number, position: FilePosition | undefined, context: Context) {
-  const info = getOrThrow(await env.fileInfo(path, context));
+  const info = getOrThrow(await env.fileInfo(path, context)) as FileInfo & { revision?: string };
   const listed: number | null = info.size;
-  const changed = (size: number) => position?.path === path && position.line !== undefined && (position.size !== size || position.mtimeMs !== (info.mtimeMs ?? 0));
+  const changed = (size: number) => position?.path === path && position.line !== undefined && (position.size !== size || position.mtimeMs !== (info.mtimeMs ?? 0) ||
+    position.revision !== undefined && position.revision !== info.revision);
   if (listed !== null && changed(listed)) throw new FileError("invalid", "Search file changed; restart without cursor", path);
   if (listed !== null && listed > remainingBytes) return { kind: "limited" as const };
   const result = await env.readTextFile(path, context);
@@ -277,7 +280,7 @@ async function searchFile(env: MountedExecutionEnv, path: string, remainingBytes
   const bytes = encoder.encode(result.value).length;
   if (listed === null && changed(bytes)) throw new FileError("invalid", "Search file changed; restart without cursor", path);
   if (bytes > remainingBytes) return { kind: "limited" as const };
-  return { kind: "text" as const, text: result.value, bytes, size: listed ?? bytes, mtimeMs: info.mtimeMs ?? 0 };
+  return { kind: "text" as const, text: result.value, bytes, size: listed ?? bytes, mtimeMs: info.mtimeMs ?? 0, revision: info.revision };
 }
 function searchLines(path: string, text: string, pattern: RE2JS, contextLines: number, remainingMatches: number, context: Context, startLine = 0) {
   const lines = text.split("\n");
@@ -313,7 +316,18 @@ async function grepFiles(env: MountedExecutionEnv, candidates: Candidates, args:
     context.abortSignal?.throwIfAborted();
     if (filter && !filter.test(relativePath(base, path))) { resume = { path }; continue; }
     if (scannedFiles + skippedFiles >= readLimit) { truncated = true; continuation = resume; break; }
-    const file = await searchFile(env, path, budget - bytes, position, context);
+    let file;
+    try { file = await searchFile(env, path, budget - bytes, position, context); }
+    catch (error) {
+      context.abortSignal?.throwIfAborted();
+      if (singleFile || position?.path === path && position.line !== undefined || !(error instanceof FileError) ||
+        !["not_found", "not_directory", "permission_denied", "unknown"].includes(error.code)) throw error;
+      truncated = true;
+      skippedFiles++;
+      candidates.diagnostics.push({ path, message: error.message });
+      resume = { path };
+      continue;
+    }
     if (file.kind === "limited") {
       truncated = true;
       if (bytes > 0) { continuation = resume; break; }
@@ -330,7 +344,7 @@ async function grepFiles(env: MountedExecutionEnv, candidates: Candidates, args:
     matches.push(...found.slice(0, remaining));
     if (found.length > remaining) {
       truncated = true;
-      continuation = { path, line: found[remaining]!.line - 1, size: file.size, mtimeMs: file.mtimeMs };
+      continuation = { path, line: found[remaining]!.line - 1, size: file.size, mtimeMs: file.mtimeMs, revision: file.revision };
       break;
     }
     resume = { path };

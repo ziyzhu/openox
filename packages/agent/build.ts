@@ -1,6 +1,7 @@
 import { build } from "esbuild";
 import ts from "typescript";
 import { copyFile, mkdir, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { basename, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { nativeGuidanceSource } from "./native-guidance";
 
@@ -33,13 +34,13 @@ const result = await build({
   target: "es2022", minify: true, legalComments: "eof", write: false, metafile: true,
   outdir: destination,
   plugins: [{ name: "native-auth-context", setup(builder) {
-    builder.onLoad({ filter: /\/pi-ai\/dist\/auth\/context\.js$/ }, async () => ({
+    builder.onLoad({ filter: /[\\/]pi-ai[\\/]dist[\\/]auth[\\/]context\.js$/ }, async () => ({
       contents: await Bun.file(`${root}packages/agent/src/adapters/ios/auth-context.ts`).text(),
       loader: "ts", resolveDir: `${root}packages/agent`,
     }));
-    builder.onLoad({ filter: /\/pi-durable\/dist\/tools\/index\.js$/ }, args => ({
+    builder.onLoad({ filter: /[\\/]pi-durable[\\/]dist[\\/]tools[\\/]index\.js$/ }, args => ({
       contents: 'export { createReadTool } from "./read.js"; export { createWriteTool } from "./write.js"; export { createEditTool } from "./edit.js";',
-      loader: "js", resolveDir: fileURLToPath(new URL(".", `file://${args.path}`)),
+      loader: "js", resolveDir: dirname(args.path),
     }));
   } }],
 });
@@ -64,7 +65,7 @@ await mkdir(destination, { recursive: true });
 await Promise.all(["harness-proof.js", "agent-files.json", "default-soul.md"].map(name => rm(`${destination}/${name}`, { force: true })));
 const bundles: Record<string, { bytes: number; sha256: string }> = {};
 for (const generated of [result, promptResult, extractionResult, validationResult]) for (const file of generated.outputFiles) {
-  const name = file.path.split("/").at(-1)!;
+  const name = basename(file.path);
   const output = Object.entries(generated.metafile.outputs).find(([path]) => path.endsWith(`/${name}`))![1];
   const inputs = Object.entries(output.inputs).filter(([, contribution]) => contribution.bytesInOutput > 0).map(([path]) => path);
   const forbidden = inputs.filter(path => /\/(env\/node|storage\/.*\/node|api\/(?!lazy\.js$).*|providers\/|node\/).*\.js$|\/tools\/bash\.js$/.test(path)

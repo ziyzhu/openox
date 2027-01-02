@@ -1,0 +1,156 @@
+[
+  {
+    "contextTokens": 272000,
+    "id": "gpt-6-sol",
+    "input": [
+      "image",
+      "pdf",
+      "text"
+    ],
+    "name": "GPT-6 Sol",
+    "options": {
+      "systemUpdates": true
+    },
+    "output": [
+      "text"
+    ],
+    "outputTokens": 16384,
+    "reasoningEfforts": [
+      "none",
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ]
+  },
+  {
+    "contextTokens": 272000,
+    "id": "gpt-6-sol@fast",
+    "input": [
+      "image",
+      "pdf",
+      "text"
+    ],
+    "name": "GPT-6 Sol · Fast",
+    "options": {
+      "serviceTier": "priority",
+      "systemUpdates": true
+    },
+    "output": [
+      "text"
+    ],
+    "outputTokens": 16384,
+    "reasoningEfforts": [
+      "none",
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
+    "wireID": "gpt-6-sol"
+  },
+  {
+    "contextTokens": 272000,
+    "id": "gpt-6-astra",
+    "input": [
+      "image",
+      "pdf",
+      "text"
+    ],
+    "name": "GPT-6 Astra",
+    "options": {
+      "systemUpdates": true
+    },
+    "output": [
+      "text"
+    ],
+    "outputTokens": 16384,
+    "reasoningEfforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ]
+  },
+  {
+    "contextTokens": 272000,
+    "id": "gpt-6-astra@fast",
+    "input": [
+      "image",
+      "pdf",
+      "text"
+    ],
+    "name": "GPT-6 Astra · Fast",
+    "options": {
+      "serviceTier": "priority",
+      "systemUpdates": true
+    },
+    "output": [
+      "text"
+    ],
+    "outputTokens": 16384,
+    "reasoningEfforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
+    "wireID": "gpt-6-astra"
+  },
+  {
+    "contextTokens": 272000,
+    "id": "gpt-6-luna",
+    "input": [
+      "image",
+      "pdf",
+      "text"
+    ],
+    "name": "GPT-6 Luna",
+    "options": {
+      "systemUpdates": true
+    },
+    "output": [
+      "text"
+    ],
+    "outputTokens": 16384,
+    "reasoningEfforts": [
+      "none",
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ]
+  },
+  {
+    "contextTokens": 272000,
+    "id": "gpt-6-luna@fast",
+    "input": [
+      "image",
+      "pdf",
+      "text"
+    ],
+    "name": "GPT-6 Luna · Fast",
+    "options": {
+      "serviceTier": "priority",
+      "systemUpdates": true
+    },
+    "output": [
+      "text"
+    ],
+    "outputTokens": 16384,
+    "reasoningEfforts": [
+      "none",
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
+    "wireID": "gpt-6-luna"
+  }
+]

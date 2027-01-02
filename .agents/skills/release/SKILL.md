@@ -1,6 +1,6 @@
 ---
 name: release
-description: Prepare and verify OpenOx iOS App Store, npm services, and standalone CLI releases. Use for App Store metadata and manual review handoff, package checks, and authorized publication. App Store operations use the `asc` CLI.
+description: Prepare and verify OpenOx iOS App Store, Windows, npm services, and standalone CLI releases. Use for App Store metadata and manual review handoff, Windows installers, package checks, and authorized publication. App Store operations use the `asc` CLI.
 ---
 
 # Release
@@ -16,6 +16,16 @@ Releases containing persisted-storage changes require a passing [storage compati
 Use the [App Store Connect CLI](https://asccli.sh) (`asc`). Check `asc auth status` and use an existing App Store Connect API key if needed. The app ID is `6802224502`. Follow the [App Store release flow](references/release-flow.md) for provenance, listing metadata, release notes, and staging. Keep private artifacts and credentials outside Git.
 
 Do not submit App Review or release the app; the operator does both manually. For TestFlight-only distribution or upload maintenance, see [iOS CI upload and announcement](references/ios-ci.md).
+
+## Windows releases
+
+Every Windows release goes through `scripts/windows-release.ts`, which fixes the title (`OpenOx for Windows <version>`), tag (`windows-v<version>`), page layout, and files (x64 installer, x64 ZIP, `SHA256SUMS`; ARM64 is not released). Never create or edit a release page by hand, attach other files, or publish two builds under one version.
+
+1. Set the approved version in `apps/windows/package.json` and merge to `main`.
+2. Write the notes in a file outside Git, following rules 1, 4, and 5 of What's New in the [App Store release flow](references/release-flow.md): one `• ` line per change.
+3. Run `bun .agents/skills/release/scripts/windows-release.ts --mode draft --notes <file> --out <folder outside Git>` on Windows with NSIS in `MAKENSIS`. It requires the newest commit on `main`, no uncommitted changes, and a higher version than every release or draft, runs the checks, builds, uploads a draft, and verifies the upload. If an upload fails, delete the partial draft before running it again. `--mode preview` only writes the page for files already in the folder.
+4. Install the draft's installer on a test account or machine, then show the operator the draft page.
+5. After explicit approval, publish with `gh release edit windows-v<version> --draft=false --latest`. Fix a published release by releasing a higher version, never by replacing its files.
 
 ## Prepare packages
 

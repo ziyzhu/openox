@@ -1,3 +1,5 @@
 {
-  "android": { "app": "android", "extension": ".kt", "platformOnly": "Android/", "platformPrefix": "Android", "syncedTo": "b57862abaf466502ec7d9bba1ad52933b265381f" }
+  "android": { "app": "android", "extensions": [".kt"], "platformOnly": "Android/", "platformPrefix": "Android", "syncedTo": "b57862abaf466502ec7d9bba1ad52933b265381f" },
+  "windows": { "app": "windows", "extensions": [".ts", ".tsx"], "platformOnly": "Windows/", "platformPrefix": "Windows",
+    "retained": ["Runtime/Schedules/", "Client/Features/Schedules/"] }
 }

@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { ROOT, runCheck } from "../../../lib.ts";
 
 const reviewed = new Map([
@@ -46,7 +46,8 @@ export async function check(): Promise<string> {
   const failures: string[] = [];
   const seen = new Set<string>();
   let total = 0;
-  for await (const file of new Bun.Glob("apps/**/*.swift").scan(ROOT)) {
+  for await (const scanned of new Bun.Glob("apps/**/*.swift").scan(ROOT)) {
+    const file = scanned.split(sep).join("/");
     const count = (await readFile(join(ROOT, file), "utf8")).match(bridge)?.length ?? 0;
     if (count === 0) continue;
     seen.add(file);

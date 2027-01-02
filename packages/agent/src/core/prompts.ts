@@ -14,6 +14,7 @@ export interface TurnState {
   storageMode: "persisted" | "temporary";
   responseLanguage: ResponseLanguage | null;
   children?: ChildConversation[];
+  modelContext?: string;
 }
 export interface ChildConversation {
   id: string;
@@ -109,5 +110,6 @@ export function composeTurnSections(state: TurnState, scaffold: PromptScaffold, 
   const files = state.filePaths.length === 0 ? "No files are attached to this conversation." : state.filePaths.map(path => `- \`${path}\``).join("\n");
   const storage = state.storageMode === "persisted" ? persistedStorage : device?.externalFiles === false ? temporaryProfileStorage : temporaryStorage;
   return { skills, devices: deviceContext ? deviceContextText(deviceContext) : "No device context is available.", replies, attached_services: services,
-    conversation_files: files, child_conversations: childConversationsSection(state.children), storage, language: responseDirective(state.responseLanguage) || "Reply in the language the user writes in." };
+    conversation_files: files, child_conversations: childConversationsSection(state.children), storage, language: responseDirective(state.responseLanguage) || "Reply in the language the user writes in.",
+    ...state.modelContext ? { model: state.modelContext } : {} };
 }

@@ -55,8 +55,13 @@ export async function invokeFilesystem(runtime: ProfileRuntime, capability: stri
     const base = canonical(args.path ?? "");
     const records = operation !== "grep" || base === "conversations" || base.startsWith("conversations/") ? "named" : "excluded";
     const profileInputs = search ? profileMounts(runtime.files, runtime.conversations, await runtime.files.snapshot(signal, base), records) : runtime.env.mounts;
-    for (const mount of profileInputs.filter(mount => mount.path === "")) {
+    const hosted = new Set(mounts.map(mount => mount.path));
+    for (const mount of profileInputs.filter(mount => mount.path === "" || ["MEMORY.md", "skills"].includes(mount.path) && !hosted.has(mount.path))) {
       if (mount.source.kind !== "backend") throw new Error("Invalid Profile file mount");
+      if (mount.path !== "") {
+        inputs.push(mount);
+        continue;
+      }
       const profile = mount.source.backend;
       inputs.push({ ...mount, source: { ...mount.source, backend: { ...profile,
         read: async (path, context) => {

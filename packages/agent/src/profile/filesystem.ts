@@ -1,3 +1,4 @@
+import type { Context } from "@earendil-works/chord/context";
 import { err, ok, getOrThrow, ExecutionError, FileError, type ExecutionEnv, type FileInfo, type Result } from "@earendil-works/pi-durable/env";
 import { canonical, type ProfileFiles } from "./files";
 import type { ConversationId } from "@earendil-works/pi-durable";
@@ -20,26 +21,60 @@ export function profileMounts(files: ProfileFiles, conversations: OxConversation
     if (conversationRecordPath(path)) throw new FileError("permission_denied", "Conversation records are read-only", path);
     if (files.physical && path !== "MEMORY.md" && !path.startsWith("skills/")) workingFilePath(path);
   };
+  const load = async (path: string, context: Context) => bundled(path) ? getOrThrow(await system.readTextFile(path, context)) : files.physical && !conversationRecordPath(path)
+      ? (snapshot ?? files).read(path) : (await files.index())[path]?.binary
+        ? getOrThrow(await env.readBinaryFile(path, context)) : getOrThrow(await env.readTextFile(path, context));
   const backend: FileBackend = {
     id: env.id, assertWritable: writable,
-    info: async (path, context) => getOrThrow(await (bundled(path) ? system : env).fileInfo(path, context)),
+    info: async (path, context) => {
+      const result = await (bundled(path) ? system : env).fileInfo(path, context);
+      if (!result.ok && result.error.code === "not_found" && ["skills", "MEMORY.md"].includes(path)) {
+        return { name: path, path: "/" + path, kind: path === "skills" ? "directory" : "file", size: 0, mtimeMs: 0 };
+      }
+      return getOrThrow(result);
+    },
     list: async (path, context) => {
       if (bundled(path)) return getOrThrow(await system.listDir(path, context));
-      const entries = getOrThrow(await env.listDir(path, context));
+      const listed = await env.listDir(path, context);
+      const entries = path === "skills" && !listed.ok && listed.error.code === "not_found" ? [] : getOrThrow(listed);
       if (path !== "skills") return entries;
       return [...new Map([...entries, ...getOrThrow(await system.listDir(path, context))].map(entry => [entry.path, entry])).values()].sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
     },
-    read: async (path, context) => bundled(path) ? getOrThrow(await system.readTextFile(path, context)) : files.physical && !conversationRecordPath(path)
-      ? (snapshot ?? files).read(path) : (await files.index())[path]?.binary
-        ? getOrThrow(await env.readBinaryFile(path, context)) : getOrThrow(await env.readTextFile(path, context)),
-    write: async (path, content, context, expected) => { writable(path); if (files.physical) await files.write(path, content, expected); else getOrThrow(await env.writeFile(path, content, context)); },
-    edit: async (path, edits) => { writable(path); await files.edit(path, edits); },
+    read: async (path, context) => {
+      try { return await load(path, context); }
+      catch (error) { if (path === "MEMORY.md" && error instanceof FileError && error.code === "not_found") return ""; throw error; }
+    },
+    write: async (path, content, context, expected) => {
+      writable(path);
+      if (files.physical) await files.write(path, content, expected, () => context.abortSignal?.throwIfAborted());
+      else getOrThrow(await env.writeFile(path, content, context));
+    },
+    edit: async (path, edits, context) => { writable(path); await files.edit(path, edits, () => context.abortSignal?.throwIfAborted()); },
     remove: async (path, context) => { writable(path); getOrThrow(await env.remove(path, undefined, context)); },
     flush: async (path, context) => { writable(path); getOrThrow(await env.flushFile(path, context)); },
-    createDirectory: async (path, context, recursive) => { writable(path); if (files.physical) await files.mkdir(path, recursive); else getOrThrow(await env.createDir(path, undefined, context)); },
-    removeDirectory: async (path, recursive) => { writable(path); await files.remove(path, true, recursive); },
-    move: async (from, to) => { writable(from); writable(to); await files.move(from, to); },
-    copy: async (from, to) => { writable(to); await files.copy(from, to); },
+    createDirectory: async (path, context, recursive) => {
+      writable(path);
+      if (files.physical) await files.mkdir(path, recursive, () => context.abortSignal?.throwIfAborted());
+      else getOrThrow(await env.createDir(path, undefined, context));
+    },
+    removeDirectory: async (path, recursive, context) => { writable(path); await files.remove(path, true, recursive, () => context.abortSignal?.throwIfAborted()); },
+    move: async (from, to, context) => { writable(from); writable(to); await files.move(from, to, () => context.abortSignal?.throwIfAborted()); },
+    copy: async (from, to, context) => {
+      writable(to);
+      const check = () => context.abortSignal?.throwIfAborted();
+      const source = /^skills\/([^/]+)$/.exec(from)?.[1], name = /^skills\/([^/]+)$/.exec(to)?.[1];
+      if (!source || !name) { await files.copy(from, to, check); return; }
+      if (files.physical && await files.info(to).then(() => true, () => false)) throw new FileError("invalid", "Destination already exists", to);
+      const renamed = (text: string) => text.replace(/^name:.*$/m, () => `name: ${name}`);
+      const system = bundledSkills.find(skill => skill.name === source);
+      if (system) {
+        for (const [path, text] of Object.entries(system.files)) await files.write(`${to}/${path}`, path === "SKILL.md" ? renamed(text) : text, undefined, check);
+        return;
+      }
+      await files.copy(from, to, check);
+      const text = await files.read(`${to}/SKILL.md`);
+      if (typeof text === "string") await files.write(`${to}/SKILL.md`, renamed(text), text, check);
+    },
   };
   const paths = files.physical ? ["MEMORY.md", "skill-selections.json", "skills", ""]
     : ["MEMORY.md", "skill-selections.json", "artifacts", "skills", "conversations"];
@@ -165,8 +200,14 @@ export function profileEnv(files: ProfileFiles, conversations?: OxConversations,
       if (!name) { children.add("artifacts"); children.add("skills"); if (conversations) children.add("conversations"); }
       return Promise.all([...children].sort().map(child => info(prefix + child)));
     }),
-    writeFile: async (path, content) => result(async () => { writable(path); await files.write(path, content); }),
-    remove: async path => result(async () => { writable(path); await files.remove(path); }),
+    writeFile: async (path, content, context) => result(async () => {
+      writable(path);
+      await files.write(path, content, undefined, () => context?.abortSignal?.throwIfAborted());
+    }),
+    remove: async (path, _options, context) => result(async () => {
+      writable(path);
+      await files.remove(path, false, false, () => context?.abortSignal?.throwIfAborted());
+    }),
     createDir: async path => result(async () => { writable(path); canonical(path); }),
     flushFile: async path => result(async () => { writable(path); await files.flushFile(path); }),
     appendFile: unsupported, truncateFile: unsupported, renameFile: unsupported, flushDir: unsupported,

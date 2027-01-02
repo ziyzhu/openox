@@ -532,6 +532,25 @@ export function validateAgainstSchema(
   return errs.length === 0 ? { ok: true } : { ok: false, errors: errs };
 }
 
+export function resolveActionBaseURL(baseUrl: string, input: unknown) {
+  const url = new URL(baseUrl);
+  if (!url.search) return url;
+  const args = input && typeof input === "object" && !Array.isArray(input) ? input as Record<string, unknown> : {};
+  const query = url.search.slice(1).split("&").flatMap(part => {
+    const equal = part.indexOf("=");
+    if (equal < 0) return [part.replaceAll("+", "%2B")];
+    const raw = part.slice(equal + 1);
+    let value: string;
+    try { value = decodeURIComponent(raw); } catch { value = raw; }
+    const parameter = /^\{([A-Za-z_][A-Za-z0-9_]*)\}$/.exec(value)?.[1];
+    if (!parameter) return [part.replaceAll("+", "%2B")];
+    const replacement = Object.hasOwn(args, parameter) ? args[parameter] : undefined;
+    return typeof replacement === "string" ? [part.slice(0, equal + 1) + encodeURIComponent(replacement)] : [];
+  });
+  url.search = query.join("&");
+  return url;
+}
+
 function isHttpURL(v: string): boolean {
   try {
     const url = new URL(v);

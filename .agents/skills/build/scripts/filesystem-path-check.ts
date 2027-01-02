@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { ROOT, runCheck } from "../../../lib.ts";
 
 export async function check(): Promise<string> {
@@ -10,7 +10,8 @@ export async function check(): Promise<string> {
     /\.path\s*\.\s*replacingOccurrences\(\s*of:\s*[\w.]+\.path\b/g,
     /\.standardizedFileURL\s*\.\s*path\s*\.\s*dropFirst\(/g,
   ];
-  for await (const file of new Bun.Glob("apps/{ios,macos,shared}/**/*.swift").scan(ROOT)) {
+  for await (const scanned of new Bun.Glob("apps/{ios,macos,shared}/**/*.swift").scan(ROOT)) {
+    const file = scanned.split(sep).join("/");
     const source = await readFile(join(ROOT, file), "utf8");
     count += 1;
     for (const pattern of patterns) {

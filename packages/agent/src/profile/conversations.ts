@@ -7,6 +7,20 @@ export interface ConversationListCursor { readonly profileID: string; readonly p
 export interface ConversationHistoryCursor extends ConversationReference { readonly pi: Cursor }
 export interface PresentationChange { title?: string; visible?: boolean; favorite?: boolean }
 
+export function compatibilityConversationID(profileID: string, conversationID: number) {
+  const prefix = profileID.replaceAll("-", "").slice(0, 16).toUpperCase();
+  return (prefix + conversationID.toString(16).padStart(16, "0").toUpperCase())
+    .replace(/^(........)(....)(....)(....)(............)$/, "$1-$2-$3-$4-$5");
+}
+
+export function parseCompatibilityConversationID(profileID: string, id: string) {
+  if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) return;
+  const text = id.replaceAll("-", "").toUpperCase();
+  if (!text.startsWith(profileID.replaceAll("-", "").slice(0, 16).toUpperCase())) return;
+  const number = Number.parseInt(text.slice(16), 16);
+  if (Number.isSafeInteger(number)) return number as ConversationId;
+}
+
 const checkpointWhen = (_: unknown, __: unknown, info: { deltasSinceBase: number }) => info.deltasSinceBase >= 31;
 export const ConversationPresentation = defineDoc<{ title: string; visible: boolean }>({
   kind: "ox.conversation.presentation", version: 1, scope: "conversation", history: "latest", fork: "current",
